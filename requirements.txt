@@ -1,0 +1,7 @@
+# Optional Python dependencies for training custom .s6k presets and running verification workers.
+# The WebGPU/JavaScript runtime (src/) has ZERO dependencies.
+torch>=2.3.0
+torchvision>=0.18.0
+numpy>=1.26.0
+pillow>=10.0.0
+scipy>=1.12.0

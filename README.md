@@ -79,6 +79,48 @@ Strictly trained on the left half (`x < W/2`) and scored against the unseen righ
 
 ---
 
+## Quick Start (Fresh Clone)
+
+### 1. Zero-Dependency Browser Studio (Try All 3 Tiers Live in Chrome / Edge WebGPU!)
+
+```bash
+git clone https://github.com/IanCadle/synth-6k.git
+cd synth-6k
+npm run viewer
+# Open http://127.0.0.1:5179/ in Chrome / Edge 113+
+```
+
+Explore `danger_sign`, `ornate_mosaic`, `tartan_plaid`, `molten_lava`, `chainlink_fence`, `brushed_steel`, and all 18 Ultra Water v6.0 materials across **Tier 3 NTC**, **Tier 2 Blueprint**, and **Tier 1 Classic/Ultra** with real-time zoom, 12-channel inspection, and zero-rebake physical weathering.
+
+### 2. Node.js Automated Test Suite (Dawn WebGPU)
+
+```bash
+npm i -D webgpu   # Native Dawn WebGPU backend for Node 22+
+npm test          # Runs all 6 suites (38 Slang kernels, Tier 1/2/3 BC7, Mode-Q 4K, Gelatin v19, 0-B leak)
+```
+
+### 3. Train Your Own 4K PBR Material (Optional Python + CUDA)
+
+```bash
+pip install -r requirements.txt
+
+# Download the CC0-1.0 4K benchmark scans referenced in datasets/pbr-bench/manifest.json
+npm run fetch-bench
+
+# Encode Tier 2 Blueprint (<= 160 KiB) or Tier 3 NTC (<= 1.5 MiB)
+python tools/s6k-train-ntc.py --profile blueprint --only ornate_mosaic --pack-dir presets/blueprint
+python tools/s6k-train-ntc.py --profile ntc --only danger_sign --hero-4k --pack-dir presets/ntc
+```
+
+---
+
+## Performance Clarification: Load-Time Bake vs. In-Game Runtime
+
+- **Load-time (ONE TIME per material):** Pure-JS `rANS32` decode (`5–15 ms`) + GPU bake directly to hardware **BC7 (`bc7-rgba-unorm`)** (`~19.5 ms` at `1024²`, `~66–88 ms` at `2048²`, `~255 ms` at `4096²` on an RTX 3060). Baking all 18 4K-trained Ultra Water PBR materials into 42 BC7 layers takes **`768 ms` total** once at startup.
+- **In-game runtime (EVERY FRAME):** **`0.00 ms / frame` overhead.** Once baked, Synth-6K outputs standard hardware BC7 textures sampled natively by the GPU TMU at full native FPS (`184–208 FPS` in Ultra Water at 1080p 4× MSAA).
+
+---
+
 ## Standard `@gelatin/engine` (v1.7 / v1.8 / v19) Usage
 
 ### 1. Drop-In 12-Channel glTF 2.0 / Gelatin v19 Material (All 3 Tiers!)
