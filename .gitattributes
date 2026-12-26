@@ -4,6 +4,7 @@
 *.webp binary
 *.s6k binary
 *.mp4 binary
+*.gif binary
 *.spv binary
 *.dxil binary
 *.pt binary
