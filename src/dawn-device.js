@@ -22,9 +22,20 @@ export async function createDawnDevice({ requireBC = false, requireASTC = false 
   Object.assign(globalThis, globals);
   const gpu = create([]);
   let adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+  let isSoftwareFallback = false;
   if (!adapter) adapter = await gpu.requestAdapter();
-  if (!adapter) adapter = await gpu.requestAdapter({ forceFallbackAdapter: true });
+  if (!adapter) {
+    adapter = await gpu.requestAdapter({ forceFallbackAdapter: true });
+    isSoftwareFallback = Boolean(adapter);
+  }
   if (!adapter) throw new Error('No WebGPU adapter found (GPU or software Vulkan/Lavapipe required)');
+  if (
+    adapter.info?.isFallbackAdapter
+    || adapter.isFallbackAdapter
+    || /llvmpipe|lavapipe|swiftshader|software/i.test(`${adapter.info?.device ?? ''} ${adapter.info?.description ?? ''}`)
+  ) {
+    isSoftwareFallback = true;
+  }
 
   const requiredFeatures = [];
   if (adapter.features.has('texture-compression-bc')) {
@@ -48,6 +59,7 @@ export async function createDawnDevice({ requireBC = false, requireASTC = false 
     gpu,
     adapter,
     device,
+    isSoftwareFallback,
     supportsBC: device.features.has('texture-compression-bc'),
     supportsASTC: device.features.has('texture-compression-astc'),
   };

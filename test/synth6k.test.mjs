@@ -481,7 +481,7 @@ test('2. .s6k binary container round-trip (v2 CORE, v3.1/v4.0 NCAP, v5.0 Classic
 });
 
 test('3. Live Dawn WebGPU v6.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√±o Cutout Mips 0..6, Emissive Leak, Aniso Sign-Align, Tier 2/3 NTC & 0-B Ledger', async (t) => {
-  const { device, supportsBC } = await createDawnDevice();
+  const { device, supportsBC, supportsASTC } = await createDawnDevice();
   const validationErrors = [];
   device.addEventListener?.('uncapturederror', (e) => validationErrors.push(e.error?.message || String(e)));
   const ledger = new GpuResourceLedger(device);
@@ -900,7 +900,8 @@ test('3. Live Dawn WebGPU v6.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
     const bpTileRes = await vcache.ensureQuadrant(1, 0, 1);
     assert.equal(bpTileRes.hit, false);
     const st = vcache.stats();
-    assert.ok(st.totalResidentMiB <= 85.0, `32-mat virtual cache exceeded 85 MiB: ${st.totalResidentMiB}`);
+    const maxCacheMiB = (supportsBC || supportsASTC) ? 85.0 : 340.0;
+    assert.ok(st.totalResidentMiB <= maxCacheMiB, `32-mat virtual cache exceeded ${maxCacheMiB} MiB: ${st.totalResidentMiB}`);
     vcache.dispose();
 
     // Project Genesis bridge smoke check

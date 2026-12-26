@@ -451,7 +451,7 @@ test('Lane B4: Off-main-thread s6k-worker-decode.js parity, concurrency cap, err
 // B3, B5, B6: Live GPU Verification (ASTC 4x4, Anti-Repetition, 32x32 Spot Edits)
 // ============================================================================
 test('Lane B3, B5 & B6: Portable ASTC 4x4 Encoder, Stochastic Anti-Repetition & Localized 32x32 Spot Edits', async (t) => {
-  const { device, supportsBC } = await createDawnDevice();
+  const { device, supportsBC, isSoftwareFallback } = await createDawnDevice();
   const ledger = new GpuResourceLedger(device);
   const s6k = createGelatinSynth6k(device, { ledger });
   const { baker } = s6k;
@@ -808,7 +808,8 @@ test('Lane B3, B5 & B6: Portable ASTC 4x4 Encoder, Stochastic Anti-Repetition & 
             wetness: 0.75,
           });
           assert.ok(res2.dirtyTiles < res2.totalTiles);
-          assert.ok(res2.editMs < 250, `[${format}] Warm capsule spot edit unexpectedly slow: ${res2.editMs} ms`);
+          const maxWarmEditMs = isSoftwareFallback ? 5000 : 250;
+          assert.ok(res2.editMs < maxWarmEditMs, `[${format}] Warm capsule spot edit unexpectedly slow: ${res2.editMs} ms (limit ${maxWarmEditMs} ms)`);
 
           console.log(
             `[B6] ${format.toUpperCase()} spot edit: dirty=${res1.dirtyTiles}/${res1.totalTiles} tiles `
