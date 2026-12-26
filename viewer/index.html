@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synth-6K v2 — Universal GPU Material Studio</title>
+  <style>
+    :root {
+      --bg: #0d1016; --panel: #151a24; --border: #242d3d;
+      --text: #e6edf6; --muted: #8b9bb4; --accent: #38d9a9; --accent2: #4dabf7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden;
+    }
+    #sidebar {
+      width: 340px; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto; padding: 16px; gap: 14px;
+    }
+    h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    h1 span { color: var(--accent); font-weight: 800; }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .card {
+      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card h2 {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2);
+    }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    select, button {
+      background: #1d2433; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 8px; font-size: 12px; cursor: pointer;
+    }
+    select:focus, button:hover { border-color: var(--accent); outline: none; }
+    .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .btn-row button.active { background: rgba(56, 217, 169, 0.18); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .val { color: var(--text); font-family: ui-monospace, monospace; font-size: 11px; }
+    .metrics {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      font-family: ui-monospace, monospace; font-size: 11px;
+    }
+    .metric { background: #0f131b; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+    .metric .k { color: var(--muted); font-size: 10px; }
+    .metric .v { color: var(--accent); font-size: 14px; font-weight: 700; margin-top: 2px; }
+    #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    #status {
+      position: absolute; top: 14px; left: 16px; background: rgba(13, 16, 22, 0.82);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+      font-size: 12px; font-family: ui-monospace, monospace; color: var(--accent);
+      backdrop-filter: blur(8px);
+    }
+    #hint {
+      position: absolute; bottom: 14px; left: 16px; font-size: 11px; color: var(--muted);
+      background: rgba(13, 16, 22, 0.7); padding: 6px 10px; border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div>
+      <h1>SYNTH-6K <span>v2</span></h1>
+      <div class="sub">Universal 3-6 KiB GPU PBR Engine &amp; Live Living Materials</div>
+    </div>
+
+    <div class="card">
+      <h2>Material &amp; Bake Config</h2>
+      <label>
+        Material Preset (28 CC0 4K Scans)
+        <select id="matSelect"></select>
+      </label>
+      <div class="row">
+        <label style="flex:1">Profile
+          <select id="profileSelect">
+            <option value="classic">Classic (&le; 6 KiB)</option>
+            <option value="ultra">Ultra (&le; 16 KiB)</option>
+          </select>
+        </label>
+        <label style="flex:1">Bake Size
+          <select id="sizeSelect">
+            <option value="1024">1024&sup2;</option>
+            <option value="2048" selected>2048&sup2;</option>
+            <option value="4096">4096&sup2; (4K)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label style="flex:1">GPU Format
+          <select id="fmtSelect">
+            <option value="bc7">BC7 Compressed (4x VRAM Cut)</option>
+            <option value="rgba8">RGBA8 Uncompressed</option>
+          </select>
+        </label>
+      </div>
+      <div class="btn-row" id="geoBtns">
+        <button data-geo="sphere" class="active">Sphere</button>
+        <button data-geo="plane">2x2 Tiled</button>
+        <button data-geo="cube">Cylinder</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Live Physical Controls (Zero Rebake)</h2>
+      <label>
+        <div class="row"><span>Rain &amp; Puddles (Lekner-Dorf)</span><span class="val" id="vWet">0.00</span></div>
+        <input type="range" id="sWet" min="0" max="1" step="0.01" value="0" />
+      </label>
+      <label>
+        <div class="row"><span>Moss / Patina (Kubelka-Munk)</span><span class="val" id="vPat">0.00</span></div>
+        <input type="range" id="sPat" min="0" max="1" step="0.01" value="0" />
+      </label>
+      <label>
+        <div class="row"><span>Edge Wear (Convexity)</span><span class="val" id="vWear">0.00</span></div>
+        <input type="range" id="sWear" min="0" max="1" step="0.01" value="0" />
+      </label>
+      <label>
+        <div class="row"><span>Roughness Bias</span><span class="val" id="vRgh">0.00</span></div>
+        <input type="range" id="sRgh" min="-0.45" max="0.45" step="0.01" value="0" />
+      </label>
+      <label>
+        <div class="row"><span>UV Tiling Scale</span><span class="val" id="vUv">2.0x</span></div>
+        <input type="range" id="sUv" min="1" max="6" step="0.25" value="2" />
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Lighting &amp; Channel Inspection</h2>
+      <label>
+        <div class="row"><span>Sun Azimuth</span><span class="val" id="vAz">35&deg;</span></div>
+        <input type="range" id="sAz" min="0" max="360" step="1" value="35" />
+      </label>
+      <label>
+        <div class="row"><span>Sun Elevation (Grazing &harr; Noon)</span><span class="val" id="vEl">38&deg;</span></div>
+        <input type="range" id="sEl" min="5" max="88" step="1" value="38" />
+      </label>
+      <label>
+        Inspect Channel
+        <select id="viewSelect">
+          <option value="0">PBR Relit (GGX + Living Optics)</option>
+          <option value="1">Albedo (sRGB)</option>
+          <option value="2">Normals (Tangent Space)</option>
+          <option value="3">Roughness</option>
+          <option value="4">Horizon AO</option>
+          <option value="5">Height</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>GPU Telemetry</h2>
+      <div class="metrics">
+        <div class="metric"><div class="k">.s6k File Size</div><div class="v" id="mBytes">--</div></div>
+        <div class="metric"><div class="k">Compression</div><div class="v" id="mRatio">--</div></div>
+        <div class="metric"><div class="k">GPU Bake Time</div><div class="v" id="mMs">--</div></div>
+        <div class="metric"><div class="k">Resident VRAM</div><div class="v" id="mVram">--</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <canvas id="gpuCanvas"></canvas>
+    <div id="status">Initializing WebGPU...</div>
+    <div id="hint">Drag to orbit camera &bull; Sliders update at 120+ FPS with zero texture rebake</div>
+  </main>
+
+  <script type="module">
+    import { Synth6kBaker } from '../src/s6k-baker.js';
+    import { decodeS6k } from '../src/s6k-codec.js';
+
+    const statusEl = document.getElementById('status');
+    const canvas = document.getElementById('gpuCanvas');
+
+    const RENDER_WGSL = /* wgsl */ `
+struct FrameU {
+  viewPos: vec4f,
+  lightDir: vec4f,
+  live: vec4f,      // wet, patina, wear, roughBias
+  opts: vec4f,      // uvScale, viewMode, geoMode, aspect
+  rot: vec4f,       // yaw, pitch, time, metal
+};
+@group(0) @binding(0) var<uniform> u: FrameU;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var tex0: texture_2d<f32>;
+@group(0) @binding(3) var tex1: texture_2d<f32>;
+
+struct VSOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+};
+
+@vertex fn vs_main(@builtin(vertex_index) vid: u32) -> VSOut {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: VSOut;
+  o.pos = vec4f(p[vid], 0.0, 1.0);
+  o.uv = p[vid] * 0.5 + 0.5;
+  return o;
+}
+
+fn srgb_to_lin(c: vec3f) -> vec3f {
+  return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+fn lin_to_srgb(c: vec3f) -> vec3f {
+  let x = clamp(c, vec3f(0.0), vec3f(1.0));
+  return select(1.055 * pow(max(x, vec3f(1e-7)), vec3f(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3f(0.0031308));
+}
+fn km_coat(rho: vec3f, Kc: vec3f, Sc: vec3f, d: f32) -> vec3f {
+  if (d <= 1e-5) { return rho; }
+  let S = max(Sc, vec3f(1e-4));
+  let a = 1.0 + Kc / S;
+  let b = sqrt(max(a * a - 1.0, vec3f(1e-6)));
+  let e = exp(-2.0 * min(b * S * d, vec3f(20.0)));
+  let num = (1.0 - e) * (1.0 - a * rho) + b * rho * (1.0 + e);
+  let den = (a - rho) * (1.0 - e) + b * (1.0 + e);
+  return clamp(num / max(den, vec3f(1e-4)), vec3f(0.0), vec3f(1.0));
+}
+fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
+  let r_int = 0.58;
+  let sat = ((1.0 - 0.020059) * (1.0 - r_int) * rho) / max(1.0 - r_int * rho, vec3f(0.05));
+  return clamp(mix(rho, sat, W), vec3f(0.0), vec3f(1.0));
+}
+
+@fragment fn fs_main(in: VSOut) -> @location(0) vec4f {
+  let aspect = u.opts.w;
+  let ndc = vec2f((in.uv.x * 2.0 - 1.0) * aspect, (in.uv.y * 2.0 - 1.0));
+  let geo = i32(round(u.opts.z));
+  let yaw = u.rot.x;
+  let pitch = u.rot.y;
+
+  var uv = vec2f(0.0);
+  var N = vec3f(0.0, 0.0, 1.0);
+  var T = vec3f(1.0, 0.0, 0.0);
+  var B = vec3f(0.0, 1.0, 0.0);
+  var V = vec3f(0.0, 0.0, 1.0);
+  var hit = true;
+
+  if (geo == 1) {
+    // 2x2 Tiled Flat Inspection Wall
+    uv = vec2f(in.uv.x * aspect * 0.65 + yaw * 0.15, (1.0 - in.uv.y) * 0.65 - pitch * 0.15) * u.opts.x;
+  } else {
+    // Analytic Raytraced 3D Sphere or Cylinder with Orbit Camera
+    let cy = cos(yaw); let sy = sin(yaw);
+    let cp = cos(pitch); let sp = sin(pitch);
+    let ro = vec3f(2.45 * sy * cp, 2.45 * sp, 2.45 * cy * cp);
+    let fwd = normalize(-ro);
+    let right = normalize(cross(fwd, vec3f(0.0, 1.0, 0.0)));
+    let up = cross(right, fwd);
+    let rd = normalize(fwd * 1.85 + right * ndc.x + up * ndc.y);
+    V = -rd;
+
+    if (geo == 0) {
+      let b_t = dot(ro, rd);
+      let c_t = dot(ro, ro) - 1.0;
+      let disc = b_t * b_t - c_t;
+      if (disc < 0.0) { hit = false; }
+      else {
+        let t = -b_t - sqrt(disc);
+        let p = ro + rd * t;
+        N = normalize(p);
+        let phi = atan2(N.z, N.x);
+        let theta = acos(clamp(N.y, -1.0, 1.0));
+        uv = vec2f(phi / 6.2831853 + 0.5, theta / 3.14159265) * u.opts.x;
+        T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
+        B = cross(N, T);
+      }
+    } else {
+      // Vertical cylinder radius 0.85, height [-1.05, 1.05]
+      let a_c = rd.x * rd.x + rd.z * rd.z;
+      let b_c = 2.0 * (ro.x * rd.x + ro.z * rd.z);
+      let c_c = ro.x * ro.x + ro.z * ro.z - 0.85 * 0.85;
+      let disc = b_c * b_c - 4.0 * a_c * c_c;
+      if (disc < 0.0) { hit = false; }
+      else {
+        let t = (-b_c - sqrt(disc)) / max(2.0 * a_c, 1e-5);
+        let p = ro + rd * t;
+        if (abs(p.y) > 1.05) { hit = false; }
+        else {
+          N = normalize(vec3f(p.x, 0.0, p.z));
+          let phi = atan2(N.z, N.x);
+          uv = vec2f(phi / 6.2831853 + 0.5, (1.05 - p.y) / 2.1) * u.opts.x;
+          T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
+          B = vec3f(0.0, -1.0, 0.0);
+        }
+      }
+    }
+  }
+
+  if (!hit) {
+    let bg = mix(vec3f(0.04, 0.05, 0.075), vec3f(0.08, 0.10, 0.14), in.uv.y);
+    return vec4f(lin_to_srgb(bg), 1.0);
+  }
+
+  let t0 = textureSample(tex0, samp, uv);
+  let t1 = textureSample(tex1, samp, uv);
+  var alb = srgb_to_lin(t0.rgb);
+  var rgh = clamp(t0.a, 0.045, 0.98);
+  var nxy = t1.rg * 2.0 - 1.0;
+  var n_ts = normalize(vec3f(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0025))));
+  var ao = clamp(t1.b, 0.0, 1.0);
+  let h = clamp(t1.a, 0.0, 1.0);
+
+  // Live Zero-Rebake Physical Controls
+  let wet = u.live.x; let pat = u.live.y; let wear = u.live.z;
+  if (wear > 1e-4) {
+    let wm = wear * smoothstep(0.55, 0.90, h) * smoothstep(0.60, 0.92, ao);
+    alb = clamp(alb * (1.0 + 0.25 * wm), vec3f(0.0), vec3f(1.0));
+    rgh = clamp(rgh - 0.24 * wm, 0.045, 0.98);
+  }
+  if (pat > 1e-4) {
+    let upDot = geo == 1 ? 0.85 : max(N.y, 0.0);
+    let crev = smoothstep(0.56, 0.16, h) * 0.65 + smoothstep(0.86, 0.30, ao) * 0.85;
+    let concav = smoothstep(0.22, 0.85, crev * (0.50 + 0.50 * upDot));
+    let dCoat = pat * 1.65 * concav;
+    alb = km_coat(alb, vec3f(0.65, 0.32, 0.78), vec3f(0.12, 0.28, 0.08), dCoat);
+    rgh = clamp(mix(rgh, 0.88, clamp(dCoat * 0.75, 0.0, 0.85)), 0.045, 0.98);
+  }
+  if (wet > 1e-4) {
+    let wp = clamp(wet * (1.35 - 0.50 * h), 0.0, 1.0);
+    alb = mix(alb, lekner_wet(alb, wp), smoothstep(0.0, 0.35, wp));
+    let pud = smoothstep(h - 0.04, h + 0.04, 0.85 * wet * wet);
+    let flatAmt = max(smoothstep(0.18, 0.92, wp) * 0.55, pud);
+    rgh = clamp(mix(rgh, 0.028, flatAmt), 0.025, 0.98);
+    let nf = mix(n_ts.xy, vec2f(0.0), flatAmt);
+    n_ts = normalize(vec3f(nf, sqrt(max(1.0 - dot(nf, nf), 0.0025))));
+    ao = mix(ao, 1.0 - (1.0 - ao) * 0.65, flatAmt);
+  }
+  rgh = clamp(rgh + u.live.w, 0.025, 0.98);
+
+  let mode = i32(round(u.opts.y));
+  if (mode == 1) { return vec4f(lin_to_srgb(alb), 1.0); }
+  if (mode == 2) { return vec4f(n_ts * 0.5 + 0.5, 1.0); }
+  if (mode == 3) { return vec4f(vec3f(rgh), 1.0); }
+  if (mode == 4) { return vec4f(vec3f(ao), 1.0); }
+  if (mode == 5) { return vec4f(vec3f(h), 1.0); }
+
+  let Nw = normalize(T * n_ts.x + B * n_ts.y + N * n_ts.z);
+  let L = normalize(u.lightDir.xyz);
+  let H = normalize(L + V);
+  let ndl = max(dot(Nw, L), 0.0);
+  let ndv = max(dot(Nw, V), 1e-3);
+  let ndh = max(dot(Nw, H), 0.0);
+  let vdh = max(dot(V, H), 1e-3);
+  let metal = u.rot.w;
+  let F0 = mix(vec3f(0.04), alb, metal);
+  let a = rgh * rgh;
+  let a2 = a * a;
+  let den = ndh * ndh * (a2 - 1.0) + 1.0;
+  let D = a2 / max(3.14159265 * den * den, 1e-5);
+  let k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
+  let G = (ndl / (ndl * (1.0 - k) + k + 1e-4)) * (ndv / (ndv * (1.0 - k) + k + 1e-4));
+  let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+  let spec = min((D * G * F) / max(4.0 * ndl * ndv, 1e-3), vec3f(4.0));
+  let kD = (1.0 - F) * (1.0 - metal);
+
+  let sky = mix(vec3f(0.14, 0.16, 0.22), vec3f(0.32, 0.42, 0.60), Nw.y * 0.5 + 0.5);
+  let refDir = reflect(-V, Nw);
+  let envSpec = mix(vec3f(0.10, 0.12, 0.16), vec3f(0.55, 0.68, 0.90), clamp(refDir.y * 0.5 + 0.5, 0.0, 1.0)) * F * (1.0 - rgh * 0.75);
+  var col = (kD * alb / 3.14159265 + spec) * ndl * 3.1 + alb * sky * (0.45 * ao) + envSpec * (0.45 * ao);
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  return vec4f(lin_to_srgb(col), 1.0);
+}`;
+
+    async function boot() {
+      if (!navigator.gpu) { statusEl.textContent = 'WebGPU not supported in this browser (use Chrome/Edge 113+)'; return; }
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      const requiredFeatures = [];
+      if (adapter.features.has('texture-compression-bc')) requiredFeatures.push('texture-compression-bc');
+      const device = await adapter.requestDevice({ requiredFeatures });
+      const ctx = canvas.getContext('webgpu');
+      const prefFmt = navigator.gpu.getPreferredCanvasFormat();
+      ctx.configure({ device, format: prefFmt, alphaMode: 'opaque' });
+
+      const baker = new Synth6kBaker(device);
+      await baker.ensureReady();
+
+      const manifest = await (await fetch('../datasets/pbr-bench/manifest.json')).json();
+      const matSel = document.getElementById('matSelect');
+      for (const m of manifest.materials) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = `${m.label} (${m.category})`;
+        opt.dataset.srcBytes = m.totalBytes;
+        matSel.appendChild(opt);
+      }
+      matSel.value = 'red_brick';
+
+      const mod = device.createShaderModule({ code: RENDER_WGSL });
+      const pipe = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: { module: mod, entryPoint: 'vs_main' },
+        fragment: { module: mod, entryPoint: 'fs_main', targets: [{ format: prefFmt }] },
+        primitive: { topology: 'triangle-list' },
+      });
+      const samp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
+      const uBuf = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+      let baked = null, bindGroup = null, metalBase = 0;
+      let geoMode = 0, yaw = 0.4, pitch = 0.28, dragging = false, lx = 0, ly = 0;
+
+      canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        yaw += (e.clientX - lx) * 0.008;
+        pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - ly) * 0.008));
+        lx = e.clientX; ly = e.clientY;
+      });
+
+      document.querySelectorAll('#geoBtns button').forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#geoBtns button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          geoMode = idx;
+        });
+      });
+
+      async function rebake() {
+        const id = matSel.value;
+        const prof = document.getElementById('profileSelect').value;
+        const sz = Number(document.getElementById('sizeSelect').value);
+        const fmt = document.getElementById('fmtSelect').value;
+        statusEl.textContent = `Baking ${id} (${prof.toUpperCase()} @ ${sz}x${sz} ${fmt.toUpperCase()})...`;
+        const resp = await fetch(`../presets/${prof}/${id}.s6k`);
+        const bytes = new Uint8Array(await resp.arrayBuffer());
+        const dec = decodeS6k(bytes);
+        metalBase = dec.coreF32[654] || 0;
+
+        const next = await baker.bakeMaterial(bytes, { size: sz, mode: 'auto', format: fmt, generateMips: true });
+        if (baked) baked.destroy();
+        baked = next;
+        bindGroup = device.createBindGroup({
+          layout: pipe.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: { buffer: uBuf } },
+            { binding: 1, resource: samp },
+            { binding: 2, resource: baked.tex0.createView() },
+            { binding: 3, resource: baked.tex1.createView() },
+          ],
+        });
+        const srcB = Number(matSel.selectedOptions[0].dataset.srcBytes || 1);
+        document.getElementById('mBytes').textContent = `${bytes.byteLength.toLocaleString()} B`;
+        document.getElementById('mRatio').textContent = `${Math.round(srcB / bytes.byteLength).toLocaleString()}x`;
+        document.getElementById('mMs').textContent = `${baked.bakeMs.toFixed(1)} ms`;
+        document.getElementById('mVram').textContent = `${baked.residentMiB.toFixed(2)} MiB`;
+        statusEl.textContent = `LIVE: ${id} | ${bytes.byteLength} B -> ${sz}x${sz} ${baked.format0} (${baked.bakeMs.toFixed(1)} ms)`;
+      }
+
+      ['matSelect', 'profileSelect', 'sizeSelect', 'fmtSelect'].forEach((id) => {
+        document.getElementById(id).addEventListener('change', rebake);
+      });
+
+      await rebake();
+
+      function frame(ts) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+
+        const wet = Number(document.getElementById('sWet').value);
+        const pat = Number(document.getElementById('sPat').value);
+        const wear = Number(document.getElementById('sWear').value);
+        const rgh = Number(document.getElementById('sRgh').value);
+        const uvSc = Number(document.getElementById('sUv').value);
+        const az = Number(document.getElementById('sAz').value) * Math.PI / 180;
+        const el = Number(document.getElementById('sEl').value) * Math.PI / 180;
+        const viewMode = Number(document.getElementById('viewSelect').value);
+
+        document.getElementById('vWet').textContent = wet.toFixed(2);
+        document.getElementById('vPat').textContent = pat.toFixed(2);
+        document.getElementById('vWear').textContent = wear.toFixed(2);
+        document.getElementById('vRgh').textContent = (rgh >= 0 ? '+' : '') + rgh.toFixed(2);
+        document.getElementById('vUv').textContent = `${uvSc.toFixed(2)}x`;
+        document.getElementById('vAz').textContent = `${Math.round(az * 180 / Math.PI)}°`;
+        document.getElementById('vEl').textContent = `${Math.round(el * 180 / Math.PI)}°`;
+
+        const lx = Math.cos(el) * Math.cos(az), ly = Math.sin(el), lz = Math.cos(el) * Math.sin(az);
+        const f32 = new Float32Array([
+          0, 0, 2.45, 0,
+          lx, ly, lz, 0,
+          wet, pat, wear, rgh,
+          uvSc, viewMode, geoMode, w / h,
+          yaw, pitch, ts * 0.001, metalBase,
+        ]);
+        device.queue.writeBuffer(uBuf, 0, f32);
+
+        if (bindGroup) {
+          const enc = device.createCommandEncoder();
+          const pass = enc.beginRenderPass({
+            colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: 0.05, g: 0.06, b: 0.09, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+          });
+          pass.setPipeline(pipe);
+          pass.setBindGroup(0, bindGroup);
+          pass.draw(3);
+          pass.end();
+          device.queue.submit([enc.finish()]);
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    boot().catch((e) => { statusEl.textContent = `Error: ${e.message}`; console.error(e); });
+  </script>
+</body>
+</html>

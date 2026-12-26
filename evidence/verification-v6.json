@@ -1,0 +1,2314 @@
+{
+  "timestamp": "2026-12-25T00:21:38.026Z",
+  "supportsBC": true,
+  "size": 1024,
+  "materials": [
+    {
+      "id": "ornate_mosaic",
+      "suite": "v5-torture",
+      "category": "masonry",
+      "label": "Ornate Glazed Azulejo Ceramic Mosaic",
+      "borderMode": "wrap",
+      "sourceBytes": 24136790,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 36.89,
+        "msSsim": 0.9994
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5290,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 4562.7,
+          "decodeMs": 0.87,
+          "bake1kBc7Ms": 44.45,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 52.67,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 7.31,
+          "relitPsnrDb": 7.96,
+          "relitPsnrPerLight": [
+            7.9,
+            8.02,
+            8.01,
+            7.9
+          ],
+          "msSsim": 0.0913,
+          "vggLpips": 0.6706,
+          "vggL1": 1.2851,
+          "deltaEMean": 28.1,
+          "deltaEP95": 65.6,
+          "relitDeltaEMean": 24.97,
+          "normalAngMeanDeg": 5.58,
+          "normalAngP95Deg": 23.87,
+          "albedoMae": 0.2925,
+          "roughnessMae": 0.064,
+          "aoMae": 0.0099,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.841,
+          "maxMod4Beat": 3.201,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 133498,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 180.8,
+          "decodeMs": 7.38,
+          "bake1kBc7Ms": 27.47,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "gridG1": [
+            240,
+            240,
+            8,
+            3
+          ],
+          "gltfMeta": {
+            "bakeMs": 36.66,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 27.49,
+          "relitPsnrDb": 27.18,
+          "relitPsnrPerLight": [
+            26.37,
+            27.57,
+            27.54,
+            27.23
+          ],
+          "msSsim": 0.9937,
+          "vggLpips": 0.0151,
+          "vggL1": 0.1247,
+          "deltaEMean": 2,
+          "deltaEP95": 8.42,
+          "relitDeltaEMean": 1.75,
+          "normalAngMeanDeg": 1.47,
+          "normalAngP95Deg": 4.17,
+          "albedoMae": 0.022,
+          "roughnessMae": 0.006,
+          "aoMae": 0.0031,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 127,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 4.664,
+          "maxMod4Beat": 3.159,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 500424,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 48.2,
+          "decodeMs": 14.65,
+          "bake1kBc7Ms": 19.19,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            336,
+            336,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 142.88,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 31.99,
+          "relitPsnrDb": 32.09,
+          "relitPsnrPerLight": [
+            31.32,
+            32.5,
+            32.4,
+            32.16
+          ],
+          "msSsim": 0.9982,
+          "vggLpips": 0.0019,
+          "vggL1": 0.0445,
+          "deltaEMean": 1.16,
+          "deltaEP95": 4.71,
+          "relitDeltaEMean": 0.96,
+          "normalAngMeanDeg": 0.98,
+          "normalAngP95Deg": 3.24,
+          "albedoMae": 0.0129,
+          "roughnessMae": 0.0048,
+          "aoMae": 0.0027,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 19,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 4.484,
+          "maxMod4Beat": 3.045,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "tartan_plaid",
+      "suite": "v5-torture",
+      "category": "fabric",
+      "label": "Multi-Harmonic Scottish Tartan Plaid",
+      "borderMode": "wrap",
+      "sourceBytes": 56062144,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 35.58,
+        "msSsim": 0.9917
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5303,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 10571.8,
+          "decodeMs": 0.63,
+          "bake1kBc7Ms": 45.98,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 59.28,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 10.04,
+          "relitPsnrDb": 10.63,
+          "relitPsnrPerLight": [
+            10.47,
+            10.67,
+            10.74,
+            10.63
+          ],
+          "msSsim": 0.1783,
+          "vggLpips": 0.5716,
+          "vggL1": 0.8621,
+          "deltaEMean": 17.86,
+          "deltaEP95": 61.27,
+          "relitDeltaEMean": 18.73,
+          "normalAngMeanDeg": 17.87,
+          "normalAngP95Deg": 35.93,
+          "albedoMae": 0.1887,
+          "roughnessMae": 0.0456,
+          "aoMae": 0.0417,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 1,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 4.135,
+          "maxMod4Beat": 3.401,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 146339,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 383.1,
+          "decodeMs": 6.94,
+          "bake1kBc7Ms": 27.62,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "gridG1": [
+            224,
+            224,
+            8,
+            3
+          ],
+          "gltfMeta": {
+            "bakeMs": 36.72,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 28.6,
+          "relitPsnrDb": 28.5,
+          "relitPsnrPerLight": [
+            28.72,
+            28.34,
+            28.23,
+            28.7
+          ],
+          "msSsim": 0.9582,
+          "vggLpips": 0.0504,
+          "vggL1": 0.1644,
+          "deltaEMean": 2.09,
+          "deltaEP95": 6.63,
+          "relitDeltaEMean": 2.3,
+          "normalAngMeanDeg": 7.64,
+          "normalAngP95Deg": 15.96,
+          "albedoMae": 0.0215,
+          "roughnessMae": 0.0247,
+          "aoMae": 0.0217,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.239,
+          "maxMod4Beat": 2.272,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 842842,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 66.5,
+          "decodeMs": 19.81,
+          "bake1kBc7Ms": 19.76,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            96,
+            96,
+            16,
+            7
+          ],
+          "gridG1": [
+            384,
+            384,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 79.38,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 32.31,
+          "relitPsnrDb": 32.82,
+          "relitPsnrPerLight": [
+            32.83,
+            32.98,
+            32.82,
+            32.64
+          ],
+          "msSsim": 0.98,
+          "vggLpips": 0.0204,
+          "vggL1": 0.0967,
+          "deltaEMean": 1.43,
+          "deltaEP95": 4.4,
+          "relitDeltaEMean": 1.55,
+          "normalAngMeanDeg": 4.1,
+          "normalAngP95Deg": 8.12,
+          "albedoMae": 0.015,
+          "roughnessMae": 0.0132,
+          "aoMae": 0.0122,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.836,
+          "maxMod4Beat": 2.086,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "chainlink_fence",
+      "suite": "v5-torture",
+      "category": "cutout",
+      "label": "Woven Steel Chain-Link & Grate Fence",
+      "borderMode": "wrap",
+      "sourceBytes": 31871815,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 36.48,
+        "msSsim": 0.9912
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5252,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 6068.5,
+          "decodeMs": 0.62,
+          "bake1kBc7Ms": 43.64,
+          "channelMask": "0x05",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 59.14,
+            "residentMiB": 5.333,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 21.51,
+          "relitPsnrDb": 13.99,
+          "relitPsnrPerLight": [
+            13.29,
+            13.69,
+            14.73,
+            14.24
+          ],
+          "msSsim": 0.3121,
+          "vggLpips": 0.5581,
+          "vggL1": 0.4722,
+          "deltaEMean": 5.56,
+          "deltaEP95": 13.45,
+          "relitDeltaEMean": 12.34,
+          "normalAngMeanDeg": 50.14,
+          "normalAngP95Deg": 94.44,
+          "albedoMae": 0.0673,
+          "roughnessMae": 0.1216,
+          "aoMae": 0.0064,
+          "metallicMae": 0.0044,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 242,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.727,
+          "maxMod4Beat": 3.007,
+          "v6Channels": {
+            "opacity": {
+              "cutoutIoU": 0.2447,
+              "c0Gt": 0.3681,
+              "c0Syn": 0.3675,
+              "mip0CoverageErr": 0.0006,
+              "maxMip0To5Drift": 0.0036,
+              "maxMip0To6Drift": 0.0198,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3675
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3663
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3681
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3671
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3711
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3682
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.3477
+                }
+              ]
+            }
+          }
+        },
+        "blueprint": {
+          "fileBytes": 95262,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 334.6,
+          "decodeMs": 4.26,
+          "bake1kBc7Ms": 27.78,
+          "channelMask": "0x05",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 39.03,
+            "residentMiB": 5.333,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 30.36,
+          "relitPsnrDb": 30.09,
+          "relitPsnrPerLight": [
+            30.72,
+            29.81,
+            29.69,
+            30.13
+          ],
+          "msSsim": 0.9841,
+          "vggLpips": 0.055,
+          "vggL1": 0.1268,
+          "deltaEMean": 1.9,
+          "deltaEP95": 4.76,
+          "relitDeltaEMean": 1.01,
+          "normalAngMeanDeg": 5.8,
+          "normalAngP95Deg": 17.2,
+          "albedoMae": 0.0229,
+          "roughnessMae": 0.0368,
+          "aoMae": 0.0039,
+          "metallicMae": 0.0032,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 4146,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.702,
+          "maxMod4Beat": 2.258,
+          "v6Channels": {
+            "opacity": {
+              "cutoutIoU": 0.9895,
+              "c0Gt": 0.3681,
+              "c0Syn": 0.3659,
+              "mip0CoverageErr": 0.0022,
+              "maxMip0To5Drift": 0.0086,
+              "maxMip0To6Drift": 0.3268,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3659
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3573
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3665
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3677
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3577
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3594
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.0391
+                }
+              ]
+            }
+          }
+        },
+        "ntc": {
+          "fileBytes": 404607,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 78.8,
+          "decodeMs": 12.64,
+          "bake1kBc7Ms": 18.98,
+          "channelMask": "0x05",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            320,
+            320,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 37.1,
+            "residentMiB": 5.333,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 32.53,
+          "relitPsnrDb": 32.96,
+          "relitPsnrPerLight": [
+            33.64,
+            32.78,
+            32.53,
+            32.88
+          ],
+          "msSsim": 0.9928,
+          "vggLpips": 0.0245,
+          "vggL1": 0.0814,
+          "deltaEMean": 1.49,
+          "deltaEP95": 3.78,
+          "relitDeltaEMean": 0.72,
+          "normalAngMeanDeg": 3.75,
+          "normalAngP95Deg": 10.96,
+          "albedoMae": 0.0179,
+          "roughnessMae": 0.0264,
+          "aoMae": 0.0037,
+          "metallicMae": 0.0031,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 1335,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.739,
+          "maxMod4Beat": 2.366,
+          "v6Channels": {
+            "opacity": {
+              "cutoutIoU": 0.9935,
+              "c0Gt": 0.3681,
+              "c0Syn": 0.3659,
+              "mip0CoverageErr": 0.0022,
+              "maxMip0To5Drift": 0.0085,
+              "maxMip0To6Drift": 0.0925,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3659
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3582
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3656
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3667
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3574
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3613
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.2734
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "molten_lava",
+      "suite": "v5-torture",
+      "category": "emissive",
+      "label": "Glowing Volcanic Basalt & Magma",
+      "borderMode": "wrap",
+      "sourceBytes": 77662689,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 39.52,
+        "msSsim": 0.9926
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5314,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 14614.7,
+          "decodeMs": 0.69,
+          "bake1kBc7Ms": 44.91,
+          "channelMask": "0x08",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 57.02,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 20.13,
+          "relitPsnrDb": 12.15,
+          "relitPsnrPerLight": [
+            11.83,
+            12.93,
+            11.53,
+            12.32
+          ],
+          "msSsim": 0.3874,
+          "vggLpips": 0.6204,
+          "vggL1": 0.6017,
+          "deltaEMean": 6.61,
+          "deltaEP95": 18.42,
+          "relitDeltaEMean": 18.68,
+          "normalAngMeanDeg": 29.54,
+          "normalAngP95Deg": 61.22,
+          "albedoMae": 0.0618,
+          "roughnessMae": 0.0186,
+          "aoMae": 0.0024,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 4742,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.136,
+          "maxMod4Beat": 2.358,
+          "v6Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "coldCrustMeanLeak": 0.0415727,
+              "coldCrustP95Leak": 0.28144,
+              "coldCrustMaxAllMean": 0.0431455,
+              "emissivePsnrDb": 18.49,
+              "dualExposureDarkPsnr": 22.96,
+              "dualExposureDarkSwd": 0.176
+            }
+          }
+        },
+        "blueprint": {
+          "fileBytes": 129206,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 601.1,
+          "decodeMs": 4.5,
+          "bake1kBc7Ms": 27,
+          "channelMask": "0x08",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 38.41,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 28.69,
+          "relitPsnrDb": 19.52,
+          "relitPsnrPerLight": [
+            17.11,
+            21.79,
+            19.11,
+            20.08
+          ],
+          "msSsim": 0.8782,
+          "vggLpips": 0.1758,
+          "vggL1": 0.2455,
+          "deltaEMean": 2.74,
+          "deltaEP95": 6.73,
+          "relitDeltaEMean": 9.08,
+          "normalAngMeanDeg": 9.53,
+          "normalAngP95Deg": 20.3,
+          "albedoMae": 0.0262,
+          "roughnessMae": 0.0058,
+          "aoMae": 0.0013,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 42,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.04,
+          "maxMod4Beat": 2.731,
+          "v6Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "coldCrustMeanLeak": 6.36595e-7,
+              "coldCrustP95Leak": 0,
+              "coldCrustMaxAllMean": 0.0000262108,
+              "emissivePsnrDb": 28.55,
+              "dualExposureDarkPsnr": 32.77,
+              "dualExposureDarkSwd": 0.0536
+            }
+          }
+        },
+        "ntc": {
+          "fileBytes": 1213245,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 64,
+          "decodeMs": 28.28,
+          "bake1kBc7Ms": 19.73,
+          "channelMask": "0x08",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            112,
+            112,
+            16,
+            7
+          ],
+          "gridG1": [
+            448,
+            448,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 31.42,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 33.13,
+          "relitPsnrDb": 23.72,
+          "relitPsnrPerLight": [
+            21.27,
+            26.36,
+            23.22,
+            24.03
+          ],
+          "msSsim": 0.9684,
+          "vggLpips": 0.0338,
+          "vggL1": 0.099,
+          "deltaEMean": 1.71,
+          "deltaEP95": 4.05,
+          "relitDeltaEMean": 5.4,
+          "normalAngMeanDeg": 5.58,
+          "normalAngP95Deg": 11.83,
+          "albedoMae": 0.0168,
+          "roughnessMae": 0.0035,
+          "aoMae": 0.0012,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 53,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.274,
+          "maxMod4Beat": 1.686,
+          "v6Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "coldCrustMeanLeak": 1.12863e-7,
+              "coldCrustP95Leak": 0,
+              "coldCrustMaxAllMean": 0.00000322112,
+              "emissivePsnrDb": 34.08,
+              "dualExposureDarkPsnr": 39.8,
+              "dualExposureDarkSwd": 0.0408
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "brushed_steel",
+      "suite": "v5-torture",
+      "category": "metal",
+      "label": "Directional Brushed Stainless Steel",
+      "borderMode": "wrap",
+      "sourceBytes": 34982224,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 51.89,
+        "msSsim": 0.9989
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5291,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 6611.6,
+          "decodeMs": 0.59,
+          "bake1kBc7Ms": 46.17,
+          "channelMask": "0x21",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 58.53,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true
+          },
+          "albedoPsnrDb": 30.4,
+          "relitPsnrDb": 23.05,
+          "relitPsnrPerLight": [
+            11.08,
+            18.49,
+            32.73,
+            29.9
+          ],
+          "msSsim": 0.7804,
+          "vggLpips": 0.2989,
+          "vggL1": 0.2058,
+          "deltaEMean": 2.03,
+          "deltaEP95": 4.93,
+          "relitDeltaEMean": 19,
+          "normalAngMeanDeg": 3.63,
+          "normalAngP95Deg": 8.56,
+          "albedoMae": 0.0241,
+          "roughnessMae": 0.0475,
+          "aoMae": 0.0055,
+          "metallicMae": 0.0034,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.142,
+          "maxMod4Beat": 3.876,
+          "v6Channels": {
+            "anisotropy": {
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "doubleAngleMae": 0.0242,
+              "doubleAngleSwd": 0.164,
+              "orthoAz0Psnr": 18.49,
+              "orthoAz90Psnr": 32.73,
+              "orthoRelitPsnr": 25.61,
+              "orthoRelitSwd": 0.456
+            }
+          }
+        },
+        "blueprint": {
+          "fileBytes": 102972,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 339.7,
+          "decodeMs": 4.15,
+          "bake1kBc7Ms": 26.56,
+          "channelMask": "0x21",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 40.19,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true
+          },
+          "albedoPsnrDb": 39.67,
+          "relitPsnrDb": 33.97,
+          "relitPsnrPerLight": [
+            23.13,
+            29.86,
+            41.65,
+            41.26
+          ],
+          "msSsim": 0.9844,
+          "vggLpips": 0.0413,
+          "vggL1": 0.07,
+          "deltaEMean": 0.71,
+          "deltaEP95": 1.68,
+          "relitDeltaEMean": 4.27,
+          "normalAngMeanDeg": 0.83,
+          "normalAngP95Deg": 1.85,
+          "albedoMae": 0.0081,
+          "roughnessMae": 0.0162,
+          "aoMae": 0.0032,
+          "metallicMae": 0.0029,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 2.098,
+          "maxMod4Beat": 4.787,
+          "v6Channels": {
+            "anisotropy": {
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "doubleAngleMae": 0.0126,
+              "doubleAngleSwd": 0.2153,
+              "orthoAz0Psnr": 29.86,
+              "orthoAz90Psnr": 41.65,
+              "orthoRelitPsnr": 35.75,
+              "orthoRelitSwd": 0.1095
+            }
+          }
+        },
+        "ntc": {
+          "fileBytes": 382639,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 91.4,
+          "decodeMs": 10.95,
+          "bake1kBc7Ms": 19.23,
+          "channelMask": "0x21",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            320,
+            320,
+            8,
+            5
+          ],
+          "gltfMeta": {
+            "bakeMs": 63.11,
+            "residentMiB": 6.667,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true
+          },
+          "albedoPsnrDb": 46.91,
+          "relitPsnrDb": 39.07,
+          "relitPsnrPerLight": [
+            28.75,
+            34.42,
+            47.64,
+            45.45
+          ],
+          "msSsim": 0.9969,
+          "vggLpips": 0.008,
+          "vggL1": 0.0303,
+          "deltaEMean": 0.32,
+          "deltaEP95": 0.67,
+          "relitDeltaEMean": 2.18,
+          "normalAngMeanDeg": 0.53,
+          "normalAngP95Deg": 1.01,
+          "albedoMae": 0.0032,
+          "roughnessMae": 0.0077,
+          "aoMae": 0.0028,
+          "metallicMae": 0.0027,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.984,
+          "maxMod4Beat": 4.499,
+          "v6Channels": {
+            "anisotropy": {
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "doubleAngleMae": 0.0078,
+              "doubleAngleSwd": 0.08,
+              "orthoAz0Psnr": 34.42,
+              "orthoAz90Psnr": 47.64,
+              "orthoRelitPsnr": 41.03,
+              "orthoRelitSwd": 0.0557
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "red_brick",
+      "suite": "v4-core",
+      "category": "masonry",
+      "label": "Red Castle Brick Wall",
+      "borderMode": "wrap",
+      "sourceBytes": 29094658,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 38.65,
+        "msSsim": 0.9971
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5322,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 5466.9,
+          "decodeMs": 0.65,
+          "bake1kBc7Ms": 44.83,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 56.79,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 14.53,
+          "relitPsnrDb": 11.83,
+          "relitPsnrPerLight": [
+            11.87,
+            12.78,
+            11.19,
+            11.51
+          ],
+          "msSsim": 0.1078,
+          "vggLpips": 0.7001,
+          "vggL1": 0.7011,
+          "deltaEMean": 13.76,
+          "deltaEP95": 33.65,
+          "relitDeltaEMean": 19.24,
+          "normalAngMeanDeg": 34.55,
+          "normalAngP95Deg": 78.52,
+          "albedoMae": 0.1468,
+          "roughnessMae": 0.02,
+          "aoMae": 0.2759,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 11547,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.66,
+          "maxMod4Beat": 2.223,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 154242,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 188.6,
+          "decodeMs": 6.03,
+          "bake1kBc7Ms": 26.89,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "gridG1": [
+            192,
+            192,
+            8,
+            3
+          ],
+          "gltfMeta": {
+            "bakeMs": 36.88,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 25.44,
+          "relitPsnrDb": 22.32,
+          "relitPsnrPerLight": [
+            22.8,
+            22.33,
+            21.89,
+            22.27
+          ],
+          "msSsim": 0.9174,
+          "vggLpips": 0.135,
+          "vggL1": 0.2623,
+          "deltaEMean": 3.77,
+          "deltaEP95": 9.48,
+          "relitDeltaEMean": 5.14,
+          "normalAngMeanDeg": 10.75,
+          "normalAngP95Deg": 24.6,
+          "albedoMae": 0.0408,
+          "roughnessMae": 0.0083,
+          "aoMae": 0.0529,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 3214,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.926,
+          "maxMod4Beat": 2.456,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 1375337,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 21.2,
+          "decodeMs": 34.23,
+          "bake1kBc7Ms": 20.16,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            112,
+            112,
+            16,
+            7
+          ],
+          "gridG1": [
+            512,
+            512,
+            8,
+            5
+          ],
+          "gltfMeta": {
+            "bakeMs": 133.5,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 31.29,
+          "relitPsnrDb": 28.9,
+          "relitPsnrPerLight": [
+            29.05,
+            28.62,
+            28.84,
+            29.1
+          ],
+          "msSsim": 0.9898,
+          "vggLpips": 0.0101,
+          "vggL1": 0.069,
+          "deltaEMean": 1.89,
+          "deltaEP95": 4.75,
+          "relitDeltaEMean": 2.48,
+          "normalAngMeanDeg": 5.6,
+          "normalAngP95Deg": 13.19,
+          "albedoMae": 0.0203,
+          "roughnessMae": 0.0062,
+          "aoMae": 0.029,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 6700,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.822,
+          "maxMod4Beat": 2.086,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "veined_marble",
+      "suite": "v4-core",
+      "category": "mineral",
+      "label": "Polished Veined Marble",
+      "borderMode": "wrap",
+      "sourceBytes": 7301089,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 51.12,
+        "msSsim": 0.9989
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5300,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 1377.6,
+          "decodeMs": 0.59,
+          "bake1kBc7Ms": 43.46,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 55.04,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 27.83,
+          "relitPsnrDb": 27.79,
+          "relitPsnrPerLight": [
+            28.98,
+            27.38,
+            27.3,
+            27.51
+          ],
+          "msSsim": 0.7498,
+          "vggLpips": 0.4378,
+          "vggL1": 0.2672,
+          "deltaEMean": 2.4,
+          "deltaEP95": 6.76,
+          "relitDeltaEMean": 1.68,
+          "normalAngMeanDeg": 0.77,
+          "normalAngP95Deg": 1.85,
+          "albedoMae": 0.0284,
+          "roughnessMae": 0.0138,
+          "aoMae": 0.0124,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.411,
+          "maxMod4Beat": 3.912,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 79342,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 92,
+          "decodeMs": 4.32,
+          "bake1kBc7Ms": 26.41,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 98.47,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 36.95,
+          "relitPsnrDb": 36.98,
+          "relitPsnrPerLight": [
+            38.46,
+            36.43,
+            36.42,
+            36.6
+          ],
+          "msSsim": 0.9694,
+          "vggLpips": 0.1622,
+          "vggL1": 0.1374,
+          "deltaEMean": 0.77,
+          "deltaEP95": 2.27,
+          "relitDeltaEMean": 0.56,
+          "normalAngMeanDeg": 0.34,
+          "normalAngP95Deg": 0.9,
+          "albedoMae": 0.0089,
+          "roughnessMae": 0.0041,
+          "aoMae": 0.0054,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 9.287,
+          "maxMod4Beat": 2.608,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 343950,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 21.2,
+          "decodeMs": 12.78,
+          "bake1kBc7Ms": 19.35,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            320,
+            320,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 84.63,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 38.82,
+          "relitPsnrDb": 38.81,
+          "relitPsnrPerLight": [
+            40.37,
+            38.25,
+            38.23,
+            38.4
+          ],
+          "msSsim": 0.9871,
+          "vggLpips": 0.0489,
+          "vggL1": 0.073,
+          "deltaEMean": 0.63,
+          "deltaEP95": 1.85,
+          "relitDeltaEMean": 0.47,
+          "normalAngMeanDeg": 0.28,
+          "normalAngP95Deg": 0.64,
+          "albedoMae": 0.0073,
+          "roughnessMae": 0.0035,
+          "aoMae": 0.0047,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 8.557,
+          "maxMod4Beat": 3.447,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "metal_plate",
+      "suite": "v4-core",
+      "category": "metal",
+      "label": "Painted Scratched Metal",
+      "borderMode": "wrap",
+      "sourceBytes": 16373319,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 51.47,
+        "msSsim": 0.9987
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5323,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 3076,
+          "decodeMs": 0.61,
+          "bake1kBc7Ms": 44.14,
+          "channelMask": "0x01",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 52.8,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 29.5,
+          "relitPsnrDb": 27.11,
+          "relitPsnrPerLight": [
+            20.55,
+            29.31,
+            29.94,
+            28.64
+          ],
+          "msSsim": 0.8828,
+          "vggLpips": 0.335,
+          "vggL1": 0.209,
+          "deltaEMean": 2.41,
+          "deltaEP95": 5.82,
+          "relitDeltaEMean": 6.72,
+          "normalAngMeanDeg": 1.12,
+          "normalAngP95Deg": 2.73,
+          "albedoMae": 0.0251,
+          "roughnessMae": 0.0418,
+          "aoMae": 0.0049,
+          "metallicMae": 0.0311,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.6,
+          "maxMod4Beat": 3.579,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 75980,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 215.5,
+          "decodeMs": 4.45,
+          "bake1kBc7Ms": 25.99,
+          "channelMask": "0x01",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 36.73,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 41.64,
+          "relitPsnrDb": 37.29,
+          "relitPsnrPerLight": [
+            29.16,
+            39.75,
+            40.71,
+            39.53
+          ],
+          "msSsim": 0.9872,
+          "vggLpips": 0.071,
+          "vggL1": 0.0848,
+          "deltaEMean": 0.5,
+          "deltaEP95": 1.22,
+          "relitDeltaEMean": 2.17,
+          "normalAngMeanDeg": 0.52,
+          "normalAngP95Deg": 1.27,
+          "albedoMae": 0.0048,
+          "roughnessMae": 0.007,
+          "aoMae": 0.0024,
+          "metallicMae": 0.0084,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.89,
+          "maxMod4Beat": 2.295,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 330016,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 49.6,
+          "decodeMs": 12.98,
+          "bake1kBc7Ms": 19.51,
+          "channelMask": "0x01",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            320,
+            320,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 96.88,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 43.99,
+          "relitPsnrDb": 38.86,
+          "relitPsnrPerLight": [
+            30.43,
+            41.62,
+            42.26,
+            41.12
+          ],
+          "msSsim": 0.9945,
+          "vggLpips": 0.0195,
+          "vggL1": 0.0441,
+          "deltaEMean": 0.4,
+          "deltaEP95": 0.97,
+          "relitDeltaEMean": 1.91,
+          "normalAngMeanDeg": 0.44,
+          "normalAngP95Deg": 1,
+          "albedoMae": 0.0037,
+          "roughnessMae": 0.0053,
+          "aoMae": 0.0021,
+          "metallicMae": 0.0065,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.702,
+          "maxMod4Beat": 2.187,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "pebbles",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Dry River Pebbles",
+      "borderMode": "wrap",
+      "sourceBytes": 38392286,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 44.74,
+        "msSsim": 0.9988
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5355,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 7169.4,
+          "decodeMs": 0.62,
+          "bake1kBc7Ms": 46.44,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 56.81,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 14.31,
+          "relitPsnrDb": 11.28,
+          "relitPsnrPerLight": [
+            11.43,
+            11.25,
+            11.27,
+            11.18
+          ],
+          "msSsim": 0.1871,
+          "vggLpips": 0.681,
+          "vggL1": 0.5791,
+          "deltaEMean": 14.46,
+          "deltaEP95": 33.44,
+          "relitDeltaEMean": 19.96,
+          "normalAngMeanDeg": 44.32,
+          "normalAngP95Deg": 86.03,
+          "albedoMae": 0.1553,
+          "roughnessMae": 0.0576,
+          "aoMae": 0.2735,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 4835,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.938,
+          "maxMod4Beat": 2.273,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 129020,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 297.6,
+          "decodeMs": 4.97,
+          "bake1kBc7Ms": 26.26,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            48,
+            48,
+            16,
+            5
+          ],
+          "gridG1": [
+            160,
+            160,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 101.95,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 27.62,
+          "relitPsnrDb": 24.69,
+          "relitPsnrPerLight": [
+            24.58,
+            24.88,
+            24.7,
+            24.62
+          ],
+          "msSsim": 0.9287,
+          "vggLpips": 0.1718,
+          "vggL1": 0.2544,
+          "deltaEMean": 2.77,
+          "deltaEP95": 7.73,
+          "relitDeltaEMean": 3.89,
+          "normalAngMeanDeg": 8.99,
+          "normalAngP95Deg": 25.81,
+          "albedoMae": 0.0303,
+          "roughnessMae": 0.0164,
+          "aoMae": 0.0473,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 4072,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.356,
+          "maxMod4Beat": 2.244,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 1139085,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 33.7,
+          "decodeMs": 28.3,
+          "bake1kBc7Ms": 19.61,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            112,
+            112,
+            16,
+            7
+          ],
+          "gridG1": [
+            448,
+            448,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 111.14,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 33.64,
+          "relitPsnrDb": 30.48,
+          "relitPsnrPerLight": [
+            30.19,
+            30.83,
+            30.49,
+            30.39
+          ],
+          "msSsim": 0.9913,
+          "vggLpips": 0.0123,
+          "vggL1": 0.0603,
+          "deltaEMean": 1.36,
+          "deltaEP95": 3.87,
+          "relitDeltaEMean": 2,
+          "normalAngMeanDeg": 4.81,
+          "normalAngP95Deg": 14.13,
+          "albedoMae": 0.0148,
+          "roughnessMae": 0.0104,
+          "aoMae": 0.0226,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 4569,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.245,
+          "maxMod4Beat": 2.154,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "palm_bark",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Fibrous Palm Bark",
+      "borderMode": "wrap",
+      "sourceBytes": 80057580,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 43.85,
+        "msSsim": 0.9994
+      },
+      "tiers": {
+        "classic": {
+          "fileBytes": 5354,
+          "capBytes": 6144,
+          "underCap": true,
+          "compressionRatio": 14952.9,
+          "decodeMs": 0.67,
+          "bake1kBc7Ms": 48.46,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": null,
+          "gridG1": null,
+          "gltfMeta": {
+            "bakeMs": 55.7,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 14.3,
+          "relitPsnrDb": 13.88,
+          "relitPsnrPerLight": [
+            14.11,
+            13.62,
+            13.87,
+            13.93
+          ],
+          "msSsim": 0.1243,
+          "vggLpips": 0.6182,
+          "vggL1": 0.5845,
+          "deltaEMean": 12.86,
+          "deltaEP95": 32,
+          "relitDeltaEMean": 12.13,
+          "normalAngMeanDeg": 7.64,
+          "normalAngP95Deg": 16.23,
+          "albedoMae": 0.153,
+          "roughnessMae": 0.0742,
+          "aoMae": 0.035,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 1.03,
+          "maxMod4Beat": 2.788,
+          "v6Channels": {}
+        },
+        "blueprint": {
+          "fileBytes": 132212,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 605.5,
+          "decodeMs": 7.19,
+          "bake1kBc7Ms": 26.52,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": true,
+          "gridG0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "gridG1": [
+            224,
+            224,
+            8,
+            3
+          ],
+          "gltfMeta": {
+            "bakeMs": 37.08,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 25.83,
+          "relitPsnrDb": 25.13,
+          "relitPsnrPerLight": [
+            25.65,
+            24.81,
+            24.96,
+            25.07
+          ],
+          "msSsim": 0.9305,
+          "vggLpips": 0.1167,
+          "vggL1": 0.1897,
+          "deltaEMean": 3.34,
+          "deltaEP95": 8.53,
+          "relitDeltaEMean": 3.1,
+          "normalAngMeanDeg": 3.89,
+          "normalAngP95Deg": 9.31,
+          "albedoMae": 0.0396,
+          "roughnessMae": 0.0189,
+          "aoMae": 0.0173,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 2.063,
+          "maxMod4Beat": 4.082,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 535457,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 149.5,
+          "decodeMs": 13.47,
+          "bake1kBc7Ms": 19.54,
+          "channelMask": "0x00",
+          "borderClamp": false,
+          "hasFineNca": false,
+          "gridG0": [
+            80,
+            80,
+            16,
+            6
+          ],
+          "gridG1": [
+            304,
+            304,
+            8,
+            6
+          ],
+          "gltfMeta": {
+            "bakeMs": 93.31,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 29.6,
+          "relitPsnrDb": 28.71,
+          "relitPsnrPerLight": [
+            29.34,
+            28.62,
+            28.42,
+            28.47
+          ],
+          "msSsim": 0.988,
+          "vggLpips": 0.0186,
+          "vggL1": 0.0742,
+          "deltaEMean": 2.09,
+          "deltaEP95": 5.72,
+          "relitDeltaEMean": 1.95,
+          "normalAngMeanDeg": 3.22,
+          "normalAngP95Deg": 7.66,
+          "albedoMae": 0.0245,
+          "roughnessMae": 0.0118,
+          "aoMae": 0.016,
+          "metallicMae": null,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 2.206,
+          "maxMod4Beat": 4.009,
+          "v6Channels": {}
+        }
+      }
+    },
+    {
+      "id": "danger_sign",
+      "suite": "v6-hero",
+      "category": "metal",
+      "label": "Weathered Painted Metal Danger Sign (4K Typography)",
+      "borderMode": "clamp",
+      "sourceBytes": 65934315,
+      "sourceBc7Ceiling": {
+        "albedoPsnrDb": 40.85,
+        "msSsim": 0.9983
+      },
+      "tiers": {
+        "blueprint": {
+          "fileBytes": 149901,
+          "capBytes": 163840,
+          "underCap": true,
+          "compressionRatio": 439.9,
+          "decodeMs": 6.98,
+          "bake1kBc7Ms": 25.88,
+          "channelMask": "0x01",
+          "borderClamp": true,
+          "hasFineNca": true,
+          "gridG0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "gridG1": [
+            224,
+            224,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 120.23,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 26.21,
+          "relitPsnrDb": 24.92,
+          "relitPsnrPerLight": [
+            20.76,
+            26.24,
+            26.26,
+            26.41
+          ],
+          "msSsim": 0.9515,
+          "vggLpips": 0.0832,
+          "vggL1": 0.2264,
+          "deltaEMean": 2.96,
+          "deltaEP95": 8.44,
+          "relitDeltaEMean": 4.1,
+          "normalAngMeanDeg": 6.01,
+          "normalAngP95Deg": 15.06,
+          "albedoMae": 0.0327,
+          "roughnessMae": 0.026,
+          "aoMae": 0.0482,
+          "metallicMae": 0.0084,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 3.385,
+          "maxMod4Beat": 3.291,
+          "v6Channels": {}
+        },
+        "ntc": {
+          "fileBytes": 1525036,
+          "capBytes": 1572864,
+          "underCap": true,
+          "compressionRatio": 43.2,
+          "decodeMs": 46.1,
+          "bake1kBc7Ms": 20.79,
+          "channelMask": "0x01",
+          "borderClamp": true,
+          "hasFineNca": false,
+          "gridG0": [
+            128,
+            128,
+            16,
+            6
+          ],
+          "gridG1": [
+            624,
+            624,
+            8,
+            4
+          ],
+          "gltfMeta": {
+            "bakeMs": 30.11,
+            "residentMiB": 5.333,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 0,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false
+          },
+          "albedoPsnrDb": 33.62,
+          "relitPsnrDb": 31.6,
+          "relitPsnrPerLight": [
+            26.17,
+            33.62,
+            33.47,
+            33.14
+          ],
+          "msSsim": 0.9925,
+          "vggLpips": 0.0133,
+          "vggL1": 0.0859,
+          "deltaEMean": 1.45,
+          "deltaEP95": 4.2,
+          "relitDeltaEMean": 1.99,
+          "normalAngMeanDeg": 2.94,
+          "normalAngP95Deg": 7.05,
+          "albedoMae": 0.0143,
+          "roughnessMae": 0.0162,
+          "aoMae": 0.0262,
+          "metallicMae": 0.006,
+          "normalViolations": 0,
+          "postBc7NxyOvershootPx": 0,
+          "whiteFurnacePass": true,
+          "maxOuterSeamDev": 0.847,
+          "maxMod4Beat": 1.574,
+          "v6Channels": {}
+        }
+      }
+    }
+  ],
+  "tierSummaries": {
+    "classic": {
+      "count": 10,
+      "allUnderCap": true,
+      "medianBytes": 5309,
+      "maxBytes": 5355,
+      "medianDecodeMs": 0.63,
+      "maxDecodeMs": 0.87,
+      "medianBake1kBc7Ms": 44.87,
+      "medianAlbedoPsnrDb": 17.33,
+      "medianRelitPsnrDb": 13.02,
+      "medianMsSsim": 0.2496,
+      "medianVggLpips": 0.5949,
+      "medianNormalAngDeg": 12.76,
+      "medianDeltaE": 9.73,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true
+    },
+    "blueprint": {
+      "count": 11,
+      "allUnderCap": true,
+      "medianBytes": 129206,
+      "maxBytes": 154242,
+      "medianDecodeMs": 4.97,
+      "maxDecodeMs": 7.38,
+      "medianBake1kBc7Ms": 26.56,
+      "medianAlbedoPsnrDb": 28.6,
+      "medianRelitPsnrDb": 27.18,
+      "medianMsSsim": 0.9582,
+      "medianVggLpips": 0.0832,
+      "medianNormalAngDeg": 5.8,
+      "medianDeltaE": 2.09,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true
+    },
+    "ntc": {
+      "count": 11,
+      "allUnderCap": true,
+      "medianBytes": 535457,
+      "maxBytes": 1525036,
+      "medianDecodeMs": 14.65,
+      "maxDecodeMs": 46.1,
+      "medianBake1kBc7Ms": 19.54,
+      "medianAlbedoPsnrDb": 33.13,
+      "medianRelitPsnrDb": 32.09,
+      "medianMsSsim": 0.9913,
+      "medianVggLpips": 0.0186,
+      "medianNormalAngDeg": 3.22,
+      "medianDeltaE": 1.43,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true
+    }
+  },
+  "modeQ4kAudits": [
+    {
+      "id": "ornate_mosaic",
+      "tier": "blueprint",
+      "tiledVsMonoMaxDiffU8": 0,
+      "tiledVsMonoDiffPx": 0,
+      "bake4kBc7Ms": 378.04,
+      "vram4kMiB": 42.667
+    },
+    {
+      "id": "ornate_mosaic",
+      "tier": "ntc",
+      "tiledVsMonoMaxDiffU8": 0,
+      "tiledVsMonoDiffPx": 0,
+      "bake4kBc7Ms": 254.48,
+      "vram4kMiB": 42.667
+    },
+    {
+      "id": "danger_sign",
+      "tier": "ntc",
+      "tiledVsMonoMaxDiffU8": 0,
+      "tiledVsMonoDiffPx": 0,
+      "bake4kBc7Ms": 254.85,
+      "vram4kMiB": 42.667
+    }
+  ],
+  "detailSeedAudit": {
+    "id": "red_brick",
+    "changedPixels": 63458,
+    "changedPct": 6.05,
+    "meanAbsDeltaU8": 0.021,
+    "maxDcShiftU8": 0.0002
+  },
+  "zoom2kManifest": [
+    {
+      "id": "ornate_mosaic",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 399.48
+    },
+    {
+      "id": "ornate_mosaic",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 70.36
+    },
+    {
+      "id": "tartan_plaid",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 97.9
+    },
+    {
+      "id": "tartan_plaid",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 65.84
+    },
+    {
+      "id": "chainlink_fence",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 99.43
+    },
+    {
+      "id": "chainlink_fence",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 67.5
+    },
+    {
+      "id": "red_brick",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 99.62
+    },
+    {
+      "id": "red_brick",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 66.8
+    },
+    {
+      "id": "veined_marble",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 96.02
+    },
+    {
+      "id": "veined_marble",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 64.99
+    },
+    {
+      "id": "brushed_steel",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 98.03
+    },
+    {
+      "id": "brushed_steel",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 68.22
+    },
+    {
+      "id": "danger_sign",
+      "tier": "blueprint",
+      "size": 2048,
+      "bakeMs": 93.66
+    },
+    {
+      "id": "danger_sign",
+      "tier": "ntc",
+      "size": 2048,
+      "bakeMs": 62.26
+    }
+  ],
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 481630448,
+    "steadyMiB": 0,
+    "peakMiB": 459.319,
+    "activeHandles": 0,
+    "allocCount": 869,
+    "destroyCount": 869,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    }
+  }
+}

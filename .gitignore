@@ -1,0 +1,36 @@
+# Dependencies & Python caches
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Raw 4K CC0 training datasets (~1.6 GB, reproducible via `npm run fetch-bench`)
+# Keep only the lightweight CC0 attribution manifests
+datasets/*
+!datasets/pbr-bench/
+datasets/pbr-bench/*
+!datasets/pbr-bench/manifest.json
+!datasets/pbr-bench/v6-hero/
+datasets/pbr-bench/v6-hero/*
+!datasets/pbr-bench/v6-hero/manifest.json
+!datasets/pbr-bench/uw-v6/
+datasets/pbr-bench/uw-v6/*
+!datasets/pbr-bench/uw-v6/manifest.json
+
+# Large uncompressed intermediate training checkpoints & raw tensor dumps
+presets/nca-classic/
+presets/nca-pilot/
+presets/nca-pilot-v31/
+presets/nca-raw/
+presets/ntc-raw/
+*.s6kraw
+
+# Auto-cached torchvision VGG-19 feature weights (keep tiny 38 KiB s6k_meta_prior.pt)
+tools/s6k_vgg19_feat.pt
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

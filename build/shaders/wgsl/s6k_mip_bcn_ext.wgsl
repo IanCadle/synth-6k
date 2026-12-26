@@ -1,0 +1,1542 @@
+struct BcnExtCfg_std140_0
+{
+    @align(16) dims_0 : vec4<u32>,
+    @align(16) meta_0 : vec4<f32>,
+};
+
+@binding(0) @group(0) var<uniform> u_bcn_0 : BcnExtCfg_std140_0;
+@binding(1) @group(0) var src0_0 : texture_2d<f32>;
+
+@binding(2) @group(0) var src1_0 : texture_2d<f32>;
+
+@binding(7) @group(0) var srcExt_0 : texture_2d<f32>;
+
+@binding(3) @group(0) var dst0_0 : texture_storage_2d<rgba8unorm, write>;
+
+@binding(4) @group(0) var dst1_0 : texture_storage_2d<rgba8unorm, write>;
+
+@binding(8) @group(0) var dstExt_0 : texture_storage_2d<rgba8unorm, write>;
+
+@binding(9) @group(0) var<storage, read_write> alphaHist_0 : array<atomic<u32>>;
+
+@binding(10) @group(0) var<storage, read_write> alphaScale_0 : array<vec4<f32>>;
+
+@binding(5) @group(0) var<storage, read_write> bcOut0_0 : array<vec4<u32>>;
+
+@binding(6) @group(0) var<storage, read_write> bcOut1_0 : array<vec4<u32>>;
+
+var<private> W2_F_0 : array<f32, i32(4)> = array<f32, i32(4)>( 0.0f, 21.0f, 43.0f, 64.0f );
+var<private> W4_F_0 : array<f32, i32(16)> = array<f32, i32(16)>( 0.0f, 4.0f, 9.0f, 13.0f, 17.0f, 21.0f, 26.0f, 30.0f, 34.0f, 38.0f, 43.0f, 47.0f, 51.0f, 55.0f, 60.0f, 64.0f );
+fn rsqrt_0( x_0 : f32) -> f32
+{
+    return 1.0f / sqrt(x_0);
+}
+
+fn pick_ch4_0( v_0 : vec4<f32>,  ch_0 : u32) -> f32
+{
+    if(ch_0 == u32(1))
+    {
+        return v_0.y;
+    }
+    if(ch_0 == u32(2))
+    {
+        return v_0.z;
+    }
+    if(ch_0 == u32(3))
+    {
+        return v_0.w;
+    }
+    return v_0.x;
+}
+
+fn s2l_0( s_in_0 : vec3<f32>) -> vec3<f32>
+{
+    var s_0 : vec3<f32> = clamp(s_in_0, vec3<f32>(0.0f, 0.0f, 0.0f), vec3<f32>(1.0f, 1.0f, 1.0f));
+    var hi_0 : vec3<f32> = pow(max((s_0 + vec3<f32>(0.05499999970197678f)) / vec3<f32>(1.0549999475479126f), vec3<f32>(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), vec3<f32>(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f));
+    var lo_0 : vec3<f32> = s_0 / vec3<f32>(12.92000007629394531f);
+    var _S1 : f32;
+    if((s_0.x) <= 0.04044999927282333f)
+    {
+        _S1 = lo_0.x;
+    }
+    else
+    {
+        _S1 = hi_0.x;
+    }
+    var _S2 : f32;
+    if((s_0.y) <= 0.04044999927282333f)
+    {
+        _S2 = lo_0.y;
+    }
+    else
+    {
+        _S2 = hi_0.y;
+    }
+    var _S3 : f32;
+    if((s_0.z) <= 0.04044999927282333f)
+    {
+        _S3 = lo_0.z;
+    }
+    else
+    {
+        _S3 = hi_0.z;
+    }
+    return vec3<f32>(_S1, _S2, _S3);
+}
+
+fn unpack_n_0( xy01_0 : vec2<f32>) -> vec3<f32>
+{
+    var xy_0 : vec2<f32> = xy01_0 * vec2<f32>(2.0f) - vec2<f32>(1.0f);
+    return normalize(vec3<f32>(xy_0.x, xy_0.y, sqrt(max(1.0f - dot(xy_0, xy_0), 0.00999999977648258f))));
+}
+
+fn disk_clamp_0( xy_1 : vec2<f32>) -> vec2<f32>
+{
+    var l_0 : f32 = length(xy_1);
+    var _S4 : vec2<f32>;
+    if(l_0 > 0.95999997854232788f)
+    {
+        _S4 = xy_1 * vec2<f32>((0.95999997854232788f / max(l_0, 1.00000001168609742e-07f)));
+    }
+    else
+    {
+        _S4 = xy_1;
+    }
+    return _S4;
+}
+
+fn set_ch4_0( v_1 : vec4<f32>,  ch_1 : u32,  val_0 : f32) -> vec4<f32>
+{
+    if(ch_1 == u32(0))
+    {
+        return vec4<f32>(val_0, v_1.y, v_1.z, v_1.w);
+    }
+    if(ch_1 == u32(1))
+    {
+        return vec4<f32>(v_1.x, val_0, v_1.z, v_1.w);
+    }
+    if(ch_1 == u32(2))
+    {
+        return vec4<f32>(v_1.x, v_1.y, val_0, v_1.w);
+    }
+    return vec4<f32>(v_1.x, v_1.y, v_1.z, val_0);
+}
+
+fn l2s_0( c_in_0 : vec3<f32>) -> vec3<f32>
+{
+    var c_0 : vec3<f32> = clamp(c_in_0, vec3<f32>(0.0f, 0.0f, 0.0f), vec3<f32>(1.0f, 1.0f, 1.0f));
+    var hi_1 : vec3<f32> = vec3<f32>(1.0549999475479126f) * pow(max(c_0, vec3<f32>(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), vec3<f32>(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - vec3<f32>(0.05499999970197678f);
+    var lo_1 : vec3<f32> = c_0 * vec3<f32>(12.92000007629394531f);
+    var _S5 : f32;
+    if((c_0.x) <= 0.00313080009073019f)
+    {
+        _S5 = lo_1.x;
+    }
+    else
+    {
+        _S5 = hi_1.x;
+    }
+    var _S6 : f32;
+    if((c_0.y) <= 0.00313080009073019f)
+    {
+        _S6 = lo_1.y;
+    }
+    else
+    {
+        _S6 = hi_1.y;
+    }
+    var _S7 : f32;
+    if((c_0.z) <= 0.00313080009073019f)
+    {
+        _S7 = lo_1.z;
+    }
+    else
+    {
+        _S7 = hi_1.z;
+    }
+    return vec3<f32>(_S5, _S6, _S7);
+}
+
+@compute
+@workgroup_size(8, 8, 1)
+fn cs_mip_joint_ext(@builtin(global_invocation_id) gid_0 : vec3<u32>)
+{
+    var dstH_0 : u32 = u_bcn_0.dims_0.y;
+    var _S8 : bool;
+    if((gid_0.x) >= (u_bcn_0.dims_0.x))
+    {
+        _S8 = true;
+    }
+    else
+    {
+        _S8 = (gid_0.y) >= dstH_0;
+    }
+    if(_S8)
+    {
+        return;
+    }
+    var m_0 : vec2<i32> = vec2<i32>(i32(u_bcn_0.dims_0.z) - i32(1), i32(u_bcn_0.dims_0.w) - i32(1));
+    var _S9 : vec2<u32> = gid_0.xy;
+    var _S10 : vec2<i32> = vec2<i32>(_S9 * vec2<u32>(u32(2)));
+    var _S11 : vec3<i32> = vec3<i32>(min(_S10, m_0), i32(0));
+    var a00_0 : vec4<f32> = (textureLoad((src0_0), ((_S11)).xy, ((_S11)).z));
+    var _S12 : vec3<i32> = vec3<i32>(min(_S10 + vec2<i32>(i32(1), i32(0)), m_0), i32(0));
+    var a10_0 : vec4<f32> = (textureLoad((src0_0), ((_S12)).xy, ((_S12)).z));
+    var _S13 : vec3<i32> = vec3<i32>(min(_S10 + vec2<i32>(i32(0), i32(1)), m_0), i32(0));
+    var a01_0 : vec4<f32> = (textureLoad((src0_0), ((_S13)).xy, ((_S13)).z));
+    var _S14 : vec3<i32> = vec3<i32>(min(_S10 + vec2<i32>(i32(1), i32(1)), m_0), i32(0));
+    var a11_0 : vec4<f32> = (textureLoad((src0_0), ((_S14)).xy, ((_S14)).z));
+    var n00_0 : vec4<f32> = (textureLoad((src1_0), ((_S11)).xy, ((_S11)).z));
+    var n10_0 : vec4<f32> = (textureLoad((src1_0), ((_S12)).xy, ((_S12)).z));
+    var n01_0 : vec4<f32> = (textureLoad((src1_0), ((_S13)).xy, ((_S13)).z));
+    var n11_0 : vec4<f32> = (textureLoad((src1_0), ((_S14)).xy, ((_S14)).z));
+    var e00_0 : vec4<f32> = (textureLoad((srcExt_0), ((_S11)).xy, ((_S11)).z));
+    var e10_0 : vec4<f32> = (textureLoad((srcExt_0), ((_S12)).xy, ((_S12)).z));
+    var e01_0 : vec4<f32> = (textureLoad((srcExt_0), ((_S13)).xy, ((_S13)).z));
+    var e11_0 : vec4<f32> = (textureLoad((srcExt_0), ((_S14)).xy, ((_S14)).z));
+    var alphaSlot_0 : i32 = i32(round(u_bcn_0.meta_0.x));
+    var _S15 : bool = alphaSlot_0 >= i32(0);
+    if(_S15)
+    {
+        _S8 = alphaSlot_0 < i32(4);
+    }
+    else
+    {
+        _S8 = false;
+    }
+    var w00_0 : f32;
+    var w10_0 : f32;
+    var w01_0 : f32;
+    var w11_0 : f32;
+    var alphaBox_0 : f32;
+    if(_S8)
+    {
+        var as_0 : u32 = u32(alphaSlot_0);
+        var c00_0 : f32 = pick_ch4_0(e00_0, as_0);
+        var c10_0 : f32 = pick_ch4_0(e10_0, as_0);
+        var c01_0 : f32 = pick_ch4_0(e01_0, as_0);
+        var c11_0 : f32 = pick_ch4_0(e11_0, as_0);
+        var wSum_0 : f32 = c00_0 + c10_0 + c01_0 + c11_0;
+        var _S16 : f32 = 0.25f * wSum_0;
+        if(wSum_0 > 0.00009999999747379f)
+        {
+            var invW_0 : f32 = 1.0f / wSum_0;
+            var _S17 : f32 = c10_0 * invW_0;
+            var _S18 : f32 = c01_0 * invW_0;
+            var _S19 : f32 = c11_0 * invW_0;
+            w00_0 = c00_0 * invW_0;
+            w10_0 = _S17;
+            w01_0 = _S18;
+            w11_0 = _S19;
+        }
+        else
+        {
+            w00_0 = 0.25f;
+            w10_0 = 0.25f;
+            w01_0 = 0.25f;
+            w11_0 = 0.25f;
+        }
+        alphaBox_0 = _S16;
+    }
+    else
+    {
+        w00_0 = 0.25f;
+        w10_0 = 0.25f;
+        w01_0 = 0.25f;
+        w11_0 = 0.25f;
+        alphaBox_0 = 1.0f;
+    }
+    var lin_avg_0 : vec3<f32> = vec3<f32>(w00_0) * s2l_0(a00_0.xyz) + vec3<f32>(w10_0) * s2l_0(a10_0.xyz) + vec3<f32>(w01_0) * s2l_0(a01_0.xyz) + vec3<f32>(w11_0) * s2l_0(a11_0.xyz);
+    var avg_N_0 : vec3<f32> = vec3<f32>(w00_0) * unpack_n_0(n00_0.xy) + vec3<f32>(w10_0) * unpack_n_0(n10_0.xy) + vec3<f32>(w01_0) * unpack_n_0(n01_0.xy) + vec3<f32>(w11_0) * unpack_n_0(n11_0.xy);
+    var len_N_0 : f32 = clamp(length(avg_N_0), 0.15000000596046448f, 1.0f);
+    var nxy_c_0 : vec2<f32> = disk_clamp_0((avg_N_0 / vec3<f32>(len_N_0)).xy);
+    var r_avg_0 : f32 = w00_0 * a00_0.w + w10_0 * a10_0.w + w01_0 * a01_0.w + w11_0 * a11_0.w;
+    var r_mip_0 : f32 = clamp(pow(clamp(r_avg_0 * r_avg_0 * r_avg_0 * r_avg_0 + 0.5f * (max(1.0f - len_N_0, 0.0f) / max(len_N_0, 0.25f)), 0.00202500005252659f, 0.9604000449180603f), 0.25f), 0.04500000178813934f, 0.98000001907348633f);
+    var ao_avg_0 : f32 = w00_0 * n00_0.z + w10_0 * n10_0.z + w01_0 * n01_0.z + w11_0 * n11_0.z;
+    var h_avg_0 : f32 = w00_0 * n00_0.w + w10_0 * n10_0.w + w01_0 * n01_0.w + w11_0 * n11_0.w;
+    var ext_avg_0 : vec4<f32> = vec4<f32>(w00_0) * e00_0 + vec4<f32>(w10_0) * e10_0 + vec4<f32>(w01_0) * e01_0 + vec4<f32>(w11_0) * e11_0;
+    if(_S15)
+    {
+        _S8 = alphaSlot_0 < i32(4);
+    }
+    else
+    {
+        _S8 = false;
+    }
+    var ext_avg_1 : vec4<f32>;
+    if(_S8)
+    {
+        ext_avg_1 = set_ch4_0(ext_avg_0, u32(alphaSlot_0), clamp(alphaBox_0, 0.0f, 1.0f));
+    }
+    else
+    {
+        ext_avg_1 = ext_avg_0;
+    }
+    textureStore((dst0_0), (_S9), (vec4<f32>(l2s_0(lin_avg_0), r_mip_0)));
+    textureStore((dst1_0), (_S9), (vec4<f32>(0.5f + 0.5f * nxy_c_0.x, 0.5f + 0.5f * nxy_c_0.y, ao_avg_0, h_avg_0)));
+    textureStore((dstExt_0), (_S9), (clamp(ext_avg_1, vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f))));
+    return;
+}
+
+@compute
+@workgroup_size(8, 8, 1)
+fn cs_alpha_hist(@builtin(global_invocation_id) gid_1 : vec3<u32>)
+{
+    var h_0 : u32 = u_bcn_0.dims_0.y;
+    var _S20 : u32 = gid_1.x;
+    var _S21 : bool;
+    if(_S20 >= (u_bcn_0.dims_0.x))
+    {
+        _S21 = true;
+    }
+    else
+    {
+        _S21 = (gid_1.y) >= h_0;
+    }
+    if(_S21)
+    {
+        return;
+    }
+    var alphaSlot_1 : u32 = ((u_bcn_0.dims_0.z) & (u32(3)));
+    var isRefMip0_0 : bool = (((u_bcn_0.dims_0.w) & (u32(1)))) != u32(0);
+    var cutoff_0 : f32;
+    if((u_bcn_0.meta_0.x) > 0.0f)
+    {
+        cutoff_0 = u_bcn_0.meta_0.x;
+    }
+    else
+    {
+        cutoff_0 = 0.5f;
+    }
+    var _S22 : vec3<i32> = vec3<i32>(i32(_S20), i32(gid_1.y), i32(0));
+    var a_0 : f32 = clamp(pick_ch4_0((textureLoad((srcExt_0), ((_S22)).xy, ((_S22)).z)), alphaSlot_1), 0.0f, 1.0f);
+    if(isRefMip0_0)
+    {
+        var _S23 : u32 = atomicAdd(&(alphaHist_0[u32(257)]), u32(1));
+        if(a_0 >= cutoff_0)
+        {
+            var _S24 : u32 = atomicAdd(&(alphaHist_0[u32(256)]), u32(1));
+        }
+    }
+    else
+    {
+        var _S25 : u32 = atomicAdd(&(alphaHist_0[min(u32(floor(a_0 * 255.0f + 0.5f)), u32(255))]), u32(1));
+    }
+    return;
+}
+
+@compute
+@workgroup_size(1, 1, 1)
+fn cs_alpha_solve(@builtin(global_invocation_id) gid_2 : vec3<u32>)
+{
+    if((gid_2.x) != u32(0))
+    {
+        return;
+    }
+    var pass0_0 : u32 = atomicLoad(&(alphaHist_0[u32(256)]));
+    var tot0_0 : u32 = atomicLoad(&(alphaHist_0[u32(257)]));
+    var c0_0 : f32;
+    if(tot0_0 > u32(0))
+    {
+        c0_0 = f32(pass0_0) / f32(tot0_0);
+    }
+    else
+    {
+        c0_0 = clamp(u_bcn_0.meta_0.w, 0.0f, 1.0f);
+    }
+    var cutoff_1 : f32;
+    if((u_bcn_0.meta_0.x) > 0.0f)
+    {
+        cutoff_1 = u_bcn_0.meta_0.x;
+    }
+    else
+    {
+        cutoff_1 = 0.5f;
+    }
+    var s_m_0 : f32;
+    if((u_bcn_0.meta_0.y) > 0.0f)
+    {
+        s_m_0 = u_bcn_0.meta_0.y;
+    }
+    else
+    {
+        s_m_0 = 0.5f;
+    }
+    var maxSc_0 : f32;
+    if((u_bcn_0.meta_0.z) > 0.0f)
+    {
+        maxSc_0 = u_bcn_0.meta_0.z;
+    }
+    else
+    {
+        maxSc_0 = 4.0f;
+    }
+    var totalN_0 : u32 = u_bcn_0.dims_0.x;
+    var found_0 : bool;
+    if(totalN_0 >= u32(16))
+    {
+        found_0 = c0_0 > 0.00009999999747379f;
+    }
+    else
+    {
+        found_0 = false;
+    }
+    if(found_0)
+    {
+        found_0 = c0_0 < 0.99989998340606689f;
+    }
+    else
+    {
+        found_0 = false;
+    }
+    var a_q_0 : f32;
+    if(found_0)
+    {
+        var _S26 : f32 = c0_0 * f32(totalN_0);
+        var b_0 : i32 = i32(255);
+        var cum_0 : f32 = 0.0f;
+        for(;;)
+        {
+            if(b_0 >= i32(1))
+            {
+            }
+            else
+            {
+                found_0 = false;
+                s_m_0 = 1.0f;
+                a_q_0 = cutoff_1;
+                break;
+            }
+            var cnt_0 : u32 = atomicLoad(&(alphaHist_0[u32(b_0)]));
+            var _S27 : f32 = f32(cnt_0);
+            var cum_1 : f32 = cum_0 + _S27;
+            if(cum_1 >= _S26)
+            {
+                if(cnt_0 > u32(0))
+                {
+                    a_q_0 = clamp((_S26 - cum_0) / _S27, 0.0f, 1.0f);
+                }
+                else
+                {
+                    a_q_0 = 0.5f;
+                }
+                var a_q_1 : f32 = clamp((f32(b_0) + 0.5f - a_q_0) / 255.0f, 0.00392156885936856f, 1.0f);
+                var _S28 : f32 = clamp(cutoff_1 / a_q_1, s_m_0, maxSc_0);
+                found_0 = true;
+                s_m_0 = _S28;
+                a_q_0 = a_q_1;
+                break;
+            }
+            b_0 = b_0 - i32(1);
+            cum_0 = cum_1;
+        }
+        if(!found_0)
+        {
+            s_m_0 = maxSc_0;
+            a_q_0 = 0.00392156885936856f;
+        }
+    }
+    else
+    {
+        s_m_0 = 1.0f;
+        a_q_0 = cutoff_1;
+    }
+    alphaScale_0[i32(0)] = vec4<f32>(s_m_0, c0_0, a_q_0, 0.0f);
+    return;
+}
+
+@compute
+@workgroup_size(8, 8, 1)
+fn cs_alpha_apply(@builtin(global_invocation_id) gid_3 : vec3<u32>)
+{
+    var h_1 : u32 = u_bcn_0.dims_0.y;
+    var _S29 : u32 = gid_3.x;
+    var _S30 : bool;
+    if(_S29 >= (u_bcn_0.dims_0.x))
+    {
+        _S30 = true;
+    }
+    else
+    {
+        _S30 = (gid_3.y) >= h_1;
+    }
+    if(_S30)
+    {
+        return;
+    }
+    var alphaSlot_2 : u32 = ((u_bcn_0.dims_0.z) & (u32(3)));
+    var _S31 : vec3<i32> = vec3<i32>(i32(_S29), i32(gid_3.y), i32(0));
+    var v_2 : vec4<f32> = (textureLoad((srcExt_0), ((_S31)).xy, ((_S31)).z));
+    textureStore((dstExt_0), (gid_3.xy), (set_ch4_0(v_2, alphaSlot_2, clamp(pick_ch4_0(v_2, alphaSlot_2) * alphaScale_0[i32(0)].x, 0.0f, 1.0f))));
+    return;
+}
+
+fn aniso_sign_align_block_0( px_0 : ptr<function, array<vec4<f32>, i32(16)>>)
+{
+    var maxS_0 : f32 = -1.0f;
+    var refIdx_0 : u32 = u32(0);
+    var i_0 : u32 = u32(0);
+    for(;;)
+    {
+        if(i_0 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        if(((*px_0)[i_0].z) > maxS_0)
+        {
+            maxS_0 = (*px_0)[i_0].z;
+            refIdx_0 = i_0;
+        }
+        i_0 = i_0 + u32(1);
+    }
+    if(maxS_0 <= 2.5f)
+    {
+        return;
+    }
+    var refXY_0 : vec2<f32> = (*px_0)[refIdx_0].xy;
+    const _S32 : vec2<f32> = vec2<f32>(127.5f, 127.5f);
+    var _S33 : vec2<f32> = refXY_0 - _S32;
+    i_0 = u32(0);
+    for(;;)
+    {
+        if(i_0 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        if(((*px_0)[i_0].z) <= 2.5f)
+        {
+            (*px_0)[i_0][i32(0)] = refXY_0.x;
+            (*px_0)[i_0][i32(1)] = refXY_0.y;
+        }
+        else
+        {
+            if((dot((*px_0)[i_0].xy - _S32, _S33)) < 0.0f)
+            {
+                (*px_0)[i_0][i32(0)] = clamp(255.0f - (*px_0)[i_0].x, 0.0f, 255.0f);
+                (*px_0)[i_0][i32(1)] = clamp(255.0f - (*px_0)[i_0].y, 0.0f, 255.0f);
+            }
+        }
+        i_0 = i_0 + u32(1);
+    }
+    return;
+}
+
+fn or_word_0( w_0 : ptr<function, vec4<u32>>,  idx_0 : u32,  val_1 : u32)
+{
+    if(idx_0 == u32(0))
+    {
+        (*w_0)[i32(0)] = (((*w_0)[i32(0)]) | (val_1));
+    }
+    else
+    {
+        if(idx_0 == u32(1))
+        {
+            (*w_0)[i32(1)] = (((*w_0)[i32(1)]) | (val_1));
+        }
+        else
+        {
+            if(idx_0 == u32(2))
+            {
+                (*w_0)[i32(2)] = (((*w_0)[i32(2)]) | (val_1));
+            }
+            else
+            {
+                (*w_0)[i32(3)] = (((*w_0)[i32(3)]) | (val_1));
+            }
+        }
+    }
+    return;
+}
+
+fn put_bits_0( w_1 : ptr<function, vec4<u32>>,  pos_0 : ptr<function, u32>,  val_2 : u32,  nbits_0 : u32)
+{
+    var wi_0 : u32 = ((*pos_0) >> (u32(5)));
+    var bo_0 : u32 = ((*pos_0) & (u32(31)));
+    var v_3 : u32 = (val_2 & ((((u32(1) << (nbits_0))) - u32(1))));
+    or_word_0(&((*w_1)), wi_0, (v_3 << (bo_0)));
+    if((bo_0 + nbits_0) > u32(32))
+    {
+        or_word_0(&((*w_1)), wi_0 + u32(1), (v_3 >> ((u32(32) - bo_0))));
+    }
+    (*pos_0) = (*pos_0) + nbits_0;
+    return;
+}
+
+struct Bc7Cand_0
+{
+     bits_0 : vec4<u32>,
+     err_0 : f32,
+};
+
+fn encode_bc7_mode6_0( px_1 : array<vec4<f32>, i32(16)>,  chW_0 : vec4<f32>) -> Bc7Cand_0
+{
+    var acc_0 : vec4<f32>;
+    var qLo_0 : u32;
+    const _S34 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
+    const _S35 : vec4<f32> = vec4<f32>(255.0f, 255.0f, 255.0f, 255.0f);
+    var cMin_0 : vec4<f32> = _S35;
+    var cMax_0 : vec4<f32> = _S34;
+    var i_1 : u32 = u32(0);
+    var mu_0 : vec4<f32> = _S34;
+    for(;;)
+    {
+        if(i_1 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var mu_1 : vec4<f32> = mu_0 + px_1[i_1];
+        var _S36 : vec4<f32> = min(cMin_0, px_1[i_1]);
+        var _S37 : vec4<f32> = max(cMax_0, px_1[i_1]);
+        var _S38 : u32 = i_1 + u32(1);
+        cMin_0 = _S36;
+        cMax_0 = _S37;
+        i_1 = _S38;
+        mu_0 = mu_1;
+    }
+    var mu_2 : vec4<f32> = mu_0 * vec4<f32>(0.0625f);
+    var dir_0 : vec4<f32> = (cMax_0 - cMin_0) * chW_0;
+    var dir_1 : vec4<f32>;
+    if((dot(dir_0, dir_0)) < 9.99999997475242708e-07f)
+    {
+        dir_1 = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    else
+    {
+        dir_1 = dir_0;
+    }
+    dir_1 = normalize(dir_1);
+    var it_0 : u32 = u32(0);
+    for(;;)
+    {
+        if(it_0 < u32(3))
+        {
+        }
+        else
+        {
+            break;
+        }
+        i_1 = u32(0);
+        acc_0 = _S34;
+        for(;;)
+        {
+            if(i_1 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var d_0 : vec4<f32> = (px_1[i_1] - mu_2) * chW_0;
+            var acc_1 : vec4<f32> = acc_0 + d_0 * vec4<f32>(dot(d_0, dir_1));
+            i_1 = i_1 + u32(1);
+            acc_0 = acc_1;
+        }
+        var l2_0 : f32 = dot(acc_0, acc_0);
+        if(l2_0 > 9.99999997475242708e-07f)
+        {
+            dir_1 = acc_0 * vec4<f32>(rsqrt_0(l2_0));
+        }
+        it_0 = it_0 + u32(1);
+    }
+    var tMin_0 : f32 = 1.0e+09f;
+    var tMax_0 : f32 = -1.0e+09f;
+    i_1 = u32(0);
+    for(;;)
+    {
+        if(i_1 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var t_0 : f32 = dot((px_1[i_1] - mu_2) * chW_0, dir_1);
+        var _S39 : f32 = min(tMin_0, t_0);
+        var _S40 : f32 = max(tMax_0, t_0);
+        var _S41 : u32 = i_1 + u32(1);
+        tMin_0 = _S39;
+        tMax_0 = _S40;
+        i_1 = _S41;
+    }
+    var invW_1 : vec4<f32> = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f) / max(chW_0, vec4<f32>(0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f));
+    var ep0_0 : vec4<f32> = clamp(mu_2 + dir_1 * vec4<f32>(tMin_0) * invW_1, _S34, _S35);
+    var ep1_0 : vec4<f32> = clamp(mu_2 + dir_1 * vec4<f32>(tMax_0) * invW_1, _S34, _S35);
+    var dSpan_0 : vec4<f32> = (ep1_0 - ep0_0) * chW_0;
+    var dLen2_0 : f32 = dot(dSpan_0, dSpan_0);
+    var ep0_1 : vec4<f32>;
+    var ep1_1 : vec4<f32>;
+    var bestErr_0 : f32;
+    var totErr_0 : f32;
+    var u_0 : f32;
+    if(dLen2_0 > 0.00009999999747379f)
+    {
+        i_1 = u32(0);
+        bestErr_0 = 0.0f;
+        totErr_0 = 0.0f;
+        u_0 = 0.0f;
+        acc_0 = _S34;
+        var b1_0 : vec4<f32> = _S34;
+        for(;;)
+        {
+            if(i_1 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_2 : f32 = W4_F_0[u32(round(clamp(dot((px_1[i_1] - ep0_0) * chW_0, dSpan_0) / dLen2_0, 0.0f, 1.0f) * 15.0f))] * 0.015625f;
+            var omw_0 : f32 = 1.0f - w_2;
+            var a00_1 : f32 = bestErr_0 + omw_0 * omw_0;
+            var a01_1 : f32 = totErr_0 + omw_0 * w_2;
+            var a11_1 : f32 = u_0 + w_2 * w_2;
+            var b0_0 : vec4<f32> = acc_0 + vec4<f32>(omw_0) * px_1[i_1];
+            var b1_1 : vec4<f32> = b1_0 + vec4<f32>(w_2) * px_1[i_1];
+            i_1 = i_1 + u32(1);
+            bestErr_0 = a00_1;
+            totErr_0 = a01_1;
+            u_0 = a11_1;
+            acc_0 = b0_0;
+            b1_0 = b1_1;
+        }
+        var det_0 : f32 = bestErr_0 * u_0 - totErr_0 * totErr_0;
+        if(det_0 > 0.00009999999747379f)
+        {
+            var _S42 : vec4<f32> = vec4<f32>((1.0f / det_0));
+            var _S43 : vec4<f32> = clamp((vec4<f32>(bestErr_0) * b1_0 - vec4<f32>(totErr_0) * acc_0) * _S42, _S34, _S35);
+            ep0_1 = clamp((vec4<f32>(u_0) * acc_0 - vec4<f32>(totErr_0) * b1_0) * _S42, _S34, _S35);
+            ep1_1 = _S43;
+        }
+        else
+        {
+            ep0_1 = ep0_0;
+            ep1_1 = ep1_0;
+        }
+    }
+    else
+    {
+        ep0_1 = ep0_0;
+        ep1_1 = ep1_0;
+    }
+    const _S44 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var bestIdx_0 : array<u32, i32(16)>;
+    i_1 = u32(0);
+    for(;;)
+    {
+        if(i_1 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        bestIdx_0[i_1] = u32(0);
+        i_1 = i_1 + u32(1);
+    }
+    bestErr_0 = 1.00000001504746622e+30f;
+    var bestE0_0 : vec4<u32> = _S44;
+    var bestE1_0 : vec4<u32> = _S44;
+    var bestP0_0 : u32 = u32(0);
+    var bestP1_0 : u32 = u32(0);
+    var pBits_0 : u32 = u32(0);
+    for(;;)
+    {
+        if(pBits_0 < u32(4))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var p0_0 : u32 = (pBits_0 & (u32(1)));
+        var p1_0 : u32 = (((pBits_0 >> (u32(1)))) & (u32(1)));
+        var _S45 : vec4<f32> = vec4<f32>(0.5f);
+        const _S46 : vec4<f32> = vec4<f32>(127.0f, 127.0f, 127.0f, 127.0f);
+        var _S47 : vec4<u32> = vec4<u32>(clamp(floor((ep0_1 - vec4<f32>(f32(p0_0))) * _S45 + _S45), _S34, _S46));
+        var _S48 : vec4<u32> = vec4<u32>(clamp(floor((ep1_1 - vec4<f32>(f32(p1_0))) * _S45 + _S45), _S34, _S46));
+        var _S49 : vec4<u32> = vec4<u32>(u32(1));
+        var _S50 : vec4<f32> = vec4<f32>((((_S47 << (_S49))) | (vec4<u32>(p0_0))));
+        var _S51 : vec4<f32> = vec4<f32>((((_S48 << (_S49))) | (vec4<u32>(p1_0))));
+        var span_0 : vec4<f32> = (_S51 - _S50) * chW_0;
+        var _S52 : f32 = dot(span_0, span_0);
+        var curIdx_0 : array<u32, i32(16)>;
+        i_1 = u32(0);
+        totErr_0 = 0.0f;
+        for(;;)
+        {
+            if(i_1 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            if(_S52 > 0.00009999999747379f)
+            {
+                u_0 = clamp(dot((px_1[i_1] - _S50) * chW_0, span_0) / _S52, 0.0f, 1.0f);
+            }
+            else
+            {
+                u_0 = 0.0f;
+            }
+            var _S53 : u32 = min(u32(floor(u_0 * 15.0f + 0.5f)), u32(15));
+            if(_S53 > u32(0))
+            {
+                qLo_0 = _S53 - u32(1);
+            }
+            else
+            {
+                qLo_0 = u32(0);
+            }
+            if(_S53 < u32(15))
+            {
+                it_0 = _S53 + u32(1);
+            }
+            else
+            {
+                it_0 = u32(15);
+            }
+            var eBest_0 : f32 = 1.00000001504746622e+30f;
+            var qBest_0 : u32 = _S53;
+            var qc_0 : u32 = qLo_0;
+            for(;;)
+            {
+                if(qc_0 <= it_0)
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var diff_0 : vec4<f32> = (px_1[i_1] - floor((vec4<f32>((64.0f - W4_F_0[qc_0])) * _S50 + vec4<f32>(W4_F_0[qc_0]) * _S51 + vec4<f32>(32.0f)) * vec4<f32>(0.015625f))) * chW_0;
+                var err_1 : f32 = dot(diff_0, diff_0);
+                if(err_1 < eBest_0)
+                {
+                    eBest_0 = err_1;
+                    qBest_0 = qc_0;
+                }
+                qc_0 = qc_0 + u32(1);
+            }
+            curIdx_0[i_1] = qBest_0;
+            var totErr_1 : f32 = totErr_0 + eBest_0;
+            i_1 = i_1 + u32(1);
+            totErr_0 = totErr_1;
+        }
+        if(totErr_0 < bestErr_0)
+        {
+            qLo_0 = u32(0);
+            for(;;)
+            {
+                if(qLo_0 < u32(16))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                bestIdx_0[qLo_0] = curIdx_0[qLo_0];
+                qLo_0 = qLo_0 + u32(1);
+            }
+            bestErr_0 = totErr_0;
+            bestE0_0 = _S47;
+            bestE1_0 = _S48;
+            bestP0_0 = p0_0;
+            bestP1_0 = p1_0;
+        }
+        pBits_0 = pBits_0 + u32(1);
+    }
+    if((bestIdx_0[i32(0)]) >= u32(8))
+    {
+        i_1 = u32(0);
+        for(;;)
+        {
+            if(i_1 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            bestIdx_0[i_1] = u32(15) - bestIdx_0[i_1];
+            i_1 = i_1 + u32(1);
+        }
+        var _S54 : vec4<u32> = bestE0_0;
+        var _S55 : u32 = bestP0_0;
+        bestE0_0 = bestE1_0;
+        bestE1_0 = _S54;
+        bestP0_0 = bestP1_0;
+        bestP1_0 = _S55;
+    }
+    var outBits_0 : vec4<u32> = _S44;
+    var pos_1 : u32 = u32(0);
+    put_bits_0(&(outBits_0), &(pos_1), u32(64), u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE0_0.x, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE1_0.x, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE0_0.y, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE1_0.y, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE0_0.z, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE1_0.z, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE0_0.w, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestE1_0.w, u32(7));
+    put_bits_0(&(outBits_0), &(pos_1), bestP0_0, u32(1));
+    put_bits_0(&(outBits_0), &(pos_1), bestP1_0, u32(1));
+    put_bits_0(&(outBits_0), &(pos_1), bestIdx_0[i32(0)], u32(3));
+    i_1 = u32(1);
+    for(;;)
+    {
+        if(i_1 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_0), &(pos_1), bestIdx_0[i_1], u32(4));
+        i_1 = i_1 + u32(1);
+    }
+    var res_0 : Bc7Cand_0;
+    res_0.bits_0 = outBits_0;
+    res_0.err_0 = bestErr_0;
+    return res_0;
+}
+
+fn encode_bc7_mode5_0( px_2 : array<vec4<f32>, i32(16)>,  rot_0 : u32,  chW_1 : vec4<f32>) -> Bc7Cand_0
+{
+    var bestC_0 : u32;
+    var qc_1 : u32;
+    var rgb_0 : array<vec3<f32>, i32(16)>;
+    var alp_0 : array<f32, i32(16)>;
+    var i_2 : u32;
+    var wRgb_0 : vec3<f32>;
+    var wAlp_0 : f32;
+    if(rot_0 == u32(1))
+    {
+        var _S56 : vec3<f32> = vec3<f32>(chW_1.w, chW_1.y, chW_1.z);
+        var _S57 : f32 = chW_1.x;
+        i_2 = u32(0);
+        for(;;)
+        {
+            if(i_2 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            rgb_0[i_2] = vec3<f32>(px_2[i_2].w, px_2[i_2].y, px_2[i_2].z);
+            alp_0[i_2] = px_2[i_2].x;
+            i_2 = i_2 + u32(1);
+        }
+        wRgb_0 = _S56;
+        wAlp_0 = _S57;
+    }
+    else
+    {
+        if(rot_0 == u32(2))
+        {
+            var _S58 : vec3<f32> = vec3<f32>(chW_1.x, chW_1.w, chW_1.z);
+            var _S59 : f32 = chW_1.y;
+            i_2 = u32(0);
+            for(;;)
+            {
+                if(i_2 < u32(16))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                rgb_0[i_2] = vec3<f32>(px_2[i_2].x, px_2[i_2].w, px_2[i_2].z);
+                alp_0[i_2] = px_2[i_2].y;
+                i_2 = i_2 + u32(1);
+            }
+            wRgb_0 = _S58;
+            wAlp_0 = _S59;
+        }
+        else
+        {
+            var _S60 : vec3<f32> = vec3<f32>(chW_1.x, chW_1.y, chW_1.z);
+            var _S61 : f32 = chW_1.w;
+            i_2 = u32(0);
+            for(;;)
+            {
+                if(i_2 < u32(16))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                rgb_0[i_2] = px_2[i_2].xyz;
+                alp_0[i_2] = px_2[i_2].w;
+                i_2 = i_2 + u32(1);
+            }
+            wRgb_0 = _S60;
+            wAlp_0 = _S61;
+        }
+    }
+    const _S62 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    const _S63 : vec3<f32> = vec3<f32>(255.0f, 255.0f, 255.0f);
+    var cMin_1 : vec3<f32> = _S63;
+    var cMax_1 : vec3<f32> = _S62;
+    var aMin_0 : f32 = 255.0f;
+    var aMax_0 : f32 = 0.0f;
+    i_2 = u32(0);
+    var mu_3 : vec3<f32> = _S62;
+    for(;;)
+    {
+        if(i_2 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var mu_4 : vec3<f32> = mu_3 + rgb_0[i_2];
+        var _S64 : vec3<f32> = min(cMin_1, rgb_0[i_2]);
+        var _S65 : vec3<f32> = max(cMax_1, rgb_0[i_2]);
+        var _S66 : f32 = min(aMin_0, alp_0[i_2]);
+        var _S67 : f32 = max(aMax_0, alp_0[i_2]);
+        var _S68 : u32 = i_2 + u32(1);
+        cMin_1 = _S64;
+        cMax_1 = _S65;
+        aMin_0 = _S66;
+        aMax_0 = _S67;
+        i_2 = _S68;
+        mu_3 = mu_4;
+    }
+    var mu_5 : vec3<f32> = mu_3 * vec3<f32>(0.0625f);
+    var dir_2 : vec3<f32> = (cMax_1 - cMin_1) * wRgb_0;
+    var dir_3 : vec3<f32>;
+    if((dot(dir_2, dir_2)) < 9.99999997475242708e-07f)
+    {
+        dir_3 = vec3<f32>(1.0f, 1.0f, 1.0f);
+    }
+    else
+    {
+        dir_3 = dir_2;
+    }
+    dir_3 = normalize(dir_3);
+    var it_1 : u32 = u32(0);
+    for(;;)
+    {
+        if(it_1 < u32(3))
+        {
+        }
+        else
+        {
+            break;
+        }
+        i_2 = u32(0);
+        var acc_2 : vec3<f32> = _S62;
+        for(;;)
+        {
+            if(i_2 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var d_1 : vec3<f32> = (rgb_0[i_2] - mu_5) * wRgb_0;
+            var acc_3 : vec3<f32> = acc_2 + d_1 * vec3<f32>(dot(d_1, dir_3));
+            i_2 = i_2 + u32(1);
+            acc_2 = acc_3;
+        }
+        var l2_1 : f32 = dot(acc_2, acc_2);
+        if(l2_1 > 9.99999997475242708e-07f)
+        {
+            dir_3 = acc_2 * vec3<f32>(rsqrt_0(l2_1));
+        }
+        it_1 = it_1 + u32(1);
+    }
+    var tMin_1 : f32 = 1.0e+09f;
+    var tMax_1 : f32 = -1.0e+09f;
+    i_2 = u32(0);
+    for(;;)
+    {
+        if(i_2 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var t_1 : f32 = dot((rgb_0[i_2] - mu_5) * wRgb_0, dir_3);
+        var _S69 : f32 = min(tMin_1, t_1);
+        var _S70 : f32 = max(tMax_1, t_1);
+        var _S71 : u32 = i_2 + u32(1);
+        tMin_1 = _S69;
+        tMax_1 = _S70;
+        i_2 = _S71;
+    }
+    var invW_2 : vec3<f32> = vec3<f32>(1.0f, 1.0f, 1.0f) / max(wRgb_0, vec3<f32>(0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f));
+    var _S72 : vec3<f32> = vec3<f32>(0.49803921580314636f);
+    var _S73 : vec3<f32> = vec3<f32>(0.5f);
+    const _S74 : vec3<f32> = vec3<f32>(127.0f, 127.0f, 127.0f);
+    var _S75 : vec3<u32> = vec3<u32>(clamp(floor(clamp(mu_5 + dir_3 * vec3<f32>(tMin_1) * invW_2, _S62, _S63) * _S72 + _S73), _S62, _S74));
+    var _S76 : vec3<u32> = vec3<u32>(clamp(floor(clamp(mu_5 + dir_3 * vec3<f32>(tMax_1) * invW_2, _S62, _S63) * _S72 + _S73), _S62, _S74));
+    var _S77 : vec3<u32> = vec3<u32>(u32(1));
+    var _S78 : vec3<u32> = vec3<u32>(u32(6));
+    var _S79 : vec3<f32> = vec3<f32>((((_S75 << (_S77))) | (((_S75 >> (_S78))))));
+    var _S80 : vec3<f32> = vec3<f32>((((_S76 << (_S77))) | (((_S76 >> (_S78))))));
+    var qa0_0 : u32 = u32(clamp(round(aMin_0), 0.0f, 255.0f));
+    var qa1_0 : u32 = u32(clamp(round(aMax_0), 0.0f, 255.0f));
+    var _S81 : f32 = f32(qa0_0);
+    var _S82 : f32 = f32(qa1_0);
+    var idxC_0 : array<u32, i32(16)>;
+    var idxA_0 : array<u32, i32(16)>;
+    i_2 = u32(0);
+    var totErr_2 : f32 = 0.0f;
+    for(;;)
+    {
+        if(i_2 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var eBestC_0 : f32 = 1.00000001504746622e+30f;
+        bestC_0 = u32(0);
+        qc_1 = u32(0);
+        for(;;)
+        {
+            if(qc_1 < u32(4))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var diff_1 : vec3<f32> = (rgb_0[i_2] - floor((vec3<f32>((64.0f - W2_F_0[qc_1])) * _S79 + vec3<f32>(W2_F_0[qc_1]) * _S80 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_0;
+            var err_2 : f32 = dot(diff_1, diff_1);
+            if(err_2 < eBestC_0)
+            {
+                eBestC_0 = err_2;
+                bestC_0 = qc_1;
+            }
+            qc_1 = qc_1 + u32(1);
+        }
+        idxC_0[i_2] = bestC_0;
+        var totErr_3 : f32 = totErr_2 + eBestC_0;
+        var eBestA_0 : f32 = 1.00000001504746622e+30f;
+        var bestA_0 : u32 = u32(0);
+        var qa_0 : u32 = u32(0);
+        for(;;)
+        {
+            if(qa_0 < u32(4))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var diff_2 : f32 = (alp_0[i_2] - floor(((64.0f - W2_F_0[qa_0]) * _S81 + W2_F_0[qa_0] * _S82 + 32.0f) * 0.015625f)) * wAlp_0;
+            var err_3 : f32 = diff_2 * diff_2;
+            if(err_3 < eBestA_0)
+            {
+                eBestA_0 = err_3;
+                bestA_0 = qa_0;
+            }
+            qa_0 = qa_0 + u32(1);
+        }
+        idxA_0[i_2] = bestA_0;
+        var totErr_4 : f32 = totErr_3 + eBestA_0;
+        i_2 = i_2 + u32(1);
+        totErr_2 = totErr_4;
+    }
+    var q0_0 : vec3<u32>;
+    var q1_0 : vec3<u32>;
+    if((idxC_0[i32(0)]) >= u32(2))
+    {
+        i_2 = u32(0);
+        for(;;)
+        {
+            if(i_2 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxC_0[i_2] = u32(3) - idxC_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        q0_0 = _S76;
+        q1_0 = _S75;
+    }
+    else
+    {
+        q0_0 = _S75;
+        q1_0 = _S76;
+    }
+    if((idxA_0[i32(0)]) >= u32(2))
+    {
+        i_2 = u32(0);
+        for(;;)
+        {
+            if(i_2 < u32(16))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxA_0[i_2] = u32(3) - idxA_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        bestC_0 = qa1_0;
+        qc_1 = qa0_0;
+    }
+    else
+    {
+        bestC_0 = qa0_0;
+        qc_1 = qa1_0;
+    }
+    var outBits_1 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var pos_2 : u32 = u32(0);
+    put_bits_0(&(outBits_1), &(pos_2), u32(32), u32(6));
+    put_bits_0(&(outBits_1), &(pos_2), rot_0, u32(2));
+    put_bits_0(&(outBits_1), &(pos_2), q0_0.x, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), q1_0.x, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), q0_0.y, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), q1_0.y, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), q0_0.z, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), q1_0.z, u32(7));
+    put_bits_0(&(outBits_1), &(pos_2), bestC_0, u32(8));
+    put_bits_0(&(outBits_1), &(pos_2), qc_1, u32(8));
+    put_bits_0(&(outBits_1), &(pos_2), idxC_0[i32(0)], u32(1));
+    i_2 = u32(1);
+    for(;;)
+    {
+        if(i_2 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_1), &(pos_2), idxC_0[i_2], u32(2));
+        i_2 = i_2 + u32(1);
+    }
+    put_bits_0(&(outBits_1), &(pos_2), idxA_0[i32(0)], u32(1));
+    i_2 = u32(1);
+    for(;;)
+    {
+        if(i_2 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_1), &(pos_2), idxA_0[i_2], u32(2));
+        i_2 = i_2 + u32(1);
+    }
+    var res_1 : Bc7Cand_0;
+    res_1.bits_0 = outBits_1;
+    res_1.err_0 = totErr_2;
+    return res_1;
+}
+
+fn encode_bc4_channel_0( vals_0 : array<f32, i32(16)>) -> vec2<u32>
+{
+    var vMin_0 : f32 = 255.0f;
+    var vMax_0 : f32 = 0.0f;
+    var i_3 : u32 = u32(0);
+    for(;;)
+    {
+        if(i_3 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var _S83 : f32 = min(vMin_0, vals_0[i_3]);
+        var _S84 : f32 = max(vMax_0, vals_0[i_3]);
+        var _S85 : u32 = i_3 + u32(1);
+        vMin_0 = _S83;
+        vMax_0 = _S84;
+        i_3 = _S85;
+    }
+    var e0_0 : u32 = u32(clamp(round(vMax_0), 0.0f, 255.0f));
+    var e1_0 : u32 = u32(clamp(round(vMin_0), 0.0f, 255.0f));
+    if(e0_0 == e1_0)
+    {
+        return vec2<u32>((e0_0 | (((e1_0 << (u32(8)))))), u32(0));
+    }
+    var f0_0 : f32 = f32(e0_0);
+    var f1_0 : f32 = f32(e1_0);
+    var _S86 : array<f32, i32(8)> = array<f32, i32(8)>( f0_0, f1_0, floor((6.0f * f0_0 + f1_0 + 3.5f) / 7.0f), floor((5.0f * f0_0 + 2.0f * f1_0 + 3.5f) / 7.0f), floor((4.0f * f0_0 + 3.0f * f1_0 + 3.5f) / 7.0f), floor((3.0f * f0_0 + 4.0f * f1_0 + 3.5f) / 7.0f), floor((2.0f * f0_0 + 5.0f * f1_0 + 3.5f) / 7.0f), floor((f0_0 + 6.0f * f1_0 + 3.5f) / 7.0f) );
+    var bits_1 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var pos_3 : u32 = u32(0);
+    put_bits_0(&(bits_1), &(pos_3), e0_0, u32(8));
+    put_bits_0(&(bits_1), &(pos_3), e1_0, u32(8));
+    i_3 = u32(0);
+    for(;;)
+    {
+        if(i_3 < u32(16))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var bestE_0 : f32 = 1.00000001504746622e+30f;
+        var bestK_0 : u32 = u32(0);
+        var k_0 : u32 = u32(0);
+        for(;;)
+        {
+            if(k_0 < u32(8))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var d_2 : f32 = vals_0[i_3] - _S86[k_0];
+            var e_0 : f32 = d_2 * d_2;
+            if(e_0 < bestE_0)
+            {
+                bestE_0 = e_0;
+                bestK_0 = k_0;
+            }
+            k_0 = k_0 + u32(1);
+        }
+        put_bits_0(&(bits_1), &(pos_3), bestK_0, u32(3));
+        i_3 = i_3 + u32(1);
+    }
+    return vec2<u32>(bits_1.x, bits_1.y);
+}
+
+@compute
+@workgroup_size(8, 8, 1)
+fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
+{
+    var srcW_0 : u32 = u_bcn_0.dims_0.x;
+    var srcH_0 : u32 = u_bcn_0.dims_0.y;
+    var _S87 : u32 = max(((srcH_0 + u32(3)) >> (u32(2))), u32(1));
+    var _S88 : u32 = gid_4.x;
+    var _S89 : bool;
+    if(_S88 >= (max(((srcW_0 + u32(3)) >> (u32(2))), u32(1))))
+    {
+        _S89 = true;
+    }
+    else
+    {
+        _S89 = (gid_4.y) >= _S87;
+    }
+    if(_S89)
+    {
+        return;
+    }
+    var flags_0 : u32 = u_bcn_0.dims_0.w;
+    var skipTex0_0 : bool = ((flags_0 & (u32(4)))) != u32(0);
+    var skipTex1_0 : bool = ((flags_0 & (u32(8)))) != u32(0);
+    if(skipTex0_0)
+    {
+        _S89 = skipTex1_0;
+    }
+    else
+    {
+        _S89 = false;
+    }
+    if(_S89)
+    {
+        return;
+    }
+    var _S90 : vec2<i32> = vec2<i32>(i32(srcW_0) - i32(1), i32(srcH_0) - i32(1));
+    var _S91 : vec2<i32> = vec2<i32>(gid_4.xy * vec2<u32>(u32(4)));
+    var outIdx_0 : u32 = gid_4.y * u_bcn_0.dims_0.z + _S88;
+    var uniW_0 : bool = ((flags_0 & (u32(16)))) != u32(0);
+    var doMode5Tex1_0 : bool = ((flags_0 & (u32(1)))) != u32(0);
+    var doBc5Tex1_0 : bool = ((flags_0 & (u32(2)))) != u32(0);
+    var tex0Mode5Alpha_0 : bool = ((flags_0 & (u32(32)))) != u32(0);
+    var tex1AnisoAlign_0 : bool = ((flags_0 & (u32(64)))) != u32(0);
+    var tex0AnisoAlign_0 : bool = ((flags_0 & (u32(128)))) != u32(0);
+    var dy_0 : u32;
+    var dx_0 : u32;
+    var wN_0 : vec4<f32>;
+    var best1_0 : Bc7Cand_0;
+    if(!skipTex0_0)
+    {
+        var px0_0 : array<vec4<f32>, i32(16)>;
+        dy_0 = u32(0);
+        for(;;)
+        {
+            if(dy_0 < u32(4))
+            {
+            }
+            else
+            {
+                break;
+            }
+            dx_0 = u32(0);
+            for(;;)
+            {
+                if(dx_0 < u32(4))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var _S92 : vec3<i32> = vec3<i32>(min(_S91 + vec2<i32>(i32(dx_0), i32(dy_0)), _S90), i32(0));
+                px0_0[dy_0 * u32(4) + dx_0] = round(clamp((textureLoad((src0_0), ((_S92)).xy, ((_S92)).z)), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f)) * vec4<f32>(255.0f));
+                dx_0 = dx_0 + u32(1);
+            }
+            dy_0 = dy_0 + u32(1);
+        }
+        if(tex0AnisoAlign_0)
+        {
+            aniso_sign_align_block_0(&(px0_0));
+        }
+        if(tex0Mode5Alpha_0)
+        {
+            if(uniW_0)
+            {
+                wN_0 = vec4<f32>(1.0f, 1.0f, 1.0f, 2.0f);
+            }
+            else
+            {
+                wN_0 = vec4<f32>(1.0f, 1.25f, 0.85000002384185791f, 2.0f);
+            }
+        }
+        else
+        {
+            if(uniW_0)
+            {
+                wN_0 = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            else
+            {
+                wN_0 = vec4<f32>(1.0f, 1.25f, 0.85000002384185791f, 1.14999997615814209f);
+            }
+        }
+        var c0_1 : Bc7Cand_0 = encode_bc7_mode6_0(px0_0, wN_0);
+        if(tex0Mode5Alpha_0)
+        {
+            var m5a_0 : Bc7Cand_0 = encode_bc7_mode5_0(px0_0, u32(0), wN_0);
+            if((m5a_0.err_0) < (c0_1.err_0))
+            {
+                best1_0 = m5a_0;
+            }
+            else
+            {
+                best1_0 = c0_1;
+            }
+        }
+        else
+        {
+            best1_0 = c0_1;
+        }
+        bcOut0_0[outIdx_0] = best1_0.bits_0;
+    }
+    if(!skipTex1_0)
+    {
+        var px1_0 : array<vec4<f32>, i32(16)>;
+        dy_0 = u32(0);
+        for(;;)
+        {
+            if(dy_0 < u32(4))
+            {
+            }
+            else
+            {
+                break;
+            }
+            dx_0 = u32(0);
+            for(;;)
+            {
+                if(dx_0 < u32(4))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var _S93 : vec3<i32> = vec3<i32>(min(_S91 + vec2<i32>(i32(dx_0), i32(dy_0)), _S90), i32(0));
+                px1_0[dy_0 * u32(4) + dx_0] = round(clamp((textureLoad((src1_0), ((_S93)).xy, ((_S93)).z)), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f)) * vec4<f32>(255.0f));
+                dx_0 = dx_0 + u32(1);
+            }
+            dy_0 = dy_0 + u32(1);
+        }
+        if(tex1AnisoAlign_0)
+        {
+            aniso_sign_align_block_0(&(px1_0));
+        }
+        if(doBc5Tex1_0)
+        {
+            var nx_0 : array<f32, i32(16)>;
+            var ny_0 : array<f32, i32(16)>;
+            dx_0 = u32(0);
+            for(;;)
+            {
+                if(dx_0 < u32(16))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                nx_0[dx_0] = px1_0[dx_0].x;
+                ny_0[dx_0] = px1_0[dx_0].y;
+                dx_0 = dx_0 + u32(1);
+            }
+            var rBlk_0 : vec2<u32> = encode_bc4_channel_0(nx_0);
+            var gBlk_0 : vec2<u32> = encode_bc4_channel_0(ny_0);
+            bcOut1_0[outIdx_0] = vec4<u32>(rBlk_0.x, rBlk_0.y, gBlk_0.x, gBlk_0.y);
+        }
+        else
+        {
+            if(uniW_0)
+            {
+                wN_0 = vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            else
+            {
+                wN_0 = vec4<f32>(1.45000004768371582f, 1.45000004768371582f, 1.0f, 0.85000002384185791f);
+            }
+            var _S94 : Bc7Cand_0 = encode_bc7_mode6_0(px1_0, wN_0);
+            if(doMode5Tex1_0)
+            {
+                best1_0 = _S94;
+                dx_0 = u32(1);
+                for(;;)
+                {
+                    if(dx_0 <= u32(2))
+                    {
+                    }
+                    else
+                    {
+                        break;
+                    }
+                    var m5_0 : Bc7Cand_0 = encode_bc7_mode5_0(px1_0, dx_0, wN_0);
+                    if((m5_0.err_0) < (best1_0.err_0))
+                    {
+                        best1_0 = m5_0;
+                    }
+                    dx_0 = dx_0 + u32(1);
+                }
+            }
+            else
+            {
+                best1_0 = _S94;
+            }
+            bcOut1_0[outIdx_0] = best1_0.bits_0;
+        }
+    }
+    return;
+}
+

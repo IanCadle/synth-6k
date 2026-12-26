@@ -1,0 +1,1352 @@
+{
+  "name": "Ultra Water v6.0 \u2014 18-Material Synth-6K v6.0 Post-BC7 Calibration & Verification Manifest",
+  "version": "6.0.0",
+  "suite": "uw-v6",
+  "atlasSize": 1024,
+  "totalLayers": 42,
+  "auxLayer": 37,
+  "mipCount": 11,
+  "format": "bc7-rgba-unorm",
+  "materialCount": 18,
+  "ntcCount": 7,
+  "blueprintCount": 11,
+  "totalS6kBytes": 5596010,
+  "totalS6kMiB": 5.337,
+  "ensureReadyMs": 323.87,
+  "atlasBakeMs": 425.73,
+  "totalDecodeJsMs": 164.03,
+  "atlasResidentBytes": 58721376,
+  "atlasResidentMiB": 56.001,
+  "activePeakMiB": 251.446,
+  "postDisposeLiveBytes": 0,
+  "postDisposeActiveHandles": 0,
+  "medianNtcAlbedoPsnrDb": 35.49,
+  "medianBlueprintAlbedoPsnrDb": 31.55,
+  "medianAllAlbedoPsnrDb": 32.6,
+  "medianPostBc7MsSsim": 0.9513,
+  "medianPostBc7NormalAngErrDeg": 5.4,
+  "auxLayer37Stats": {
+    "r_coarse_rust_metallic": {
+      "min": 0.0,
+      "mean": 0.3944,
+      "p95": 0.8314,
+      "max": 1.0
+    },
+    "g_jungle_leaf_translucency": {
+      "min": 0.5569,
+      "mean": 0.6065,
+      "p95": 0.651,
+      "max": 0.7255
+    },
+    "b_grass_turf_translucency": {
+      "min": 0.4706,
+      "mean": 0.6626,
+      "p95": 0.7216,
+      "max": 0.8196
+    },
+    "a_brushed_steel_metallic": {
+      "min": 0.9882,
+      "mean": 0.9951,
+      "p95": 1.0,
+      "max": 1.0
+    }
+  },
+  "materials": [
+    {
+      "id": "sand_dry",
+      "file": "sand_dry.s6k",
+      "profile": "blueprint",
+      "source": "ambientcg:Ground054",
+      "license": "CC0-1.0",
+      "label": "Macro Golden Coastal Quartz Beach Sand",
+      "deVignette": true,
+      "s6kBytes": 141723,
+      "s6kKiB": 138.4,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        4
+      ],
+      "albedoRoughLayer": 2,
+      "normalAoHeightLayer": 3,
+      "auxChannel": null,
+      "decodeJsMs": 6.336,
+      "gpuSlotBakeMs": 26,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.33106,
+        0.25698,
+        0.15462
+      ],
+      "refMeanAlbedoLin": [
+        0.33306,
+        0.25871,
+        0.15621
+      ],
+      "meanAlbedoSrgb": [
+        0.6104,
+        0.5438,
+        0.4295
+      ],
+      "srgbOfMeanLin": [
+        0.6106,
+        0.5439,
+        0.4297
+      ],
+      "p10AlbedoLin": [
+        0.30947,
+        0.24228,
+        0.14413
+      ],
+      "p90AlbedoLin": [
+        0.35153,
+        0.2705,
+        0.16513
+      ],
+      "meanRoughness": 0.6659,
+      "stdRoughness": 0.027,
+      "meanAo": 0.9207,
+      "meanHeight": 0.4979,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 29.19,
+      "postBc7MsSsim": 0.861,
+      "postBc7RoughnessPsnrDb": 29.36,
+      "postBc7NormalAngErrDeg": 6.29,
+      "wrapSeamRatioX": 1.67,
+      "wrapSeamRatioY": 1.571
+    },
+    {
+      "id": "sand_wet",
+      "file": "sand_wet.s6k",
+      "profile": "blueprint",
+      "source": "polyhaven:damp_beach_sand",
+      "license": "CC0-1.0",
+      "label": "Damp Wet Coastal Beach Sand",
+      "deVignette": true,
+      "s6kBytes": 93391,
+      "s6kKiB": 91.2,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        4
+      ],
+      "albedoRoughLayer": 4,
+      "normalAoHeightLayer": 5,
+      "auxChannel": null,
+      "decodeJsMs": 5.391,
+      "gpuSlotBakeMs": 3.05,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.15152,
+        0.11834,
+        0.07397
+      ],
+      "refMeanAlbedoLin": [
+        0.15206,
+        0.11882,
+        0.07428
+      ],
+      "meanAlbedoSrgb": [
+        0.4252,
+        0.3783,
+        0.3013
+      ],
+      "srgbOfMeanLin": [
+        0.4256,
+        0.3786,
+        0.3015
+      ],
+      "p10AlbedoLin": [
+        0.13843,
+        0.10946,
+        0.06848
+      ],
+      "p90AlbedoLin": [
+        0.16513,
+        0.12744,
+        0.07819
+      ],
+      "meanRoughness": 0.9415,
+      "stdRoughness": 0.0121,
+      "meanAo": 0.9055,
+      "meanHeight": 0.4888,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 34.93,
+      "postBc7MsSsim": 0.9558,
+      "postBc7RoughnessPsnrDb": 36.74,
+      "postBc7NormalAngErrDeg": 2.42,
+      "wrapSeamRatioX": 1.383,
+      "wrapSeamRatioY": 1.119
+    },
+    {
+      "id": "basalt_rock",
+      "file": "basalt_rock.s6k",
+      "profile": "blueprint",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Seaside Basalt Rock",
+      "deVignette": true,
+      "s6kBytes": 131252,
+      "s6kKiB": 128.18,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 6,
+      "normalAoHeightLayer": 7,
+      "auxChannel": null,
+      "decodeJsMs": 5.654,
+      "gpuSlotBakeMs": 4.12,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.06035,
+        0.05182,
+        0.03817
+      ],
+      "refMeanAlbedoLin": [
+        0.06273,
+        0.05363,
+        0.03932
+      ],
+      "meanAlbedoSrgb": [
+        0.2706,
+        0.2508,
+        0.2148
+      ],
+      "srgbOfMeanLin": [
+        0.2725,
+        0.2523,
+        0.2156
+      ],
+      "p10AlbedoLin": [
+        0.04374,
+        0.03955,
+        0.03071
+      ],
+      "p90AlbedoLin": [
+        0.07819,
+        0.06663,
+        0.04667
+      ],
+      "meanRoughness": 0.8179,
+      "stdRoughness": 0.0036,
+      "meanAo": 0.9067,
+      "meanHeight": 0.4798,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 27.98,
+      "postBc7MsSsim": 0.8211,
+      "postBc7RoughnessPsnrDb": 44.65,
+      "postBc7NormalAngErrDeg": 7.38,
+      "wrapSeamRatioX": 1.236,
+      "wrapSeamRatioY": 1.232
+    },
+    {
+      "id": "moss_rock",
+      "file": "moss_rock.s6k",
+      "profile": "blueprint",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Lichen & Moss Rock",
+      "deVignette": true,
+      "s6kBytes": 145291,
+      "s6kKiB": 141.89,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 8,
+      "normalAoHeightLayer": 9,
+      "auxChannel": null,
+      "decodeJsMs": 5.479,
+      "gpuSlotBakeMs": 5.33,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.06528,
+        0.05053,
+        0.03545
+      ],
+      "refMeanAlbedoLin": [
+        0.06911,
+        0.05474,
+        0.03894
+      ],
+      "meanAlbedoSrgb": [
+        0.2647,
+        0.2204,
+        0.1779
+      ],
+      "srgbOfMeanLin": [
+        0.2834,
+        0.2491,
+        0.2074
+      ],
+      "p10AlbedoLin": [
+        0.02217,
+        0.01229,
+        0.007
+      ],
+      "p90AlbedoLin": [
+        0.13843,
+        0.12744,
+        0.09531
+      ],
+      "meanRoughness": 0.8007,
+      "stdRoughness": 0.0289,
+      "meanAo": 0.9031,
+      "meanHeight": 0.5652,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 24.01,
+      "postBc7MsSsim": 0.8937,
+      "postBc7RoughnessPsnrDb": 35.05,
+      "postBc7NormalAngErrDeg": 10.66,
+      "wrapSeamRatioX": 1.189,
+      "wrapSeamRatioY": 1.036
+    },
+    {
+      "id": "grass_turf",
+      "file": "grass_turf.s6k",
+      "profile": "ntc",
+      "source": "ambientcg:Grass004",
+      "license": "CC0-1.0",
+      "label": "Lush Coastal Grass Turf",
+      "deVignette": true,
+      "s6kBytes": 839773,
+      "s6kKiB": 820.09,
+      "channelMask": 2,
+      "hasFineNca": false,
+      "G0": [
+        96,
+        96,
+        16,
+        6
+      ],
+      "G1": [
+        384,
+        384,
+        8,
+        5
+      ],
+      "albedoRoughLayer": 10,
+      "normalAoHeightLayer": 11,
+      "auxChannel": 2,
+      "decodeJsMs": 19.957,
+      "gpuSlotBakeMs": 4.96,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.12474,
+        0.15933,
+        0.03289
+      ],
+      "refMeanAlbedoLin": [
+        0.12777,
+        0.16201,
+        0.03465
+      ],
+      "meanAlbedoSrgb": [
+        0.3779,
+        0.4256,
+        0.1897
+      ],
+      "srgbOfMeanLin": [
+        0.3882,
+        0.4358,
+        0.1993
+      ],
+      "p10AlbedoLin": [
+        0.05781,
+        0.07819,
+        0.01298
+      ],
+      "p90AlbedoLin": [
+        0.19462,
+        0.2462,
+        0.05951
+      ],
+      "meanRoughness": 0.7379,
+      "stdRoughness": 0.0491,
+      "meanAo": 0.8069,
+      "meanHeight": 0.5102,
+      "meanAux": 0.6626,
+      "postBc7AlbedoPsnrDb": 26.25,
+      "postBc7MsSsim": 0.9264,
+      "postBc7RoughnessPsnrDb": 24.55,
+      "postBc7NormalAngErrDeg": 10.37,
+      "wrapSeamRatioX": 1.239,
+      "wrapSeamRatioY": 1.338
+    },
+    {
+      "id": "pier_wood",
+      "file": "pier_wood.s6k",
+      "profile": "ntc",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Weathered Pier Planks",
+      "deVignette": false,
+      "s6kBytes": 459375,
+      "s6kKiB": 448.61,
+      "channelMask": 0,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 14,
+      "normalAoHeightLayer": 15,
+      "auxChannel": null,
+      "decodeJsMs": 13.046,
+      "gpuSlotBakeMs": 3.31,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.12278,
+        0.0914,
+        0.06368
+      ],
+      "refMeanAlbedoLin": [
+        0.12307,
+        0.09168,
+        0.06394
+      ],
+      "meanAlbedoSrgb": [
+        0.3828,
+        0.332,
+        0.2771
+      ],
+      "srgbOfMeanLin": [
+        0.3853,
+        0.3343,
+        0.2799
+      ],
+      "p10AlbedoLin": [
+        0.09306,
+        0.06848,
+        0.04519
+      ],
+      "p90AlbedoLin": [
+        0.14996,
+        0.11444,
+        0.08228
+      ],
+      "meanRoughness": 0.6741,
+      "stdRoughness": 0.0268,
+      "meanAo": 0.8456,
+      "meanHeight": 0.5308,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 36.5,
+      "postBc7MsSsim": 0.9763,
+      "postBc7RoughnessPsnrDb": 38.36,
+      "postBc7NormalAngErrDeg": 3.12,
+      "wrapSeamRatioX": 0.968,
+      "wrapSeamRatioY": 1.704
+    },
+    {
+      "id": "palm_bark",
+      "file": "palm_bark.s6k",
+      "profile": "ntc",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Fibrous Palm Bark",
+      "deVignette": false,
+      "s6kBytes": 595510,
+      "s6kKiB": 581.55,
+      "channelMask": 0,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 16,
+      "normalAoHeightLayer": 17,
+      "auxChannel": null,
+      "decodeJsMs": 14.193,
+      "gpuSlotBakeMs": 3.2,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.33553,
+        0.28112,
+        0.22299
+      ],
+      "refMeanAlbedoLin": [
+        0.33687,
+        0.28237,
+        0.22427
+      ],
+      "meanAlbedoSrgb": [
+        0.5997,
+        0.5494,
+        0.4877
+      ],
+      "srgbOfMeanLin": [
+        0.6143,
+        0.5668,
+        0.5096
+      ],
+      "p10AlbedoLin": [
+        0.17789,
+        0.13563,
+        0.08866
+      ],
+      "p90AlbedoLin": [
+        0.50888,
+        0.4452,
+        0.38133
+      ],
+      "meanRoughness": 0.7061,
+      "stdRoughness": 0.0606,
+      "meanAo": 0.9477,
+      "meanHeight": 0.4808,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 30.19,
+      "postBc7MsSsim": 0.9866,
+      "postBc7RoughnessPsnrDb": 36.9,
+      "postBc7NormalAngErrDeg": 3.2,
+      "wrapSeamRatioX": 1.078,
+      "wrapSeamRatioY": 1.287
+    },
+    {
+      "id": "jungle_leaf",
+      "file": "jungle_leaf.s6k",
+      "profile": "ntc",
+      "source": "ambientcg:Leaf001",
+      "license": "CC0-1.0",
+      "label": "Tropical Broadleaf Lamina & Veins (Midrib T2)",
+      "deVignette": false,
+      "s6kBytes": 402689,
+      "s6kKiB": 393.25,
+      "channelMask": 2,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 18,
+      "normalAoHeightLayer": 19,
+      "auxChannel": 1,
+      "decodeJsMs": 12.954,
+      "gpuSlotBakeMs": 5.81,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.11832,
+        0.20048,
+        0.01757
+      ],
+      "refMeanAlbedoLin": [
+        0.11848,
+        0.20076,
+        0.01765
+      ],
+      "meanAlbedoSrgb": [
+        0.3691,
+        0.4787,
+        0.1145
+      ],
+      "srgbOfMeanLin": [
+        0.3785,
+        0.4851,
+        0.1408
+      ],
+      "p10AlbedoLin": [
+        0.06125,
+        0.12477,
+        0.00182
+      ],
+      "p90AlbedoLin": [
+        0.18782,
+        0.28744,
+        0.04374
+      ],
+      "meanRoughness": 0.4532,
+      "stdRoughness": 0.0283,
+      "meanAo": 0.9576,
+      "meanHeight": 0.4586,
+      "meanAux": 0.6065,
+      "postBc7AlbedoPsnrDb": 45.32,
+      "postBc7MsSsim": 0.9955,
+      "postBc7RoughnessPsnrDb": 33.62,
+      "postBc7NormalAngErrDeg": 2.03,
+      "wrapSeamRatioX": 1.036,
+      "wrapSeamRatioY": 0.973
+    },
+    {
+      "id": "pebbles",
+      "file": "pebbles.s6k",
+      "profile": "ntc",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Dry River Pebbles",
+      "deVignette": false,
+      "s6kBytes": 600353,
+      "s6kKiB": 586.28,
+      "channelMask": 0,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 20,
+      "normalAoHeightLayer": 26,
+      "auxChannel": null,
+      "decodeJsMs": 14.276,
+      "gpuSlotBakeMs": 4.48,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.22912,
+        0.16141,
+        0.0971
+      ],
+      "refMeanAlbedoLin": [
+        0.23027,
+        0.16244,
+        0.09798
+      ],
+      "meanAlbedoSrgb": [
+        0.4833,
+        0.4091,
+        0.3187
+      ],
+      "srgbOfMeanLin": [
+        0.516,
+        0.4384,
+        0.3443
+      ],
+      "p10AlbedoLin": [
+        0.05781,
+        0.04092,
+        0.02519
+      ],
+      "p90AlbedoLin": [
+        0.4452,
+        0.31855,
+        0.19807
+      ],
+      "meanRoughness": 0.8116,
+      "stdRoughness": 0.0485,
+      "meanAo": 0.6833,
+      "meanHeight": 0.5232,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 31.36,
+      "postBc7MsSsim": 0.9732,
+      "postBc7RoughnessPsnrDb": 35.66,
+      "postBc7NormalAngErrDeg": 5.95,
+      "wrapSeamRatioX": 1.117,
+      "wrapSeamRatioY": 1.463
+    },
+    {
+      "id": "volc_cliff",
+      "file": "volc_cliff.s6k",
+      "profile": "blueprint",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "label": "Volcanic Cliff Face",
+      "deVignette": true,
+      "s6kBytes": 133541,
+      "s6kKiB": 130.41,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 21,
+      "normalAoHeightLayer": 25,
+      "auxChannel": null,
+      "decodeJsMs": 5.455,
+      "gpuSlotBakeMs": 3.51,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.12073,
+        0.06098,
+        0.03146
+      ],
+      "refMeanAlbedoLin": [
+        0.12137,
+        0.06131,
+        0.0317
+      ],
+      "meanAlbedoSrgb": [
+        0.38,
+        0.2728,
+        0.1939
+      ],
+      "srgbOfMeanLin": [
+        0.3822,
+        0.2739,
+        0.1946
+      ],
+      "p10AlbedoLin": [
+        0.09084,
+        0.04817,
+        0.02624
+      ],
+      "p90AlbedoLin": [
+        0.14996,
+        0.07421,
+        0.03689
+      ],
+      "meanRoughness": 0.8344,
+      "stdRoughness": 0.0037,
+      "meanAo": 0.9706,
+      "meanHeight": 0.4355,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 33.65,
+      "postBc7MsSsim": 0.9241,
+      "postBc7RoughnessPsnrDb": 49.8,
+      "postBc7NormalAngErrDeg": 7.33,
+      "wrapSeamRatioX": 1.258,
+      "wrapSeamRatioY": 1.23
+    },
+    {
+      "id": "reef_coral",
+      "file": "reef_coral.s6k",
+      "profile": "ntc",
+      "source": "ambientcg:Sponge002",
+      "license": "CC0-1.0",
+      "label": "Porous Marine Coral & Sponge Colony",
+      "deVignette": false,
+      "s6kBytes": 652360,
+      "s6kKiB": 637.07,
+      "channelMask": 0,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 12,
+      "normalAoHeightLayer": 13,
+      "auxChannel": null,
+      "decodeJsMs": 15.447,
+      "gpuSlotBakeMs": 3.36,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.33741,
+        0.29822,
+        0.22834
+      ],
+      "refMeanAlbedoLin": [
+        0.33881,
+        0.29935,
+        0.22966
+      ],
+      "meanAlbedoSrgb": [
+        0.6097,
+        0.5756,
+        0.5079
+      ],
+      "srgbOfMeanLin": [
+        0.6159,
+        0.5822,
+        0.5152
+      ],
+      "p10AlbedoLin": [
+        0.21953,
+        0.18782,
+        0.13563
+      ],
+      "p90AlbedoLin": [
+        0.46208,
+        0.41789,
+        0.32778
+      ],
+      "meanRoughness": 0.7347,
+      "stdRoughness": 0.054,
+      "meanAo": 0.8249,
+      "meanHeight": 0.4969,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 35.49,
+      "postBc7MsSsim": 0.957,
+      "postBc7RoughnessPsnrDb": 35.84,
+      "postBc7NormalAngErrDeg": 12.25,
+      "wrapSeamRatioX": 1.381,
+      "wrapSeamRatioY": 1.293
+    },
+    {
+      "id": "oak_planks",
+      "file": "oak_planks.s6k",
+      "profile": "ntc",
+      "source": "polyhaven:oak_wood_planks",
+      "license": "CC0-1.0",
+      "label": "Architectural Oak Planks",
+      "deVignette": false,
+      "s6kBytes": 564493,
+      "s6kKiB": 551.26,
+      "channelMask": 0,
+      "hasFineNca": false,
+      "G0": [
+        80,
+        80,
+        16,
+        6
+      ],
+      "G1": [
+        320,
+        320,
+        8,
+        6
+      ],
+      "albedoRoughLayer": 27,
+      "normalAoHeightLayer": 28,
+      "auxChannel": null,
+      "decodeJsMs": 13.83,
+      "gpuSlotBakeMs": 4.67,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.36451,
+        0.18089,
+        0.08817
+      ],
+      "refMeanAlbedoLin": [
+        0.36485,
+        0.18112,
+        0.08836
+      ],
+      "meanAlbedoSrgb": [
+        0.6358,
+        0.4608,
+        0.3275
+      ],
+      "srgbOfMeanLin": [
+        0.6378,
+        0.4624,
+        0.3285
+      ],
+      "p10AlbedoLin": [
+        0.29177,
+        0.14703,
+        0.07421
+      ],
+      "p90AlbedoLin": [
+        0.43415,
+        0.21586,
+        0.10462
+      ],
+      "meanRoughness": 0.4411,
+      "stdRoughness": 0.0487,
+      "meanAo": 0.9439,
+      "meanHeight": 0.4915,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 37.85,
+      "postBc7MsSsim": 0.983,
+      "postBc7RoughnessPsnrDb": 27.43,
+      "postBc7NormalAngErrDeg": 0.7,
+      "wrapSeamRatioX": 1.669,
+      "wrapSeamRatioY": 1.581
+    },
+    {
+      "id": "coarse_rust",
+      "file": "coarse_rust.s6k",
+      "profile": "blueprint",
+      "source": "polyhaven:rust_coarse_01",
+      "license": "CC0-1.0",
+      "label": "Coarse Corroded Rust",
+      "deVignette": false,
+      "s6kBytes": 120629,
+      "s6kKiB": 117.8,
+      "channelMask": 1,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        4
+      ],
+      "albedoRoughLayer": 29,
+      "normalAoHeightLayer": 30,
+      "auxChannel": 0,
+      "decodeJsMs": 5.49,
+      "gpuSlotBakeMs": 3.77,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.128,
+        0.04296,
+        0.01479
+      ],
+      "refMeanAlbedoLin": [
+        0.12926,
+        0.04355,
+        0.01513
+      ],
+      "meanAlbedoSrgb": [
+        0.3854,
+        0.2244,
+        0.1238
+      ],
+      "srgbOfMeanLin": [
+        0.393,
+        0.2292,
+        0.1273
+      ],
+      "p10AlbedoLin": [
+        0.07227,
+        0.02416,
+        0.00802
+      ],
+      "p90AlbedoLin": [
+        0.19462,
+        0.06663,
+        0.02315
+      ],
+      "meanRoughness": 0.7767,
+      "stdRoughness": 0.0595,
+      "meanAo": 0.9369,
+      "meanHeight": 0.5574,
+      "meanAux": 0.3944,
+      "postBc7AlbedoPsnrDb": 31.55,
+      "postBc7MsSsim": 0.9165,
+      "postBc7RoughnessPsnrDb": 30.93,
+      "postBc7NormalAngErrDeg": 3.42,
+      "wrapSeamRatioX": 1.109,
+      "wrapSeamRatioY": 1.062
+    },
+    {
+      "id": "oak_bark",
+      "file": "oak_bark.s6k",
+      "profile": "blueprint",
+      "source": "polyhaven:bark_brown_02",
+      "license": "CC0-1.0",
+      "label": "Deep-Fissured Tree Bark",
+      "deVignette": false,
+      "s6kBytes": 142693,
+      "s6kKiB": 139.35,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 31,
+      "normalAoHeightLayer": 32,
+      "auxChannel": null,
+      "decodeJsMs": 5.545,
+      "gpuSlotBakeMs": 4.94,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.12474,
+        0.10194,
+        0.06082
+      ],
+      "refMeanAlbedoLin": [
+        0.12883,
+        0.10597,
+        0.06394
+      ],
+      "meanAlbedoSrgb": [
+        0.3706,
+        0.3354,
+        0.2486
+      ],
+      "srgbOfMeanLin": [
+        0.3882,
+        0.3524,
+        0.2736
+      ],
+      "p10AlbedoLin": [
+        0.04519,
+        0.03689,
+        0.0137
+      ],
+      "p90AlbedoLin": [
+        0.21223,
+        0.17789,
+        0.12744
+      ],
+      "meanRoughness": 0.9024,
+      "stdRoughness": 0.0394,
+      "meanAo": 0.588,
+      "meanHeight": 0.5113,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 24.88,
+      "postBc7MsSsim": 0.8672,
+      "postBc7RoughnessPsnrDb": 32.94,
+      "postBc7NormalAngErrDeg": 9.07,
+      "wrapSeamRatioX": 0.997,
+      "wrapSeamRatioY": 1.149
+    },
+    {
+      "id": "hemp_rope",
+      "file": "hemp_rope.s6k",
+      "profile": "blueprint",
+      "source": "ambientcg:Rope001",
+      "license": "CC0-1.0",
+      "label": "Twisted Natural Nautical Hemp Rope",
+      "deVignette": false,
+      "s6kBytes": 155587,
+      "s6kKiB": 151.94,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        4
+      ],
+      "albedoRoughLayer": 33,
+      "normalAoHeightLayer": 34,
+      "auxChannel": null,
+      "decodeJsMs": 5.064,
+      "gpuSlotBakeMs": 4.04,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.20389,
+        0.15226,
+        0.08048
+      ],
+      "refMeanAlbedoLin": [
+        0.20466,
+        0.15291,
+        0.08093
+      ],
+      "meanAlbedoSrgb": [
+        0.4756,
+        0.4144,
+        0.3036
+      ],
+      "srgbOfMeanLin": [
+        0.4889,
+        0.4266,
+        0.3142
+      ],
+      "p10AlbedoLin": [
+        0.08866,
+        0.0648,
+        0.0319
+      ],
+      "p90AlbedoLin": [
+        0.29614,
+        0.22323,
+        0.12214
+      ],
+      "meanRoughness": 0.6504,
+      "stdRoughness": 0.1493,
+      "meanAo": 0.9101,
+      "meanHeight": 0.4281,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 33.85,
+      "postBc7MsSsim": 0.9774,
+      "postBc7RoughnessPsnrDb": 36.3,
+      "postBc7NormalAngErrDeg": 4.59,
+      "wrapSeamRatioX": 1.023,
+      "wrapSeamRatioY": 1.048
+    },
+    {
+      "id": "forest_loam",
+      "file": "forest_loam.s6k",
+      "profile": "blueprint",
+      "source": "ambientcg:Ground048",
+      "license": "CC0-1.0",
+      "label": "Tropical Jungle Forest Floor Loam & Roots",
+      "deVignette": true,
+      "s6kBytes": 147919,
+      "s6kKiB": 144.45,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 35,
+      "normalAoHeightLayer": 36,
+      "auxChannel": null,
+      "decodeJsMs": 5.413,
+      "gpuSlotBakeMs": 2.72,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.09441,
+        0.05148,
+        0.03478
+      ],
+      "refMeanAlbedoLin": [
+        0.10351,
+        0.05574,
+        0.03744
+      ],
+      "meanAlbedoSrgb": [
+        0.3289,
+        0.2446,
+        0.2004
+      ],
+      "srgbOfMeanLin": [
+        0.3396,
+        0.2515,
+        0.2053
+      ],
+      "p10AlbedoLin": [
+        0.04667,
+        0.02732,
+        0.01938
+      ],
+      "p90AlbedoLin": [
+        0.15593,
+        0.08022,
+        0.05286
+      ],
+      "meanRoughness": 0.6694,
+      "stdRoughness": 0.0331,
+      "meanAo": 0.816,
+      "meanHeight": 0.4875,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 22.37,
+      "postBc7MsSsim": 0.8145,
+      "postBc7RoughnessPsnrDb": 31.61,
+      "postBc7NormalAngErrDeg": 12.07,
+      "wrapSeamRatioX": 1.071,
+      "wrapSeamRatioY": 1.06
+    },
+    {
+      "id": "brushed_steel",
+      "file": "brushed_steel.s6k",
+      "profile": "blueprint",
+      "source": "ambientcg:Metal009",
+      "license": "CC0-1.0",
+      "label": "Directional Brushed Stainless Steel",
+      "deVignette": false,
+      "s6kBytes": 135944,
+      "s6kKiB": 132.76,
+      "channelMask": 33,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        4
+      ],
+      "albedoRoughLayer": 38,
+      "normalAoHeightLayer": 39,
+      "auxChannel": 3,
+      "decodeJsMs": 4.915,
+      "gpuSlotBakeMs": 4.79,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.28857,
+        0.29836,
+        0.31391
+      ],
+      "refMeanAlbedoLin": [
+        0.28861,
+        0.29918,
+        0.31376
+      ],
+      "meanAlbedoSrgb": [
+        0.5732,
+        0.5819,
+        0.5955
+      ],
+      "srgbOfMeanLin": [
+        0.5736,
+        0.5824,
+        0.596
+      ],
+      "p10AlbedoLin": [
+        0.26225,
+        0.2705,
+        0.28315
+      ],
+      "p90AlbedoLin": [
+        0.31855,
+        0.32778,
+        0.3467
+      ],
+      "meanRoughness": 0.4683,
+      "stdRoughness": 0.0434,
+      "meanAo": 0.9099,
+      "meanHeight": 0.5104,
+      "meanAux": 0.9951,
+      "postBc7AlbedoPsnrDb": 41.65,
+      "postBc7MsSsim": 0.9899,
+      "postBc7RoughnessPsnrDb": 35.37,
+      "postBc7NormalAngErrDeg": 1.09,
+      "wrapSeamRatioX": 2.048,
+      "wrapSeamRatioY": 0.981
+    },
+    {
+      "id": "marine_leather",
+      "file": "marine_leather.s6k",
+      "profile": "blueprint",
+      "source": "polyhaven:brown_leather",
+      "license": "CC0-1.0",
+      "label": "Stitched Marine Vinyl & Saddle Leather",
+      "deVignette": false,
+      "s6kBytes": 133487,
+      "s6kKiB": 130.36,
+      "channelMask": 0,
+      "hasFineNca": true,
+      "G0": [
+        64,
+        64,
+        16,
+        5
+      ],
+      "G1": [
+        184,
+        184,
+        8,
+        3
+      ],
+      "albedoRoughLayer": 40,
+      "normalAoHeightLayer": 41,
+      "auxChannel": null,
+      "decodeJsMs": 5.58,
+      "gpuSlotBakeMs": 4.81,
+      "aoHeightScale": 0.25,
+      "meanAlbedoLin": [
+        0.0826,
+        0.02689,
+        0.00529
+      ],
+      "refMeanAlbedoLin": [
+        0.08325,
+        0.02732,
+        0.00554
+      ],
+      "meanAlbedoSrgb": [
+        0.3171,
+        0.1773,
+        0.0616
+      ],
+      "srgbOfMeanLin": [
+        0.3182,
+        0.1788,
+        0.0638
+      ],
+      "p10AlbedoLin": [
+        0.06663,
+        0.01938,
+        0.00273
+      ],
+      "p90AlbedoLin": [
+        0.0999,
+        0.03434,
+        0.00802
+      ],
+      "meanRoughness": 0.6623,
+      "stdRoughness": 0.1298,
+      "meanAo": 0.8794,
+      "meanHeight": 0.5301,
+      "meanAux": null,
+      "postBc7AlbedoPsnrDb": 33.69,
+      "postBc7MsSsim": 0.9468,
+      "postBc7RoughnessPsnrDb": 19.42,
+      "postBc7NormalAngErrDeg": 4.85,
+      "wrapSeamRatioX": 0.935,
+      "wrapSeamRatioY": 1.196
+    }
+  ]
+}

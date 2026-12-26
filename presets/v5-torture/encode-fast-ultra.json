@@ -1,0 +1,159 @@
+{
+  "materials": [
+    {
+      "id": "chainlink_fence",
+      "suite": "v5-torture",
+      "profile": "ultra",
+      "mode": "fast",
+      "hiddenH": 128,
+      "weightBits": 8,
+      "channelMask": 5,
+      "activeHarmonics": [
+        [
+          8,
+          0
+        ],
+        [
+          16,
+          0
+        ],
+        [
+          24,
+          0
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          16
+        ],
+        [
+          0,
+          24
+        ]
+      ],
+      "s6kBytes": 11542,
+      "prepSec": 0.919,
+      "trainSec": 9.098,
+      "encodeSec": 9.173,
+      "finalLoss": 1.0676034688949585,
+      "usedMetaPrior": true
+    },
+    {
+      "id": "molten_lava",
+      "suite": "v5-torture",
+      "profile": "ultra",
+      "mode": "fast",
+      "hiddenH": 128,
+      "weightBits": 8,
+      "channelMask": 8,
+      "activeHarmonics": [],
+      "s6kBytes": 11528,
+      "prepSec": 0.743,
+      "trainSec": 9.175,
+      "encodeSec": 9.248,
+      "finalLoss": 1.374214768409729,
+      "usedMetaPrior": true
+    },
+    {
+      "id": "tartan_plaid",
+      "suite": "v5-torture",
+      "profile": "ultra",
+      "mode": "fast",
+      "hiddenH": 128,
+      "weightBits": 8,
+      "channelMask": 0,
+      "activeHarmonics": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          7
+        ],
+        [
+          0,
+          13
+        ]
+      ],
+      "s6kBytes": 11594,
+      "prepSec": 0.706,
+      "trainSec": 8.448,
+      "encodeSec": 8.523,
+      "finalLoss": 1.294248104095459,
+      "usedMetaPrior": true
+    },
+    {
+      "id": "ornate_mosaic",
+      "suite": "v5-torture",
+      "profile": "ultra",
+      "mode": "fast",
+      "hiddenH": 128,
+      "weightBits": 8,
+      "channelMask": 0,
+      "activeHarmonics": [
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          8,
+          0
+        ],
+        [
+          -8,
+          4
+        ]
+      ],
+      "s6kBytes": 11540,
+      "prepSec": 0.491,
+      "trainSec": 8.256,
+      "encodeSec": 8.329,
+      "finalLoss": 1.041951298713684,
+      "usedMetaPrior": true
+    },
+    {
+      "id": "brushed_steel",
+      "suite": "v5-torture",
+      "profile": "ultra",
+      "mode": "fast",
+      "hiddenH": 128,
+      "weightBits": 8,
+      "channelMask": 33,
+      "activeHarmonics": [],
+      "s6kBytes": 11444,
+      "prepSec": 0.616,
+      "trainSec": 8.479,
+      "encodeSec": 8.555,
+      "finalLoss": 1.2766863107681274,
+      "usedMetaPrior": true
+    }
+  ]
+}

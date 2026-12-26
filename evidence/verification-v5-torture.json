@@ -1,0 +1,1655 @@
+{
+  "timestamp": "2026-12-24T21:31:39.856Z",
+  "supportsBC": true,
+  "warmTimings": {
+    "warmClassic1kBc7Ms": 46.81,
+    "warmUltra1kBc7Ms": 86.27,
+    "warmClassic4kBc7Ms": 687.3,
+    "warmUltra4kBc7Ms": 1373.53
+  },
+  "variants": {
+    "fast-classic": {
+      "medianBytes": 5300,
+      "maxBytes": 5379,
+      "allUnderCap": true,
+      "medianEncodeSec": 9.39,
+      "maxEncodeSec": 9.69,
+      "medianSwd7d": 0.2032,
+      "medianPatchSwd": 0.2261,
+      "medianPolarPsdMae": 0.1301,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true,
+      "materials": [
+        {
+          "id": "chainlink_fence",
+          "variant": "fast-classic",
+          "fileBytes": 5300,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x05",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              8,
+              0,
+              1
+            ],
+            [
+              16,
+              0,
+              0.98
+            ],
+            [
+              24,
+              0,
+              0.92
+            ],
+            [
+              0,
+              8,
+              1
+            ],
+            [
+              0,
+              16,
+              0.97
+            ],
+            [
+              0,
+              24,
+              0.93
+            ]
+          ],
+          "encodeSec": 9.686,
+          "bc7BakeMs": 45.67,
+          "bc7Psnr0": 38.02,
+          "bc7Psnr1": 39.52,
+          "swd7d": 0.2125,
+          "patchSwdMean": 0.231,
+          "polarPsdMae": 0.1175,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.081,
+          "gltfMeta": {
+            "bakeMs": 719.41,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "opacity": {
+              "alphaCutoff": 0.5,
+              "c0Gt": 0.3626,
+              "c0Syn": 0.3548,
+              "mip0CoverageErr": 0.0078,
+              "mip0Pass": true,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3548
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3548
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3551
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.355
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3555
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3418
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.3594
+                }
+              ],
+              "maxMip0To6Drift": 0.013,
+              "castanoMipPass": true
+            }
+          }
+        },
+        {
+          "id": "molten_lava",
+          "variant": "fast-classic",
+          "fileBytes": 5379,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x08",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 9.595,
+          "bc7BakeMs": 51.28,
+          "bc7Psnr0": 37.17,
+          "bc7Psnr1": 29.22,
+          "swd7d": 0.1684,
+          "patchSwdMean": 0.1248,
+          "polarPsdMae": 0.1301,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.066,
+          "gltfMeta": {
+            "bakeMs": 220.73,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "gtColdFrac": 0.3694,
+              "synColdFrac": 0.57,
+              "coldCrustMeanLeak": 0,
+              "coldCrustQuantileLeak": 0,
+              "coldCrustLeakPass": true,
+              "dualExposureEv0Swd": 0.0788,
+              "dualExposureDarkSwd": 0.0577,
+              "dualExposureMeanSwd": 0.0682
+            }
+          }
+        },
+        {
+          "id": "tartan_plaid",
+          "variant": "fast-classic",
+          "fileBytes": 5361,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              1,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0.91
+            ],
+            [
+              6,
+              0,
+              0.93
+            ],
+            [
+              0,
+              1,
+              0.76
+            ],
+            [
+              0,
+              7,
+              0.7
+            ],
+            [
+              0,
+              13,
+              0.65
+            ]
+          ],
+          "encodeSec": 8.821,
+          "bc7BakeMs": 142.02,
+          "bc7Psnr0": 34.14,
+          "bc7Psnr1": 26.53,
+          "swd7d": 0.2453,
+          "patchSwdMean": 0.2684,
+          "polarPsdMae": 0.3217,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.107,
+          "gltfMeta": {
+            "bakeMs": 203.92,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "ornate_mosaic",
+          "variant": "fast-classic",
+          "fileBytes": 5290,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              0,
+              4,
+              1
+            ],
+            [
+              0,
+              8,
+              0.75
+            ],
+            [
+              4,
+              8,
+              0.72
+            ],
+            [
+              4,
+              0,
+              1
+            ],
+            [
+              8,
+              0,
+              0.76
+            ],
+            [
+              -8,
+              4,
+              0.73
+            ]
+          ],
+          "encodeSec": 8.577,
+          "bc7BakeMs": 47.63,
+          "bc7Psnr0": 40.28,
+          "bc7Psnr1": 44.93,
+          "swd7d": 0.2032,
+          "patchSwdMean": 0.2261,
+          "polarPsdMae": 0.1199,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.508,
+          "gltfMeta": {
+            "bakeMs": 203.54,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "brushed_steel",
+          "variant": "fast-classic",
+          "fileBytes": 5252,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x21",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 9.391,
+          "bc7BakeMs": 50.73,
+          "bc7Psnr0": 44.65,
+          "bc7Psnr1": 38.36,
+          "swd7d": 0.1517,
+          "patchSwdMean": 0.1801,
+          "polarPsdMae": 0.4558,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.104,
+          "gltfMeta": {
+            "bakeMs": 234.1,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "anisotropy": {
+              "meanStrength": 0.8409,
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "signAlignPass": true,
+              "doubleAngleSwd": 0.2599,
+              "doubleAnglePass": false,
+              "orthoAz0Swd": 0.1384,
+              "orthoAz90Swd": 0.1019,
+              "orthoAnisoRelitSwd": 0.1201
+            }
+          }
+        }
+      ]
+    },
+    "fast-ultra": {
+      "medianBytes": 11540,
+      "maxBytes": 11594,
+      "allUnderCap": true,
+      "medianEncodeSec": 8.55,
+      "maxEncodeSec": 9.25,
+      "medianSwd7d": 0.1813,
+      "medianPatchSwd": 0.1947,
+      "medianPolarPsdMae": 0.171,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true,
+      "materials": [
+        {
+          "id": "chainlink_fence",
+          "variant": "fast-ultra",
+          "fileBytes": 11542,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x05",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              8,
+              0,
+              1
+            ],
+            [
+              16,
+              0,
+              0.98
+            ],
+            [
+              24,
+              0,
+              0.92
+            ],
+            [
+              0,
+              8,
+              1
+            ],
+            [
+              0,
+              16,
+              0.97
+            ],
+            [
+              0,
+              24,
+              0.93
+            ]
+          ],
+          "encodeSec": 9.173,
+          "bc7BakeMs": 93.38,
+          "bc7Psnr0": 36.49,
+          "bc7Psnr1": 40.43,
+          "swd7d": 0.1813,
+          "patchSwdMean": 0.1829,
+          "polarPsdMae": 0.1611,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.082,
+          "gltfMeta": {
+            "bakeMs": 280.8,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "opacity": {
+              "alphaCutoff": 0.5,
+              "c0Gt": 0.3626,
+              "c0Syn": 0.3539,
+              "mip0CoverageErr": 0.0087,
+              "mip0Pass": true,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3539
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3539
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3539
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3539
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3528
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3496
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.3477
+                }
+              ],
+              "maxMip0To6Drift": 0.0062,
+              "castanoMipPass": true
+            }
+          }
+        },
+        {
+          "id": "molten_lava",
+          "variant": "fast-ultra",
+          "fileBytes": 11528,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x08",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 9.248,
+          "bc7BakeMs": 80.44,
+          "bc7Psnr0": 37.32,
+          "bc7Psnr1": 26.95,
+          "swd7d": 0.165,
+          "patchSwdMean": 0.1264,
+          "polarPsdMae": 0.171,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.075,
+          "gltfMeta": {
+            "bakeMs": 263.64,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "gtColdFrac": 0.3694,
+              "synColdFrac": 0.594,
+              "coldCrustMeanLeak": 0,
+              "coldCrustQuantileLeak": 0,
+              "coldCrustLeakPass": true,
+              "dualExposureEv0Swd": 0.173,
+              "dualExposureDarkSwd": 0.188,
+              "dualExposureMeanSwd": 0.1805
+            }
+          }
+        },
+        {
+          "id": "tartan_plaid",
+          "variant": "fast-ultra",
+          "fileBytes": 11594,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              1,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0.91
+            ],
+            [
+              6,
+              0,
+              0.93
+            ],
+            [
+              0,
+              1,
+              0.76
+            ],
+            [
+              0,
+              7,
+              0.7
+            ],
+            [
+              0,
+              13,
+              0.65
+            ]
+          ],
+          "encodeSec": 8.523,
+          "bc7BakeMs": 99.15,
+          "bc7Psnr0": 35.7,
+          "bc7Psnr1": 26.79,
+          "swd7d": 0.2859,
+          "patchSwdMean": 0.2878,
+          "polarPsdMae": 0.3207,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.093,
+          "gltfMeta": {
+            "bakeMs": 321.8,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "ornate_mosaic",
+          "variant": "fast-ultra",
+          "fileBytes": 11540,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              0,
+              4,
+              1
+            ],
+            [
+              0,
+              8,
+              0.75
+            ],
+            [
+              4,
+              8,
+              0.72
+            ],
+            [
+              4,
+              0,
+              1
+            ],
+            [
+              8,
+              0,
+              0.76
+            ],
+            [
+              -8,
+              4,
+              0.73
+            ]
+          ],
+          "encodeSec": 8.329,
+          "bc7BakeMs": 95.91,
+          "bc7Psnr0": 41.55,
+          "bc7Psnr1": 46.29,
+          "swd7d": 0.2821,
+          "patchSwdMean": 0.2065,
+          "polarPsdMae": 0.1245,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.618,
+          "gltfMeta": {
+            "bakeMs": 345.35,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "brushed_steel",
+          "variant": "fast-ultra",
+          "fileBytes": 11444,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x21",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 8.555,
+          "bc7BakeMs": 88.16,
+          "bc7Psnr0": 43.73,
+          "bc7Psnr1": 39.04,
+          "swd7d": 0.1731,
+          "patchSwdMean": 0.1947,
+          "polarPsdMae": 0.4241,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.148,
+          "gltfMeta": {
+            "bakeMs": 395.21,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "anisotropy": {
+              "meanStrength": 0.8469,
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "signAlignPass": true,
+              "doubleAngleSwd": 0.2016,
+              "doubleAnglePass": false,
+              "orthoAz0Swd": 0.3093,
+              "orthoAz90Swd": 0.1152,
+              "orthoAnisoRelitSwd": 0.2123
+            }
+          }
+        }
+      ]
+    },
+    "classic": {
+      "medianBytes": 5291,
+      "maxBytes": 5314,
+      "allUnderCap": true,
+      "medianEncodeSec": 41.57,
+      "maxEncodeSec": 49.37,
+      "medianSwd7d": 0.1395,
+      "medianPatchSwd": 0.1688,
+      "medianPolarPsdMae": 0.2466,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true,
+      "materials": [
+        {
+          "id": "chainlink_fence",
+          "variant": "classic",
+          "fileBytes": 5252,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x05",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              8,
+              0,
+              1
+            ],
+            [
+              16,
+              0,
+              0.98
+            ],
+            [
+              24,
+              0,
+              0.92
+            ],
+            [
+              0,
+              8,
+              1
+            ],
+            [
+              0,
+              16,
+              0.97
+            ],
+            [
+              0,
+              24,
+              0.93
+            ]
+          ],
+          "encodeSec": 41.573,
+          "bc7BakeMs": 126.95,
+          "bc7Psnr0": 40.35,
+          "bc7Psnr1": 40.44,
+          "swd7d": 0.1395,
+          "patchSwdMean": 0.1696,
+          "polarPsdMae": 0.2616,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.061,
+          "gltfMeta": {
+            "bakeMs": 284.62,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "opacity": {
+              "alphaCutoff": 0.5,
+              "c0Gt": 0.3626,
+              "c0Syn": 0.3675,
+              "mip0CoverageErr": 0.0049,
+              "mip0Pass": true,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3675
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3663
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3681
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3671
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3711
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3682
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.3477
+                }
+              ],
+              "maxMip0To6Drift": 0.0198,
+              "castanoMipPass": true
+            }
+          }
+        },
+        {
+          "id": "molten_lava",
+          "variant": "classic",
+          "fileBytes": 5314,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x08",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 44.029,
+          "bc7BakeMs": 52.27,
+          "bc7Psnr0": 40.53,
+          "bc7Psnr1": 24.47,
+          "swd7d": 0.1264,
+          "patchSwdMean": 0.127,
+          "polarPsdMae": 0.2175,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.082,
+          "gltfMeta": {
+            "bakeMs": 181.65,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "gtColdFrac": 0.3694,
+              "synColdFrac": 0.7031,
+              "coldCrustMeanLeak": 0,
+              "coldCrustQuantileLeak": 0,
+              "coldCrustLeakPass": true,
+              "dualExposureEv0Swd": 0.078,
+              "dualExposureDarkSwd": 0.1254,
+              "dualExposureMeanSwd": 0.1017
+            }
+          }
+        },
+        {
+          "id": "tartan_plaid",
+          "variant": "classic",
+          "fileBytes": 5303,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              1,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0.91
+            ],
+            [
+              6,
+              0,
+              0.93
+            ],
+            [
+              0,
+              1,
+              0.76
+            ],
+            [
+              0,
+              7,
+              0.7
+            ],
+            [
+              0,
+              13,
+              0.65
+            ]
+          ],
+          "encodeSec": 37.387,
+          "bc7BakeMs": 51.39,
+          "bc7Psnr0": 37.25,
+          "bc7Psnr1": 25.18,
+          "swd7d": 0.2041,
+          "patchSwdMean": 0.1705,
+          "polarPsdMae": 0.2758,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.154,
+          "gltfMeta": {
+            "bakeMs": 312.26,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "ornate_mosaic",
+          "variant": "classic",
+          "fileBytes": 5290,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              0,
+              4,
+              1
+            ],
+            [
+              0,
+              8,
+              0.75
+            ],
+            [
+              4,
+              8,
+              0.72
+            ],
+            [
+              4,
+              0,
+              1
+            ],
+            [
+              8,
+              0,
+              0.76
+            ],
+            [
+              -8,
+              4,
+              0.73
+            ]
+          ],
+          "encodeSec": 36.669,
+          "bc7BakeMs": 51.09,
+          "bc7Psnr0": 40.55,
+          "bc7Psnr1": 42.54,
+          "swd7d": 0.159,
+          "patchSwdMean": 0.1688,
+          "polarPsdMae": 0.0883,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.739,
+          "gltfMeta": {
+            "bakeMs": 257.42,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "brushed_steel",
+          "variant": "classic",
+          "fileBytes": 5291,
+          "capBytes": 6144,
+          "underCap": true,
+          "hiddenH": 64,
+          "numLevels": 8,
+          "weightBits": 7,
+          "channelMask": "0x21",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 49.366,
+          "bc7BakeMs": 55.12,
+          "bc7Psnr0": 43.24,
+          "bc7Psnr1": 34.3,
+          "swd7d": 0.106,
+          "patchSwdMean": 0.1252,
+          "polarPsdMae": 0.2466,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.34,
+          "gltfMeta": {
+            "bakeMs": 270.12,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "anisotropy": {
+              "meanStrength": 0.847,
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "signAlignPass": true,
+              "doubleAngleSwd": 0.1682,
+              "doubleAnglePass": false,
+              "orthoAz0Swd": 0.0622,
+              "orthoAz90Swd": 0.1344,
+              "orthoAnisoRelitSwd": 0.0983
+            }
+          }
+        }
+      ]
+    },
+    "ultra": {
+      "medianBytes": 11498,
+      "maxBytes": 11548,
+      "allUnderCap": true,
+      "medianEncodeSec": 49.02,
+      "maxEncodeSec": 59.31,
+      "medianSwd7d": 0.135,
+      "medianPatchSwd": 0.1492,
+      "medianPolarPsdMae": 0.1889,
+      "totalNormalViolations": 0,
+      "allWhiteFurnacePassed": true,
+      "materials": [
+        {
+          "id": "chainlink_fence",
+          "variant": "ultra",
+          "fileBytes": 11498,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x05",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              8,
+              0,
+              1
+            ],
+            [
+              16,
+              0,
+              0.98
+            ],
+            [
+              24,
+              0,
+              0.92
+            ],
+            [
+              0,
+              8,
+              1
+            ],
+            [
+              0,
+              16,
+              0.97
+            ],
+            [
+              0,
+              24,
+              0.93
+            ]
+          ],
+          "encodeSec": 49.022,
+          "bc7BakeMs": 95.51,
+          "bc7Psnr0": 40.79,
+          "bc7Psnr1": 41.19,
+          "swd7d": 0.135,
+          "patchSwdMean": 0.1571,
+          "polarPsdMae": 0.1889,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.071,
+          "gltfMeta": {
+            "bakeMs": 259.63,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "opacity": {
+              "alphaCutoff": 0.5,
+              "c0Gt": 0.3626,
+              "c0Syn": 0.3587,
+              "mip0CoverageErr": 0.0039,
+              "mip0Pass": true,
+              "mipCoverages": [
+                {
+                  "mip": 0,
+                  "size": 1024,
+                  "coverage": 0.3587
+                },
+                {
+                  "mip": 1,
+                  "size": 512,
+                  "coverage": 0.3545
+                },
+                {
+                  "mip": 2,
+                  "size": 256,
+                  "coverage": 0.3555
+                },
+                {
+                  "mip": 3,
+                  "size": 128,
+                  "coverage": 0.3591
+                },
+                {
+                  "mip": 4,
+                  "size": 64,
+                  "coverage": 0.3489
+                },
+                {
+                  "mip": 5,
+                  "size": 32,
+                  "coverage": 0.3584
+                },
+                {
+                  "mip": 6,
+                  "size": 16,
+                  "coverage": 0.3633
+                }
+              ],
+              "maxMip0To6Drift": 0.0098,
+              "castanoMipPass": true
+            }
+          }
+        },
+        {
+          "id": "molten_lava",
+          "variant": "ultra",
+          "fileBytes": 11548,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x08",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 51.885,
+          "bc7BakeMs": 79.82,
+          "bc7Psnr0": 40.34,
+          "bc7Psnr1": 25.21,
+          "swd7d": 0.1011,
+          "patchSwdMean": 0.1083,
+          "polarPsdMae": 0.1113,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.102,
+          "gltfMeta": {
+            "bakeMs": 259.33,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": true,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": 4,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "emissive": {
+              "emissiveIntensity": 4,
+              "gtColdFrac": 0.3694,
+              "synColdFrac": 0.6466,
+              "coldCrustMeanLeak": 0,
+              "coldCrustQuantileLeak": 0,
+              "coldCrustLeakPass": true,
+              "dualExposureEv0Swd": 0.07,
+              "dualExposureDarkSwd": 0.0948,
+              "dualExposureMeanSwd": 0.0824
+            }
+          }
+        },
+        {
+          "id": "tartan_plaid",
+          "variant": "ultra",
+          "fileBytes": 11472,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              1,
+              0,
+              1
+            ],
+            [
+              2,
+              0,
+              0.91
+            ],
+            [
+              6,
+              0,
+              0.93
+            ],
+            [
+              0,
+              1,
+              0.76
+            ],
+            [
+              0,
+              7,
+              0.7
+            ],
+            [
+              0,
+              13,
+              0.65
+            ]
+          ],
+          "encodeSec": 44.826,
+          "bc7BakeMs": 91.07,
+          "bc7Psnr0": 36.33,
+          "bc7Psnr1": 25.83,
+          "swd7d": 0.2167,
+          "patchSwdMean": 0.1931,
+          "polarPsdMae": 0.2824,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.068,
+          "gltfMeta": {
+            "bakeMs": 107.35,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "ornate_mosaic",
+          "variant": "ultra",
+          "fileBytes": 11528,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x00",
+          "harmonicCount": 6,
+          "harmonics": [
+            [
+              0,
+              4,
+              1
+            ],
+            [
+              0,
+              8,
+              0.75
+            ],
+            [
+              4,
+              8,
+              0.72
+            ],
+            [
+              4,
+              0,
+              1
+            ],
+            [
+              8,
+              0,
+              0.76
+            ],
+            [
+              -8,
+              4,
+              0.73
+            ]
+          ],
+          "encodeSec": 43.988,
+          "bc7BakeMs": 86.74,
+          "bc7Psnr0": 40.32,
+          "bc7Psnr1": 41.91,
+          "swd7d": 0.1751,
+          "patchSwdMean": 0.1492,
+          "polarPsdMae": 0.0814,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.557,
+          "gltfMeta": {
+            "bakeMs": 255.96,
+            "residentMiB": 5.33,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": false,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {}
+        },
+        {
+          "id": "brushed_steel",
+          "variant": "ultra",
+          "fileBytes": 11412,
+          "capBytes": 16384,
+          "underCap": true,
+          "hiddenH": 128,
+          "numLevels": 8,
+          "weightBits": 8,
+          "channelMask": "0x21",
+          "harmonicCount": 0,
+          "harmonics": [],
+          "encodeSec": 59.31,
+          "bc7BakeMs": 101.38,
+          "bc7Psnr0": 43.74,
+          "bc7Psnr1": 34.05,
+          "swd7d": 0.1093,
+          "patchSwdMean": 0.116,
+          "polarPsdMae": 0.2366,
+          "normalViolations": 0,
+          "whiteFurnacePass": true,
+          "maxMod4Beat": 1.247,
+          "gltfMeta": {
+            "bakeMs": 292.98,
+            "residentMiB": 6.67,
+            "hasEmissiveTex": false,
+            "hasAnisoTex": true,
+            "hasThicknessTex": false,
+            "alphaMode": "OPAQUE",
+            "alphaCutoff": null,
+            "emissiveIntensity": null,
+            "sharedOcclusion": true
+          },
+          "v5Channels": {
+            "anisotropy": {
+              "meanStrength": 0.8484,
+              "minVectorNormPostBc7": 0.9922,
+              "collapsePixels": 0,
+              "collapseBlocks": 0,
+              "signAlignPass": true,
+              "doubleAngleSwd": 0.1754,
+              "doubleAnglePass": false,
+              "orthoAz0Swd": 0.1351,
+              "orthoAz90Swd": 0.1661,
+              "orthoAnisoRelitSwd": 0.1506
+            }
+          }
+        }
+      ]
+    }
+  },
+  "v4CompatCount": 29,
+  "v4Compat": [
+    {
+      "id": "basalt_rock",
+      "bytes": 5306,
+      "bake512Bc7Ms": 133.61,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "volc_cliff",
+      "bytes": 5312,
+      "bake512Bc7Ms": 16.45,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "moss_rock",
+      "bytes": 5302,
+      "bake512Bc7Ms": 16.13,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "sand_dry",
+      "bytes": 5301,
+      "bake512Bc7Ms": 16.16,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "sand_wet",
+      "bytes": 5312,
+      "bake512Bc7Ms": 16.77,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "pebbles",
+      "bytes": 5355,
+      "bake512Bc7Ms": 16.74,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "pier_wood",
+      "bytes": 5268,
+      "bake512Bc7Ms": 16.72,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "palm_bark",
+      "bytes": 5354,
+      "bake512Bc7Ms": 15.73,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "jungle_leaf",
+      "bytes": 5314,
+      "bake512Bc7Ms": 15.78,
+      "kCount": 0,
+      "auxType": 2
+    },
+    {
+      "id": "reef_coral",
+      "bytes": 5299,
+      "bake512Bc7Ms": 16.1,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "red_brick",
+      "bytes": 5322,
+      "bake512Bc7Ms": 16.45,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "cobblestone",
+      "bytes": 5319,
+      "bake512Bc7Ms": 16.44,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "clay_roof_tiles",
+      "bytes": 5317,
+      "bake512Bc7Ms": 16.89,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "terracotta_tiles",
+      "bytes": 5312,
+      "bake512Bc7Ms": 14.89,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "herringbone_wood",
+      "bytes": 5349,
+      "bake512Bc7Ms": 14.79,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "oak_planks",
+      "bytes": 5282,
+      "bake512Bc7Ms": 14.01,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "oak_bark",
+      "bytes": 5313,
+      "bake512Bc7Ms": 14.21,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "cracked_concrete",
+      "bytes": 5367,
+      "bake512Bc7Ms": 13.8,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "damaged_plaster",
+      "bytes": 5351,
+      "bake512Bc7Ms": 13.92,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "asphalt",
+      "bytes": 5295,
+      "bake512Bc7Ms": 15.5,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "coarse_rust",
+      "bytes": 5322,
+      "bake512Bc7Ms": 14.18,
+      "kCount": 0,
+      "auxType": 1
+    },
+    {
+      "id": "corrugated_iron",
+      "bytes": 5279,
+      "bake512Bc7Ms": 14.74,
+      "kCount": 2,
+      "auxType": 1
+    },
+    {
+      "id": "metal_plate",
+      "bytes": 5323,
+      "bake512Bc7Ms": 13.42,
+      "kCount": 2,
+      "auxType": 1
+    },
+    {
+      "id": "denim_fabric",
+      "bytes": 5292,
+      "bake512Bc7Ms": 13.96,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "brown_leather",
+      "bytes": 5378,
+      "bake512Bc7Ms": 16.01,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "veined_marble",
+      "bytes": 5300,
+      "bake512Bc7Ms": 13.45,
+      "kCount": 2,
+      "auxType": 0
+    },
+    {
+      "id": "cracked_mud",
+      "bytes": 5368,
+      "bake512Bc7Ms": 15.23,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "snow",
+      "bytes": 5319,
+      "bake512Bc7Ms": 13.87,
+      "kCount": 0,
+      "auxType": 0
+    },
+    {
+      "id": "grass_turf",
+      "bytes": 5324,
+      "bake512Bc7Ms": 14.3,
+      "kCount": 0,
+      "auxType": 2
+    }
+  ],
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 248986432,
+    "steadyMiB": 0,
+    "peakMiB": 237.452,
+    "activeHandles": 0,
+    "allocCount": 414,
+    "destroyCount": 414,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    }
+  }
+}

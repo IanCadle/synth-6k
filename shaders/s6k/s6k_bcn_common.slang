@@ -1,0 +1,359 @@
+// Synth-6K v5.0 Shared Mip + BPTC/RGTC Block Compression Library (shaders/s6k/s6k_bcn_common.slang)
+// Included by both s6k_mip_bcn.slang (lean hot path) and s6k_mip_bcn_ext.slang (v5 cutout/aniso path).
+// Zero workgroup SRAM; compiles cleanly across WGSL, SPIR-V (spirv-val), GLSL 450, HLSL (dxc cs_6_0 & fxc cs_5_0).
+
+float3 s2l(float3 s_in) {
+    float3 s = clamp(s_in, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    float3 hi = pow(max((s + 0.055) / 1.055, float3(1e-7, 1e-7, 1e-7)), float3(2.4, 2.4, 2.4));
+    float3 lo = s / 12.92;
+    return float3(s.x <= 0.04045 ? lo.x : hi.x, s.y <= 0.04045 ? lo.y : hi.y, s.z <= 0.04045 ? lo.z : hi.z);
+}
+
+float3 l2s(float3 c_in) {
+    float3 c = clamp(c_in, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    float3 hi = 1.055 * pow(max(c, float3(1e-7, 1e-7, 1e-7)), float3(1.0 / 2.4, 1.0 / 2.4, 1.0 / 2.4)) - 0.055;
+    float3 lo = c * 12.92;
+    return float3(c.x <= 0.0031308 ? lo.x : hi.x, c.y <= 0.0031308 ? lo.y : hi.y, c.z <= 0.0031308 ? lo.z : hi.z);
+}
+
+float3 unpack_n(float2 xy01) {
+    float2 xy = xy01 * 2.0 - 1.0;
+    float z = sqrt(max(1.0 - dot(xy, xy), 0.01));
+    return normalize(float3(xy.x, xy.y, z));
+}
+
+float2 disk_clamp(float2 xy) {
+    float l = length(xy);
+    return l > 0.96 ? xy * (0.96 / max(l, 1e-7)) : xy;
+}
+
+void or_word(inout uint4 w, uint idx, uint val) {
+    if (idx == 0u) w.x |= val;
+    else if (idx == 1u) w.y |= val;
+    else if (idx == 2u) w.z |= val;
+    else w.w |= val;
+}
+
+void put_bits(inout uint4 w, inout uint pos, uint val, uint nbits) {
+    uint wi = pos >> 5u;
+    uint bo = pos & 31u;
+    uint mask = (1u << nbits) - 1u;
+    uint v = val & mask;
+    or_word(w, wi, v << bo);
+    if (bo + nbits > 32u) {
+        or_word(w, wi + 1u, v >> (32u - bo));
+    }
+    pos += nbits;
+}
+
+static const float W4_F[16] = {
+    0.0, 4.0, 9.0, 13.0, 17.0, 21.0, 26.0, 30.0,
+    34.0, 38.0, 43.0, 47.0, 51.0, 55.0, 60.0, 64.0
+};
+static const float W2_F[4] = { 0.0, 21.0, 43.0, 64.0 };
+
+struct Bc7Cand {
+    uint4 bits;
+    float err;
+};
+
+// BC7 Mode 6 Encoder (4D PCA + 1-Step LS Endpoint Refinement + 4 P-Bit Search)
+Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
+    float4 mu = float4(0.0, 0.0, 0.0, 0.0);
+    float4 cMin = float4(255.0, 255.0, 255.0, 255.0);
+    float4 cMax = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint i = 0u; i < 16u; i++) {
+        mu += px[i];
+        cMin = min(cMin, px[i]);
+        cMax = max(cMax, px[i]);
+    }
+    mu *= 0.0625;
+
+    float4 dir = (cMax - cMin) * chW;
+    if (dot(dir, dir) < 1e-6) dir = float4(1.0, 1.0, 1.0, 1.0);
+    dir = normalize(dir);
+    for (uint it = 0u; it < 3u; it++) {
+        float4 acc = float4(0.0, 0.0, 0.0, 0.0);
+        for (uint i = 0u; i < 16u; i++) {
+            float4 d = (px[i] - mu) * chW;
+            acc += d * dot(d, dir);
+        }
+        float l2 = dot(acc, acc);
+        if (l2 > 1e-6) dir = acc * rsqrt(l2);
+    }
+
+    float tMin = 1e9;
+    float tMax = -1e9;
+    for (uint i = 0u; i < 16u; i++) {
+        float t = dot((px[i] - mu) * chW, dir);
+        tMin = min(tMin, t);
+        tMax = max(tMax, t);
+    }
+    float4 invW = float4(1.0, 1.0, 1.0, 1.0) / max(chW, float4(1e-4, 1e-4, 1e-4, 1e-4));
+    float4 ep0 = clamp(mu + dir * tMin * invW, float4(0.0, 0.0, 0.0, 0.0), float4(255.0, 255.0, 255.0, 255.0));
+    float4 ep1 = clamp(mu + dir * tMax * invW, float4(0.0, 0.0, 0.0, 0.0), float4(255.0, 255.0, 255.0, 255.0));
+
+    float4 dSpan = (ep1 - ep0) * chW;
+    float dLen2 = dot(dSpan, dSpan);
+    if (dLen2 > 1e-4) {
+        float a00 = 0.0, a01 = 0.0, a11 = 0.0;
+        float4 b0 = float4(0.0, 0.0, 0.0, 0.0);
+        float4 b1 = float4(0.0, 0.0, 0.0, 0.0);
+        for (uint i = 0u; i < 16u; i++) {
+            float u = clamp(dot((px[i] - ep0) * chW, dSpan) / dLen2, 0.0, 1.0);
+            uint q = uint(round(u * 15.0));
+            float w = W4_F[q] * (1.0 / 64.0);
+            float omw = 1.0 - w;
+            a00 += omw * omw;
+            a01 += omw * w;
+            a11 += w * w;
+            b0 += omw * px[i];
+            b1 += w * px[i];
+        }
+        float det = a00 * a11 - a01 * a01;
+        if (det > 1e-4) {
+            float invD = 1.0 / det;
+            ep0 = clamp((a11 * b0 - a01 * b1) * invD, float4(0.0, 0.0, 0.0, 0.0), float4(255.0, 255.0, 255.0, 255.0));
+            ep1 = clamp((a00 * b1 - a01 * b0) * invD, float4(0.0, 0.0, 0.0, 0.0), float4(255.0, 255.0, 255.0, 255.0));
+        }
+    }
+
+    float bestErr = 1e30;
+    uint4 bestE0 = uint4(0u, 0u, 0u, 0u);
+    uint4 bestE1 = uint4(0u, 0u, 0u, 0u);
+    uint bestP0 = 0u;
+    uint bestP1 = 0u;
+    uint bestIdx[16];
+    for (uint i = 0u; i < 16u; i++) bestIdx[i] = 0u;
+
+    for (uint pBits = 0u; pBits < 4u; pBits++) {
+        uint p0 = pBits & 1u;
+        uint p1 = (pBits >> 1u) & 1u;
+        uint4 q0 = uint4(clamp(floor((ep0 - float(p0)) * 0.5 + 0.5), float4(0.0, 0.0, 0.0, 0.0), float4(127.0, 127.0, 127.0, 127.0)));
+        uint4 q1 = uint4(clamp(floor((ep1 - float(p1)) * 0.5 + 0.5), float4(0.0, 0.0, 0.0, 0.0), float4(127.0, 127.0, 127.0, 127.0)));
+        float4 f0 = float4((q0 << 1u) | p0);
+        float4 f1 = float4((q1 << 1u) | p1);
+        float4 span = (f1 - f0) * chW;
+        float sl2 = dot(span, span);
+        float totErr = 0.0;
+        uint curIdx[16];
+        for (uint i = 0u; i < 16u; i++) {
+            float u = sl2 > 1e-4 ? clamp(dot((px[i] - f0) * chW, span) / sl2, 0.0, 1.0) : 0.0;
+            uint q = min(uint(floor(u * 15.0 + 0.5)), 15u);
+            uint qBest = q;
+            float eBest = 1e30;
+            uint qLo = q > 0u ? q - 1u : 0u;
+            uint qHi = q < 15u ? q + 1u : 15u;
+            for (uint qc = qLo; qc <= qHi; qc++) {
+                float w = W4_F[qc];
+                float4 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
+                float4 diff = (px[i] - rec) * chW;
+                float err = dot(diff, diff);
+                if (err < eBest) { eBest = err; qBest = qc; }
+            }
+            curIdx[i] = qBest;
+            totErr += eBest;
+        }
+        if (totErr < bestErr) {
+            bestErr = totErr;
+            bestE0 = q0;
+            bestE1 = q1;
+            bestP0 = p0;
+            bestP1 = p1;
+            for (uint i = 0u; i < 16u; i++) bestIdx[i] = curIdx[i];
+        }
+    }
+
+    if (bestIdx[0] >= 8u) {
+        uint4 tmpE = bestE0; bestE0 = bestE1; bestE1 = tmpE;
+        uint tmpP = bestP0; bestP0 = bestP1; bestP1 = tmpP;
+        for (uint i = 0u; i < 16u; i++) bestIdx[i] = 15u - bestIdx[i];
+    }
+
+    uint4 outBits = uint4(0u, 0u, 0u, 0u);
+    uint pos = 0u;
+    put_bits(outBits, pos, 0x40u, 7u);
+    put_bits(outBits, pos, bestE0.x, 7u);
+    put_bits(outBits, pos, bestE1.x, 7u);
+    put_bits(outBits, pos, bestE0.y, 7u);
+    put_bits(outBits, pos, bestE1.y, 7u);
+    put_bits(outBits, pos, bestE0.z, 7u);
+    put_bits(outBits, pos, bestE1.z, 7u);
+    put_bits(outBits, pos, bestE0.w, 7u);
+    put_bits(outBits, pos, bestE1.w, 7u);
+    put_bits(outBits, pos, bestP0, 1u);
+    put_bits(outBits, pos, bestP1, 1u);
+    put_bits(outBits, pos, bestIdx[0], 3u);
+    for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, bestIdx[i], 4u);
+
+    Bc7Cand res;
+    res.bits = outBits;
+    res.err = bestErr;
+    return res;
+}
+
+// BC7 Mode 5 Encoder (Channel Rotation + Independent 8-Bit Alpha Plane)
+Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
+    float3 rgb[16];
+    float alp[16];
+    float3 wRgb;
+    float wAlp;
+    if (rot == 1u) {
+        wRgb = float3(chW.w, chW.y, chW.z); wAlp = chW.x;
+        for (uint i = 0u; i < 16u; i++) { rgb[i] = float3(px[i].w, px[i].y, px[i].z); alp[i] = px[i].x; }
+    } else if (rot == 2u) {
+        wRgb = float3(chW.x, chW.w, chW.z); wAlp = chW.y;
+        for (uint i = 0u; i < 16u; i++) { rgb[i] = float3(px[i].x, px[i].w, px[i].z); alp[i] = px[i].y; }
+    } else {
+        wRgb = float3(chW.x, chW.y, chW.z); wAlp = chW.w;
+        for (uint i = 0u; i < 16u; i++) { rgb[i] = px[i].xyz; alp[i] = px[i].w; }
+    }
+
+    float3 mu = float3(0.0, 0.0, 0.0);
+    float3 cMin = float3(255.0, 255.0, 255.0);
+    float3 cMax = float3(0.0, 0.0, 0.0);
+    float aMin = 255.0;
+    float aMax = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        mu += rgb[i];
+        cMin = min(cMin, rgb[i]);
+        cMax = max(cMax, rgb[i]);
+        aMin = min(aMin, alp[i]);
+        aMax = max(aMax, alp[i]);
+    }
+    mu *= 0.0625;
+
+    float3 dir = (cMax - cMin) * wRgb;
+    if (dot(dir, dir) < 1e-6) dir = float3(1.0, 1.0, 1.0);
+    dir = normalize(dir);
+    for (uint it = 0u; it < 3u; it++) {
+        float3 acc = float3(0.0, 0.0, 0.0);
+        for (uint i = 0u; i < 16u; i++) {
+            float3 d = (rgb[i] - mu) * wRgb;
+            acc += d * dot(d, dir);
+        }
+        float l2 = dot(acc, acc);
+        if (l2 > 1e-6) dir = acc * rsqrt(l2);
+    }
+
+    float tMin = 1e9, tMax = -1e9;
+    for (uint i = 0u; i < 16u; i++) {
+        float t = dot((rgb[i] - mu) * wRgb, dir);
+        tMin = min(tMin, t);
+        tMax = max(tMax, t);
+    }
+    float3 invW = float3(1.0, 1.0, 1.0) / max(wRgb, float3(1e-4, 1e-4, 1e-4));
+    float3 ep0 = clamp(mu + dir * tMin * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+    float3 ep1 = clamp(mu + dir * tMax * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+
+    uint3 q0 = uint3(clamp(floor(ep0 * (127.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(127.0, 127.0, 127.0)));
+    uint3 q1 = uint3(clamp(floor(ep1 * (127.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(127.0, 127.0, 127.0)));
+    float3 f0 = float3((q0 << 1u) | (q0 >> 6u));
+    float3 f1 = float3((q1 << 1u) | (q1 >> 6u));
+
+    uint qa0 = uint(clamp(round(aMin), 0.0, 255.0));
+    uint qa1 = uint(clamp(round(aMax), 0.0, 255.0));
+    float fa0 = float(qa0);
+    float fa1 = float(qa1);
+
+    uint idxC[16];
+    uint idxA[16];
+    float totErr = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        uint bestC = 0u;
+        float eBestC = 1e30;
+        for (uint qc = 0u; qc < 4u; qc++) {
+            float w = W2_F[qc];
+            float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
+            float3 diff = (rgb[i] - rec) * wRgb;
+            float err = dot(diff, diff);
+            if (err < eBestC) { eBestC = err; bestC = qc; }
+        }
+        idxC[i] = bestC;
+        totErr += eBestC;
+
+        uint bestA = 0u;
+        float eBestA = 1e30;
+        for (uint qa = 0u; qa < 4u; qa++) {
+            float w = W2_F[qa];
+            float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
+            float diff = (alp[i] - rec) * wAlp;
+            float err = diff * diff;
+            if (err < eBestA) { eBestA = err; bestA = qa; }
+        }
+        idxA[i] = bestA;
+        totErr += eBestA;
+    }
+
+    if (idxC[0] >= 2u) {
+        uint3 tmp = q0; q0 = q1; q1 = tmp;
+        for (uint i = 0u; i < 16u; i++) idxC[i] = 3u - idxC[i];
+    }
+    if (idxA[0] >= 2u) {
+        uint tmp = qa0; qa0 = qa1; qa1 = tmp;
+        for (uint i = 0u; i < 16u; i++) idxA[i] = 3u - idxA[i];
+    }
+
+    uint4 outBits = uint4(0u, 0u, 0u, 0u);
+    uint pos = 0u;
+    put_bits(outBits, pos, 0x20u, 6u);
+    put_bits(outBits, pos, rot, 2u);
+    put_bits(outBits, pos, q0.x, 7u);
+    put_bits(outBits, pos, q1.x, 7u);
+    put_bits(outBits, pos, q0.y, 7u);
+    put_bits(outBits, pos, q1.y, 7u);
+    put_bits(outBits, pos, q0.z, 7u);
+    put_bits(outBits, pos, q1.z, 7u);
+    put_bits(outBits, pos, qa0, 8u);
+    put_bits(outBits, pos, qa1, 8u);
+    put_bits(outBits, pos, idxC[0], 1u);
+    for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxC[i], 2u);
+    put_bits(outBits, pos, idxA[0], 1u);
+    for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxA[i], 2u);
+
+    Bc7Cand res;
+    res.bits = outBits;
+    res.err = totErr;
+    return res;
+}
+
+// BC4 Single-Channel 64-Bit Block Encoder (also composes BC5!)
+uint2 encode_bc4_channel(float vals[16]) {
+    float vMin = 255.0;
+    float vMax = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        vMin = min(vMin, vals[i]);
+        vMax = max(vMax, vals[i]);
+    }
+    uint e0 = uint(clamp(round(vMax), 0.0, 255.0));
+    uint e1 = uint(clamp(round(vMin), 0.0, 255.0));
+    if (e0 == e1) {
+        return uint2(e0 | (e1 << 8u), 0u);
+    }
+    float f0 = float(e0);
+    float f1 = float(e1);
+    float pal[8] = {
+        f0, f1,
+        floor((6.0 * f0 + 1.0 * f1 + 3.5) / 7.0),
+        floor((5.0 * f0 + 2.0 * f1 + 3.5) / 7.0),
+        floor((4.0 * f0 + 3.0 * f1 + 3.5) / 7.0),
+        floor((3.0 * f0 + 4.0 * f1 + 3.5) / 7.0),
+        floor((2.0 * f0 + 5.0 * f1 + 3.5) / 7.0),
+        floor((1.0 * f0 + 6.0 * f1 + 3.5) / 7.0)
+    };
+    uint4 bits = uint4(0u, 0u, 0u, 0u);
+    uint pos = 0u;
+    put_bits(bits, pos, e0, 8u);
+    put_bits(bits, pos, e1, 8u);
+    for (uint i = 0u; i < 16u; i++) {
+        uint bestK = 0u;
+        float bestE = 1e30;
+        for (uint k = 0u; k < 8u; k++) {
+            float d = vals[i] - pal[k];
+            float e = d * d;
+            if (e < bestE) { bestE = e; bestK = k; }
+        }
+        put_bits(bits, pos, bestK, 3u);
+    }
+    return uint2(bits.x, bits.y);
+}

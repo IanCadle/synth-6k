@@ -1,0 +1,39 @@
+{
+  "name": "Synth-6K v6.0 Non-Tiling 4K Hero Typography & Signage Suite",
+  "count": 1,
+  "totalSourceBytes": 65934315,
+  "materials": [
+    {
+      "id": "danger_sign",
+      "source": "ambientcg:PaintedMetal017",
+      "license": "CC0-1.0",
+      "suite": "v6-hero",
+      "category": "metal",
+      "label": "Weathered Painted Metal Danger Sign (4K Typography)",
+      "borderMode": "clamp",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "danger_sign_diff.jpg",
+          "bytes": 21399753,
+          "sha256": "4618ee3df144daabeaedc2892644282481a606aa7617b7f8e9a08361c046e86d",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "danger_sign_nor.jpg",
+          "bytes": 36360082,
+          "sha256": "552db37addcf1a1cac35b56ac454e27a5850a9deea831752e589cf0384090021",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "danger_sign_arm.jpg",
+          "bytes": 8174480,
+          "sha256": "f29611d2bf3fadb50ec89b3d6262f6f2aac117788d54ffee80c89f394bdf453e",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 65934315
+    }
+  ]
+}

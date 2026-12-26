@@ -1,0 +1,84 @@
+{
+  "name": "synth-6k",
+  "version": "6.0.0",
+  "license": "MIT",
+  "author": "Ian Cadle",
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "description": "Synth-6K v6.0: Unified 3-tier PBR synthesis & Neural Texture Compression (Classic 6 KiB / Ultra 16 KiB / Blueprint 160 KiB / NTC 1.5 MiB, Gelatin v19-ready)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IanCadle/synth-6k.git"
+  },
+  "homepage": "https://github.com/IanCadle/synth-6k#readme",
+  "bugs": {
+    "url": "https://github.com/IanCadle/synth-6k/issues"
+  },
+  "keywords": [
+    "webgpu",
+    "pbr",
+    "neural-texture-compression",
+    "neural-cellular-automata",
+    "procedural-textures",
+    "bc7",
+    "slang",
+    "wgsl",
+    "gelatin"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/gelatin-synth6k.js",
+      "default": "./src/gelatin-synth6k.js"
+    },
+    "./gelatin": {
+      "types": "./types/index.d.ts",
+      "import": "./src/gelatin-synth6k.js",
+      "default": "./src/gelatin-synth6k.js"
+    },
+    "./baker": {
+      "types": "./types/index.d.ts",
+      "import": "./src/s6k-baker.js",
+      "default": "./src/s6k-baker.js"
+    },
+    "./codec": {
+      "types": "./types/index.d.ts",
+      "import": "./src/s6k-codec.js",
+      "default": "./src/s6k-codec.js"
+    },
+    "./schema": {
+      "types": "./types/index.d.ts",
+      "import": "./src/s6k-schema.js",
+      "default": "./src/s6k-schema.js"
+    },
+    "./ledger": {
+      "types": "./types/index.d.ts",
+      "import": "./src/s6k-ledger.js",
+      "default": "./src/s6k-ledger.js"
+    },
+    "./virtual-cache": {
+      "types": "./types/index.d.ts",
+      "import": "./src/s6k-virtual-cache.js",
+      "default": "./src/s6k-virtual-cache.js"
+    },
+    "./presets/*": "./presets/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@gelatin/engine": ">=1.7.0"
+  },
+  "peerDependenciesMeta": {
+    "@gelatin/engine": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "fetch-bench": "python tools/fetch-pbr-bench.py",
+    "pack": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/s6k-pack.mjs",
+    "verify": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/verify-s6k.mjs",
+    "test": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/synth6k.test.mjs test/gelatin-integration.test.mjs",
+    "test:gelatin": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/gelatin-integration.test.mjs",
+    "compile-shaders": "node tools/compile-portable-shaders.mjs",
+    "viewer": "node viewer/serve.mjs"
+  }
+}

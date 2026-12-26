@@ -1,0 +1,1286 @@
+{
+  "name": "Synth-6K v6.0 Universal Photorealistic 12-Channel PBR Benchmark",
+  "count": 34,
+  "v4CoreCount": 29,
+  "v5TortureCount": 5,
+  "v6HeroCount": 1,
+  "uwV6Count": 6,
+  "totalSourceBytes": 1275958208,
+  "v6HeroSourceBytes": 65934315,
+  "uwV6SourceBytes": 302842678,
+  "holdoutProtocol": "Tier 1 meta-prior trained strictly on v4-core (29 sets, 0 overlap with v5-torture) with left/right-half holdout; Tier 2/3 v6.0 1:1 photographic compression evaluated post-BC7 against full 4K/1K PBR scans + v6-hero non-tiling clamp signage.",
+  "materials": [
+    {
+      "id": "basalt_rock",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "mineral",
+      "label": "Seaside Basalt Rock",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "basalt_rock_diff.jpg",
+          "bytes": 14287458,
+          "sha256": "dcdeecd9efcabbe96b2f8f04a659370a7eb3a576526bbeec9a0c161d59af607d"
+        },
+        "nor": {
+          "name": "basalt_rock_nor.jpg",
+          "bytes": 17564940,
+          "sha256": "82195858363e168fac235c5c369d27896523798f937197b98d9b9780408a2cee"
+        },
+        "arm": {
+          "name": "basalt_rock_arm.jpg",
+          "bytes": 10026284,
+          "sha256": "18e2b270e1abf194943c928116862ff9958c2f9701be6ea9eb4e2bdc637150d1"
+        }
+      },
+      "totalBytes": 41878682
+    },
+    {
+      "id": "volc_cliff",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "mineral",
+      "label": "Volcanic Cliff Face",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "volc_cliff_diff.jpg",
+          "bytes": 11665139,
+          "sha256": "f22c19c46d8a03b199b92d779d1e28a00481098177fba41c4f84cf100c5e7164"
+        },
+        "nor": {
+          "name": "volc_cliff_nor.jpg",
+          "bytes": 14512278,
+          "sha256": "b486e62629b35dd3ae4c820012846a477b1e667e9329b37ff9b06516e0a4d9d3"
+        },
+        "arm": {
+          "name": "volc_cliff_arm.jpg",
+          "bytes": 5660924,
+          "sha256": "f27f9ae0fc103b4104bd4ea3558eddeb1c01ef6919d719dfea1da646085552da"
+        }
+      },
+      "totalBytes": 31838341
+    },
+    {
+      "id": "moss_rock",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Lichen & Moss Rock",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "moss_rock_diff.jpg",
+          "bytes": 14408710,
+          "sha256": "249ad04a406d9032b4aa6bb635238f5e22dcef8be2e1886dbb6c9f6d79517d2a"
+        },
+        "nor": {
+          "name": "moss_rock_nor.jpg",
+          "bytes": 17843623,
+          "sha256": "6a82498bb5faae0c018db2665c890f69eb29538900d7777e58aa18197a0fd02d"
+        },
+        "arm": {
+          "name": "moss_rock_arm.jpg",
+          "bytes": 10349695,
+          "sha256": "1cfd793883efbad121217f4de3aad9938fd2915d09b5fe55d950fe137d6f73dd"
+        }
+      },
+      "totalBytes": 42602028
+    },
+    {
+      "id": "sand_dry",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Dry Coastal Sand",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "sand_dry_diff.jpg",
+          "bytes": 10814554,
+          "sha256": "5e8e66091bde26270bb37ffe6175f74a417700f08165b0edbc613995f73de344"
+        },
+        "nor": {
+          "name": "sand_dry_nor.jpg",
+          "bytes": 17348986,
+          "sha256": "99c565ed3f95c37a68db4f01ba271f8bfaf8938c88a5a2c527f8156cf5fe78aa"
+        },
+        "arm": {
+          "name": "sand_dry_arm.jpg",
+          "bytes": 10261223,
+          "sha256": "facca3820498ac5ea7b63b8845483eb438bf951dcd16d8dd629c0adaaa29954b"
+        }
+      },
+      "totalBytes": 38424763
+    },
+    {
+      "id": "sand_wet",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Wet Coastal Grit",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "sand_wet_diff.jpg",
+          "bytes": 10132736,
+          "sha256": "53e8d16ab3bd4100d75a71eb79b17e9d6c3a0464a530883057af24ba73bf7262"
+        },
+        "nor": {
+          "name": "sand_wet_nor.jpg",
+          "bytes": 15867624,
+          "sha256": "24317543fd903822db8afc7ea4b263d329cec347b62985a34070bd0010b04c6e"
+        },
+        "arm": {
+          "name": "sand_wet_arm.jpg",
+          "bytes": 9786443,
+          "sha256": "7998d72ce8f1e3fd9f05997c715852799c4ef8b4794c91385e60955f9a4e2087"
+        }
+      },
+      "totalBytes": 35786803
+    },
+    {
+      "id": "pebbles",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Dry River Pebbles",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "pebbles_diff.jpg",
+          "bytes": 12143878,
+          "sha256": "7b338f289eefae50d653b7726c8c740ecf542bdbe00a435b6c7f2afdbb71d4a1"
+        },
+        "nor": {
+          "name": "pebbles_nor.jpg",
+          "bytes": 15370940,
+          "sha256": "9a7df3bc58320cde89a4440f17eec572adddb9422a5b4040276f1e6959da4f21"
+        },
+        "arm": {
+          "name": "pebbles_arm.jpg",
+          "bytes": 10877468,
+          "sha256": "34b4661699c346fe22eae3018b399c594d51655e2299682d04760d47c97646f9"
+        }
+      },
+      "totalBytes": 38392286
+    },
+    {
+      "id": "pier_wood",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "wood",
+      "label": "Weathered Pier Planks",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "pier_wood_diff.jpg",
+          "bytes": 5611525,
+          "sha256": "de4e21a05282a1c6a2ef057ededb80d93f68022776cc0e49d260cc6fce59db64"
+        },
+        "nor": {
+          "name": "pier_wood_nor.jpg",
+          "bytes": 8216460,
+          "sha256": "e1683b4e4e3cdd17a369fdf2e1fc3d889b439744a5b980af98945ac3eea4884d"
+        },
+        "arm": {
+          "name": "pier_wood_arm.jpg",
+          "bytes": 2139016,
+          "sha256": "6e4828d8bc5915d61abf3656a6f0d3cd575e4e1bf884e9c502fe237449fbdce9"
+        }
+      },
+      "totalBytes": 15967001
+    },
+    {
+      "id": "palm_bark",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Fibrous Palm Bark",
+      "width": 4096,
+      "height": 8192,
+      "files": {
+        "diff": {
+          "name": "palm_bark_diff.jpg",
+          "bytes": 28448463,
+          "sha256": "556dea9651ffb7dd7850a12f4707d76bcfc0b59e1079e698f98eefa2271da605"
+        },
+        "nor": {
+          "name": "palm_bark_nor.jpg",
+          "bytes": 26861377,
+          "sha256": "9ce1ad9f175c09e5dc5e3c2ffa02f148cd897be0f74ed4ea19364ae1c5174945"
+        },
+        "arm": {
+          "name": "palm_bark_arm.jpg",
+          "bytes": 24747740,
+          "sha256": "232b05c5beec8235e13a90a5c8fce6f61093145e417438a953602b1a42e46947"
+        }
+      },
+      "totalBytes": 80057580
+    },
+    {
+      "id": "jungle_leaf",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Leafy Jungle Ground",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "jungle_leaf_diff.jpg",
+          "bytes": 18554565,
+          "sha256": "0e57a28949211e2f4a728b094598a4470cce25bc07e138b9bae295f97c5d67f1"
+        },
+        "nor": {
+          "name": "jungle_leaf_nor.jpg",
+          "bytes": 23240822,
+          "sha256": "c496fed0def70f9ad1238d93851709f36ca644b705a94eb3b7b50ad6805298fc"
+        },
+        "arm": {
+          "name": "jungle_leaf_arm.jpg",
+          "bytes": 15718493,
+          "sha256": "964fe9cc359d1b16c28bc92d0b877be35acff6bd028d5125955675d0583642ed"
+        }
+      },
+      "totalBytes": 57513880
+    },
+    {
+      "id": "reef_coral",
+      "source": "local:cc0-4k",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Porous Coral Ground",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "reef_coral_diff.jpg",
+          "bytes": 9219183,
+          "sha256": "9162fae5f149011c48fb0a0d46d770fb1cfe58e6cfb271853c4555dbba6de1c4"
+        },
+        "nor": {
+          "name": "reef_coral_nor.jpg",
+          "bytes": 14850632,
+          "sha256": "c62ab709aab3d98bc19372bee36e4381a83bf6d258e21ad5b2574c7341e30c96"
+        },
+        "arm": {
+          "name": "reef_coral_arm.jpg",
+          "bytes": 4683521,
+          "sha256": "54be0bfab32adb6c61e6418301463c146be191ddc076601ac9d074586c714709"
+        }
+      },
+      "totalBytes": 28753336
+    },
+    {
+      "id": "red_brick",
+      "source": "polyhaven:castle_brick_02_red",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "masonry",
+      "label": "Red Castle Brick Wall",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "red_brick_diff.jpg",
+          "bytes": 9737803,
+          "sha256": "0018c23f99775b1150097c10e0b50717395c71813e4c9974e97ccd1d16d6ed37",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "red_brick_nor.jpg",
+          "bytes": 16019142,
+          "sha256": "6cfac31ae44b2600960ea5d712a1d216cab66eef541910ea53ada63ecb4eb866",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "red_brick_arm.jpg",
+          "bytes": 3337713,
+          "sha256": "865373c173bb715c4098a659d9612af41b2c0316b43eaf25cd94867c9d648f98",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 29094658
+    },
+    {
+      "id": "cobblestone",
+      "source": "polyhaven:cobblestone_02",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "masonry",
+      "label": "Cobblestone Pavement",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "cobblestone_diff.jpg",
+          "bytes": 11801860,
+          "sha256": "1fd1e811da9d9754c377074a2812a1c26713207d7e36d1becc1baf779fbaecfd",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cobblestone_02/cobblestone_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "cobblestone_nor.jpg",
+          "bytes": 15232188,
+          "sha256": "5e2e80ed308d68cfa4bc67b5ca5379b604c0b1a22f0aed16736c5363043c12ff",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cobblestone_02/cobblestone_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "cobblestone_arm.jpg",
+          "bytes": 11043679,
+          "sha256": "e055464ad9429cfa965816b23087b0e88e1f128e7a41f6cce9e52607325834ab",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cobblestone_02/cobblestone_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 38077727
+    },
+    {
+      "id": "clay_roof_tiles",
+      "source": "polyhaven:clay_roof_tiles",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "masonry",
+      "label": "Curved Clay Roof Tiles",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "clay_roof_tiles_diff.jpg",
+          "bytes": 10880030,
+          "sha256": "abbdb3c96f7cc44b08d5bf739b81f45ebf3db3a8c0a49465aa404385c83bab06",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/clay_roof_tiles/clay_roof_tiles_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "clay_roof_tiles_nor.jpg",
+          "bytes": 13125753,
+          "sha256": "2da43d532bef36dc6a61021a388cfd8a46590548e1a7397d6e9932e497accda2",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/clay_roof_tiles/clay_roof_tiles_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "clay_roof_tiles_arm.jpg",
+          "bytes": 8194455,
+          "sha256": "0aac34a45c7a25abe885b3e03a6f1b1eeaa52484ef3125733e51f342369735bd",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/clay_roof_tiles/clay_roof_tiles_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 32200238
+    },
+    {
+      "id": "terracotta_tiles",
+      "source": "polyhaven:terracotta_floor_tiles",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "masonry",
+      "label": "Terracotta Floor Tiles",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "terracotta_tiles_diff.jpg",
+          "bytes": 10615771,
+          "sha256": "5c18f0b44dd87c1f9d7846b64b102d68a6bfe9e2d4b157fafb9de6e260e79ec5",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/terracotta_floor_tiles/terracotta_floor_tiles_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "terracotta_tiles_nor.jpg",
+          "bytes": 11664001,
+          "sha256": "5aa99ea0fb3b45fa4b8a38a06a9044e18f8f1412b39d995e006efe4fc7c89b02",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/terracotta_floor_tiles/terracotta_floor_tiles_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "terracotta_tiles_arm.jpg",
+          "bytes": 12417235,
+          "sha256": "d6d8916f739a258e49e0b48de0bc1e76a58d91b9b34460664064f51ab461cff3",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/terracotta_floor_tiles/terracotta_floor_tiles_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 34697007
+    },
+    {
+      "id": "herringbone_wood",
+      "source": "polyhaven:herringbone_parquet",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "wood",
+      "label": "Herringbone Parquet Floor",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "herringbone_wood_diff.jpg",
+          "bytes": 14252931,
+          "sha256": "8e585f4aecf0f5b09cb7496161ed994800a385c52861c002cce9a2eb475ebf80",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/herringbone_parquet/herringbone_parquet_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "herringbone_wood_nor.jpg",
+          "bytes": 9117574,
+          "sha256": "4cc80aa6b655bc65ef3e1b8cf543d84b39adfefa67d885cabe2c57f31509bd18",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/herringbone_parquet/herringbone_parquet_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "herringbone_wood_arm.jpg",
+          "bytes": 11296155,
+          "sha256": "318eff17596c01b7a25fd7575748ddf5dfd59ab6a47eb3c1f84ad5376283f100",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/herringbone_parquet/herringbone_parquet_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 34666660
+    },
+    {
+      "id": "oak_planks",
+      "source": "polyhaven:oak_wood_planks",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "wood",
+      "label": "Architectural Oak Planks",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "oak_planks_diff.jpg",
+          "bytes": 10094919,
+          "sha256": "aadbd93033fdfd15d875e85ce7da3558a8375ea282e55d6c3a3dd4ce5272f483",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "oak_planks_nor.jpg",
+          "bytes": 10862907,
+          "sha256": "fa16cba89c558836fa166f12a7e54df856de475e5e76fa157ed2d33cec4658a0",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "oak_planks_arm.jpg",
+          "bytes": 15160816,
+          "sha256": "c9d5e2e5e53a2b977ffe1421e07fb1bb6936101094ca591c3fa723d440bc54f8",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 36118642
+    },
+    {
+      "id": "oak_bark",
+      "source": "polyhaven:bark_brown_02",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Deep-Fissured Tree Bark",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "oak_bark_diff.jpg",
+          "bytes": 7259413,
+          "sha256": "6c8a25592af62af9630091d5153f5dbabe3a8e8863dc03724a3027a7b3036c39",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/bark_brown_02/bark_brown_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "oak_bark_nor.jpg",
+          "bytes": 12833413,
+          "sha256": "f42d78f47337c438645cb69231e8bed28966c8fae24777a47ff8d4da1de5b652",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/bark_brown_02/bark_brown_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "oak_bark_arm.jpg",
+          "bytes": 3075636,
+          "sha256": "92d71c187b1f87dd034d130867c5ab08973afafafeb1be513bf675357edce3ff",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/bark_brown_02/bark_brown_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 23168462
+    },
+    {
+      "id": "cracked_concrete",
+      "source": "polyhaven:cracked_concrete_wall",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "architectural",
+      "label": "Cracked Concrete Wall",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "cracked_concrete_diff.jpg",
+          "bytes": 16804282,
+          "sha256": "fb441c4364ec04f963d2bb2a24d75f5a056004700f12475934230feff13db9b5",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cracked_concrete_wall/cracked_concrete_wall_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "cracked_concrete_nor.jpg",
+          "bytes": 14978896,
+          "sha256": "b0081993f881e50e000169d45cbfee1640622df4e16c9a11da9ba091502634a5",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cracked_concrete_wall/cracked_concrete_wall_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "cracked_concrete_arm.jpg",
+          "bytes": 12190120,
+          "sha256": "bc1a4b3c82c6a47d17e65cf245dfd1ba054357591d7aa48aa0032906c9f96b56",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/cracked_concrete_wall/cracked_concrete_wall_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 43973298
+    },
+    {
+      "id": "damaged_plaster",
+      "source": "polyhaven:damaged_plaster",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "architectural",
+      "label": "Damaged Peeling Plaster",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "damaged_plaster_diff.jpg",
+          "bytes": 13342379,
+          "sha256": "0afa634bf9e6fdc99f50713359e97c13c5013298268a38424f08cfa372555478",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damaged_plaster/damaged_plaster_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "damaged_plaster_nor.jpg",
+          "bytes": 13678032,
+          "sha256": "a152cbfd60e64b54ce893f7597bb5c0de7089c423d896260915d19349285f5b2",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damaged_plaster/damaged_plaster_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "damaged_plaster_arm.jpg",
+          "bytes": 7781416,
+          "sha256": "b4703f4f18e76f315e60acf971e48979a3fa966a5259c63ba222c2e1c4a9c6a1",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damaged_plaster/damaged_plaster_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 34801827
+    },
+    {
+      "id": "asphalt",
+      "source": "polyhaven:asphalt_02",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "architectural",
+      "label": "Weathered Asphalt Road",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "asphalt_diff.jpg",
+          "bytes": 11654128,
+          "sha256": "d1601354507b6c4a46aa741b9134f9f23f738596a2bdcd20792e50ca554018e0",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_02/asphalt_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "asphalt_nor.jpg",
+          "bytes": 17407651,
+          "sha256": "7b62b8f4eb9b365e403a06152e4fadaabf51b584b0a3bf9dbae28632edee5791",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_02/asphalt_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "asphalt_arm.jpg",
+          "bytes": 5168440,
+          "sha256": "fb5adf08f774d0b8b6414b1217b6264a0d3d7f2c7c91195e5dcd70a15dac4bb8",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_02/asphalt_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 34230219
+    },
+    {
+      "id": "coarse_rust",
+      "source": "polyhaven:rust_coarse_01",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "metal",
+      "label": "Coarse Corroded Rust",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "coarse_rust_diff.jpg",
+          "bytes": 13786098,
+          "sha256": "ef20bdab32d55c32a9f6e60b28c4b20b84cb7af928b20b5e60a72e5ebed117fd",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rust_coarse_01/rust_coarse_01_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "coarse_rust_nor.jpg",
+          "bytes": 15951464,
+          "sha256": "9349ed45f4a1398eeb199e5ddcf7542e33298579a3b3e555201bbe1e53743f0f",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rust_coarse_01/rust_coarse_01_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "coarse_rust_arm.jpg",
+          "bytes": 13944752,
+          "sha256": "c514536dd692f2cc1dffec2f39f8ee0723e4e3923374b9032ae73513338a60db",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rust_coarse_01/rust_coarse_01_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 43682314
+    },
+    {
+      "id": "corrugated_iron",
+      "source": "polyhaven:rusty_corrugated_iron",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "metal",
+      "label": "Rusty Corrugated Iron",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "corrugated_iron_diff.jpg",
+          "bytes": 10548869,
+          "sha256": "92a32f75ae7fd8088589beab55cd87986bf571c52f887e9fbb3884c5fd42c19a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_corrugated_iron/rusty_corrugated_iron_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "corrugated_iron_nor.jpg",
+          "bytes": 12911978,
+          "sha256": "ca4e99e3bf64ae1386bf9d9da85f3266a19c67b379e3c92ba537b67014006389",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "corrugated_iron_arm.jpg",
+          "bytes": 6508990,
+          "sha256": "9daecac73b9bd500dc911e073dedf20bb17eb0817edf2486ad7f4092ba52d1a1",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_corrugated_iron/rusty_corrugated_iron_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 29969837
+    },
+    {
+      "id": "metal_plate",
+      "source": "polyhaven:blue_metal_plate",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "metal",
+      "label": "Painted Scratched Metal",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "metal_plate_diff.jpg",
+          "bytes": 5753951,
+          "sha256": "297bf7902e3b808bfa75629066cd7010a54e0c5c8f8389e1c2cf3b61444d8e76",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/blue_metal_plate/blue_metal_plate_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "metal_plate_nor.jpg",
+          "bytes": 4223201,
+          "sha256": "8fc214ed6506e46ed797bd1bd9ec4a3640697a0f0aa91de25185085f2b899777",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/blue_metal_plate/blue_metal_plate_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "metal_plate_arm.jpg",
+          "bytes": 6396167,
+          "sha256": "558570872361d2ac1605e46a4c1e604153a25fbb11d4b72d8a0ddce27f0b8502",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/blue_metal_plate/blue_metal_plate_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 16373319
+    },
+    {
+      "id": "denim_fabric",
+      "source": "polyhaven:denim_fabric",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "fabric",
+      "label": "Woven Denim Fabric",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "denim_fabric_diff.jpg",
+          "bytes": 13827238,
+          "sha256": "da72d23ac2f02335f631d48f93aefd2a11238155822160a61a00ceda24ad306a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/denim_fabric/denim_fabric_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "denim_fabric_nor.jpg",
+          "bytes": 7594220,
+          "sha256": "4e2e3ddc9e2ef764a7e8d449ea71d65d40bc723373c17b74da2c95119693b06c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/denim_fabric/denim_fabric_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "denim_fabric_arm.jpg",
+          "bytes": 5188565,
+          "sha256": "35d11ca9bbfae78867998e4cc994a8e2a71b503d4544742573f905a5df2acf7c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/denim_fabric/denim_fabric_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 26610023
+    },
+    {
+      "id": "brown_leather",
+      "source": "polyhaven:brown_leather",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "fabric",
+      "label": "Pebbled Brown Leather",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "brown_leather_diff.jpg",
+          "bytes": 7725981,
+          "sha256": "0f126e18988acac12ec9489faa300507bf4d274dbde3c3447296d210b7561b4a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/brown_leather/brown_leather_albedo_4k.jpg"
+        },
+        "nor": {
+          "name": "brown_leather_nor.jpg",
+          "bytes": 8761207,
+          "sha256": "d006853ae07c4a5e1edb2369bb35205f9a297cff785a5ff8117a5fe631668a12",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/brown_leather/brown_leather_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "brown_leather_arm.jpg",
+          "bytes": 7195766,
+          "sha256": "4834abf5c729f041e74ebc264133985550f98645f247cc50754cc18cf05d12b4",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/brown_leather/brown_leather_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 23682954
+    },
+    {
+      "id": "veined_marble",
+      "source": "polyhaven:marble_01",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "mineral",
+      "label": "Polished Veined Marble",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "veined_marble_diff.jpg",
+          "bytes": 5013465,
+          "sha256": "3c7805a8988323b46d45d747530b659b4aa46e5bfa0b57c3d21083a403de229d",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/marble_01/marble_01_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "veined_marble_nor.jpg",
+          "bytes": 1274528,
+          "sha256": "ca7efbe72f13bf156545485762307e91d6077b06746dc7cc1742908cf9873cbd",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/marble_01/marble_01_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "veined_marble_arm.jpg",
+          "bytes": 1013096,
+          "sha256": "d28423e9a9aca1c1dbc090d8ecf5b312114ffcf9dc7a35af291709ca46ddafd0",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/marble_01/marble_01_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 7301089
+    },
+    {
+      "id": "cracked_mud",
+      "source": "polyhaven:mud_cracked_dry_03",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Desiccation Cracked Mud",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "cracked_mud_diff.jpg",
+          "bytes": 15357415,
+          "sha256": "1e1c24ed4b08fba042d69ff0aa4bb0c6c07f94d6c451ae322c40ea327447356d",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/mud_cracked_dry_03/mud_cracked_dry_03_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "cracked_mud_nor.jpg",
+          "bytes": 19594671,
+          "sha256": "e5e563eb63f959c7b05d895a669a94e418cee229897f913a2bfd16d77cd91137",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/mud_cracked_dry_03/mud_cracked_dry_03_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "cracked_mud_arm.jpg",
+          "bytes": 12307936,
+          "sha256": "79961dc463b6a69ab0793b0a7866685f83539de6b395cdbdedd09e64e4bdfe82",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/mud_cracked_dry_03/mud_cracked_dry_03_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 47260022
+    },
+    {
+      "id": "snow",
+      "source": "polyhaven:snow_02",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "granular",
+      "label": "Sculpted Snow Surface",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "snow_diff.jpg",
+          "bytes": 4537020,
+          "sha256": "c4cc87be8833cb73ab154b32da60228e11ae20f91b5057f146d1ffe001b2edc4",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/snow_02/snow_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "snow_nor.jpg",
+          "bytes": 17571435,
+          "sha256": "e3760b3a0b3e15663f587fab42b0ab0ae713cfa9e66abefc9651a6dcb882893d",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/snow_02/snow_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "snow_arm.jpg",
+          "bytes": 1923587,
+          "sha256": "4542421d7c97411c31517c70a7ac2c283e7746137f5f48584b09efe6433f8886",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/snow_02/snow_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 24032042
+    },
+    {
+      "id": "grass_turf",
+      "source": "ambientcg:Grass004",
+      "license": "CC0-1.0",
+      "suite": "v4-core",
+      "category": "organic",
+      "label": "Lush Coastal Grass Turf",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "grass_turf_diff.jpg",
+          "bytes": 28149083,
+          "sha256": "2494e4ea560c093d07b45835c5f9fb36c53de9ac8aff7bfc763da79702ff19fc",
+          "url": "https://ambientcg.com/get?file=Grass004_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "grass_turf_nor.jpg",
+          "bytes": 41508249,
+          "sha256": "55e0aa5a47b21d438e3e13e4a65ff40afa37607b29da9866a4eb6bf61075c51c",
+          "url": "https://ambientcg.com/get?file=Grass004_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "grass_turf_arm.jpg",
+          "bytes": 10430176,
+          "sha256": "648a1ed463aadb35e245af52a77364376fe6a806a602451aeb52c35ead8d9187",
+          "url": "https://ambientcg.com/get?file=Grass004_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 80087508
+    },
+    {
+      "id": "chainlink_fence",
+      "source": "ambientcg:Fence007A",
+      "license": "CC0-1.0",
+      "suite": "v5-torture",
+      "category": "cutout",
+      "label": "Woven Steel Chain-Link & Grate Fence",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "chainlink_fence_diff.jpg",
+          "bytes": 15545456,
+          "sha256": "0428243869e94db633ac1ed263d4e2a1e5387b7d84305d85b966f8b01cffbfe7",
+          "url": "https://ambientcg.com/get?file=Fence007A_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "chainlink_fence_nor.jpg",
+          "bytes": 9395283,
+          "sha256": "5edcbac4d183a34e431f05a588b85c7a70e6848722ddcd106ef80c23295fb33b",
+          "url": "https://ambientcg.com/get?file=Fence007A_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "chainlink_fence_arm.jpg",
+          "bytes": 6013910,
+          "sha256": "24cc3c436eee3de19bf04bbf6d0769295737e4270304ef208fe185ec33acb9ef",
+          "url": "https://ambientcg.com/get?file=Fence007A_4K-JPG.zip"
+        },
+        "opacity": {
+          "name": "chainlink_fence_opa.jpg",
+          "bytes": 917166,
+          "sha256": "4517beb27f81a701c08c29214887c0c1556a3ab84c62812c9dbc66fbbe6aef54",
+          "url": "https://ambientcg.com/get?file=Fence007A_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 31871815
+    },
+    {
+      "id": "molten_lava",
+      "source": "ambientcg:Lava002",
+      "license": "CC0-1.0",
+      "suite": "v5-torture",
+      "category": "emissive",
+      "label": "Glowing Volcanic Basalt & Magma",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "molten_lava_diff.jpg",
+          "bytes": 21328828,
+          "sha256": "20dbd32f3271684c55c7e739d8a57da241734575356a99661b25d9b8cb805f30",
+          "url": "https://ambientcg.com/get?file=Lava002_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "molten_lava_nor.jpg",
+          "bytes": 40489721,
+          "sha256": "484270799e363e297c9a59503afcec08a83fba189c8ccfa1e1f097617f7c356d",
+          "url": "https://ambientcg.com/get?file=Lava002_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "molten_lava_arm.jpg",
+          "bytes": 1624584,
+          "sha256": "7024d60921e8369502035aeb39b42708431dfca4771fde6db902f4abb03ee2cf",
+          "url": "https://ambientcg.com/get?file=Lava002_4K-JPG.zip"
+        },
+        "emit": {
+          "name": "molten_lava_emi.jpg",
+          "bytes": 14219556,
+          "sha256": "2c16480a70f7f6d1335d79da9d5309950423c45ebd1f2cc3659cf35267003c5b",
+          "url": "https://ambientcg.com/get?file=Lava002_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 77662689
+    },
+    {
+      "id": "tartan_plaid",
+      "source": "ambientcg:Fabric052",
+      "license": "CC0-1.0",
+      "suite": "v5-torture",
+      "category": "fabric",
+      "label": "Multi-Harmonic Scottish Tartan Plaid",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "tartan_plaid_diff.jpg",
+          "bytes": 14634205,
+          "sha256": "3de0741c3ebe8190f07ea700d38f69c9654856452dfda504145267e7c4f8685d",
+          "url": "https://ambientcg.com/get?file=Fabric052_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "tartan_plaid_nor.jpg",
+          "bytes": 33552951,
+          "sha256": "25f0e5e74a6ef7b423bd0e1c8ba26aeda143ab227dd658fe84e61b2af6bf3ca2",
+          "url": "https://ambientcg.com/get?file=Fabric052_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "tartan_plaid_arm.jpg",
+          "bytes": 7874988,
+          "sha256": "c29691cad336242b4e9d07f3e5a2a6ab8819edf5195232dba12b4f9d4f867165",
+          "url": "https://ambientcg.com/get?file=Fabric052_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 56062144
+    },
+    {
+      "id": "ornate_mosaic",
+      "source": "ambientcg:Tiles103",
+      "license": "CC0-1.0",
+      "suite": "v5-torture",
+      "category": "masonry",
+      "label": "Ornate Glazed Azulejo Ceramic Mosaic",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "ornate_mosaic_diff.jpg",
+          "bytes": 12323355,
+          "sha256": "01d0441b102c37fd508e312e967cd863f5953a47d79d82186c59520b8e8d84ad",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "ornate_mosaic_nor.jpg",
+          "bytes": 9311512,
+          "sha256": "821e86f3c996b0ca04c75f72a13da783d335dc6d6223d8a8d65784b12a06c174",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "ornate_mosaic_arm.jpg",
+          "bytes": 2501923,
+          "sha256": "d05cb177d9dc23aba077d528611007d5385161fb90ad115e6d3bb6e904507de6",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 24136790
+    },
+    {
+      "id": "brushed_steel",
+      "source": "ambientcg:Metal009",
+      "license": "CC0-1.0",
+      "suite": "v5-torture",
+      "category": "metal",
+      "label": "Directional Brushed Stainless Steel",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "brushed_steel_diff.jpg",
+          "bytes": 9536319,
+          "sha256": "3f6c8c6ca8289db1f14d0cb35c7c98e303b614328e56d7cb1fceb02c81e2a743",
+          "url": "https://ambientcg.com/get?file=Metal009_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "brushed_steel_nor.jpg",
+          "bytes": 20580492,
+          "sha256": "61bfbe2ee019745ffb2117d64a2c864398505b3d66ec188e7a2564c64f9695f9",
+          "url": "https://ambientcg.com/get?file=Metal009_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "brushed_steel_arm.jpg",
+          "bytes": 4865413,
+          "sha256": "cbddb9a5835e3ed462967d5b3e43bd558b374e4be93885cc78939b2f0bf4ba8d",
+          "url": "https://ambientcg.com/get?file=Metal009_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 34982224
+    }
+  ],
+  "v6HeroMaterials": [
+    {
+      "id": "danger_sign",
+      "source": "ambientcg:PaintedMetal017",
+      "license": "CC0-1.0",
+      "suite": "v6-hero",
+      "category": "metal",
+      "label": "Weathered Painted Metal Danger Sign (4K Typography)",
+      "borderMode": "clamp",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "v6-hero/danger_sign_diff.jpg",
+          "bytes": 21399753,
+          "sha256": "4618ee3df144daabeaedc2892644282481a606aa7617b7f8e9a08361c046e86d",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "v6-hero/danger_sign_nor.jpg",
+          "bytes": 36360082,
+          "sha256": "552db37addcf1a1cac35b56ac454e27a5850a9deea831752e589cf0384090021",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "v6-hero/danger_sign_arm.jpg",
+          "bytes": 8174480,
+          "sha256": "f29611d2bf3fadb50ec89b3d6262f6f2aac117788d54ffee80c89f394bdf453e",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 65934315
+    }
+  ],
+  "uwV6Materials": [
+    {
+      "id": "sand_wet",
+      "source": "polyhaven:damp_beach_sand",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "granular",
+      "label": "Damp Wet Coastal Beach Sand",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "uw-v6/sand_wet_diff.jpg",
+          "bytes": 14122816,
+          "sha256": "efc9035b66a35eca198637909eb5dcbaefe7621cad77ab9c9d57eb8355eca60e",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "uw-v6/sand_wet_nor.jpg",
+          "bytes": 15651503,
+          "sha256": "adb31325c5163a04b77aba5c15a5a42012d97b177e2601a65d936bf0b84754da",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "uw-v6/sand_wet_arm.jpg",
+          "bytes": 15427010,
+          "sha256": "51a67870697ac52e115927116fc2270a0ac82d8e5ab7f9cc9b72887b5de0de2c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 45201329,
+      "deVignette": true
+    },
+    {
+      "id": "sand_dry",
+      "source": "ambientcg:Ground054",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "granular",
+      "label": "Macro Golden Coastal Quartz Beach Sand",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "uw-v6/sand_dry_diff.jpg",
+          "bytes": 27518492,
+          "sha256": "0598da49e344044ac635abe098148a2b035f29392adff6a7b273e00560f73569",
+          "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "uw-v6/sand_dry_nor.jpg",
+          "bytes": 39368378,
+          "sha256": "4d44e86b22ff1ec891fbb8505a5569fec91058aa0c514fdabd25acad4ce8469d",
+          "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "uw-v6/sand_dry_arm.jpg",
+          "bytes": 10088981,
+          "sha256": "a69f16cb89a00e68965c4cbdc680b7ab1993834976ab3faa1543768f8b8d86d4",
+          "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 76975851,
+      "deVignette": true
+    },
+    {
+      "id": "reef_coral",
+      "source": "ambientcg:Sponge002",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "organic",
+      "label": "Porous Marine Coral & Sponge Colony",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "uw-v6/reef_coral_diff.jpg",
+          "bytes": 6058526,
+          "sha256": "60e5279a04675b1acaf6c8ec061e9bcf77d98121df3fd3536dd641fa8780cf0c",
+          "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "uw-v6/reef_coral_nor.jpg",
+          "bytes": 46276639,
+          "sha256": "eb231b6c8a7915ee9ee2a551e116fc6b53f81f1e2506de45a067fa033bb6cfa7",
+          "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "uw-v6/reef_coral_arm.jpg",
+          "bytes": 9641973,
+          "sha256": "0262366d5f6f9e785f9a14cae619c4898b87b9f30284baf588fad1b94e0059c8",
+          "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 61977138
+    },
+    {
+      "id": "jungle_leaf",
+      "source": "ambientcg:Leaf001",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "organic",
+      "label": "Tropical Broadleaf Lamina & Veins (Midrib T2)",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "uw-v6/jungle_leaf_diff.jpg",
+          "bytes": 2067524,
+          "sha256": "5acd14ffd152adcfcf8fc2ee95302d0d4f401e44df1ac809ebc44f4f5d9b97b6",
+          "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "uw-v6/jungle_leaf_nor.jpg",
+          "bytes": 3910371,
+          "sha256": "2a911bdf8acb937dace479b01048adb3bdcf3de918efd4b5cb83c964b3524e0d",
+          "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "uw-v6/jungle_leaf_arm.jpg",
+          "bytes": 4353010,
+          "sha256": "86818b98cbd3ccdc0b5ecd0473429dcb5b102727c1d85830139e9623481bad12",
+          "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 10330905
+    },
+    {
+      "id": "hemp_rope",
+      "source": "ambientcg:Rope001",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "fabric",
+      "label": "Twisted Natural Nautical Hemp Rope",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 2048,
+      "files": {
+        "diff": {
+          "name": "uw-v6/hemp_rope_diff.jpg",
+          "bytes": 8338405,
+          "sha256": "2a98e8ef69863ca244f97ae9fddddc2ccafdf1503e642c23991eaa99ac6c9009",
+          "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "uw-v6/hemp_rope_nor.jpg",
+          "bytes": 15262419,
+          "sha256": "434b9bcabfdd55f9fe09d383c1fbc350984d3fef3e53c1df0758c224529d310f",
+          "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "uw-v6/hemp_rope_arm.jpg",
+          "bytes": 2256638,
+          "sha256": "ac46fee067aea9aef5b2b3689af0d403f8f6115a639a1037fc0b5168069e1bc4",
+          "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 25857462
+    },
+    {
+      "id": "forest_loam",
+      "source": "ambientcg:Ground048",
+      "license": "CC0-1.0",
+      "suite": "uw-v6",
+      "category": "organic",
+      "label": "Tropical Jungle Forest Floor Loam & Roots",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "uw-v6/forest_loam_diff.jpg",
+          "bytes": 33530263,
+          "sha256": "0814f593e311dd29281e13fb4fccba1a888d4a1b64c640d5920107e942b6cf0e",
+          "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "uw-v6/forest_loam_nor.jpg",
+          "bytes": 40735924,
+          "sha256": "38687d04af6903d3e1dc0216e8039f4ff3482be1147ab0487a47311fd4149f27",
+          "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "uw-v6/forest_loam_arm.jpg",
+          "bytes": 8233806,
+          "sha256": "0fad55847e0562a1edd34e6a5cd69d4da60db806454e385e0e387f12831d0666",
+          "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
+        }
+      },
+      "totalBytes": 82499993,
+      "deVignette": true
+    }
+  ]
+}

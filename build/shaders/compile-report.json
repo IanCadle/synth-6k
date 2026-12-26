@@ -1,0 +1,280 @@
+{
+  "modules": [
+    {
+      "file": "s6k_dtcwt.slang",
+      "key": "DTCWT",
+      "wgslBytes": 9375,
+      "entries": [
+        {
+          "entry": "cs_dwt_row_ana",
+          "spvBytes": 4804,
+          "hlslBytes": 3623
+        },
+        {
+          "entry": "cs_dwt_col_ana",
+          "spvBytes": 5092,
+          "hlslBytes": 3899
+        },
+        {
+          "entry": "cs_dtcwt_bfly_fwd",
+          "spvBytes": 2016,
+          "hlslBytes": 1394
+        },
+        {
+          "entry": "cs_dtcwt_bfly_inv",
+          "spvBytes": 2016,
+          "hlslBytes": 1404
+        },
+        {
+          "entry": "cs_dwt_col_syn",
+          "spvBytes": 4740,
+          "hlslBytes": 3587
+        },
+        {
+          "entry": "cs_dwt_row_syn",
+          "spvBytes": 5068,
+          "hlslBytes": 3891
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage1_universal.slang",
+      "key": "STAGE1",
+      "wgslBytes": 52743,
+      "entries": [
+        {
+          "entry": "cs_stage1_universal",
+          "spvBytes": 160636,
+          "hlslBytes": 50870
+        },
+        {
+          "entry": "cs_diag_grad_wrap",
+          "spvBytes": 702436,
+          "hlslBytes": 51317
+        },
+        {
+          "entry": "cs_diag_cavity",
+          "spvBytes": 2652,
+          "hlslBytes": 1929
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage2_cascade.slang",
+      "key": "STAGE2_CASCADE",
+      "wgslBytes": 22019,
+      "entries": [
+        {
+          "entry": "cs_kahane_fine",
+          "spvBytes": 27760,
+          "hlslBytes": 17196
+        },
+        {
+          "entry": "cs_kahane_coarse",
+          "spvBytes": 21580,
+          "hlslBytes": 13395
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage2_macro.slang",
+      "key": "STAGE2_MACRO",
+      "wgslBytes": 19074,
+      "entries": [
+        {
+          "entry": "cs_pack_coarse_mac",
+          "spvBytes": 4176,
+          "hlslBytes": 2760
+        },
+        {
+          "entry": "cs_add_coarse_field",
+          "spvBytes": 11356,
+          "hlslBytes": 8133
+        },
+        {
+          "entry": "cs_pack_micro",
+          "spvBytes": 2736,
+          "hlslBytes": 2005
+        },
+        {
+          "entry": "cs_apply_morphology",
+          "spvBytes": 16944,
+          "hlslBytes": 11684
+        },
+        {
+          "entry": "cs_box_height512",
+          "spvBytes": 3624,
+          "hlslBytes": 2242
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage3_pde.slang",
+      "key": "STAGE3_PDE",
+      "wgslBytes": 6361,
+      "entries": [
+        {
+          "entry": "cs_max_mip_down",
+          "spvBytes": 2400,
+          "hlslBytes": 1424
+        },
+        {
+          "entry": "cs_pde_init",
+          "spvBytes": 4560,
+          "hlslBytes": 2471
+        },
+        {
+          "entry": "cs_pde_step",
+          "spvBytes": 9220,
+          "hlslBytes": 4623
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage4_ao.slang",
+      "key": "STAGE4_AO",
+      "wgslBytes": 11013,
+      "entries": [
+        {
+          "entry": "cs_horizon_ao",
+          "spvBytes": 16060,
+          "hlslBytes": 12446
+        }
+      ]
+    },
+    {
+      "file": "s6k_stage5_pack.slang",
+      "key": "STAGE5_PACK",
+      "wgslBytes": 24845,
+      "entries": [
+        {
+          "entry": "cs_optics_ot_pack",
+          "spvBytes": 40184,
+          "hlslBytes": 27181
+        }
+      ]
+    },
+    {
+      "file": "s6k_mip_bcn.slang",
+      "key": "MIP_BCN",
+      "wgslBytes": 35220,
+      "entries": [
+        {
+          "entry": "cs_mip_joint",
+          "spvBytes": 10224,
+          "hlslBytes": 5685
+        },
+        {
+          "entry": "cs_encode_bcn_pair",
+          "spvBytes": 117764,
+          "hlslBytes": 32217
+        }
+      ]
+    },
+    {
+      "file": "s6k_mip_bcn_ext.slang",
+      "key": "MIP_BCN_EXT",
+      "wgslBytes": 45710,
+      "entries": [
+        {
+          "entry": "cs_mip_joint_ext",
+          "spvBytes": 15416,
+          "hlslBytes": 9482
+        },
+        {
+          "entry": "cs_alpha_hist",
+          "spvBytes": 3220,
+          "hlslBytes": 2281
+        },
+        {
+          "entry": "cs_alpha_solve",
+          "spvBytes": 4828,
+          "hlslBytes": 4177
+        },
+        {
+          "entry": "cs_alpha_apply",
+          "spvBytes": 3368,
+          "hlslBytes": 2145
+        },
+        {
+          "entry": "cs_encode_bcn_ext",
+          "spvBytes": 154504,
+          "hlslBytes": 35442
+        }
+      ]
+    },
+    {
+      "file": "s6k_runtime_living.slang",
+      "key": "RUNTIME_LIVING",
+      "wgslBytes": 9168,
+      "entries": [
+        {
+          "entry": "cs_apply_living_preview",
+          "spvBytes": 9848,
+          "hlslBytes": 9827
+        }
+      ]
+    },
+    {
+      "file": "s6k_nca_pbr.slang",
+      "key": "NCA_PBR",
+      "wgslBytes": 34312,
+      "entries": [
+        {
+          "entry": "cs_nca_upsample",
+          "spvBytes": 12164,
+          "hlslBytes": 8742
+        },
+        {
+          "entry": "cs_nca_step",
+          "spvBytes": 14604,
+          "hlslBytes": 6751
+        },
+        {
+          "entry": "cs_nca_pack_pbr",
+          "spvBytes": 4016,
+          "hlslBytes": 2882
+        },
+        {
+          "entry": "cs_nca_pack_aux",
+          "spvBytes": 6704,
+          "hlslBytes": 5831
+        },
+        {
+          "entry": "cs_nca_pack_ext",
+          "spvBytes": 12220,
+          "hlslBytes": 9500
+        },
+        {
+          "entry": "cs_pack_gltf_pbr",
+          "spvBytes": 11228,
+          "hlslBytes": 8670
+        }
+      ]
+    },
+    {
+      "file": "s6k_ntc_blueprint.slang",
+      "key": "NTC_BLUEPRINT",
+      "wgslBytes": 21886,
+      "entries": [
+        {
+          "entry": "cs_ntc_decode",
+          "spvBytes": 66724,
+          "hlslBytes": 10658
+        },
+        {
+          "entry": "cs_ntc_init_fine",
+          "spvBytes": 7380,
+          "hlslBytes": 3787
+        },
+        {
+          "entry": "cs_ntc_fuse_residual",
+          "spvBytes": 15808,
+          "hlslBytes": 8650
+        }
+      ]
+    }
+  ],
+  "totalEntryPoints": 38,
+  "passedAllTargets": true
+}
