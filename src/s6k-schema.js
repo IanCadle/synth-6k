@@ -5,6 +5,32 @@ export const S6K_MAGIC = 0x324B3653; // "S6K2" little-endian
 export const S6K_VERSION_MAJOR = 2;
 export const S6K_VERSION_MINOR = 0;
 
+export class S6kFormatError extends Error {
+  constructor(message, code = 'S6K_FORMAT_ERROR') {
+    super(message);
+    this.name = 'S6kFormatError';
+    this.code = code;
+  }
+}
+
+export const S6K_CODEC_LIMITS = Object.freeze({
+  HEADER_BYTES: 64,
+  DIR_ENTRY_BYTES: 16,
+  MAX_FILE_BYTES: 16 * 1024 * 1024,      // 16 MiB absolute container safety cap
+  MAX_SECTIONS: 16,                      // Max directory entries in one .s6k container
+  MAX_F32_SECTION_WORDS: 4096,           // Max f32 words for CORE/HARM/ATOM/MPDE/OT3P (CORE=2176)
+  MAX_SECTION_WORDS: 32768,              // Max uint16 directory words (covers NCAP up to H=256, L=8 -> 23,040)
+  MIN_NCAP_H: 8,
+  MAX_NCAP_H: 256,
+  MIN_NCAP_L: 1,
+  MAX_NCAP_L: 8,
+  MAX_NATIVE_RES_LOG2: 16,
+  MAX_HALO_PX: 1024,
+  MAX_ABAC_RAW_BYTES: 1024 * 1024,       // 1 MiB cap for standalone abac32Decode
+  MAX_RANS_PIXELS: 2048 * 2048,          // 4,194,304 px per group (2048x2048 ceiling)
+  MAX_NTCB_RGBA_BYTES: 96 * 1024 * 1024, // 96 MiB combined G0+G1 unpacked RGBA ceiling
+});
+
 export const S6K_PROFILE = Object.freeze({
   CLASSIC_6K: 0,
   ULTRA_16K: 1,

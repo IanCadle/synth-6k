@@ -6,10 +6,13 @@
     {
       "id": "sand_wet",
       "source": "polyhaven:damp_beach_sand",
+      "sourcePageUrl": "https://polyhaven.com/a/damp_beach_sand",
+      "downloadUrl": "https://api.polyhaven.com/files/damp_beach_sand",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "granular",
       "label": "Damp Wet Coastal Beach Sand",
+      "borderMode": "wrap",
       "width": 4096,
       "height": 4096,
       "files": {
@@ -17,27 +20,34 @@
           "name": "uw-v6/sand_wet_diff.jpg",
           "bytes": 14122816,
           "sha256": "efc9035b66a35eca198637909eb5dcbaefe7621cad77ab9c9d57eb8355eca60e",
+          "md5": "1cdbfc6ef186dd29300a4409ed0221a0",
           "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_diff_4k.jpg"
         },
         "nor": {
           "name": "uw-v6/sand_wet_nor.jpg",
           "bytes": 15651503,
           "sha256": "adb31325c5163a04b77aba5c15a5a42012d97b177e2601a65d936bf0b84754da",
+          "md5": "8ed62af51f00d1d80c8eaccd045f7fcf",
           "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_nor_gl_4k.jpg"
         },
         "arm": {
           "name": "uw-v6/sand_wet_arm.jpg",
           "bytes": 15427010,
           "sha256": "51a67870697ac52e115927116fc2270a0ac82d8e5ab7f9cc9b72887b5de0de2c",
+          "md5": "3d66cc64afa7ec497292a1c05e1f1ba2",
           "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/damp_beach_sand/damp_beach_sand_arm_4k.jpg"
         }
       },
       "totalBytes": 45201329,
-      "deVignette": true
+      "deVignette": true,
+      "suitability": "good",
+      "suitabilityReason": "Damp compacted coastal grit and fine pore relief match the scan's tone and roughness well."
     },
     {
       "id": "sand_dry",
       "source": "ambientcg:Ground054",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Ground054",
+      "downloadUrl": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "granular",
@@ -50,27 +60,34 @@
           "name": "uw-v6/sand_dry_diff.jpg",
           "bytes": 27518492,
           "sha256": "0598da49e344044ac635abe098148a2b035f29392adff6a7b273e00560f73569",
+          "md5": "e119251a8a144c38941c96cbcc953805",
           "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
         },
         "nor": {
           "name": "uw-v6/sand_dry_nor.jpg",
           "bytes": 39368378,
           "sha256": "4d44e86b22ff1ec891fbb8505a5569fec91058aa0c514fdabd25acad4ce8469d",
+          "md5": "454f83336a997e9a21c86cd7f2c710e5",
           "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
         },
         "arm": {
           "name": "uw-v6/sand_dry_arm.jpg",
           "bytes": 10088981,
           "sha256": "a69f16cb89a00e68965c4cbdc680b7ab1993834976ab3faa1543768f8b8d86d4",
+          "md5": "0388f11a16b9f1d76846406b91949b16",
           "url": "https://ambientcg.com/get?file=Ground054_4K-JPG.zip"
         }
       },
       "totalBytes": 76975851,
-      "deVignette": true
+      "deVignette": true,
+      "suitability": "good",
+      "suitabilityReason": "Granular coastal sand and scattered shell/pebble grit synthesize naturally at any seed."
     },
     {
       "id": "reef_coral",
       "source": "ambientcg:Sponge002",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Sponge002",
+      "downloadUrl": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "organic",
@@ -83,26 +100,33 @@
           "name": "uw-v6/reef_coral_diff.jpg",
           "bytes": 6058526,
           "sha256": "60e5279a04675b1acaf6c8ec061e9bcf77d98121df3fd3536dd641fa8780cf0c",
+          "md5": "0000f9e85872511bac2c231685d75d9b",
           "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
         },
         "nor": {
           "name": "uw-v6/reef_coral_nor.jpg",
           "bytes": 46276639,
           "sha256": "eb231b6c8a7915ee9ee2a551e116fc6b53f81f1e2506de45a067fa033bb6cfa7",
+          "md5": "b620c73d0c433bfeffb0c65609d539a7",
           "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
         },
         "arm": {
           "name": "uw-v6/reef_coral_arm.jpg",
           "bytes": 9641973,
           "sha256": "0262366d5f6f9e785f9a14cae619c4898b87b9f30284baf588fad1b94e0059c8",
+          "md5": "7d16f549230277c0c6e1d8e6f903324a",
           "url": "https://ambientcg.com/get?file=Sponge002_4K-JPG.zip"
         }
       },
-      "totalBytes": 61977138
+      "totalBytes": 61977138,
+      "suitability": "good",
+      "suitabilityReason": "Irregular porous coral rubble and shell fragments reproduce convincing stochastic relief."
     },
     {
       "id": "jungle_leaf",
       "source": "ambientcg:Leaf001",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Leaf001",
+      "downloadUrl": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "organic",
@@ -115,26 +139,33 @@
           "name": "uw-v6/jungle_leaf_diff.jpg",
           "bytes": 2067524,
           "sha256": "5acd14ffd152adcfcf8fc2ee95302d0d4f401e44df1ac809ebc44f4f5d9b97b6",
+          "md5": "1b9c4fdec663b1097acc62f440427eef",
           "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
         },
         "nor": {
           "name": "uw-v6/jungle_leaf_nor.jpg",
           "bytes": 3910371,
           "sha256": "2a911bdf8acb937dace479b01048adb3bdcf3de918efd4b5cb83c964b3524e0d",
+          "md5": "06ea6e194557d8395b7f55b7d0758900",
           "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
         },
         "arm": {
           "name": "uw-v6/jungle_leaf_arm.jpg",
           "bytes": 4353010,
           "sha256": "86818b98cbd3ccdc0b5ecd0473429dcb5b102727c1d85830139e9623481bad12",
+          "md5": "dbb91caa0ba37b2f4d55c9f7e1a98a5f",
           "url": "https://ambientcg.com/get?file=Leaf001_4K-JPG.zip"
         }
       },
-      "totalBytes": 10330905
+      "totalBytes": 10330905,
+      "suitability": "good",
+      "suitabilityReason": "Dense stochastic ground litter of small grass blades and twigs suits stationary synthesis well."
     },
     {
       "id": "hemp_rope",
       "source": "ambientcg:Rope001",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Rope001",
+      "downloadUrl": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "fabric",
@@ -147,26 +178,33 @@
           "name": "uw-v6/hemp_rope_diff.jpg",
           "bytes": 8338405,
           "sha256": "2a98e8ef69863ca244f97ae9fddddc2ccafdf1503e642c23991eaa99ac6c9009",
+          "md5": "1a9792a66452ecf4cea48db212101817",
           "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
         },
         "nor": {
           "name": "uw-v6/hemp_rope_nor.jpg",
           "bytes": 15262419,
           "sha256": "434b9bcabfdd55f9fe09d383c1fbc350984d3fef3e53c1df0758c224529d310f",
+          "md5": "3543b105023031fd39c219b74c5c8d4d",
           "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
         },
         "arm": {
           "name": "uw-v6/hemp_rope_arm.jpg",
           "bytes": 2256638,
           "sha256": "ac46fee067aea9aef5b2b3689af0d403f8f6115a639a1037fc0b5168069e1bc4",
+          "md5": "7a680e01437b7603de461f34464aa5fd",
           "url": "https://ambientcg.com/get?file=Rope001_4K-JPG.zip"
         }
       },
-      "totalBytes": 25857462
+      "totalBytes": 25857462,
+      "suitability": "usable",
+      "suitabilityReason": "Diagonal rope twist pitch can align to a 1D carrier, but braided strand crispness favors Tier 2 Blueprint."
     },
     {
       "id": "forest_loam",
       "source": "ambientcg:Ground048",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Ground048",
+      "downloadUrl": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "uw-v6",
       "category": "organic",
@@ -179,23 +217,28 @@
           "name": "uw-v6/forest_loam_diff.jpg",
           "bytes": 33530263,
           "sha256": "0814f593e311dd29281e13fb4fccba1a888d4a1b64c640d5920107e942b6cf0e",
+          "md5": "f21751b6057dd90648d1c1cd4d42c775",
           "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
         },
         "nor": {
           "name": "uw-v6/forest_loam_nor.jpg",
           "bytes": 40735924,
           "sha256": "38687d04af6903d3e1dc0216e8039f4ff3482be1147ab0487a47311fd4149f27",
+          "md5": "5d1beda8c557c833f57ce1d2f7214efa",
           "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
         },
         "arm": {
           "name": "uw-v6/forest_loam_arm.jpg",
           "bytes": 8233806,
           "sha256": "0fad55847e0562a1edd34e6a5cd69d4da60db806454e385e0e387f12831d0666",
+          "md5": "522a4d563c55154c1d71002c28506ae2",
           "url": "https://ambientcg.com/get?file=Ground048_4K-JPG.zip"
         }
       },
       "totalBytes": 82499993,
-      "deVignette": true
+      "deVignette": true,
+      "suitability": "good",
+      "suitabilityReason": "Stochastic tropical forest humus, rootlets, and decomposed leaf litter suit stationary synthesis well."
     }
   ]
 }

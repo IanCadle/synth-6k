@@ -1,0 +1,856 @@
+{
+  "name": "Synth-6K v6.1 Lane F2 True-4K (4096x4096) Top-Grid Rate-Distortion Sweep",
+  "baseline4kBc7PairMipBytes": 44739264,
+  "baseline4kBc7PairMip0Bytes": 33554432,
+  "baseline4kTwoTexBc7Mip0Bytes": 33554432,
+  "note": "Two 4096x4096 BC7 textures (tex0 Albedo+Rough, tex1 Normal+AO+Height) occupy 16.0 MiB each at mip 0 (32.00 MiB pair, 42.67 MiB with mipmaps).",
+  "materials": {
+    "ornate_mosaic": {
+      "capCompliant_1p5MiB": {
+        "id": "ornate_mosaic",
+        "suite": "v5-torture",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          832,
+          832,
+          8,
+          3
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 2169612,
+        "s6kBytes": 1181296,
+        "baseAlbedoPsnr1k": 31.44,
+        "trainAlbedoPsnr1k": 31.44,
+        "prepSec": 0.566,
+        "trainSec": 65.064,
+        "encodeSec": 75.878,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 30.31,
+          "rgba8AlbedoPsnr4kDb": 32.88,
+          "baseline1kBilinear4kDb": 24.63,
+          "baseline1kBicubic4kDb": 26.08,
+          "deltaVs1kBilinearDb": 8.25,
+          "deltaVs1kBicubicDb": 6.8,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.68,
+          "baseline1kNormalAng4kDeg": 1.96,
+          "roughnessMae4k": 0.0063,
+          "fineContrastSyn4k": 3.985,
+          "fineContrastGt4k": 4.822,
+          "fineContrast1kUp4k": 1.607,
+          "fineContrastRatio4k": 0.826
+        }
+      },
+      "grid1024_Q4": {
+        "id": "ornate_mosaic",
+        "suite": "v5-torture",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 3027969,
+        "s6kBytes": 2366940,
+        "baseAlbedoPsnr1k": 34.78,
+        "trainAlbedoPsnr1k": 34.78,
+        "prepSec": 0.453,
+        "trainSec": 42.924,
+        "encodeSec": 43.393,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 34.78,
+          "rgba8AlbedoPsnr4kDb": 35.01,
+          "baseline1kBilinear4kDb": 24.63,
+          "baseline1kBicubic4kDb": 26.08,
+          "deltaVs1kBilinearDb": 10.38,
+          "deltaVs1kBicubicDb": 8.93,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.48,
+          "baseline1kNormalAng4kDeg": 1.97,
+          "roughnessMae4k": 0.0069,
+          "fineContrastSyn4k": 3.816,
+          "fineContrastGt4k": 4.822,
+          "fineContrast1kUp4k": 1.504,
+          "fineContrastRatio4k": 0.791
+        }
+      },
+      "grid1536_Q4": {
+        "id": "ornate_mosaic",
+        "suite": "v5-torture",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          160,
+          160,
+          16,
+          6
+        ],
+        "G1": [
+          1536,
+          1536,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 5445107,
+        "s6kBytes": 4402344,
+        "baseAlbedoPsnr1k": 33.49,
+        "trainAlbedoPsnr1k": 33.49,
+        "prepSec": 0.365,
+        "trainSec": 59.089,
+        "encodeSec": 59.849,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 33.45,
+          "rgba8AlbedoPsnr4kDb": 37.13,
+          "baseline1kBilinear4kDb": 24.63,
+          "baseline1kBicubic4kDb": 26.08,
+          "deltaVs1kBilinearDb": 12.49,
+          "deltaVs1kBicubicDb": 11.05,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.26,
+          "baseline1kNormalAng4kDeg": 1.97,
+          "roughnessMae4k": 0.0068,
+          "fineContrastSyn4k": 4.126,
+          "fineContrastGt4k": 4.822,
+          "fineContrast1kUp4k": 1.504,
+          "fineContrastRatio4k": 0.856
+        }
+      }
+    },
+    "red_brick": {
+      "capCompliant_1p5MiB": {
+        "id": "red_brick",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          80,
+          80,
+          16,
+          5
+        ],
+        "G1": [
+          688,
+          688,
+          8,
+          3
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 1632792,
+        "s6kBytes": 1419013,
+        "baseAlbedoPsnr1k": 33.12,
+        "trainAlbedoPsnr1k": 33.12,
+        "prepSec": 0.559,
+        "trainSec": 35.957,
+        "encodeSec": 36.332,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 33.09,
+          "rgba8AlbedoPsnr4kDb": 26.87,
+          "baseline1kBilinear4kDb": 26.6,
+          "baseline1kBicubic4kDb": 27.16,
+          "deltaVs1kBilinearDb": 0.27,
+          "deltaVs1kBicubicDb": -0.29,
+          "beats1kBilinear": true,
+          "beats1kBicubic": false,
+          "normalAng4kDeg": 9.28,
+          "baseline1kNormalAng4kDeg": 10.21,
+          "roughnessMae4k": 0.007,
+          "fineContrastSyn4k": 1.183,
+          "fineContrastGt4k": 5.562,
+          "fineContrast1kUp4k": 0.74,
+          "fineContrastRatio4k": 0.213
+        }
+      },
+      "grid1024_Q4": {
+        "id": "red_brick",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 4291711,
+        "s6kBytes": 3933616,
+        "baseAlbedoPsnr1k": 37.89,
+        "trainAlbedoPsnr1k": 37.89,
+        "prepSec": 0.376,
+        "trainSec": 42.098,
+        "encodeSec": 42.643,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 37.91,
+          "rgba8AlbedoPsnr4kDb": 28.62,
+          "baseline1kBilinear4kDb": 26.6,
+          "baseline1kBicubic4kDb": 27.16,
+          "deltaVs1kBilinearDb": 2.02,
+          "deltaVs1kBicubicDb": 1.46,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.49,
+          "baseline1kNormalAng4kDeg": 10.21,
+          "roughnessMae4k": 0.0071,
+          "fineContrastSyn4k": 1.677,
+          "fineContrastGt4k": 5.562,
+          "fineContrast1kUp4k": 0.74,
+          "fineContrastRatio4k": 0.301
+        }
+      },
+      "grid1536_Q4": {
+        "id": "red_brick",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          160,
+          160,
+          16,
+          6
+        ],
+        "G1": [
+          1536,
+          1536,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 8390737,
+        "s6kBytes": 7946540,
+        "baseAlbedoPsnr1k": 33.32,
+        "trainAlbedoPsnr1k": 33.32,
+        "prepSec": 0.384,
+        "trainSec": 59.181,
+        "encodeSec": 60.156,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 33.25,
+          "rgba8AlbedoPsnr4kDb": 31.73,
+          "baseline1kBilinear4kDb": 26.6,
+          "baseline1kBicubic4kDb": 27.16,
+          "deltaVs1kBilinearDb": 5.13,
+          "deltaVs1kBicubicDb": 4.57,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.73,
+          "baseline1kNormalAng4kDeg": 10.21,
+          "roughnessMae4k": 0.0068,
+          "fineContrastSyn4k": 2.695,
+          "fineContrastGt4k": 5.562,
+          "fineContrast1kUp4k": 0.74,
+          "fineContrastRatio4k": 0.485
+        }
+      }
+    },
+    "pebbles": {
+      "capCompliant_1p5MiB": {
+        "id": "pebbles",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          832,
+          832,
+          8,
+          3
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 2300463,
+        "s6kBytes": 1510023,
+        "baseAlbedoPsnr1k": 37.89,
+        "trainAlbedoPsnr1k": 37.89,
+        "prepSec": 5.817,
+        "trainSec": 300.163,
+        "encodeSec": 307.143,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 38.15,
+          "rgba8AlbedoPsnr4kDb": 31.25,
+          "baseline1kBilinear4kDb": 30.73,
+          "baseline1kBicubic4kDb": 31.32,
+          "deltaVs1kBilinearDb": 0.52,
+          "deltaVs1kBicubicDb": -0.07,
+          "beats1kBilinear": true,
+          "beats1kBicubic": false,
+          "normalAng4kDeg": 5.7,
+          "baseline1kNormalAng4kDeg": 5.51,
+          "roughnessMae4k": 0.0115,
+          "fineContrastSyn4k": 0.59,
+          "fineContrastGt4k": 3.705,
+          "fineContrast1kUp4k": 0.419,
+          "fineContrastRatio4k": 0.159
+        }
+      },
+      "grid1024_Q4": {
+        "id": "pebbles",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 3474459,
+        "s6kBytes": 3242339,
+        "baseAlbedoPsnr1k": 41.44,
+        "trainAlbedoPsnr1k": 41.44,
+        "prepSec": 0.36,
+        "trainSec": 42.082,
+        "encodeSec": 42.615,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 41.47,
+          "rgba8AlbedoPsnr4kDb": 32.18,
+          "baseline1kBilinear4kDb": 30.73,
+          "baseline1kBicubic4kDb": 31.32,
+          "deltaVs1kBilinearDb": 1.45,
+          "deltaVs1kBicubicDb": 0.86,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.92,
+          "baseline1kNormalAng4kDeg": 5.79,
+          "roughnessMae4k": 0.0121,
+          "fineContrastSyn4k": 0.927,
+          "fineContrastGt4k": 3.705,
+          "fineContrast1kUp4k": 0.403,
+          "fineContrastRatio4k": 0.25
+        }
+      },
+      "grid1536_Q4": {
+        "id": "pebbles",
+        "suite": "v4-core",
+        "profile": "ntc",
+        "borderMode": "wrap",
+        "channelMask": 0,
+        "G0": [
+          160,
+          160,
+          16,
+          6
+        ],
+        "G1": [
+          1536,
+          1536,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 6568014,
+        "s6kBytes": 6193302,
+        "baseAlbedoPsnr1k": 38.4,
+        "trainAlbedoPsnr1k": 38.4,
+        "prepSec": 0.352,
+        "trainSec": 59.119,
+        "encodeSec": 60.034,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 38.24,
+          "rgba8AlbedoPsnr4kDb": 34.3,
+          "baseline1kBilinear4kDb": 30.73,
+          "baseline1kBicubic4kDb": 31.32,
+          "deltaVs1kBilinearDb": 3.57,
+          "deltaVs1kBicubicDb": 2.98,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.21,
+          "baseline1kNormalAng4kDeg": 5.79,
+          "roughnessMae4k": 0.0106,
+          "fineContrastSyn4k": 1.067,
+          "fineContrastGt4k": 3.705,
+          "fineContrast1kUp4k": 0.403,
+          "fineContrastRatio4k": 0.288
+        }
+      }
+    },
+    "danger_sign": {
+      "capCompliant_1p5MiB": {
+        "id": "danger_sign",
+        "suite": "v6-hero",
+        "profile": "ntc",
+        "borderMode": "clamp",
+        "channelMask": 1,
+        "G0": [
+          128,
+          128,
+          16,
+          5
+        ],
+        "G1": [
+          832,
+          832,
+          8,
+          3
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 2417842,
+        "s6kBytes": 1549421,
+        "baseAlbedoPsnr1k": 32.01,
+        "trainAlbedoPsnr1k": 32.01,
+        "prepSec": 0.899,
+        "trainSec": 41.811,
+        "encodeSec": 59.772,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 31.54,
+          "rgba8AlbedoPsnr4kDb": 27.15,
+          "baseline1kBilinear4kDb": 25.06,
+          "baseline1kBicubic4kDb": 25.79,
+          "deltaVs1kBilinearDb": 2.09,
+          "deltaVs1kBicubicDb": 1.36,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 11.23,
+          "baseline1kNormalAng4kDeg": 12.02,
+          "roughnessMae4k": 0.0189,
+          "fineContrastSyn4k": 2.238,
+          "fineContrastGt4k": 6.954,
+          "fineContrast1kUp4k": 1.109,
+          "fineContrastRatio4k": 0.322
+        }
+      },
+      "grid1024_Q4": {
+        "id": "danger_sign",
+        "suite": "v6-hero",
+        "profile": "ntc",
+        "borderMode": "clamp",
+        "channelMask": 1,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 3829043,
+        "s6kBytes": 3421654,
+        "baseAlbedoPsnr1k": 36.1,
+        "trainAlbedoPsnr1k": 36.1,
+        "prepSec": 0.541,
+        "trainSec": 39.749,
+        "encodeSec": 40.301,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 35.95,
+          "rgba8AlbedoPsnr4kDb": 28.18,
+          "baseline1kBilinear4kDb": 25.06,
+          "baseline1kBicubic4kDb": 25.79,
+          "deltaVs1kBilinearDb": 3.11,
+          "deltaVs1kBicubicDb": 2.39,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 10.68,
+          "baseline1kNormalAng4kDeg": 12.06,
+          "roughnessMae4k": 0.0184,
+          "fineContrastSyn4k": 2.414,
+          "fineContrastGt4k": 6.954,
+          "fineContrast1kUp4k": 1.104,
+          "fineContrastRatio4k": 0.347
+        }
+      },
+      "grid1536_Q4": {
+        "id": "danger_sign",
+        "suite": "v6-hero",
+        "profile": "ntc",
+        "borderMode": "clamp",
+        "channelMask": 1,
+        "G0": [
+          160,
+          160,
+          16,
+          6
+        ],
+        "G1": [
+          1536,
+          1536,
+          8,
+          4
+        ],
+        "hasFineNca": false,
+        "trainedAt4k": true,
+        "estBytes": 8290108,
+        "s6kBytes": 7580186,
+        "baseAlbedoPsnr1k": 32.34,
+        "trainAlbedoPsnr1k": 32.34,
+        "prepSec": 0.526,
+        "trainSec": 54.268,
+        "encodeSec": 55.223,
+        "audit4k": {
+          "rgba8AlbedoPsnr1kDb": 32.31,
+          "rgba8AlbedoPsnr4kDb": 30.42,
+          "baseline1kBilinear4kDb": 25.06,
+          "baseline1kBicubic4kDb": 25.79,
+          "deltaVs1kBilinearDb": 5.36,
+          "deltaVs1kBicubicDb": 4.64,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 8.43,
+          "baseline1kNormalAng4kDeg": 12.06,
+          "roughnessMae4k": 0.0196,
+          "fineContrastSyn4k": 3.37,
+          "fineContrastGt4k": 6.954,
+          "fineContrast1kUp4k": 1.104,
+          "fineContrastRatio4k": 0.485
+        }
+      }
+    }
+  },
+  "true4kPresetDir": "presets/ntc-4k",
+  "dawnWebGpuVerified_ntc4k": {
+    "ornate_mosaic": {
+      "file": "presets/ntc-4k/ornate_mosaic.s6k",
+      "s6kBytes": 2366940,
+      "s6kMiB": 2.257,
+      "sameResRatioVs4kTwoTexBc7Mip0_32MiB": 14.18,
+      "sameResRatioVs4kTwoTexBc7Mips_42p67MiB": 18.9,
+      "decodeJsMs": 114.27,
+      "res1024": {
+        "size": 1024,
+        "albedoPsnrDb": 34.79,
+        "msSsim": 0.9983,
+        "normalAngMeanDeg": 0.78,
+        "roughnessMae": 0.0058,
+        "centreFineContrastSyn": 23.735,
+        "centreFineContrastGt": 19.774,
+        "fineContrastRatio": 1.2,
+        "bestShiftPx": [
+          0,
+          0
+        ]
+      },
+      "res2048": {
+        "size": 2048,
+        "albedoPsnrDb": 31.23,
+        "msSsim": 0.9948,
+        "normalAngMeanDeg": 1.58,
+        "roughnessMae": 0.008,
+        "centreFineContrastSyn": 14.173,
+        "centreFineContrastGt": 11.408,
+        "fineContrastRatio": 1.242,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 25.54,
+          "albedoPsnrBicubicDb": 27.44,
+          "msSsimBilinear": 0.9899,
+          "normalAngMeanDeg": 1.53,
+          "roughnessMae": 0.0048,
+          "centreFineContrast": 4.327
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 5.69,
+        "deltaVs1kBicubicDb": 3.79
+      },
+      "res4096": {
+        "size": 4096,
+        "albedoPsnrDb": 35,
+        "msSsim": 0.9938,
+        "normalAngMeanDeg": 1.6,
+        "roughnessMae": 0.0069,
+        "centreFineContrastSyn": 3.815,
+        "centreFineContrastGt": 4.822,
+        "fineContrastRatio": 0.791,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 24.63,
+          "albedoPsnrBicubicDb": 26.08,
+          "msSsimBilinear": 0.9654,
+          "normalAngMeanDeg": 1.98,
+          "roughnessMae": 0.005,
+          "centreFineContrast": 1.504
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 10.37,
+        "deltaVs1kBicubicDb": 8.92
+      }
+    },
+    "red_brick": {
+      "file": "presets/ntc-4k/red_brick.s6k",
+      "s6kBytes": 3933616,
+      "s6kMiB": 3.751,
+      "sameResRatioVs4kTwoTexBc7Mip0_32MiB": 8.53,
+      "sameResRatioVs4kTwoTexBc7Mips_42p67MiB": 11.37,
+      "decodeJsMs": 146.15,
+      "res1024": {
+        "size": 1024,
+        "albedoPsnrDb": 37.92,
+        "msSsim": 0.9973,
+        "normalAngMeanDeg": 2.21,
+        "roughnessMae": 0.0055,
+        "centreFineContrastSyn": 11.615,
+        "centreFineContrastGt": 10.418,
+        "fineContrastRatio": 1.115,
+        "bestShiftPx": [
+          0,
+          0
+        ]
+      },
+      "res2048": {
+        "size": 2048,
+        "albedoPsnrDb": 30.28,
+        "msSsim": 0.986,
+        "normalAngMeanDeg": 6.29,
+        "roughnessMae": 0.0073,
+        "centreFineContrastSyn": 6.759,
+        "centreFineContrastGt": 9.285,
+        "fineContrastRatio": 0.728,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 28.36,
+          "albedoPsnrBicubicDb": 29.25,
+          "msSsimBilinear": 0.9725,
+          "normalAngMeanDeg": 8.31,
+          "roughnessMae": 0.0044,
+          "centreFineContrast": 2.14
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 1.92,
+        "deltaVs1kBicubicDb": 1.03
+      },
+      "res4096": {
+        "size": 4096,
+        "albedoPsnrDb": 28.62,
+        "msSsim": 0.9483,
+        "normalAngMeanDeg": 7.53,
+        "roughnessMae": 0.0071,
+        "centreFineContrastSyn": 1.677,
+        "centreFineContrastGt": 5.562,
+        "fineContrastRatio": 0.301,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 26.6,
+          "albedoPsnrBicubicDb": 27.16,
+          "msSsimBilinear": 0.89,
+          "normalAngMeanDeg": 10.21,
+          "roughnessMae": 0.0058,
+          "centreFineContrast": 0.74
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 2.02,
+        "deltaVs1kBicubicDb": 1.46
+      }
+    },
+    "pebbles": {
+      "file": "presets/ntc-4k/pebbles.s6k",
+      "s6kBytes": 3242339,
+      "s6kMiB": 3.092,
+      "sameResRatioVs4kTwoTexBc7Mip0_32MiB": 10.35,
+      "sameResRatioVs4kTwoTexBc7Mips_42p67MiB": 13.8,
+      "decodeJsMs": 127.51,
+      "res1024": {
+        "size": 1024,
+        "albedoPsnrDb": 41.46,
+        "msSsim": 0.998,
+        "normalAngMeanDeg": 2.03,
+        "roughnessMae": 0.0088,
+        "centreFineContrastSyn": 6.72,
+        "centreFineContrastGt": 6.201,
+        "fineContrastRatio": 1.084,
+        "bestShiftPx": [
+          0,
+          0
+        ]
+      },
+      "res2048": {
+        "size": 2048,
+        "albedoPsnrDb": 33.33,
+        "msSsim": 0.9889,
+        "normalAngMeanDeg": 5.13,
+        "roughnessMae": 0.0115,
+        "centreFineContrastSyn": 3.372,
+        "centreFineContrastGt": 4.865,
+        "fineContrastRatio": 0.693,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 32.87,
+          "albedoPsnrBicubicDb": 33.89,
+          "msSsimBilinear": 0.9846,
+          "normalAngMeanDeg": 4.76,
+          "roughnessMae": 0.007,
+          "centreFineContrast": 1.211
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": false,
+        "deltaVs1kBilinearDb": 0.46,
+        "deltaVs1kBicubicDb": -0.56
+      },
+      "res4096": {
+        "size": 4096,
+        "albedoPsnrDb": 32.18,
+        "msSsim": 0.9612,
+        "normalAngMeanDeg": 4.94,
+        "roughnessMae": 0.0121,
+        "centreFineContrastSyn": 0.927,
+        "centreFineContrastGt": 3.705,
+        "fineContrastRatio": 0.25,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 30.73,
+          "albedoPsnrBicubicDb": 31.32,
+          "msSsimBilinear": 0.9385,
+          "normalAngMeanDeg": 5.78,
+          "roughnessMae": 0.0092,
+          "centreFineContrast": 0.403
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 1.45,
+        "deltaVs1kBicubicDb": 0.86
+      }
+    },
+    "danger_sign": {
+      "file": "presets/ntc-4k/danger_sign.s6k",
+      "s6kBytes": 3421654,
+      "s6kMiB": 3.263,
+      "sameResRatioVs4kTwoTexBc7Mip0_32MiB": 9.81,
+      "sameResRatioVs4kTwoTexBc7Mips_42p67MiB": 13.08,
+      "decodeJsMs": 122.05,
+      "res1024": {
+        "size": 1024,
+        "albedoPsnrDb": 35.93,
+        "msSsim": 0.9951,
+        "normalAngMeanDeg": 2.02,
+        "roughnessMae": 0.0133,
+        "centreFineContrastSyn": 15.024,
+        "centreFineContrastGt": 13.665,
+        "fineContrastRatio": 1.099,
+        "bestShiftPx": [
+          0,
+          0
+        ]
+      },
+      "res2048": {
+        "size": 2048,
+        "albedoPsnrDb": 29.66,
+        "msSsim": 0.9808,
+        "normalAngMeanDeg": 7.06,
+        "roughnessMae": 0.0181,
+        "centreFineContrastSyn": 9.369,
+        "centreFineContrastGt": 10.849,
+        "fineContrastRatio": 0.864,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 26.71,
+          "albedoPsnrBicubicDb": 27.85,
+          "msSsimBilinear": 0.9811,
+          "normalAngMeanDeg": 7.66,
+          "roughnessMae": 0.0109,
+          "centreFineContrast": 3.234
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 2.95,
+        "deltaVs1kBicubicDb": 1.81
+      },
+      "res4096": {
+        "size": 4096,
+        "albedoPsnrDb": 28.18,
+        "msSsim": 0.9553,
+        "normalAngMeanDeg": 10.74,
+        "roughnessMae": 0.0184,
+        "centreFineContrastSyn": 2.413,
+        "centreFineContrastGt": 6.954,
+        "fineContrastRatio": 0.347,
+        "bestShiftPx": [
+          0,
+          0
+        ],
+        "baseline1kUpscaled": {
+          "albedoPsnrBilinearDb": 25.06,
+          "albedoPsnrBicubicDb": 25.79,
+          "msSsimBilinear": 0.9278,
+          "normalAngMeanDeg": 11.98,
+          "roughnessMae": 0.0147,
+          "centreFineContrast": 1.104
+        },
+        "beats1kBilinear": true,
+        "beats1kBicubic": true,
+        "deltaVs1kBilinearDb": 3.12,
+        "deltaVs1kBicubicDb": 2.39
+      }
+    }
+  }
+}

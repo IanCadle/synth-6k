@@ -1,158 +1,252 @@
-# Synth-6K v6.0 — Unified 3-Tier Near-1:1 Photographic PBR GPU Benchmark Report
+# Synth-6K v6.1.0 — Comprehensive Honest Benchmark & Verification Report
 
-**Hardware:** NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` / PyTorch CUDA 12.6)  
-**Date:** 2026-12-25  
-**Protocol:**
-- **Tier 1 (`classic <= 6 KiB`, `ultra <= 16 KiB`):** Strict double holdout — Reptile meta-prior trained only on the 29 `v4-core` scans (0 overlap with the 5 `v5-torture` scans); per-material NCA trained on `x < W/2` and audited against unseen `x >= W/2`.
-- **Tier 2 (`blueprint <= 160 KiB`) & Tier 3 (`ntc <= 1.5 MiB`):** Full-square 1:1 photographic compression across **11 challenging 4K CC0 PBR materials** (all 5 `v5-torture` + 5 hardest geometric `v4-core` + 1 brand-new non-tiling `v6-hero` 4K typography scan `danger_sign`), independently decoded in pure JS (`rANS32` + 2D-MED), hardware-baked to BC7 on RTX 3060 Dawn WebGPU, and scored against the full-square 4K ground truth alongside the **exact Source 4K -> Dawn BC7 hardware ceiling**.
+**Hardware Tested:** Windows 11, NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` / Chromium WebGPU / PyTorch CUDA 12.6).  
+**CI Environment:** Linux GitHub Actions (pure-CPU unit/fuzz/types/pack + Mesa Lavapipe software WebGPU via `.github/workflows/ci.yml`).  
+**Untested Hardware/Runtimes:** AMD, Intel, Apple Silicon, Firefox, Safari, physical Android/iOS phones, and native Vulkan/DX12/Unity/Godot runtimes (41 SPIR-V/GLSL/HLSL kernels are build-validated only; unfinished Unity/Godot stubs were removed in `v6.1.0`).  
+**Date:** 2026-12-26  
 
----
-
-## 1. Executive Summary (Synth-6K v4.0 -> v5.0 -> v6.0 Unified 3-Tier Engine)
-
-| Metric | Tier 1: `v5 Classic` (`<= 6 KiB`) | Tier 1: `v5 Ultra` (`<= 16 KiB`) | **Tier 2: `v6 Blueprint` (`<= 160 KiB`)** | **Tier 3: `v6 NTC` (`<= 1.5 MiB`)** |
-|---|---:|---:|---:|---:|
-| **Synthesis Architecture** | 8-Octave NCA (`H=64 Q7`) | 8-Octave NCA (`H=128 Q8`) | **Continuous NTC-MLP + `H=24` Residual Fine NCA** | **Continuous Multi-Res NTC-MLP (`56->64->64->16`)** |
-| **Use Case** | Infinite tiling / tiny CDN (`~5 KiB`) | High-detail infinite tiling (`~11 KiB`) | **1:1 macro/meso + 4K micro-detail + `detailSeed`** | **Near-1:1 photographic & unique 4K typography (`clamp`)** |
-| **11-Mat File Size (Med / Max)** | `5.2 KiB` / `5.2 KiB` (`10` mats) | `11.2 KiB` / `11.3 KiB` (`5` torture) | **`126.2 KiB` / `150.6 KiB`** (`11/11 <= 160 KiB`) | **`522.9 KiB` / `1,489.3 KiB`** (`11/11 <= 1.5 MiB`) |
-| **Total Disk vs 4K Scans (`461.87 MB`)** | `52.9 KiB` (`7,061×` on 34 mats) | `56.1 KiB` (`3,911×` on 5 mats) | **`1.27 MiB` (`348×` cut)** | **`8.19 MiB` (`53.8×` vs JPEG / `12.8×–55×` vs 4K BC7)** |
-| **Pure-JS Warm `decodeS6k()` (Med)** | `0.63 ms` | `~1.1 ms` | **`4.97 ms`** (`<= 5.0 ms` PASS) | **`14.65 ms`** (`<= 15.0 ms` PASS; `46.1 ms` 624² Hero) |
-| **Pure-Dawn RTX 3060 `1024²` BC7 (Med)** | `44.87 ms` | `86.27 ms` | **`26.56 ms`** (`<= 30.0 ms` PASS) | **`19.54 ms`** (`<= 35.0 ms` PASS, **2.3× faster than Classic**) |
-| **RTX 3060 `4096²` Mode-Q BC7 (`42.67 MiB`)** | `687.30 ms` (`0 px` seam) | `1,373.53 ms` | **`378.04 ms`** (**`0 px`** tiled vs mono diff!) | **`254.48–254.85 ms`** (**`0 px`** tiled vs mono diff!) |
-| **Post-BC7 1:1 Albedo PSNR (Med, ↑)** | `17.33 dB` *(unaligned)* | — | **`28.60 dB`** (`>= 27.0 dB` PASS; up to `41.64 dB`) | **`33.13 dB`** (`>= 33.0 dB` PASS; up to **`46.91 dB`**) |
-| **Post-BC7 Multi-Light Relit PSNR (Med, ↑)** | `13.02 dB` *(unaligned)* | — | **`27.18 dB`** (up to `37.29 dB`) | **`32.09 dB`** (up to **`39.07 dB`**) |
-| **Post-BC7 Wang 5-Scale MS-SSIM (Med, ↑)** | `0.2496` *(unaligned)* | — | **`0.9582`** (`>= 0.90` PASS) | **`0.9913`** (`>= 0.96` PASS; Hero `0.9925 >= 0.97`) |
-| **Post-BC7 VGG-19 LPIPS (Med, ↓)** | `0.5949` *(unaligned)* | — | **`0.0832`** (`<= 0.14` PASS) | **`0.0186`** (`<= 0.05` PASS; down to **`0.0019`**) |
-| **Post-BC7 Normal Angular Err (Med, ↓)** | `12.76°` *(unaligned)* | — | **`5.80°`** (`<= 6.5°` PASS; down to `0.34°`) | **`3.22°`** (`<= 3.5°` PASS; down to **`0.28°`**) |
-| **Post-BC7 OKLab DeltaE (Med, ↓)** | `9.73` *(unaligned)* | — | **`2.09`** | **`1.43`** (near JND threshold!) |
-| **Portable Slang Kernels (× 4 targets)** | `38/38` (`0` errors) | `38/38` | **`38/38`** (lazy `NTC_BLUEPRINT`, `0` spills) | **`38/38`** (lazy `NTC_BLUEPRINT`, `0` spills) |
-| **`+Z` Normal Viol / White-Furnace / Leak** | `0` / `100%` / `0 B` | `0` / `100%` / `0 B` | **`0` / `100%` / `0 B (0 active handles)`** | **`0` / `100%` / `0 B (0 active handles)`** |
+**Timing Honesty Note:** During `v6.1.0` verification, a separate process on this workstation concurrently exercised the RTX 3060. Accordingly, all **deterministic, GPU-load-invariant metrics** (PSNR, Normal Angular Error, Roughness MAE, Wang MS-SSIM, VGG-19 LPIPS, OKLab ΔE, file sizes, VRAM, ASTC/BC7 block validity, 4,000-case fuzz robustness, `0 B` GPU leak) are primary, while any wall-clock GPU times from the `v6.1.0` codec benchmark are reported solely for relative same-session comparison and clearly labeled as collected under shared GPU load. Historical idle `v6.0` bake & Ultra Water timings are labeled explicitly as historical.
 
 ---
 
-## 2. Core Shader, Codec & Runtime Invariants (`npm test`: 6/6 PASS in `10.06 s`)
+## 1. Executive Summary (`v6.1.0` Deterministic Verification)
 
-- **Single-Source Slang Portability (`build/shaders/compile-report.json`):** All **38** compute kernels across 12 modules — adding the 3 lazy-compiled v6.0 kernels in `shaders/s6k/s6k_ntc_blueprint.slang` (`cs_ntc_decode`, `cs_ntc_init_fine`, `cs_ntc_fuse_residual`, `21,886 B` WGSL) — pass strict validation across **WGSL**, **SPIR-V (`spirv-val`)**, **GLSL 450**, **HLSL CS 6.0 (`dxc`)**, and **FXC `cs_5_0`** with **0 errors**, **0** GPU extensions, **0** local arrays, and **0** register spills.
-- **Bit-Exact PyTorch <-> Dawn WebGPU Parity:** Verified `58.81–59.17 dB` RGBA8 decode parity (`meanAbsDiff = 0.23/255`, `0.00 dB` drift) across both `repeat` (`wrap`) and `clamp-to-edge` (`clamp`) sampling modes.
-- **Pure-JS 4-Way RGBA-Group `rANS32` + 2D-MED Codec (`src/s6k-codec.js`):** Zero WASM, zero `node:*` imports (`Rolldown` browser ESM bundle `467.62 kB` / `0` warnings), bit-exact across `Q2..Q8` with 2-byte constant-context guard, median `4.97 ms` (Blueprint) / `14.65 ms` (NTC) pure-JS decode, and 100% backward compatibility across all 34 v4/v5 Classic + Ultra presets.
-- **Zero-Regression Production Chrome WebGPU Proof (`gelatin-ultra-water-native`):** Verified idle 38-layer Island PBR atlas with Synth-6K v6.0 (`0` Ultra Water edits, `575/575` tests PASS, `0` console/WebGPU errors):
-  - `readyMs = 1,822.4 ms` (`-12.2 ms` vs v5.0, `-54.5 ms` vs v4.0 — **0.0 ms overhead** from lazy `_ensureV6NtcReady()`!)
-  - `s6kBakeMs = 1,171.7 ms` (**`-14.9%` faster** than v4.0 `1,376.3 ms`, `-4.6%` faster than v5.0 `1,228.1 ms`!)
-  - `totalMs = 3,040.3 ms` (`-256.5 ms` vs v4.0), `waterVram = 501.993 MiB live / 509.634 MiB peak <= 512 MiB` (`0 B` growth).
-- **Zero-Leak GPU Ledger:** `liveBytes = 0 B`, `activeHandles = 0` (`869` allocated / `869` destroyed across the entire 11-material × 3-tier + 2K + 4K Mode-Q + `detailSeed` audit in `evidence/verification-v6.json`).
-
----
-
-## 3. Complete 11-Material Synth-6K v6.0 1:1 Post-BC7 Audit (`1024²`, RTX 3060 Dawn WebGPU)
-
-Every metric below is independently measured after **pure-JS `decodeS6k()` -> Dawn WebGPU compute synthesis -> hardware BC7 compression -> hardware BC7 readback** against the full-square 4K CC0 ground truth (`evidence/verification-v6.json`). **`Src->BC7`** is the upper-bound hardware BC7 ceiling of compressing the uncompressed 4K scan directly through the exact same BC7 encoder.
-
-| # | Material (`borderMode`, `mask`) | Source (MB) | `Src->BC7` | Tier | `.s6k` (KiB) | Ratio | JS (ms) | GPU 1K (ms) | `Alb PSNR` ↑ | `Relit PSNR` ↑ | `MS-SSIM` ↑ | `VGG LPIPS` ↓ | `Nrm°` ↓ | `dE` ↓ |
-|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | **`ornate_mosaic`** (`wrap`, `0x00`) | 24.14 | `36.89 dB` | `BP` | `130.4` | `181×` | `7.4` | `27.5` | `27.49` | `27.18` | `0.9937` | `0.0151` | `1.47°` | `2.00` |
-| | *Azulejo ceramic medallions* | | `0.9994` | `NTC` | `488.7` | `48×` | `14.7` | `19.2` | **`31.99`** | **`32.09`** | **`0.9982`** | **`0.0019`** | **`0.98°`** | **`1.16`** |
-| 2 | **`tartan_plaid`** (`wrap`, `0x00`) | 56.06 | `35.58 dB` | `BP` | `142.9` | `383×` | `6.9` | `27.6` | `28.60` | `28.50` | `0.9582` | `0.0504` | `7.64°` | `2.09` |
-| | *Multi-harmonic woven plaid* | | `0.9917` | `NTC` | `823.1` | `66×` | `19.8` | `19.8` | **`32.31`** | **`32.82`** | **`0.9800`** | **`0.0204`** | **`4.10°`** | **`1.43`** |
-| 3 | **`chainlink_fence`** (`wrap`, `0x05`) | 31.87 | `36.48 dB` | `BP` | `93.0` | `335×` | `4.3` | `27.8` | `30.36` | `30.09` | `0.9841` | `0.0550` | `5.80°` | `1.90` |
-| | *Cutout SDF + Metallic steel* | | `0.9912` | `NTC` | `395.1` | `79×` | `12.6` | `19.0` | **`32.53`** | **`32.96`** | **`0.9928`** | **`0.0245`** | **`3.75°`** | **`1.49`** |
-| 4 | **`molten_lava`** (`wrap`, `0x08`) | 77.66 | `39.52 dB` | `BP` | `126.2` | `601×` | `4.5` | `27.0` | `28.69` | `19.52` | `0.8782` | `0.1758` | `9.53°` | `2.74` |
-| | *4× HDR emissive + basalt crust* | | `0.9926` | `NTC` | `1,184.8` | `64×` | `28.3` | `19.7` | **`33.13`** | `23.72` | **`0.9684`** | **`0.0338`** | `5.58°` | **`1.71`** |
-| 5 | **`brushed_steel`** (`wrap`, `0x21`) | 34.98 | `51.89 dB` | `BP` | `100.6` | `340×` | `4.2` | `26.6` | `39.67` | `33.97` | `0.9844` | `0.0413` | `0.83°` | `0.71` |
-| | *Metallic + Anisotropic GGX* | | `0.9989` | `NTC` | `373.7` | `91×` | `10.9` | `19.2` | **`46.91`** | **`39.07`** | **`0.9969`** | **`0.0080`** | **`0.53°`** | **`0.32`** |
-| 6 | **`red_brick`** (`wrap`, `0x00`) | 29.09 | `38.65 dB` | `BP` | `150.6` | `189×` | `6.0` | `26.9` | `25.44` | `22.32` | `0.9174` | `0.1350` | `10.75°` | `3.77` |
-| | *Castle brick + rough mortar* | | `0.9971` | `NTC` | `1,343.1` | `21×` | `34.2` | `20.2` | **`31.29`** | `28.90` | **`0.9898`** | **`0.0101`** | `5.60°` | **`1.89`** |
-| 7 | **`veined_marble`** (`wrap`, `0x00`) | 7.30 | `51.12 dB` | `BP` | `77.5` | `92×` | `4.3` | `26.4` | `36.95` | `36.98` | `0.9694` | `0.1622` | `0.34°` | `0.77` |
-| | *Polished marble blocks & veins* | | `0.9989` | `NTC` | `335.9` | `21×` | `12.8` | `19.4` | **`38.82`** | **`38.81`** | **`0.9871`** | **`0.0489`** | **`0.28°`** | **`0.63`** |
-| 8 | **`metal_plate`** (`wrap`, `0x01`) | 16.37 | `51.47 dB` | `BP` | `74.2` | `216×` | `4.5` | `26.0` | `41.64` | `37.29` | `0.9872` | `0.0710` | `0.52°` | `0.50` |
-| | *Painted metal + scraped seams* | | `0.9987` | `NTC` | `322.3` | `50×` | `13.0` | `19.5` | **`43.99`** | **`38.86`** | **`0.9945`** | **`0.0195`** | **`0.44°`** | **`0.40`** |
-| 9 | **`pebbles`** (`wrap`, `0x00`) | 38.39 | `44.74 dB` | `BP` | `126.0` | `298×` | `5.0` | `26.3` | `27.62` | `24.69` | `0.9287` | `0.1718` | `8.99°` | `2.77` |
-| | *Deep-relief dry river pebbles* | | `0.9988` | `NTC` | `1,112.4` | `34×` | `28.3` | `19.6` | **`33.64`** | `30.48` | **`0.9913`** | **`0.0123`** | `4.81°` | **`1.36`** |
-| 10 | **`palm_bark`** (`wrap`, `0x00`) | 80.06 | `43.85 dB` | `BP` | `129.1` | `606×` | `7.2` | `26.5` | `25.83` | `25.13` | `0.9305` | `0.1167` | `3.89°` | `3.34` |
-| | *Fibrous tropical palm bark* | | `0.9994` | `NTC` | `522.9` | `150×` | `13.5` | `19.5` | `29.60` | `28.71` | **`0.9880`** | **`0.0186`** | **`3.22°`** | `2.09` |
-| 11 | **`danger_sign`** (`clamp`, `0x01`) | 65.93 | `40.85 dB` | `BP` | `146.4` | `440×` | `7.0` | `25.9` | `26.21` | `24.92` | `0.9515` | `0.0832` | `6.01°` | `2.96` |
-| | *`v6-hero` 4K Painted Typography* | | `0.9983` | `NTC` | `1,489.3` | `43×` | `46.1` | `20.8` | **`33.62`** | **`31.60`** | **`0.9925`** | **`0.0133`** | **`2.94°`** | **`1.45`** |
-| | **MEDIAN (11 mats)** | **461.9 MB** | **`40.85 dB`** | **`BP`** | **`126.2`** | **`348×`** | **`4.97`** | **`26.56`** | **`28.60`** | **`27.18`** | **`0.9582`** | **`0.0832`** | **`5.80°`** | **`2.09`** |
-| | **MEDIAN (11 mats)** | **461.9 MB** | **`0.9983`** | **`NTC`** | **`522.9`** | **`53.8×`** | **`14.65`** | **`19.54`** | **`33.13`** | **`32.09`** | **`0.9913`** | **`0.0186`** | **`3.22°`** | **`1.43`** |
-
-### 3A. v6.0 Physical Channel, 4K Mode-Q & `detailSeed` Audits (Post-BC7 Dawn Readback)
-
-| Feature & Material | Metric | Target | Tier 2 Blueprint | Tier 3 NTC | Status |
-|---|---|---:|---:|---:|---|
-| **Cutout Opacity** (`chainlink_fence`) | Foreground Cutout IoU (`cutoff = 0.50`) | `>= 0.92` / `0.96` | **`0.9895`** | **`0.9935`** | **PASS** |
-| *(Castaño GPU BC7 mips)* | Max coverage drift Mips `0..5` (`1024² -> 32²`) | `<= 0.03` / `0.02` | **`0.0086`** | **`0.0085`** | **PASS (0..5)** |
-| *(Mip 6 `16×16` period-16 Nyquist)* | Max coverage drift Mips `0..6` (`1024² -> 16²`) | `<= 0.03` / `0.02` | `0.3268` *(m6 fold)* | `0.0925` *(m6 fold)* | See note below |
-| **HDR Emissive** (`molten_lava`, `4.0×`) | Cold-crust P95 / Mean post-BC7 leak | `<= 0.005` | **`0.0` / `6.4e-7`** | **`0.0` / `1.1e-7`** | **PASS** |
-| *(Dual-Exposure `EV=-3.5` Dark)* | Emissive PSNR / Dark-Room AgX Relit PSNR | ↑ better | `28.55` / `32.77 dB` | **`34.08` / `39.80 dB`** | **PASS** |
-| **Anisotropy** (`brushed_steel`) | Post-BC7 `min \|\|v\|\|` / Collapse blocks | `>= 0.90` / `0` | **`0.9922` / `0`** | **`0.9922` / `0`** | **PASS** |
-| *(Ortho-Azimuth `az=0°` vs `90°`)* | Ortho-Relit PSNR / Double-Angle SWD | ↑ / ↓ | **`35.75 dB`** / `0.215` | **`41.03 dB`** / **`0.080`** | **PASS** |
-| **4K Mode-Q Tiling** (`ornate_mosaic`, `danger_sign`) | Tiled vs Monolithic max diff (`1024²` RGBA8) | `< 0.5` / `0 px` | **`0/255 (0 px)`** | **`0/255 (0 px)`** | **PASS (Bit-Exact)** |
-| *(Native `4096²` BC7 `42.67 MiB`)* | `4096²` Mode-Q BC7 bake ms (`2048²` BC7 ms) | ↓ better | `378.0 ms` (`~98 ms`) | **`254.5 ms`** (`~66 ms`) | **PASS** |
-| **Tier 2 `detailSeed`** (`red_brick`) | Changed micro-pixels / Mean delta / Max DC shift | `> 0` / `~0 DC` | `63,458 px (6.05%)`, `0.021/255`, **`0.0002/255` DC** | N/A *(Tier 2 only)* | **PASS (0 macro blur)** |
-
-### 3B. Honest Diagnostic & Trade-Off Notes
-1. **`chainlink_fence` Mip 6 (`16×16`) Period-16 Nyquist Fold:** Mips `0..5` (`1024² -> 32²`) hold coverage razor-locked within **`0.0086` (BP) / `0.0085` (NTC)** (`0.357–0.368` vs `0.368` GT). Because `Fence007A` is an exact `16×16` wire period, every texel at Mip 6 (`16×16`) averages one full wire period (`~0.366`), clustering all 256 pixels into 1–2 adjacent 8-bit bins where a single `1/255` step in Castaño's uniform scale flips coverage abruptly (`0.039` BP / `0.273` NTC).
-2. **Multi-Light Relit PSNR vs Stretch Targets:** Suite medians are **`27.18 dB` (BP)** and **`32.09 dB` (NTC)** (vs `28.5` / `34.0 dB` stretch targets), with geometric/metallic surfaces clearing `32.1–39.1 dB` while steep crag normals on `molten_lava` (`23.72 dB` EV=0, `39.80 dB` EV=-3.5) and `red_brick` (`28.90 dB`) lower the 11-material median.
-3. **`danger_sign` Hero-4K (`624²` `G1`, `1,489.3 KiB`):** Clears **`0.9925` MS-SSIM (`>= 0.97` PASS)**, **`0.0133` VGG-19 LPIPS**, **`2.94°` normal error**, and **`0.0060` metallic MAE**; post-BC7 Albedo PSNR is **`33.62 dB`** (`34.07 dB` pre-BC7, within `7.2 dB` of the `40.85 dB` Source->BC7 ceiling), and pure-JS `rANS32` decode on the dense `624²` Hero grid takes `46.1 ms` (while the 11-material NTC median passes at **`14.65 ms <= 15.0 ms`**).
-4. **Tier 2 `detailSeed` Amplitude & `red_brick` 2K Micro-Grid:** The `H=24` fine NCA keeps `maxDC = 0.0002/255` (preserving 1:1 macro PSNR cleanly) with subtle default `detailStrength = 1.0` (`meanDelta = 0.021/255`); callers seeking stronger anti-repetition variation can raise `detailStrength`. At 1:1 `2048²` magnification on `red_brick`, faint `4×4` texel `G1` (`512²`) sub-cell structure is faintly visible on close inspection.
-5. **Post-BC7 Normals:** `normalTexture.b` (`nz`) has **`0` negative-Z hemisphere violations** across all 32 presets (`min nz >= +0.09`). On steep mortar/pebble corners, BC7 block quantization can nudge `(nx, ny)` slightly past `r = 1.0` on `0.0%–0.6%` of pixels (safely clamped in PBR shaders via `sqrt(max(1 - dot(nxy, nxy), 0.01))`).
+| Area | Verified Result (`v6.1.0`) | Evidence / Test Suite |
+|---|---|---|
+| **Head-to-Head vs. KTX2 ETC1S q=160 (`1024²` BC7)** | **NTC (`522.9 KiB`) beats ETC1S (`551.5 KiB`) on ALL 5 quality metrics:** `33.14` vs `28.68 dB` PSNR (`10/11`), `3.53°` vs `5.37°` Normals (`11/11`), `0.0088` vs `0.0187` Roughness (`10/11`), `0.9899` vs `0.9688` MS-SSIM (`10/11`), `0.0182` vs `0.0574` LPIPS (`10/11`), `2.67` vs `4.00 MiB` VRAM | `evidence/benchmark-vs-codecs.json` (`tools/bench-vs-codecs.mjs`) |
+| **Head-to-Head vs. AVIF Same-Bytes (`1024²` BC7)** | **AVIF wins albedo PSNR (`8/11`, `35.91` vs `33.14 dB` NTC) & LPIPS (`8/11` NTC, `10/11` BP); Synth-6K wins Normals (`9/11` in both BP `5.78° vs 6.13°` & NTC `3.53° vs 4.14°`) and NTC Roughness (`7/11`, `0.0088 vs 0.0101`)**, single-file 12-channel container, direct GPU BC7/ASTC bake (`2.67` vs `16.0 MiB` RGBA8) | `evidence/benchmark-vs-codecs.json` |
+| **Multi-Res 1K / 2K / 4K Audit (`presets/ntc/`)** | Standard `presets/ntc/` (`~523 KiB`, `1024²`-trained) scores `33.66 -> 30.11 -> 29.08 dB` RGBA8 (`3/11` beat 1K-bilinear, `0/11` beat 1K-bicubic at `4096²`) — honestly a **1K-targeted** tier | `evidence/verification-v6.json` (`tools/verify-s6k-v6.mjs`) |
+| **True-4K (`4096²`) Breakthrough (`presets/ntc-4k/`)** | `--train-4k` + `G1=1024² Q4` (`2.26–3.75 MiB`, `8.5×–14.2×` vs 32 MiB 4K BC7 mip0) **beats 1K-bicubic on 4/4 materials at `4096²`** on Dawn WebGPU (`+0.86` to `+8.92 dB`) | `evidence/f2-4k-grid-sweep.json` |
+| **Portable GPU ASTC 4×4 LDR (`astc-4x4-unorm`)** | `131,072/131,072` Khronos C.2 spec-valid blocks on `1024²` `red_brick` (`0` invalid): **`40.39 dB` `tex0`**, **`28.80 dB` `tex1` (beats BC7 `28.72 dB`!)**; `0` aniso collapse pixels *(desktop C.2 decoder verified; physical phone untested)* | `test/astc-worker-living.test.mjs`, `shaders/s6k/s6k_astc.slang` |
+| **Codec Fuzzing & Binary Spec (`docs/FORMAT.md`)** | **4,000** seeded valid-CRC32C fuzz cases across all 4 tiers: **`0` raw exceptions**, **`0` slow decodes `> 10×`**, **`132/132`** real presets pass; typed `S6kFormatError` + `S6K_CODEC_LIMITS` | `test/codec-fuzz.test.mjs`, `docs/FORMAT.md` |
+| **Baker Robustness, Worker Decode, Anti-Repeat & Spot Edits** | `S6kSizeError` / `S6kBakeError` / `S6kDeviceLostError` (`0 B` leak on invalid sizes & `device.lost`); `0` parallel diff bytes; `decodeS6kAsync` bit-exact across 4/4 tiers; visible `4×4` anti-repeat (`tileMAD 33.4–40.6/255`); `32×32` spot edit (`0/0` untouched pixels outside dirty rect on RGBA8 & BC7) | `test/baker-robustness.test.mjs`, `test/astc-worker-living.test.mjs`, `evidence/b5-antirepeat-proof.png` |
+| **Single-Source Slang Kernels & Packaging** | **41/41** Slang kernels compile & validate across WGSL, SPIR-V, GLSL 450, HLSL (`0` warnings); `npm pack` = **`1.82 MiB`** (`102` files, down from `249.5 MB`); `0` TypeScript errors across 8 typed entry points; `viewer/serve.mjs` EISDIR + traversal fixed | `build/shaders/compile-report.json`, `test/types-exports.test.mjs`, `test/viewer-server.test.mjs` |
+| **Dataset Provenance & Tier 1 Suitability** | **41/41** materials (`125/125` files, `0` `local:` paths) verified public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-256; Tier 1 suitability audited (`17 good / 11 usable / 6 unsuitable` + auto trainer warning) | `datasets/pbr-bench/manifest.json`, `test/provenance-suitability.test.mjs` |
 
 ---
 
-## 4. Tier 1 (`v5-torture` & 29-Material `v4-core` Back-Compat Record)
+## 2. Head-to-Head Benchmark: Synth-6K vs. AVIF vs. KTX2 / Basis Universal (`1024²` — Lane A3)
 
-All **34** Tier 1 Classic (`<= 6 KiB`, `176.5 KiB` total vs `1.28 GB` = **`7,061×`** compression) and Ultra (`<= 16 KiB`) presets remain **100% bit-compatible** with Synth-6K v6.0 (`npm test` verifies 29/29 v4.0 Classic presets + 23-layer v4.0 compat `1024²` BC7 atlas in **`898.74 ms`** with `baker._v6NtcReady === false`!).
+**Methodology (`tools/bench-vs-codecs.mjs` -> [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json)):**
+- **Materials:** All 11 v6.0 benchmark materials at **`1024×1024`**, scored against identical ground truth using the exact metric functions from `tools/verify-s6k-worker.py` (Colour PSNR, Normal Angular Error `°`, Roughness MAE, Wang 5-scale MS-SSIM, VGG-19 LPIPS, OKLab ΔE).
+- **Map Accounting (Fair / Slightly Favorable to AVIF & KTX2):** AVIF and KTX2 encode standard glTF 2.0 multi-map sets (`BaseColor` [RGBA when `chainlink_fence` opacity is active], `Normal`, `ARM`, plus `Emissive` on `molten_lava` and `Anisotropy` on `brushed_steel` = `3–4` maps). Height/displacement is **not** charged to AVIF or KTX2.
+- **Encoders & Transcoders:**
+  - **Synth-6K:** Pure-JS `rANS32` decode + RTX 3060 Dawn WebGPU direct BC7 bake (full 11-mip chain).
+  - **AVIF:** Pillow 13.0.0 native `libavif` (`libaom-av1` `speed=6` encode, `libdav1d` CPU decode), binary-searched per material to match each Synth-6K Blueprint and NTC byte budget plus fixed `q=80`. Evaluated BOTH as **raw RGBA8** (`16.0 MiB` glTF 3-map VRAM) AND **GPU-encoded BC7** (`4.00 MiB` glTF / `2.67 MiB` packed).
+  - **KTX2 / Basis Universal:** Official Binomial LLC `basisu` v1.16.4 (`-ktx2 -mipmap`, `-normal_map` on normals, `-linear` on linear maps, Zstandard lvl 9 for UASTC) at `ETC1S q=24`, `ETC1S q=160`, and `UASTC lvl 2 rdo=2.0`, transcoded in-memory via **`three@0.174.0` `basis_transcoder.wasm`** across all 11 mip levels -> full-mip BC7 `writeTexture` upload.
+- **Zero CUDA<->Vulkan Interference:** Phase 2 (Dawn WebGPU timing & BC7 readback) completes and destroys the Dawn device (`liveBytes: 0, activeHandles: 0`) before Phase 3 (PyTorch CUDA VGG-19 scoring) initializes.
 
-### 4A. v5.0 Unseen 5-Material Torture Summary (Tier 1 Noise-Seeded NCA, `x >= W/2` Holdout)
+### 2A. 11-Material Medians (`1024×1024` Post-BC7; Plus AVIF Raw RGBA8)
 
-| Variant | Profile / Mode | Bytes (Med / Max) | Warm Encode (Med / Max) | `SWD7D` ↓ (Med) | `Patch SWD` ↓ | `Polar PSD` ↓ |
-|---|---|---:|---:|---:|---:|---:|
-| **`fast-classic`** | `H=64 Q7` `--mode fast` | `5,300` / `5,379 B` | **`9.39 s` / `9.69 s`** (`<= 10 s`) | `0.203` | `0.226` | **`0.130`** (`<= 0.165`) |
-| **`fast-ultra`** | `H=128 Q8` `--mode fast` | `11,540` / `11,594 B` | **`8.55 s` / `9.25 s`** (`<= 10 s`) | `0.181` | `0.195` | `0.171` |
-| **`classic`** | `H=64 Q7` `--mode quality` | `5,291` / `5,314 B` | `41.57 s` / `49.37 s` | **`0.140`** (`<= 0.155`) | `0.169` | `0.247` |
-| **`ultra`** | `H=128 Q8` `--mode quality` | `11,498` / `11,548 B` | `49.02 s` / `59.31 s` | **`0.135`** (`<= 0.138`) | **`0.149`** (`-11.8%`) | **`0.189`** (`-23.5%`) |
+| Codec / Operating Point | Median Size | Resident VRAM (glTF / Packed) | PSNR ↑ (dB) | Normal Err ↓ | Roughness MAE ↓ | MS-SSIM ↑ | VGG LPIPS ↓ | Time->GPU *(shared load)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Synth-6K `Classic`** *(synthesis)* | `5.2 KiB` | `2.67 MiB` | `17.33` *(unaligned)* | `11.82°` | `0.0458` | `0.2729` | `0.6065` | `61.5 ms` |
+| **Synth-6K `Blueprint`** (`<=160 KiB`) | `126.2 KiB` | **`2.67 MiB`** | `28.61` | **`5.78°`** | `0.0161` | `0.9516` | `0.1166` | `50.3 ms` |
+| **AVIF** *(BP bytes, post-BC7)* | `122.5 KiB` | `4.00` / `2.67 MiB` | `28.18` *(wins `8/11`)* | `6.13°` | `0.0147` | **`0.9647`** | **`0.0659`** | `100.0 ms` |
+| **AVIF** *(BP bytes, raw RGBA8)* | `122.5 KiB` | `16.00 MiB` *(4× VRAM)* | `28.12` | `6.10°` | `0.0118` | `0.9650` | `0.0667` | `85.3 ms` |
+| **KTX2 ETC1S** (`q=24`, BC7) | `347.1 KiB` | `4.00 MiB` | `27.04` | `5.61°` | `0.0209` | `0.9532` | `0.0879` | `30.8 ms` |
+| **Synth-6K `NTC`** (`<=1.5 MiB`) | `522.9 KiB` | **`2.67 MiB`** | `33.14` | **`3.53°`** | **`0.0088`** | `0.9899` | `0.0182` | `63.4 ms` |
+| **AVIF** *(NTC bytes, post-BC7)* | `501.1 KiB` | `4.00` / `2.67 MiB` | **`35.91`** *(wins `8/11`)* | `4.14°` | `0.0101` | **`0.9940`** | **`0.0111`** | `145.4 ms` |
+| **AVIF** *(NTC bytes, raw RGBA8)* | `501.1 KiB` | `16.00 MiB` *(4× VRAM)* | `37.17` | `3.77°` | `0.0084` | `0.9946` | `0.0072` | `127.8 ms` |
+| **KTX2 ETC1S** (`q=160`, BC7) | `551.5 KiB` | `4.00 MiB` | `28.68` | `5.37°` | `0.0187` | `0.9688` | `0.0574` | `36.2 ms` |
+| **AVIF** *(fixed `q=80`, post-BC7)* | `744.2 KiB` | `4.00` / `2.67 MiB` | `36.67` | `4.41°` | `0.0093` | `0.9930` | `0.0114` | `139.1 ms` |
+| **KTX2 UASTC+Zstd** (`rdo=2.0`, BC7) | `2,348.0 KiB` | `4.00 MiB` | **`37.93`** | **`2.45°`** | `0.0090` | `0.9925` | **`0.0081`** | `126.7 ms` |
 
-### 4B. Complete 29-Material `v4-core` Held-Out Right-Half (`x >= W/2`) Table (`Classic`, `1024²`)
+*Shared-load timing note: In the same session under concurrent workstation GPU load, KTX2 ETC1S WASM transcode + BC7 upload was fastest (`30.8–36.2 ms`), Synth-6K direct GPU bake was `50.3–63.4 ms`, KTX2 UASTC+Zstd WASM transcode + upload was `126.7 ms`, and AVIF CPU decode + GPU BC7 encode was `100.0–145.4 ms`.*
 
-| # | Material | Category | Source (MB) | `.s6k` (B) | Ratio | Aux | `SWD7D` ↓ | `Patch SWD` ↓ | `Polar PSD` ↓ | `BC7 T0/T1` (dB) | `Mod-4` |
-|---:|---|---|---:|---:|---:|---|---:|---:|---:|---|---:|
-| 1 | `basalt_rock` | mineral | 41.88 | 5,306 | 7,893× | — | 0.086 | 0.092 | 0.076 | 45.59 / 29.46 | 1.10× |
-| 2 | `volc_cliff` | mineral | 31.84 | 5,312 | 5,994× | — | 0.184 | 0.203 | 0.248 | 46.40 / 31.46 | 1.13× |
-| 3 | `moss_rock` | organic | 42.60 | 5,302 | 8,035× | — | 0.138 | 0.140 | 0.115 | 41.21 / 26.96 | 1.09× |
-| 4 | `sand_dry` | granular | 38.42 | 5,301 | 7,249× | — | 0.152 | 0.141 | 0.082 | 45.37 / 29.14 | 1.11× |
-| 5 | `sand_wet` | granular | 35.79 | 5,312 | 6,737× | — | 0.189 | 0.199 | 0.120 | 45.61 / 29.94 | 1.27× |
-| 6 | `pebbles` | granular | 38.39 | 5,355 | 7,169× | — | 0.178 | 0.125 | 0.177 | 38.86 / 32.04 | 1.11× |
-| 7 | `pier_wood` | wood | 15.97 | 5,268 | 3,031× | — | 0.189 | 0.230 | 0.166 | 44.19 / 33.16 | 1.12× |
-| 8 | `palm_bark` | organic | 80.06 | 5,354 | 14,953× | — | 0.339 | 0.266 | 0.121 | 33.94 / 32.46 | 1.06× |
-| 9 | `jungle_leaf` | organic | 57.51 | 5,314 | 10,823× | Trans | 0.173 | 0.084 | 0.079 | 36.22 / 23.25 | 1.12× |
-| 10 | `reef_coral` | organic | 28.75 | 5,299 | 5,426× | — | 0.104 | 0.102 | 0.231 | 33.59 / 26.31 | 1.20× |
-| 11 | `red_brick` | masonry | 29.09 | 5,322 | 5,467× | — | 0.191 | 0.086 | 0.223 | 39.95 / 27.92 | 1.11× |
-| 12 | `cobblestone` | masonry | 38.08 | 5,319 | 7,159× | — | 0.119 | 0.134 | 0.120 | 43.12 / 32.41 | 1.11× |
-| 13 | `clay_roof_tiles` | masonry | 32.20 | 5,317 | 6,056× | — | 0.097 | 0.088 | 0.129 | 45.70 / 33.15 | 1.12× |
-| 14 | `terracotta_tiles` | masonry | 34.70 | 5,312 | 6,532× | — | 0.190 | 0.171 | 0.160 | 46.55 / 36.57 | 1.18× |
-| 15 | `herringbone_wood` | wood | 34.67 | 5,349 | 6,481× | — | 0.117 | 0.140 | 0.144 | 43.72 / 43.71 | 1.08× |
-| 16 | `oak_planks` | wood | 36.12 | 5,282 | 6,838× | — | 0.120 | 0.117 | 0.263 | 35.40 / 38.45 | 1.10× |
-| 17 | `oak_bark` | organic | 23.17 | 5,313 | 4,361× | — | 0.169 | 0.098 | 0.121 | 42.67 / 28.78 | 1.19× |
-| 18 | `cracked_concrete` | architectural | 43.97 | 5,367 | 8,193× | — | 0.130 | 0.108 | 0.125 | 39.42 / 32.16 | 1.05× |
-| 19 | `damaged_plaster` | architectural | 34.80 | 5,351 | 6,504× | — | 0.192 | 0.156 | 0.219 | 42.22 / 32.56 | 1.09× |
-| 20 | `asphalt` | architectural | 34.23 | 5,295 | 6,465× | — | 0.112 | 0.132 | 0.095 | 36.82 / 26.86 | 1.12× |
-| 21 | `coarse_rust` | metal | 43.68 | 5,322 | 8,208× | Metal | 0.317 | 0.279 | 0.188 | 35.14 / 31.47 | 1.09× |
-| 22 | `corrugated_iron` | metal | 29.97 | 5,279 | 5,677× | Metal | 0.102 | 0.112 | 0.259 | 46.81 / 36.22 | 1.09× |
-| 23 | `metal_plate` | metal | 16.37 | 5,323 | 3,076× | Metal | 0.275 | 0.324 | 0.386 | 48.78 / 49.77 | 1.17× |
-| 24 | `denim_fabric` | fabric | 26.61 | 5,292 | 5,028× | — | 0.184 | 0.200 | 0.281 | 31.38 / 33.43 | 1.10× |
-| 25 | `brown_leather` | fabric | 23.68 | 5,378 | 4,404× | — | 0.099 | 0.088 | 0.172 | 39.42 / 30.62 | 1.13× |
-| 26 | `veined_marble` | mineral | 7.30 | 5,300 | 1,378× | — | 0.213 | 0.199 | 0.350 | 49.42 / 47.91 | 1.11× |
-| 27 | `cracked_mud` | granular | 47.26 | 5,368 | 8,804× | — | 0.112 | 0.096 | 0.085 | 41.40 / 25.81 | 1.08× |
-| 28 | `snow` | granular | 24.03 | 5,319 | 4,518× | — | 0.172 | 0.182 | 0.223 | 48.64 / 30.13 | 1.08× |
-| 29 | `grass_turf` | organic | 80.09 | 5,324 | 15,043× | Trans | 0.071 | 0.066 | 0.091 | 29.42 / 22.77 | 1.10× |
-| | **MEDIAN / TOTAL** | **29 core** | **1,051.24 MB** | **154,255 B** | **6,815×** | **5 Aux** | **0.169** | **0.134** | **0.160** | **42.22 / 31.47** | **1.11×** |
+### 2B. Per-Material Head-to-Head (`1024²` Post-BC7: `Size KiB | PSNR dB / Normal° / LPIPS`)
+
+| Material | Synth-6K `BP` | AVIF (BP bytes) | Synth-6K `NTC` | AVIF (NTC bytes) | KTX2 `ETC1S q=160` | KTX2 `UASTC+Zstd` |
+|---|---:|---:|---:|---:|---:|---:|
+| **`ornate_mosaic`** | `130K` **27.28 / 1.67°** / .0156 | `127K` 25.99 / 3.09° / .0165 | `489K` **31.34 / 1.21° / .0025** | `482K` 31.31 / 2.53° / .0030 | `300K` 28.24 / 3.20° / .0059 | `1189K` 38.15 / 0.93° / .0009 |
+| **`tartan_plaid`** | `143K` **28.61** / 7.69° / .0505 | `132K` 27.17 / **6.42°** / .0428 | `823K` **32.22** / 4.77° / .0217 | `805K` 30.98 / **4.64°** / .0074 | `505K` 25.72 / 5.37° / .0263 | `2348K` 35.68 / 4.34° / .0056 |
+| **`chainlink_fence`** | `93K` 30.45 / **5.78°** / .2200 | `91K` **32.24** / 8.44° / .1208 | `395K` 32.40 / **3.96°** / .0967 | `383K` **35.91** / 5.67° / .0314 | `552K` 34.56 / 12.57° / .0607 | `2047K` 36.74 / 3.38° / .0209 |
+| **`molten_lava`** | `126K` **28.69 / 9.57°** / .1758 | `123K` 28.18 / 10.61° / .1595 | `1185K` 33.14 / **5.62°** / .0337 | `1165K` **33.54** / 6.71° / .0114 | `680K` 28.01 / 10.36° / .0625 | `3465K` 36.88 / 3.77° / .0081 |
+| **`brushed_steel`** | `101K` 39.67 / **1.19°** / .0413 | `99K` **43.97** / 1.57° / .0210 | `374K` **46.96 / 0.84° / .0078** | `355K` 46.73 / 1.41° / .0111 | `426K` 38.70 / 1.86° / .0807 | `1909K` 42.76 / 1.09° / .0302 |
+| **`red_brick`** | `151K` 25.44 / **10.78°** / .1350 | `140K` **26.55** / 12.14° / .1130 | `1343K` 31.29 / **5.79°** / .0101 | `1260K` **35.75** / 7.79° / .0063 | `677K` 28.68 / 11.34° / .0413 | `3576K` 35.92 / 4.06° / .0050 |
+| **`veined_marble`** | `78K` 36.95 / **0.35°** / .1624 | `77K` **39.42** / 0.63° / .0559 | `336K` 38.82 / **0.32°** / .0488 | `310K` **43.65** / 0.59° / .0225 | `264K` 37.55 / 0.45° / .0901 | `1603K` 41.76 / 0.43° / .0259 |
+| **`metal_plate`** | `74K` 41.65 / **0.54°** / .0701 | `70K` **42.83** / 0.69° / .0384 | `322K` 44.00 / **0.47°** / .0182 | `314K` **45.19** / 0.62° / .0124 | `243K` 38.47 / 0.72° / .0886 | `1583K` 43.97 / 0.49° / .0241 |
+| **`pebbles`** | `126K` 27.62 / **9.00°** / .1714 | `121K` **29.73** / 9.60° / .1193 | `1112K` 33.63 / **5.00°** / .0126 | `1072K` **40.36** / 5.59° / .0077 | `662K` 32.33 / 9.07° / .0401 | `3278K` 37.93 / 3.34° / .0084 |
+| **`palm_bark`** | `129K` 25.83 / 3.91° / .1166 | `128K` **27.51 / 3.83°** / .0789 | `523K` 29.60 / 3.29° / **.0186** | `501K` **34.19 / 3.13°** / .0219 | `555K` 28.48 / 3.50° / .0574 | `3261K` 37.41 / 1.63° / .0050 |
+| **`danger_sign`** | `146K` 26.21 / **6.06°** / .0829 | `135K` **27.45** / 6.13° / .0659 | `1489K` 33.59 / **3.53°** / .0134 | `1455K` **36.51** / 4.14° / .0045 | `619K` 28.27 / 5.49° / .0348 | `3577K` 38.35 / 2.45° / .0042 |
+
+**Takeaway (Zero Spin):**
+- **Clear Win:** Synth-6K `NTC` (`523 KiB`) dominates same-size **KTX2 ETC1S q=160** (`552 KiB`) on **`10/11`–`11/11`** materials across every quality metric while cutting resident BC7 VRAM by `33%`.
+- **Clear Trade-Off vs. AVIF:** AVIF beats Synth-6K on photographic albedo PSNR (`8/11`) and LPIPS (`8/11`–`10/11`) at identical byte budgets; Synth-6K beats AVIF on joint PBR Normal accuracy (`9/11`), NTC Roughness (`7/11`), single-file 12-channel packaging, and direct GPU BC7/ASTC output without uncompressed RGBA8 VRAM overhead.
+- **Clear Loss vs. High-Bitrate UASTC:** At `4.5×` larger file sizes (`2.35 MiB`), KTX2 UASTC+Zstd wins nearly all fidelity metrics except smooth metals (`brushed_steel`, `metal_plate`) and roughness parity.
 
 ---
 
-## 5. Visual & Machine-Readable Evidence
+## 3. Multi-Resolution `1024²` / `2048²` / `4096²` Audit (Lane A2) & True-4K Breakthrough (Lane F2)
 
-- **v6.0 11-Material 1:1 Photographic Comparison (`Source` | `v5 Classic` | `v6 Blueprint` | `v6 NTC` | `5× Error`):** `evidence/v6-1to1-photographic-comparison.png`
-- **v6.0 Native `1:1 2048²` Micro-Detail Crops & 4K Hero Typography (`danger_sign`):** `evidence/v6-zoom-2048-and-hero-signage.png`
-- **v6.0 Physical Channels (Castaño BC7 Mips, Dual-Exposure Lava, Ortho Steel Aniso) & Tier-2 `detailSeed`:** `evidence/v6-physical-channels-and-detailseed.png`
-- **v6.0 Machine-Readable Audit JSON:** `evidence/verification-v6.json`
-- **v5.0 & v4.0 Historical Proofs:** `evidence/verification-v5-torture.json`, `evidence/v5-torture-showcase.png`, `evidence/v5-fast-vs-quality-vs-ultra.png`, `evidence/v5-castano-mips-and-aniso.png`, `evidence/contact-sheet-classic.png`, `evidence/v4-l7-aux-gltf-proof.png`
-- **Multi-Target Slang Compilation Manifest (38 kernels × 4 targets):** `build/shaders/compile-report.json`
+### 3A. Standard `presets/` Multi-Resolution Medians (11 Materials, Dawn WebGPU — `evidence/verification-v6.json`)
+
+| Tier (Standard 1K-Trained Presets) | Eval Res | Pre-BC7 RGBA8 PSNR | Post-BC7 PSNR | 1K-Bilinear Baseline | Beats 1K-Bilinear | Fine Contrast Ratio | Same-Res Ratio vs. 2-Tex BC7 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **`classic`** (`5.2 KiB` synthesis) | `1024²` / `2048²` / `4096²` | `17.29` / `17.07` / `16.95 dB` | `17.33` / `17.09` / `16.97 dB` | — / `32.17` / `29.97 dB` | `0/10` | `0.862` / `0.865` / `0.679` | *(synthesis — not a ratio)* |
+| **`blueprint`** (`126.2 KiB`) | `1024²` / `2048²` / `4096²` | `28.73` / `26.99` / `25.92 dB` | `28.61` / `26.98` / `25.92 dB` | — / `31.47` / `29.21 dB` | `0/11` | `0.434` / `0.147` / `0.093` | `21.7×` / `86.7×` / `346.8×` |
+| **`ntc`** (`522.9 KiB`) | `1024²` / `2048²` / `4096²` | `33.66` / `30.11` / `29.08 dB` | `33.14` / `29.91` / `29.07 dB` | — / `31.47` / `29.21 dB` | `3/11` *(0/11 bicubic)* | `0.669` / `0.427` / `0.237` | `5.2×` / `20.9×` / `83.6×` |
+
+**Per-Material Standard `presets/ntc/` `1024² -> 2048² -> 4096²` RGBA8 Breakdown:**
+- `ornate_mosaic`: `32.70 -> 26.64 -> 25.58 dB` (4K 1K-up: `24.63` bil / `26.08` bic) | `tartan_plaid`: `33.66 -> 30.11 -> 29.10 dB` (`27.66` / `29.84`)
+- `chainlink_fence`: `33.22 -> 31.19 -> 30.11 dB` (`33.07` / `33.53`) | `molten_lava`: `33.60 -> 29.97 -> 28.21 dB` (`29.21` / `29.70`)
+- `brushed_steel`: `47.52 -> 34.40 -> 33.14 dB` (`34.78` / `35.02`) | `red_brick`: `31.74 -> 25.47 -> 24.67 dB` (`26.60` / `27.16`)
+- `veined_marble`: `38.92 -> 35.16 -> 33.27 dB` (`34.39` / `34.67`) | `metal_plate`: `44.26 -> 41.26 -> 39.94 dB` (`41.46` / `41.77`)
+- `pebbles`: `33.78 -> 30.57 -> 29.08 dB` (`30.73` / `31.32`) | `palm_bark`: `29.68 -> 25.37 -> 23.81 dB` (`25.16` / `25.66`)
+- `danger_sign`: `34.02 -> 27.32 -> 25.50 dB` (`25.06` / `25.79`)
+
+### 3B. Lane F2 Root-Cause Fix & True-4K (`4096²`) Rate-Distortion Sweep (`evidence/f2-4k-grid-sweep.json`)
+
+**Root Cause:** Standard `presets/ntc/*.s6k` trained exclusively on `1024²` targets (aliasing `pe2` sub-cell harmonics when `W1 > 256` and never supervising `2K–4K` detail) and capped `G1` at `304²–624²`. Adding anti-aliased `4096²` warm initialization + `4×4` sub-pixel phase-strided `4096²` supervision (`--train-4k` in `tools/s6k-train-ntc.py`) yields dramatic True-4K gains verified live on Dawn WebGPU (`0 px` shift, `0 B` leak):
+
+| Material (`4096²` RGBA8) | 1K-Bicubic Baseline | Std `presets/ntc/` | `--train-4k` `<=1.5 MiB` (`G1=688²–832² Q3`) | **`presets/ntc-4k/` (`G1=1024² Q4`, Dawn Verified)** | `G1=1536² Q4` (RD Ceiling) |
+|---|---:|---:|---:|---:|---:|
+| **`ornate_mosaic`** | `26.08 dB` (`1.98°`) | `25.58 dB` (`489K`) | **`32.88 dB`** (`1.13 MiB`, **`+6.80`**, `1.68°`) | **`35.00 dB`** (`2.26 MiB`, **`+8.92`**, `1.60°`, `FC 0.79×`, `14.2×` vs 32 MiB) | **`37.13 dB`** (`4.20 MiB`, `+11.05`, `1.26°`) |
+| **`danger_sign`** | `25.79 dB` (`11.98°`) | `25.50 dB` (`1.45M`) | **`27.15 dB`** (`1.48 MiB`, **`+1.36`**, `11.23°`) | **`28.18 dB`** (`3.26 MiB`, **`+2.39`**, `10.74°`, `FC 0.35×`, `9.8×` vs 32 MiB) | **`30.42 dB`** (`7.23 MiB`, `+4.64`, `8.43°`) |
+| **`red_brick`** | `27.16 dB` (`10.21°`) | `24.67 dB` (`1.31M`) | `26.87 dB` (`1.35 MiB`, `-0.29`, beats 1K-bil) | **`28.62 dB`** (`3.75 MiB`, **`+1.46`**, `7.53°`, `FC 0.30×`, `8.5×` vs 32 MiB) | **`31.73 dB`** (`7.58 MiB`, `+4.57`, `5.73°`) |
+| **`pebbles`** | `31.32 dB` (`5.78°`) | `29.08 dB` (`1.09M`) | `31.25 dB` (`1.44 MiB`, `-0.07`, beats 1K-bil) | **`32.18 dB`** (`3.09 MiB`, **`+0.86`**, `4.94°`, `FC 0.25×`, `10.3×` vs 32 MiB) | **`34.30 dB`** (`5.91 MiB`, `+2.98`, `4.21°`) |
+
+*Trade-off summary:* Structured/signage materials (`ornate_mosaic`, `danger_sign`) beat 1K-bicubic at `4096²` inside `<= 1.50 MiB`; beating 1K-bicubic across all **4/4** materials (including high-entropy stochastic `red_brick` & `pebbles`) requires `G1=1024² Q4` (`2.26–3.75 MiB`, still **`8.5×–14.2×` smaller** than a `32.0 MiB` 4K 2-texture BC7 mip0 pair or **`11.4×–18.9×`** vs. `42.67 MiB` mipmapped).
+
+---
+
+## 4. `v6.1.0` Runtime, ASTC 4×4, Security Fuzzing, Anti-Repeat & Spot-Edit Audits (Lanes B, C, D)
+
+### 4A. Portable GPU ASTC 4×4 LDR (`cs_encode_astc_pair`, `astc-4x4-unorm` — Lane B3)
+Verified bit-for-bit against an independent Khronos Data Format Spec Section C.2 reference decoder (`test/astc-worker-living.test.mjs`):
+- **Block Validity:** `243/243` BISE trit bijection pass; **`131,072 / 131,072` valid blocks** on `1024²` `red_brick` (`0` invalid, `0` blue-contraction inversions); `16/16` Void-Extent blocks with `0` max error on flat `16×16`.
+- **`1024²` `red_brick` `tex0` (Albedo + Roughness):** ASTC 4×4 **`RGB=39.41 dB, A=46.57 dB, RGBA=40.39 dB`** vs. BC7 `RGB=40.55 dB, A=46.96 dB, RGBA=41.48 dB`.
+- **`1024²` `red_brick` `tex1` (NormalXY + AO + Height, dual-plane `CCS ∈ {0..3}`):** ASTC 4×4 **`RGB=29.01 dB, A=28.21 dB, RGBA=28.80 dB`** — **beats BC7 (`RGB=28.81 dB, A=28.49 dB, RGBA=28.72 dB`)**.
+- **`128²` Swirling Anisotropy (`anisoSignAlign: true`):** `0` collapse pixels (`minLen = 0.9693`).
+- *Hardware caveat:* Desktop Khronos C.2 decoder validation only; physical Android/iOS GPU sampling remains untested.
+
+### 4B. Codec Fuzzing & Format Specification (`docs/FORMAT.md`, `test/codec-fuzz.test.mjs` — Lane C)
+**4,000** seeded valid-CRC32C adversarial mutations (`1,000` per tier) + **132/132** real `.s6k` preset regression tests:
+
+| Tier Under Fuzz (1,000 Valid-CRC32C Mutations Each) | Normal Decode | Max Fuzz Decode | `S6kFormatError` Rejects | Raw Exceptions (`rawErr`) | Slow Decodes (`> 10×`) |
+|---|---:|---:|---:|---:|---:|
+| **`Classic`** (`basalt_rock`, legacy NCAP) | `0.92 ms` | `7.31 ms` (`7.93×`) | `570` | **`0`** | **`0`** |
+| **`Ultra`** (`chainlink_fence`, v5 `H=128 Q8`) | `1.77 ms` | `6.87 ms` (`3.88×`) | `541` | **`0`** | **`0`** |
+| **`Blueprint`** (`red_brick`, NTCB + fine NCAP) | `7.62 ms` | `39.01 ms` (`5.12×`) | `766` | **`0`** | **`0`** |
+| **`NTC`** (`red_brick`, `1.1 MiB` NTCB) | `41.22 ms` | `264.45 ms` (`6.42×`) | `743` | **`0`** | **`0`** |
+
+### 4C. Baker Hardening, Worker Decode, Anti-Repeat & Localized Spot Edits (Lane B)
+- **B1 (Size Validation & GPU Error Scopes):** `validateBakeSize`/`validateRectDimensions` reject invalid sizes (`1000, 16384, 8192, 0, -64, 32, NaN`) with `S6kSizeError` (`0` uncaptured GPU errors, `0 B` leak); `pushErrorScope('out-of-memory')` + `pushErrorScope('validation')` catch GPU validation failures cleanly (`S6kBakeError('GPU_VALIDATION')`, partial outputs freed); parallel `Promise.all` across Classic + Blueprint + NTC has `0` differing bytes vs. sequential.
+- **B2 (`device.lost`):** Destroying a Dawn `GPUDevice` mid-`4096²` BC7 bake rejects cleanly with `S6kDeviceLostError` (no hang), sets `isDeviceLost = true`, immediately rejects subsequent calls, and leaves `0 B / 0 activeHandles`.
+- **B4 (`synth-6k/worker`):** Zero-dep dual Browser Web Worker + Node `worker_threads` pool (`0` static `node:*`/`require`/`process.`); bit-exact across 4/4 tiers; `maxWorkers` enforced; corrupt payloads reject cleanly without poisoning the pool.
+- **B5 (`cs_antirepeat_blend` — [`evidence/b5-antirepeat-proof.png`](evidence/b5-antirepeat-proof.png)):** `Tier2-Blueprint red_brick` `tileMAD=33.4/255`, `meanDrift=0.0045`, `stdRatio=0.957`, `wrapBorderRatio=0.97`; `Tier3-NTC pebbles` `tileMAD=40.6/255`, `meanDrift=0.0168`, `stdRatio=0.963`, `wrapBorderRatio=1.03`.
+- **B6 (`cs_spot_edit` — `applySurfaceEdit`):** Localized `32×32` tile updates (`16/256` dirty tiles = `6.3%`) with **`0 / 0` untouched pixels outside `dirtyRect` changed** on both `rgba8unorm` and `bc7-rgba-unorm`, inside stamp `dH=-0.119`, `dRough=-0.825`, `dLuma=-0.080`.
+
+### 4D. Packaging, Type Safety, Security & CI (Lane D)
+- **`npm pack`:** `synth-6k-6.1.0.tgz` = **`1.820 MiB` packed / `2.499 MiB` unpacked (`102` files)** — down from `249.5 MB` (`469` files); external consumer install + Dawn BC7 bake passes with `0` errors / `0 B` leak.
+- **Types & Bundles:** Per-entry `types/{index,baker,codec,schema,ledger,virtual-cache,worker}.d.ts` pass `npm run typecheck` (`0` errors) and `test/types-exports.test.mjs` (`2/2 PASS`, exact 1:1 runtime parity across 8 entry points); Rolldown browser ESM bundles clean (`576.62 kB` main, `46.76 kB` worker, `0` `node:*` imports).
+- **Security & CI:** `viewer/serve.mjs` fixed for `EISDIR` and strict `ROOT + path.sep` traversal containment (`test/viewer-server.test.mjs` PASS); `.github/workflows/ci.yml` runs `unit-types-pack` (`< 5 MB` guard) + `gpu-lavapipe`.
+
+---
+
+## 5. Complete 11-Material `1024×1024` Post-BC7 Audit & Physical Channels (RTX 3060 Dawn WebGPU)
+
+Every quality metric below is measured at **`1024×1024`** post-BC7 (`evidence/verification-v6.json`). `vs 1K BC7` compares `.s6k` size against a **same-resolution `1024²`** mipped BC7 pair (`2.67 MiB`, or `4.00 MiB` when emissive/anisotropy adds a 3rd BC7 map). Historical idle `v6.0` warm JS/GPU timings are shown for reference.
+
+| # | Material (`border`, `mask`) | `1K Src->BC7` | Tier | `.s6k` (KiB) | `vs 1K BC7` | Hist. JS / GPU 1K | `Alb PSNR` ↑ | `Relit PSNR` ↑ | `MS-SSIM` ↑ | `VGG LPIPS` ↓ | `Nrm°` ↓ | `dE` ↓ |
+|---:|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | **`ornate_mosaic`** (`wrap`, `0x00`) | `36.89 dB` | `BP` | `130.4` | `20.9×` | `7.4 / 27.5 ms` | `27.49` | `27.18` | `0.9937` | `0.0151` | `1.47°` | `2.00` |
+| | *Azulejo ceramic medallions* | `0.9994` | `NTC` | `488.7` | `5.6×` | `14.7 / 19.2 ms` | `31.99` | `32.09` | `0.9982` | `0.0019` | `0.98°` | `1.16` |
+| 2 | **`tartan_plaid`** (`wrap`, `0x00`) | `35.58 dB` | `BP` | `142.9` | `19.1×` | `6.9 / 27.6 ms` | `28.60` | `28.50` | `0.9582` | `0.0504` | `7.64°` | `2.09` |
+| | *Multi-harmonic woven plaid* | `0.9917` | `NTC` | `823.1` | `3.3×` | `19.8 / 19.8 ms` | `32.31` | `32.82` | `0.9800` | `0.0204` | `4.10°` | `1.43` |
+| 3 | **`chainlink_fence`** (`wrap`, `0x05`) | `36.48 dB` | `BP` | `93.0` | `29.4×` | `4.3 / 27.8 ms` | `30.36` | `30.09` | `0.9841` | `0.0550` | `5.80°` | `1.90` |
+| | *Cutout SDF + Metallic steel* | `0.9912` | `NTC` | `395.1` | `6.9×` | `12.6 / 19.0 ms` | `32.53` | `32.96` | `0.9928` | `0.0245` | `3.75°` | `1.49` |
+| 4 | **`molten_lava`** (`wrap`, `0x08`) | `39.52 dB` | `BP` | `126.2` | `32.5×` | `4.5 / 27.0 ms` | `28.69` | `19.52` | `0.8782` | `0.1758` | `9.53°` | `2.74` |
+| | *4× HDR emissive + basalt crust* | `0.9926` | `NTC` | `1,184.8` | `3.5×` | `28.3 / 19.7 ms` | `33.13` | `23.72` | `0.9684` | `0.0338` | `5.58°` | `1.71` |
+| 5 | **`brushed_steel`** (`wrap`, `0x21`) | `51.89 dB` | `BP` | `100.6` | `40.7×` | `4.2 / 26.6 ms` | `39.67` | `33.97` | `0.9844` | `0.0413` | `0.83°` | `0.71` |
+| | *Metallic + Anisotropic GGX* | `0.9989` | `NTC` | `373.7` | `11.0×` | `10.9 / 19.2 ms` | `46.91` | `39.07` | `0.9969` | `0.0080` | `0.53°` | `0.32` |
+| 6 | **`red_brick`** (`wrap`, `0x00`) | `38.65 dB` | `BP` | `150.6` | `18.1×` | `6.0 / 26.9 ms` | `25.44` | `22.32` | `0.9174` | `0.1350` | `10.75°` | `3.77` |
+| | *Castle brick + rough mortar* | `0.9971` | `NTC` | `1,343.1` | `2.0×` | `34.2 / 20.2 ms` | `31.29` | `28.90` | `0.9898` | `0.0101` | `5.60°` | `1.89` |
+| 7 | **`veined_marble`** (`wrap`, `0x00`) | `51.12 dB` | `BP` | `77.5` | `35.2×` | `4.3 / 26.4 ms` | `36.95` | `36.98` | `0.9694` | `0.1622` | `0.34°` | `0.77` |
+| | *Polished marble blocks & veins* | `0.9989` | `NTC` | `335.9` | `8.1×` | `12.8 / 19.4 ms` | `38.82` | `38.81` | `0.9871` | `0.0489` | `0.28°` | `0.63` |
+| 8 | **`metal_plate`** (`wrap`, `0x01`) | `51.47 dB` | `BP` | `74.2` | `36.8×` | `4.5 / 26.0 ms` | `41.64` | `37.29` | `0.9872` | `0.0710` | `0.52°` | `0.50` |
+| | *Painted metal + scraped seams* | `0.9987` | `NTC` | `322.3` | `8.5×` | `13.0 / 19.5 ms` | `43.99` | `38.86` | `0.9945` | `0.0195` | `0.44°` | `0.40` |
+| 9 | **`pebbles`** (`wrap`, `0x00`) | `44.74 dB` | `BP` | `126.0` | `21.7×` | `5.0 / 26.3 ms` | `27.62` | `24.69` | `0.9287` | `0.1718` | `8.99°` | `2.77` |
+| | *Deep-relief dry river pebbles* | `0.9988` | `NTC` | `1,112.4` | `2.5×` | `28.3 / 19.6 ms` | `33.64` | `30.48` | `0.9913` | `0.0123` | `4.81°` | `1.36` |
+| 10 | **`palm_bark`** (`wrap`, `0x00`) | `43.85 dB` | `BP` | `129.1` | `21.2×` | `7.2 / 26.5 ms` | `25.83` | `25.13` | `0.9305` | `0.1167` | `3.89°` | `3.34` |
+| | *Fibrous tropical palm bark* | `0.9994` | `NTC` | `522.9` | `5.2×` | `13.5 / 19.5 ms` | `29.60` | `28.71` | `0.9880` | `0.0186` | `3.22°` | `2.09` |
+| 11 | **`danger_sign`** (`clamp`, `0x01`) | `40.85 dB` | `BP` | `146.4` | `18.7×` | `7.0 / 25.9 ms` | `26.21` | `24.92` | `0.9515` | `0.0832` | `6.01°` | `2.96` |
+| | *`v6-hero` Painted Typography* | `0.9983` | `NTC` | `1,489.3` | `1.8×` | `46.1 / 20.8 ms` | `33.62` | `31.60` | `0.9925` | `0.0133` | `2.94°` | `1.45` |
+| | **MEDIAN (11 mats)** | `40.85 dB` | **`BP`** | **`126.2`** | **`21.7×`** | **`5.0 / 26.6 ms`** | **`28.60`** | **`27.18`** | **`0.9582`** | **`0.0832`** | **`5.80°`** | **`2.09`** |
+| | **MEDIAN (11 mats)** | `0.9983` | **`NTC`** | **`522.9`** | **`5.2×`** | **`14.7 / 19.5 ms`** | **`33.13`** | **`32.09`** | **`0.9913`** | **`0.0186`** | **`3.22°`** | **`1.43`** |
+
+### 5A. Physical Channel, 4K Mode-Q & Historical Ultra Water Notes
+- **Cutout Opacity (`chainlink_fence`):** Foreground IoU `0.9895` (BP) / `0.9935` (NTC); max Castaño BC7 mip drift `0.0086` / `0.0085` across Mips `0..5` (Mip 6 hits period-16 Nyquist fold).
+- **HDR Emissive (`molten_lava`, `4.0×`):** Cold-crust P95 post-BC7 leak `0.0` (mean `6.4e-7` BP / `1.1e-7` NTC); dark-room (`EV=-3.5`) PSNR `32.77` / `39.80 dB`.
+- **Anisotropy (`brushed_steel`):** Post-BC7 `min ||v|| = 0.9922`, `0` collapse blocks, ortho-relit PSNR `35.75` (BP) / `41.03 dB` (NTC).
+- **4K Mode-Q Tiling:** `0/255 (0 px)` tiled-vs-monolithic diff across Classic, Blueprint, and NTC (`42.67 MiB` resident 4K BC7 pair).
+- **Tier 2 `detailSeed` (`red_brick`):** `63,458 px (6.05%)`, `0.021/255` mean delta at default `detailStrength = 1.0` (visually subtle — use `antiRepeat` for visible variation).
+- **Historical Idle `v6.0` Gelatin Ultra Water Case Study (RTX 3060 Chrome WebGPU, 1080p 4× MSAA, 42 `1024²` BC7 layers):** `14.43 MiB` standalone HTML (down from `31.35 MiB` `512²` RGBA8), `508.47 MiB` desktop peak VRAM (`0 B` leak), harmonic mean **`184.25 FPS` vs. `182.78 FPS`** baseline (`+0.8%`; arithmetic mean `208.43 vs. 196.33` was skewed by `+12.3 FPS` from `Open Ocean` alone while 8 of 16 views were `0.1–0.4 ms` slower sampling `4×`-higher-res terrain). Historical `?mobile=1` (`209.49 MiB`) was measured with desktop BC7 on an RTX 3060, not on a physical phone.
+
+---
+
+## 6. Tier 1 (`5–11 KiB`) Stochastic Synthesis, Provenance & Suitability Audit (Lanes F1 & F3)
+
+All **41/41** benchmark materials (`125/125` files, `0` `local:` paths) in [`datasets/pbr-bench/manifest.json`](datasets/pbr-bench/manifest.json) trace bit-for-bit by SHA-256 & MD5 to public **CC0-1.0** Poly Haven and AmbientCG assets (including all 10 formerly-`local:cc0-4k` scans matched to Poly Haven CC0-1.0 with zero retraining needed).
+
+### 6A. Tier 1 Visual Suitability Summary (`34` Classic `~5.2 KiB` Presets + `danger_sign`)
+- **`good` (`17/34`):** `basalt_rock`, `volc_cliff`, `moss_rock`, `sand_dry`, `sand_wet`, `jungle_leaf`, `reef_coral`, `oak_bark`, `cracked_concrete`, `asphalt`, `coarse_rust`, `corrugated_iron`, `brown_leather`, `cracked_mud`, `snow`, `grass_turf`, `molten_lava`.
+- **`usable` (`11/34`):** `pebbles`, `pier_wood`, `palm_bark`, `red_brick`, `cobblestone`, `clay_roof_tiles`, `terracotta_tiles`, `oak_planks`, `damaged_plaster`, `denim_fabric`, `brushed_steel`.
+- **`unsuitable` (`6/34` + `danger_sign`):** `herringbone_wood`, `metal_plate`, `veined_marble`, `chainlink_fence`, `tartan_plaid`, `ornate_mosaic`, plus `danger_sign` (`clamp` typography) — `tools/s6k-train-nca.py` automatically detects **7/7** via `assess_tier1_suitability()` and recommends Tier 2 Blueprint or Tier 3 NTC.
+
+### 6B. v5.0 Unseen 5-Material Torture Summary (Tier 1 Stochastic NCA, `x >= W/2` Holdout)
+
+| Variant | Profile / Mode | Bytes (Med / Max) | `SWD7D` ↓ (Med) | `Patch SWD` ↓ | `Polar PSD` ↓ |
+|---|---|---:|---:|---:|---:|
+| **`fast-classic`** | `H=64 Q7` `--mode fast` | `5,300` / `5,379 B` | `0.203` | `0.226` | `0.130` |
+| **`fast-ultra`** | `H=128 Q8` `--mode fast` | `11,540` / `11,594 B` | `0.181` | `0.195` | `0.171` |
+| **`classic`** | `H=64 Q7` `--mode quality` | `5,291` / `5,314 B` | `0.140` | `0.169` | `0.247` |
+| **`ultra`** | `H=128 Q8` `--mode quality` | `11,498` / `11,548 B` | `0.135` | `0.149` | `0.189` |
+
+### 6C. Complete 29-Material `v4-core` Held-Out Right-Half (`x >= W/2`) Table (`Classic`, `1024²`)
+
+| # | Material | Public CC0 Source | Suitability | `.s6k` (B) | `SWD7D` ↓ | `Patch SWD` ↓ | `Polar PSD` ↓ | `BC7 T0/T1` (dB) | `Mod-4` |
+|---:|---|---|---|---:|---:|---:|---:|---|---:|
+| 1 | `basalt_rock` | `polyhaven:seaside_rock` | `good` | 5,306 | 0.086 | 0.092 | 0.076 | 45.59 / 29.46 | 1.10× |
+| 2 | `volc_cliff` | `polyhaven:rock_face` | `good` | 5,312 | 0.184 | 0.203 | 0.248 | 46.40 / 31.46 | 1.13× |
+| 3 | `moss_rock` | `polyhaven:lichen_rock` | `good` | 5,302 | 0.138 | 0.140 | 0.115 | 41.21 / 26.96 | 1.09× |
+| 4 | `sand_dry` | `polyhaven:coast_sand_01` | `good` | 5,301 | 0.152 | 0.141 | 0.082 | 45.37 / 29.14 | 1.11× |
+| 5 | `sand_wet` | `polyhaven:coast_sand_02` | `good` | 5,312 | 0.189 | 0.199 | 0.120 | 45.61 / 29.94 | 1.27× |
+| 6 | `pebbles` | `polyhaven:dry_river_pebbles` | `usable` | 5,355 | 0.178 | 0.125 | 0.177 | 38.86 / 32.04 | 1.11× |
+| 7 | `pier_wood` | `polyhaven:old_planks_02` | `usable` | 5,268 | 0.189 | 0.230 | 0.166 | 44.19 / 33.16 | 1.12× |
+| 8 | `palm_bark` | `polyhaven:palm_tree_bark` | `usable` | 5,354 | 0.339 | 0.266 | 0.121 | 33.94 / 32.46 | 1.06× |
+| 9 | `jungle_leaf` | `polyhaven:leafy_grass` | `good` | 5,314 | 0.173 | 0.084 | 0.079 | 36.22 / 23.25 | 1.12× |
+| 10 | `reef_coral` | `polyhaven:coral_ground_02` | `good` | 5,299 | 0.104 | 0.102 | 0.231 | 33.59 / 26.31 | 1.20× |
+| 11 | `red_brick` | `polyhaven:castle_brick_02_red` | `usable` | 5,322 | 0.191 | 0.086 | 0.223 | 39.95 / 27.92 | 1.11× |
+| 12 | `cobblestone` | `polyhaven:cobblestone_large_01` | `usable` | 5,319 | 0.119 | 0.134 | 0.120 | 43.12 / 32.41 | 1.11× |
+| 13 | `clay_roof_tiles` | `polyhaven:clay_roof_tiles` | `usable` | 5,317 | 0.097 | 0.088 | 0.129 | 45.70 / 33.15 | 1.12× |
+| 14 | `terracotta_tiles` | `polyhaven:roof_tiles_14` | `usable` | 5,312 | 0.190 | 0.171 | 0.160 | 46.55 / 36.57 | 1.18× |
+| 15 | `herringbone_wood` | `polyhaven:herringbone_parquet` | `unsuitable` | 5,349 | 0.117 | 0.140 | 0.144 | 43.72 / 43.71 | 1.08× |
+| 16 | `oak_planks` | `polyhaven:weathered_brown_planks` | `usable` | 5,282 | 0.120 | 0.117 | 0.263 | 35.40 / 38.45 | 1.10× |
+| 17 | `oak_bark` | `polyhaven:bark_brown_02` | `good` | 5,313 | 0.169 | 0.098 | 0.121 | 42.67 / 28.78 | 1.19× |
+| 18 | `cracked_concrete` | `polyhaven:cracked_concrete_wall` | `good` | 5,367 | 0.130 | 0.108 | 0.125 | 39.42 / 32.16 | 1.05× |
+| 19 | `damaged_plaster` | `polyhaven:damaged_plaster` | `usable` | 5,351 | 0.192 | 0.156 | 0.219 | 42.22 / 32.56 | 1.09× |
+| 20 | `asphalt` | `polyhaven:asphalt_02` | `good` | 5,295 | 0.112 | 0.132 | 0.095 | 36.82 / 26.86 | 1.12× |
+| 21 | `coarse_rust` | `polyhaven:rust_coarse_01` | `good` | 5,322 | 0.317 | 0.279 | 0.188 | 35.14 / 31.47 | 1.09× |
+| 22 | `corrugated_iron` | `polyhaven:corrugated_iron_02` | `good` | 5,279 | 0.102 | 0.112 | 0.259 | 46.81 / 36.22 | 1.09× |
+| 23 | `metal_plate` | `polyhaven:metal_plate` | `unsuitable` | 5,323 | 0.275 | 0.324 | 0.386 | 48.78 / 49.77 | 1.17× |
+| 24 | `denim_fabric` | `polyhaven:denim_fabric` | `usable` | 5,292 | 0.184 | 0.200 | 0.281 | 31.38 / 33.43 | 1.10× |
+| 25 | `brown_leather` | `polyhaven:brown_leather` | `good` | 5,378 | 0.099 | 0.088 | 0.172 | 39.42 / 30.62 | 1.13× |
+| 26 | `veined_marble` | `polyhaven:marble_01` | `unsuitable` | 5,300 | 0.213 | 0.199 | 0.350 | 49.42 / 47.91 | 1.11× |
+| 27 | `cracked_mud` | `polyhaven:brown_mud_dry` | `good` | 5,368 | 0.112 | 0.096 | 0.085 | 41.40 / 25.81 | 1.08× |
+| 28 | `snow` | `polyhaven:snow_02` | `good` | 5,319 | 0.172 | 0.182 | 0.223 | 48.64 / 30.13 | 1.08× |
+| 29 | `grass_turf` | `polyhaven:forrest_ground_01` | `good` | 5,324 | 0.071 | 0.066 | 0.091 | 29.42 / 22.77 | 1.10× |
+| | **MEDIAN (29 core)** | **100% Public CC0-1.0** | `16G / 10U / 3X` | **5,314 B** | **0.169** | **0.134** | **0.160** | **42.22 / 31.47** | **1.11×** |
+
+---
+
+## 7. Machine-Readable Artifacts & Visual Proofs
+
+- **Head-to-Head Codec Benchmark JSON (Lane A3):** [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json)
+- **Multi-Resolution `1K/2K/4K` Verification JSON (Lane A2):** [`evidence/verification-v6.json`](evidence/verification-v6.json)
+- **True-4K RD Sweep & Dawn Verification JSON (Lane F2):** [`evidence/f2-4k-grid-sweep.json`](evidence/f2-4k-grid-sweep.json)
+- **Visible Anti-Repetition Proof (Lane B5):** [`evidence/b5-antirepeat-proof.png`](evidence/b5-antirepeat-proof.png)
+- **Complete `"S6K2"` Binary Format Specification (Lane C2):** [`docs/FORMAT.md`](docs/FORMAT.md)
+- **Multi-Target Slang Compilation Manifest (`41` kernels × `4` targets):** [`build/shaders/compile-report.json`](build/shaders/compile-report.json)
+- **Dataset Provenance & Suitability Manifest (`41` materials / `125` files):** [`datasets/pbr-bench/manifest.json`](datasets/pbr-bench/manifest.json)
+- **Visual Comparison Sheets:** `evidence/v6-1to1-photographic-comparison.png`, `evidence/v6-zoom-2048-and-hero-signage.png`, `evidence/v6-physical-channels-and-detailseed.png`, `evidence/v5-torture-showcase.png`, `evidence/v5-fast-vs-quality-vs-ultra.png`, `evidence/contact-sheet-classic.png`, `evidence/contact-sheet-ultra.png`

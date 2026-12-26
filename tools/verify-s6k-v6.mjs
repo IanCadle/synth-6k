@@ -20,6 +20,8 @@ import {
   CLASSIC_MAX_BYTES,
   NTC_MAX_BYTES,
   S6K_CHANNEL_MASK,
+  mipChainBytesBC,
+  mipChainBytesRGBA8,
 } from '../src/s6k-schema.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -101,6 +103,8 @@ async function main() {
   let onlyIds = null;
   let skip4k = false;
   let skip2k = false;
+  let skipMultires = false;
+  let multiresOnly = false;
   let vggDevice = 'cuda';
   let outJson = path.join(EVIDENCE_DIR, 'verification-v6.json');
   for (let i = 0; i < args.length; i++) {
@@ -108,6 +112,8 @@ async function main() {
     else if (args[i] === '--only' && args[i + 1]) onlyIds = new Set(args[++i].split(',').map((s) => s.trim()));
     else if (args[i] === '--skip-4k') skip4k = true;
     else if (args[i] === '--skip-2k') skip2k = true;
+    else if (args[i] === '--skip-multires') skipMultires = true;
+    else if (args[i] === '--multires-only') multiresOnly = true;
     else if (args[i] === '--vgg-cpu') vggDevice = 'cpu';
     else if (args[i] === '--out' && args[i + 1]) outJson = path.resolve(args[++i]);
   }
@@ -246,11 +252,92 @@ async function main() {
     size,
     materials: [],
     tierSummaries: {},
+    multiResSummaries: {},
     modeQ4kAudits: [],
     detailSeedAudit: null,
     zoom2kManifest: [],
     leakCheck: null,
   };
+
+  // Helper: same-resolution byte ratios (never pair 4K JPEG sizes with 1K quality scores!)
+  function sameResRatios(fileBytes, res, nMaps) {
+    const bc7Bytes = nMaps * mipChainBytesBC(res, 16);
+    const rgba8Bytes = nMaps * mipChainBytesRGBA8(res);
+    return {
+      sameResBc7Bytes: bc7Bytes,
+      sameResRgba8Bytes: rgba8Bytes,
+      vsSameResBc7Ratio: +(bc7Bytes / fileBytes).toFixed(2),
+      vsSameResRgba8Ratio: +(rgba8Bytes / fileBytes).toFixed(2),
+    };
+  }
+
+  // Helper: A2 multi-resolution audit (1024^2, 2048^2, 4096^2) for BOTH RGBA8 (pre-BC7) and BC7 (post-BC7)
+  const tmpMrT0 = path.join(rawDir, '_tmp_mr_t0.raw');
+  const tmpMrT1 = path.join(rawDir, '_tmp_mr_t1.raw');
+  async function runMultiResAudit(dec, fileBytes, nMaps, mat, paths, hasOpacity, alphaCutoff, isSynthesisTier) {
+    const resList = [1024, 2048, 4096];
+    const out = {};
+    for (const r of resList) {
+      const mode = r >= 4096 ? 'tiled' : 'monolithic';
+      // 1. Pre-BC7 RGBA8 (matches SYNTH6K_GAPS A2 table directly)
+      const mRaw = await s6k.bakeMaterial(dec, { size: r, mode, format: 'rgba8', generateMips: false });
+      const rawT0 = await mRaw.readMipRGBA8(0, 0);
+      const rawT1 = await mRaw.readMipRGBA8(1, 0);
+      mRaw.destroy();
+      writeFileSync(tmpMrT0, rawT0);
+      writeFileSync(tmpMrT1, rawT1);
+      const auditRgba8 = await py.call({
+        op: 'audit_v6_multires',
+        size: r,
+        diffPath: paths.diffPath,
+        norPath: paths.norPath,
+        armPath: paths.armPath,
+        opacityPath: paths.opaPath,
+        synT0Path: tmpMrT0,
+        synT1Path: tmpMrT1,
+        hasOpacity,
+        alphaCutoff,
+        compare1kBaseline: r > 1024,
+      });
+
+      // 2. Post-BC7 hardware BC7 (what games actually sample!)
+      let auditBc7 = null;
+      let bakeBc7Ms = null;
+      if (supportsBC) {
+        const t0 = performance.now();
+        const mBc = await s6k.bakeMaterial(dec, { size: r, mode, format: 'bc7', generateMips: true });
+        bakeBc7Ms = +(performance.now() - t0).toFixed(2);
+        const bcT0 = await hwDecodeTexMip(mBc.tex0, 0, r);
+        const bcT1 = await hwDecodeTexMip(mBc.tex1, 0, r);
+        mBc.destroy();
+        writeFileSync(tmpMrT0, bcT0);
+        writeFileSync(tmpMrT1, bcT1);
+        auditBc7 = await py.call({
+          op: 'audit_v6_multires',
+          size: r,
+          diffPath: paths.diffPath,
+          norPath: paths.norPath,
+          armPath: paths.armPath,
+          opacityPath: paths.opaPath,
+          synT0Path: tmpMrT0,
+          synT1Path: tmpMrT1,
+          hasOpacity,
+          alphaCutoff,
+          compare1kBaseline: r > 1024,
+        });
+      }
+
+      const ratios = isSynthesisTier ? null : sameResRatios(fileBytes, r, nMaps);
+      out[String(r)] = {
+        size: r,
+        bakeBc7Ms,
+        ...(ratios || { note: 'Stochastic synthesis — does not store source scan; not a compression ratio' }),
+        rgba8: auditRgba8,
+        bc7: auditBc7,
+      };
+    }
+    return out;
+  }
 
   for (const id of ids) {
     const mat = matById[id];
@@ -371,11 +458,15 @@ async function main() {
       }
       delete audit.sourceBc7Ceiling;
 
+      const nMaps = (hasEmissive || hasAniso) ? 3 : 2;
+      const isSynthTier = tier.key === 'classic';
+      const ratios1k = isSynthTier ? null : sameResRatios(bytes.byteLength, size, nMaps);
+
       const tierEntry = {
         fileBytes: bytes.byteLength,
         capBytes: tier.cap,
         underCap: bytes.byteLength <= tier.cap,
-        compressionRatio: mat.totalBytes ? +(mat.totalBytes / bytes.byteLength).toFixed(1) : null,
+        sameResCompression: ratios1k || { note: 'Stochastic synthesis — not a compression ratio' },
         decodeMs,
         bake1kBc7Ms,
         channelMask: `0x${channelMask.toString(16).padStart(2, '0')}`,
@@ -385,6 +476,9 @@ async function main() {
         gridG1: ntcb ? [ntcb.W1, ntcb.H1, ntcb.C1, ntcb.bits1] : null,
         gltfMeta,
         ...audit,
+        multiRes: (!skipMultires)
+          ? await runMultiResAudit(dec, bytes.byteLength, nMaps, mat, { diffPath, norPath, armPath, opaPath }, hasOpacity, gltfMeta.alphaCutoff ?? 0.5, isSynthTier)
+          : null,
       };
       matReport.tiers[tier.key] = tierEntry;
 
@@ -392,6 +486,11 @@ async function main() {
       if (audit.v6Channels?.opacity) chNotes.push(`IoU=${audit.v6Channels.opacity.cutoutIoU} d0..5=${audit.v6Channels.opacity.maxMip0To5Drift} d0..6=${audit.v6Channels.opacity.maxMip0To6Drift}`);
       if (audit.v6Channels?.emissive) chNotes.push(`emLeak=${audit.v6Channels.emissive.coldCrustMeanLeak}`);
       if (audit.v6Channels?.anisotropy) chNotes.push(`colBlk=${audit.v6Channels.anisotropy.collapseBlocks} orthoPSNR=${audit.v6Channels.anisotropy.orthoRelitPsnr}`);
+      if (tierEntry.multiRes?.['4096']?.rgba8) {
+        const mr4 = tierEntry.multiRes['4096'].rgba8;
+        const b4 = mr4.baseline1kUpscaled?.albedoPsnrBilinearDb;
+        chNotes.push(`4K=${mr4.albedoPsnrDb}dB(vs1KUp=${b4}dB,${mr4.beats1kBilinear ? 'BEATS' : 'LOSES'})`);
+      }
       console.log(
         `[${tier.key.padEnd(9)}] ${id.padEnd(16)} ${(bytes.byteLength / 1024).toFixed(1).padStart(6)} KiB | `
         + `dec=${decodeMs.toFixed(1).padStart(4)}ms bake=${bake1kBc7Ms.toFixed(1).padStart(5)}ms | `
@@ -495,7 +594,7 @@ async function main() {
     console.log(`[detailSeed] ${dsId}: changed=${changedPx} px (${results.detailSeedAudit.changedPct}%), meanDelta=${results.detailSeedAudit.meanAbsDeltaU8}/255, maxDC=${results.detailSeedAudit.maxDcShiftU8}/255`);
   }
 
-  // 7. Compute Tier Summaries
+  // 7. Compute Tier Summaries & A2 Multi-Resolution Summaries (1024^2, 2048^2, 4096^2)
   for (const tier of TIERS) {
     const rows = results.materials.map((m) => m.tiers[tier.key]).filter(Boolean);
     if (!rows.length) continue;
@@ -516,6 +615,31 @@ async function main() {
       totalNormalViolations: rows.reduce((s, r) => s + r.normalViolations, 0),
       allWhiteFurnacePassed: rows.every((r) => r.whiteFurnacePass),
     };
+    if (!skipMultires && rows.some((r) => r.multiRes)) {
+      const mSum = {};
+      for (const rKey of ['1024', '2048', '4096']) {
+        const mrRows = rows.map((r) => r.multiRes?.[rKey]).filter(Boolean);
+        if (!mrRows.length) continue;
+        mSum[rKey] = {
+          medianRgba8AlbedoPsnrDb: +median(mrRows.map((x) => x.rgba8.albedoPsnrDb)).toFixed(2),
+          medianBc7AlbedoPsnrDb: mrRows[0].bc7 ? +median(mrRows.map((x) => x.bc7.albedoPsnrDb)).toFixed(2) : null,
+          medianRgba8NormalDeg: +median(mrRows.map((x) => x.rgba8.normalAngMeanDeg)).toFixed(2),
+          medianRgba8RoughnessMae: +median(mrRows.map((x) => x.rgba8.roughnessMae)).toFixed(4),
+          medianBaseline1kBilinearPsnrDb: mrRows[0].rgba8.baseline1kUpscaled
+            ? +median(mrRows.map((x) => x.rgba8.baseline1kUpscaled.albedoPsnrBilinearDb)).toFixed(2)
+            : null,
+          medianDeltaVs1kBilinearDb: mrRows[0].rgba8.deltaVs1kBilinearDb !== undefined
+            ? +median(mrRows.map((x) => x.rgba8.deltaVs1kBilinearDb)).toFixed(2)
+            : null,
+          beats1kBilinearCount: mrRows[0].rgba8.beats1kBilinear !== undefined
+            ? mrRows.filter((x) => x.rgba8.beats1kBilinear).length
+            : null,
+          medianFineContrastRatio: +median(mrRows.map((x) => x.rgba8.fineContrastRatio)).toFixed(3),
+          medianVsSameResBc7Ratio: mrRows[0].vsSameResBc7Ratio ? +median(mrRows.map((x) => x.vsSameResBc7Ratio)).toFixed(2) : null,
+        };
+      }
+      results.multiResSummaries[tier.key] = mSum;
+    }
   }
 
   // 8. Zero-Leak GPU Ledger Verification

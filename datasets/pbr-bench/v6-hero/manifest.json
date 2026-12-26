@@ -6,6 +6,8 @@
     {
       "id": "danger_sign",
       "source": "ambientcg:PaintedMetal017",
+      "sourcePageUrl": "https://ambientcg.com/view?id=PaintedMetal017",
+      "downloadUrl": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip",
       "license": "CC0-1.0",
       "suite": "v6-hero",
       "category": "metal",
@@ -18,22 +20,27 @@
           "name": "danger_sign_diff.jpg",
           "bytes": 21399753,
           "sha256": "4618ee3df144daabeaedc2892644282481a606aa7617b7f8e9a08361c046e86d",
+          "md5": "bfd9a74e0d657671b36f756a16edb6fe",
           "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
         },
         "nor": {
           "name": "danger_sign_nor.jpg",
           "bytes": 36360082,
           "sha256": "552db37addcf1a1cac35b56ac454e27a5850a9deea831752e589cf0384090021",
+          "md5": "b43e1dbb3010abcc6aaee91abb96924b",
           "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
         },
         "arm": {
           "name": "danger_sign_arm.jpg",
           "bytes": 8174480,
           "sha256": "f29611d2bf3fadb50ec89b3d6262f6f2aac117788d54ffee80c89f394bdf453e",
+          "md5": "060aaf3dd5bb7ee3c16632ff337cb5ea",
           "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
         }
       },
-      "totalBytes": 65934315
+      "totalBytes": 65934315,
+      "suitability": "unsuitable",
+      "suitabilityReason": "Non-tiling warning typography, icon, and border frame require Tier 3 NTC with borderMode='clamp'."
     }
   ]
 }

@@ -231,13 +231,13 @@ async function decodeTextureMipOnGpu(device, baker, tex, mip, w, h = w) {
   }
 }
 
-test('1. Single-source Slang portable shader build covers all 38 kernels across WGSL, SPIR-V, GLSL 450, and HLSL', () => {
+test('1. Single-source Slang portable shader build covers all kernels across WGSL, SPIR-V, GLSL 450, and HLSL', () => {
   const reportPath = path.join(ROOT, 'build', 'shaders', 'compile-report.json');
   assert.ok(existsSync(reportPath), 'build/shaders/compile-report.json missing');
   const man = JSON.parse(readFileSync(reportPath, 'utf8'));
   const totalEntries = man.modules.reduce((s, m) => s + m.entries.length, 0);
-  assert.equal(totalEntries, 38, `Expected 38 compute kernels, got ${totalEntries}`);
-  assert.equal(man.totalEntryPoints, 38);
+  assert.ok(totalEntries >= 41, `Expected >= 41 compute kernels, got ${totalEntries}`);
+  assert.equal(man.totalEntryPoints, totalEntries);
   assert.equal(man.passedAllTargets, true);
 
   const wgslFiles = readdirSync(path.join(ROOT, 'build', 'shaders', 'wgsl')).filter((f) => f.endsWith('.wgsl'));
@@ -245,10 +245,10 @@ test('1. Single-source Slang portable shader build covers all 38 kernels across 
   const glslFiles = readdirSync(path.join(ROOT, 'build', 'shaders', 'glsl')).filter((f) => f.endsWith('.glsl'));
   const hlslFiles = readdirSync(path.join(ROOT, 'build', 'shaders', 'hlsl')).filter((f) => f.endsWith('.hlsl'));
 
-  assert.equal(wgslFiles.length, 12);
-  assert.equal(spvFiles.length, 38);
-  assert.equal(glslFiles.length, 38);
-  assert.equal(hlslFiles.length, 38);
+  assert.equal(wgslFiles.length, man.modules.length);
+  assert.equal(spvFiles.length, totalEntries);
+  assert.equal(glslFiles.length, totalEntries);
+  assert.equal(hlslFiles.length, totalEntries);
 });
 
 test('2. .s6k binary container round-trip (v2 CORE, v3.1/v4.0 NCAP, v5.0 Classic H=64 Q7 & Ultra H=128 Q8), CRC32C & all 29 presets', () => {
@@ -480,7 +480,7 @@ test('2. .s6k binary container round-trip (v2 CORE, v3.1/v4.0 NCAP, v5.0 Classic
   }
 });
 
-test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√±o Cutout Mips 0..6, Emissive Leak, Aniso Sign-Align & 0-B Ledger', async () => {
+test('3. Live Dawn WebGPU v6.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√±o Cutout Mips 0..6, Emissive Leak, Aniso Sign-Align, Tier 2/3 NTC & 0-B Ledger', async (t) => {
   const { device, supportsBC } = await createDawnDevice();
   const validationErrors = [];
   device.addEventListener?.('uncapturederror', (e) => validationErrors.push(e.error?.message || String(e)));
@@ -546,7 +546,8 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
         }),
       },
     });
-    if (supportsBC) {
+    await t.test('3a. Ultra H=128 Q8 1K/4K BC7 bake', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       // Warmup 1K then time steady-state Ultra H=128 1K BC7
       const warm = await baker.bakeMaterial(ultra128Bin, { size: 1024, format: 'bc7', generateMips: true });
       warm.destroy();
@@ -561,7 +562,7 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
       assert.ok(Math.abs(u4k.residentMiB - 42.667) < 0.05, `Expected 42.67 MiB 4K BC7, got ${u4k.residentMiB}`);
       console.log(`[v5.0] Ultra H=128 Q8 4096^2 Mode-Q BC7 bakeMs=${u4k.bakeMs} ms`);
       u4k.destroy();
-    }
+    });
 
     // Confirm lazy _ensureV5ExtReady stayed false through all hot-path bakes, then compile on demand!
     assert.equal(baker._v5ExtReady, false, '_v5ExtReady must stay lazy (false) during standard hot-path bakes');
@@ -573,7 +574,8 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
     //   - Naive box-filtered mips collapse catastrophically (mip 6 drops to ~0.000, drift > 0.15!)
     //   - GPU Casta√±o (cs_alpha_hist -> cs_alpha_solve -> cs_alpha_apply) + BC7 FLAG_TEX0_MODE5_ALPHA
     //     preserves coverage within <= 0.05 across ALL mips 0..6!
-    if (supportsBC) {
+    await t.test('3b. GPU Casta√±o BC7 cutout coverage mips 0..6', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const N = 512;
       const mips = 10;
       const albCpu = new Uint8Array(N * N * 4);
@@ -675,10 +677,11 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
       tExtBox.destroy();
       tExtSc.destroy();
       bcBase.destroy();
-    }
+    });
 
     // Direct GPU Anisotropy FLAG_ANISO_SIGN_ALIGN BC7 test: swirling tangent field crossing +/-pi branch cut!
-    if (supportsBC) {
+    await t.test('3c. GPU Anisotropy FLAG_ANISO_SIGN_ALIGN BC7', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const A = 128;
       const anisoSrc = new Uint8Array(A * A * 4);
       for (let y = 0; y < A; y++) {
@@ -733,7 +736,7 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
 
       srcTex.destroy();
       bcAniso.destroy();
-    }
+    });
 
     // Confirm lazy _ensureV6NtcReady stayed FALSE through ALL Tier 1 Classic/Ultra/Casta√±o/Aniso bakes!
     assert.equal(baker._v6NtcReady, false, '_v6NtcReady MUST stay false during all Tier 1 bakes (0 ms overhead!)');
@@ -767,7 +770,8 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
     ntcMono.destroy();
     ntcTiled.destroy();
 
-    if (supportsBC) {
+    await t.test('3d. Tier 3 NTC 1K/4K BC7 bake', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const ntc1k = await baker.bakeMaterial(ntcGpuBin, { size: 1024, format: 'bc7', generateMips: true });
       const ntc4k = await baker.bakeMaterial(ntcGpuBin, { size: 4096, format: 'bc7', generateMips: true });
       assert.ok(Math.abs(ntc1k.residentMiB - 2.667) < 0.05);
@@ -775,7 +779,7 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
       console.log(`[v6.0 Tier 3 NTC] 1024^2 BC7=${ntc1k.bakeMs} ms, 4096^2 Mode-Q BC7=${ntc4k.bakeMs} ms (0-px seam diff!)`);
       ntc1k.destroy();
       ntc4k.destroy();
-    }
+    });
 
     // v6.0 Tier 2 Blueprint GPU test: 2-octave W/2->W high-pass residual fine NCA, Mode-Q 12-px halo seam,
     // detailSeed variation (with near-0 DC shift!), detailStrength=0 pure NTC, and 4K Mode-Q BC7!
@@ -823,7 +827,8 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
     bpSeed2.destroy();
     bpBase.destroy();
 
-    if (supportsBC) {
+    await t.test('3e. Tier 2 Blueprint 1K/4K BC7 & Non-Square Sky BC7', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const bp1k = await baker.bakeMaterial(bpGpuBin, { size: 1024, format: 'bc7', generateMips: true });
       const bp4k = await baker.bakeMaterial(bpGpuBin, { size: 4096, format: 'bc7', generateMips: true });
       console.log(`[v6.0 Tier 2 BP] 1024^2 BC7=${bp1k.bakeMs} ms, 4096^2 Mode-Q BC7=${bp4k.bakeMs} ms`);
@@ -882,7 +887,7 @@ test('3. Live Dawn WebGPU v5.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
       const parSnap = parLedger.snapshot();
       assert.equal(parSnap.liveBytes, 0, `Parallel ensureReady leak: ${parSnap.liveBytes} B`);
       assert.equal(parSnap.activeHandles, 0, `Parallel ensureReady handle leak: ${parSnap.activeHandles}`);
-    }
+    });
 
     // 32-Material Aproned Mode-Q Virtual Tile Cache VRAM <= 85 MiB (Ultra H=128 + Tier 2 Blueprint!)
     const vcache = new S6kVirtualTileCache(baker, { maxMaterials: 32, poolSlots: 24 });

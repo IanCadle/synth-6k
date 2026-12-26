@@ -206,12 +206,34 @@
     {
       "file": "s6k_runtime_living.slang",
       "key": "RUNTIME_LIVING",
-      "wgslBytes": 9168,
+      "wgslBytes": 26564,
       "entries": [
         {
           "entry": "cs_apply_living_preview",
-          "spvBytes": 9848,
-          "hlslBytes": 9827
+          "spvBytes": 10092,
+          "hlslBytes": 10099
+        },
+        {
+          "entry": "cs_spot_edit",
+          "spvBytes": 23412,
+          "hlslBytes": 16496
+        },
+        {
+          "entry": "cs_antirepeat_blend",
+          "spvBytes": 27332,
+          "hlslBytes": 13275
+        }
+      ]
+    },
+    {
+      "file": "s6k_astc.slang",
+      "key": "ASTC",
+      "wgslBytes": 44690,
+      "entries": [
+        {
+          "entry": "cs_encode_astc_pair",
+          "spvBytes": 331500,
+          "hlslBytes": 46672
         }
       ]
     },
@@ -275,6 +297,6 @@
       ]
     }
   ],
-  "totalEntryPoints": 38,
+  "totalEntryPoints": 41,
   "passedAllTargets": true
 }

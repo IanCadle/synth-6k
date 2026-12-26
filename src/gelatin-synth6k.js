@@ -8,7 +8,15 @@
 // - Universal 12-ch glTF 2.0 / Gelatin v19 PBR drop-in baker (`bakeGelatinMaterial`): baseColor (+Castaño cutout alpha),
 //   normal, metallicRoughness/occlusion, emissive (+HDR intensity), anisotropy (+BC7 sign-align), thickness & height!
 
-import { Synth6kBaker, bcnRowStrideVec4 } from './s6k-baker.js';
+import {
+  S6kBakeError,
+  S6kDeviceLostError,
+  S6kSizeError,
+  Synth6kBaker,
+  bcnRowStrideVec4,
+  validateBakeSize,
+  validateRectDimensions,
+} from './s6k-baker.js';
 import { crc32c, decodeNtcbSection, decodeS6k, encodeNtcbSection, encodeS6k } from './s6k-codec.js';
 import { GpuResourceLedger } from './s6k-ledger.js';
 import {
@@ -19,6 +27,7 @@ import {
   S6K_AUX_TYPE,
   S6K_CHANNEL_MASK,
   S6K_CODEC,
+  S6K_CODEC_LIMITS,
   S6K_EMISSIVE_MODE,
   S6K_FOURCC,
   S6K_HARMONIC_MAX,
@@ -31,6 +40,7 @@ import {
   S6K_RAW_MAGIC,
   S6K_VERSION_MAJOR,
   S6K_VERSION_MINOR,
+  S6kFormatError,
   ULTRA_MAX_BYTES,
   W,
   mipChainBytesBC,
@@ -38,12 +48,29 @@ import {
   resolveChannelSlots,
 } from './s6k-schema.js';
 import { S6kVirtualTileCache } from './s6k-virtual-cache.js';
+import {
+  S6kDecodeWorkerPool,
+  createDecodeWorkerPool,
+  decodeS6kAsync,
+  terminateDefaultDecodePool,
+} from './s6k-worker-decode.js';
 
 export {
   Synth6kBaker,
+  S6kBakeError,
+  S6kSizeError,
+  S6kDeviceLostError,
+  S6kFormatError,
+  S6K_CODEC_LIMITS,
+  validateBakeSize,
+  validateRectDimensions,
   bcnRowStrideVec4,
   GpuResourceLedger,
   S6kVirtualTileCache,
+  S6kDecodeWorkerPool,
+  createDecodeWorkerPool,
+  decodeS6kAsync,
+  terminateDefaultDecodePool,
   decodeS6k,
   encodeS6k,
   decodeNtcbSection,
@@ -207,6 +234,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
 
   const baker = new Synth6kBaker(device, { ledger: activeLedger });
   const supportsBC = baker.supportsBC;
+  const supportsASTC = baker.supportsASTC;
   const vcaches = new Set();
 
   function createTex(desc, cat = 'materials') {
@@ -334,9 +362,21 @@ export function createGelatinSynth6k(deviceOrCtx, {
    *  - Pass `auxLayer: 37` in options and `auxChannel: 0 | 1 | 2 | 3 | 'r' | 'g' | 'b' | 'a'` on any `.s6k` slot
    *    to pack Metallic/Translucency straight from the already-computed NCA state with ZERO redundant NCA runs!
    */
+  async function encodeAstc4x4Blocks(srcRgbaOrTex, width, height = width, opts = {}) {
+    return baker.encodeAstc4x4Blocks(srcRgbaOrTex, width, height, opts);
+  }
+
+  async function applyAntiRepeat(src0Tex, src1Tex, opts = {}) {
+    return baker.applyAntiRepeat(src0Tex, src1Tex, opts);
+  }
+
+  async function applySurfaceEdit(tex0, tex1, edit, opts = {}) {
+    return baker.applySurfaceEdit(tex0, tex1, edit, opts);
+  }
+
   async function bakeAtlasArray(slots = [], {
     size = 1024,
-    format = 'bc7',
+    format = 'auto',
     generateMips = true,
     layerCount = null,
     totalLayers = null,
@@ -350,10 +390,9 @@ export function createGelatinSynth6k(deviceOrCtx, {
     pipeline = true,
     onProgress = null,
   } = {}) {
+    baker._assertNotLost();
     const t0 = performance.now();
-    if (!isPow2(size) || size < 64) {
-      throw new RangeError(`[synth-6k/gelatin] bakeAtlasArray size must be a power of two >= 64, got ${size}`);
-    }
+    validateBakeSize(device, size, { min: 64, max: 4096, label: 'bakeAtlasArray size' });
     if (!Array.isArray(slots)) {
       throw new TypeError('[synth-6k/gelatin] bakeAtlasArray expects slots to be an array.');
     }
@@ -425,23 +464,25 @@ export function createGelatinSynth6k(deviceOrCtx, {
       throw new RangeError(`[synth-6k/gelatin] Slot layer index ${maxLayer} exceeds atlas layerCount (${resolvedLayers}).`);
     }
 
-    await baker.ensureReady({ nca: hasAnyAuxSlot });
+    const resolvedFmt = targetTexture
+      ? { format0: targetTexture.format, isBC: /^bc[1-7]/.test(targetTexture.format), isASTC: /^astc-4x4/.test(targetTexture.format), isCompressed: /^(?:bc[1-7]|astc-4x4)/.test(targetTexture.format) }
+      : baker._resolveCompressedFormat(format, { allowBc5: false });
+    await baker.ensureReady({ nca: hasAnyAuxSlot, astc: resolvedFmt.isASTC });
 
-    const wantBC = format === 'bc7' || format === 'bc7-rgba-unorm';
-    const useBC = wantBC && supportsBC;
-    const gpuFormat = targetTexture
-      ? targetTexture.format
-      : (useBC ? 'bc7-rgba-unorm' : 'rgba8unorm');
-    const actualIsBC = /^bc[1-7]/.test(gpuFormat);
+    const gpuFormat = resolvedFmt.format0;
+    const actualIsBC = resolvedFmt.isBC;
+    const actualIsASTC = resolvedFmt.isASTC;
+    const actualIsCompressed = resolvedFmt.isCompressed;
     const mipCount = targetTexture
       ? targetTexture.mipLevelCount
       : (generateMips ? (Math.floor(Math.log2(size)) + 1) : 1);
 
     const ownsTexture = !targetTexture;
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC
-      | (actualIsBC ? 0 : GPUTextureUsage.STORAGE_BINDING)
+      | (actualIsCompressed ? 0 : GPUTextureUsage.STORAGE_BINDING)
       | extraUsage;
 
+    return baker._runGuarded(async (owned) => {
     const texture = targetTexture ?? createTex({
       label: atlasLabel,
       size: [size, size, resolvedLayers],
@@ -449,6 +490,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
       format: gpuFormat,
       usage,
     }, 'materials');
+    if (ownsTexture) owned.push(texture);
 
     const reports = [];
     const waitPerSlot = !pipeline;
@@ -486,7 +528,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
           const res = await baker.bakeMaterial(slot.preset, {
             size,
             mode: slot.mode ?? mode,
-            format: actualIsBC ? 'bc7' : 'rgba8',
+            format: actualIsASTC ? 'astc' : (actualIsBC ? 'bc7' : 'rgba8'),
             generateMips: mipCount > 1,
             seedOffset: slot.seedOffset ?? 0,
             detailSeed: slot.detailSeed ?? null,
@@ -501,6 +543,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
             targetLayer1: layer1,
             wait: waitPerSlot,
             auxPack,
+            _reentrant: true,
           });
           report = {
             kind: 's6k',
@@ -537,6 +580,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
             uniformWeights: Boolean(slot.uniformWeights),
             wrap: slot.wrap !== false,
             wait: waitPerSlot,
+            _reentrant: true,
           });
           report = {
             kind: 'passthrough',
@@ -576,15 +620,12 @@ export function createGelatinSynth6k(deviceOrCtx, {
       }
 
       if (pipeline) {
-        await device.queue.onSubmittedWorkDone();
+        await baker._raceLost(device.queue.onSubmittedWorkDone());
         baker._flushDeferredDestroy();
       }
-    } catch (err) {
-      if (ownsTexture) texture.destroy();
-      throw err;
-    }
+    } finally {}
 
-    const perLayerBytes = actualIsBC
+    const perLayerBytes = actualIsCompressed
       ? (mipCount > 1 ? mipChainBytesBC(size, 16) : ((Math.max(4, size) >> 2) ** 2) * 16)
       : (mipCount > 1 ? mipChainBytesRGBA8(size) : size * size * 4);
     const residentBytes = perLayerBytes * resolvedLayers;
@@ -607,6 +648,8 @@ export function createGelatinSynth6k(deviceOrCtx, {
       createView: (desc = {}) => texture.createView({ ...viewDesc, ...desc }),
       format: gpuFormat,
       isBC: actualIsBC,
+      isASTC: actualIsASTC,
+      isCompressed: actualIsCompressed,
       size,
       layerCount: resolvedLayers,
       auxLayer: auxCurTex ? resolvedAuxLayer : null,
@@ -631,6 +674,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
       dispose: disposeAtlas,
       destroy: disposeAtlas,
     };
+    }, { wait: true });
   }
 
   function createVirtualCache(vcOpts = {}) {
@@ -669,6 +713,8 @@ export function createGelatinSynth6k(deviceOrCtx, {
     gelatinLedger,
     hasGelatinLedger: Boolean(gelatinLedger),
     supportsBC,
+    supportsASTC,
+    get isDeviceLost() { return baker.isDeviceLost; },
     ensureReady,
     bakeMaterial,
     bakeGelatinMaterial,
@@ -676,6 +722,9 @@ export function createGelatinSynth6k(deviceOrCtx, {
     encodeLayerToTexture,
     encodeLayerToAtlas,
     encodeLayerPairToAtlas,
+    encodeAstc4x4Blocks,
+    applyAntiRepeat,
+    applySurfaceEdit,
     packAuxChannel,
     copyAtlasLayer,
     createVirtualCache,

@@ -1,39 +1,41 @@
-// Native Dawn WebGPU Device Helper for Synth-6K v2 (Node CLI, Extractor & Verification)
-import os from 'node:os';
-import path from 'node:path';
+// Native Dawn WebGPU Device Helper for Synth-6K (Node CLI, Tests & Verification)
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_DAWN_PATH = process.env.SYNTH6K_DAWN
   || process.env.GENESIS_DAWN
   || '';
 
-export async function createDawnDevice({ requireBC = false } = {}) {
+export async function createDawnDevice({ requireBC = false, requireASTC = false } = {}) {
   let mod;
   if (DEFAULT_DAWN_PATH) {
     mod = await import(pathToFileURL(DEFAULT_DAWN_PATH).href);
   } else {
     try {
       mod = await import('webgpu');
-    } catch {
-      const localFallback = path.join(os.homedir(), '.gemini/antigravity/scratch/gelatin-ultra-water-native/.vite/gpu/node_modules/webgpu/index.js');
-      try {
-        mod = await import(pathToFileURL(localFallback).href);
-      } catch {
-        throw new Error('Node WebGPU (Dawn) not found. Install it via `npm i -D webgpu` or set SYNTH6K_DAWN=/path/to/webgpu/index.js');
-      }
+    } catch (err) {
+      throw new Error(
+        `Node WebGPU (Dawn) not found (${err?.message || err}). Install devDependencies via \`npm ci\` or set SYNTH6K_DAWN=/path/to/webgpu/index.js.`,
+      );
     }
   }
   const { create, globals } = mod;
   Object.assign(globalThis, globals);
   const gpu = create([]);
-  const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) throw new Error('No high-performance WebGPU adapter found');
+  let adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) adapter = await gpu.requestAdapter();
+  if (!adapter) adapter = await gpu.requestAdapter({ forceFallbackAdapter: true });
+  if (!adapter) throw new Error('No WebGPU adapter found (GPU or software Vulkan/Lavapipe required)');
 
   const requiredFeatures = [];
   if (adapter.features.has('texture-compression-bc')) {
     requiredFeatures.push('texture-compression-bc');
   } else if (requireBC) {
     throw new Error('Adapter does not support texture-compression-bc');
+  }
+  if (adapter.features.has('texture-compression-astc')) {
+    requiredFeatures.push('texture-compression-astc');
+  } else if (requireASTC) {
+    throw new Error('Adapter does not support texture-compression-astc');
   }
 
   const device = await adapter.requestDevice({ requiredFeatures });
@@ -42,5 +44,11 @@ export async function createDawnDevice({ requireBC = false } = {}) {
   });
   // Pin native handles on globalThis so V8 GC never finalizes gpu/adapter prematurely
   globalThis.__s6kDawnHandles = [gpu, adapter, device];
-  return { gpu, adapter, device, supportsBC: device.features.has('texture-compression-bc') };
+  return {
+    gpu,
+    adapter,
+    device,
+    supportsBC: device.features.has('texture-compression-bc'),
+    supportsASTC: device.features.has('texture-compression-astc'),
+  };
 }

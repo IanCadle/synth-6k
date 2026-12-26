@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // Minimal zero-dependency static HTTP server for Synth-6K v6.0 Interactive WebGPU Material Studio
 import http from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(process.env.PORT || 5179);
-const MIME = {
+export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
@@ -16,20 +15,98 @@ const MIME = {
   '.png': 'image/png',
   '.mp4': 'video/mp4',
   '.css': 'text/css; charset=utf-8',
-};
+});
 
-const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
-  const rel = urlPath === '/' ? '/viewer/index.html' : urlPath;
-  const full = path.resolve(ROOT, '.' + rel);
-  if (!full.startsWith(ROOT) || !existsSync(full)) {
-    res.writeHead(404); res.end('Not found'); return;
+/**
+ * Resolve a request URL path safely inside `rootDir`.
+ * Prevents sibling-prefix escapes (e.g. `/../repo-private/secret.txt`) and directory `EISDIR` reads.
+ * Returns `{ status: 200, filePath }` or `{ status: 400 | 404, error }`.
+ */
+export function resolveSafeFile(rootDir, rawUrl = '/') {
+  const resolvedRoot = path.resolve(rootDir);
+  const rootPrefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  const rawPath = String(rawUrl || '/').split('?')[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return { status: 400, error: 'Malformed URL encoding' };
   }
-  const ext = path.extname(full).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  res.end(readFileSync(full));
-});
+  if (decoded.includes('\0')) {
+    return { status: 400, error: 'Invalid null byte in path' };
+  }
+  // Normalize backslashes so Windows cannot smuggle traversal sequences in URLs
+  const normalizedUrl = decoded.replace(/\\/g, '/');
+  const rel = normalizedUrl === '/' ? 'viewer/index.html' : normalizedUrl.replace(/^\/+/, '');
+  const full = path.resolve(resolvedRoot, rel);
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Synth-6K v6.0 WebGPU Material Studio running at http://127.0.0.1:${PORT}/`);
-});
+  if (full !== resolvedRoot && !full.startsWith(rootPrefix)) {
+    return { status: 404, error: 'Not found' };
+  }
+
+  let st;
+  try {
+    st = statSync(full);
+  } catch {
+    return { status: 404, error: 'Not found' };
+  }
+
+  if (st.isDirectory()) {
+    const idx = path.join(full, 'index.html');
+    if (idx !== resolvedRoot && !idx.startsWith(rootPrefix)) {
+      return { status: 404, error: 'Not found' };
+    }
+    try {
+      const idxSt = statSync(idx);
+      if (idxSt.isFile()) {
+        return { status: 200, filePath: idx };
+      }
+    } catch {
+      // Directory without index.html -> clean 404 (never EISDIR!)
+    }
+    return { status: 404, error: 'Not found' };
+  }
+
+  if (!st.isFile()) {
+    return { status: 404, error: 'Not found' };
+  }
+  return { status: 200, filePath: full };
+}
+
+export function createViewerServer({ rootDir = DEFAULT_ROOT } = {}) {
+  const resolvedRoot = path.resolve(rootDir);
+  return http.createServer((req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Method not allowed');
+      return;
+    }
+    const resolved = resolveSafeFile(resolvedRoot, req.url || '/');
+    if (resolved.status !== 200) {
+      res.writeHead(resolved.status, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(resolved.error);
+      return;
+    }
+    try {
+      const data = readFileSync(resolved.filePath);
+      const ext = path.extname(resolved.filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-cache',
+      });
+      res.end(req.method === 'HEAD' ? undefined : data);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+    }
+  });
+}
+
+const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  const PORT = Number(process.env.PORT || 5179);
+  const server = createViewerServer({ rootDir: DEFAULT_ROOT });
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`Synth-6K v6.0 WebGPU Material Studio running at http://127.0.0.1:${PORT}/`);
+  });
+}

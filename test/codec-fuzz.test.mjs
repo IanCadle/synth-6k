@@ -1,0 +1,626 @@
+// Synth-6K Codec Hardening & Seeded Fuzz Test Suite (Lane C1)
+// Verifies:
+//  1. Every invalid container header, directory entry, section codec, NCAP header, NTCB grid/MLP/framing,
+//     ABAC32 stream, and rANS32 frequency-table/state/stream error throws a clean `S6kFormatError`
+//     (zero raw RangeError / TypeError / DataView OOB crashes).
+//  2. All legitimate presets in `presets/` decode cleanly with zero false positives.
+//  3. Seeded fuzz suite: >= 1,000 valid-CRC32C mutated payloads per tier (Classic, Ultra, Blueprint, NTC = 4,000+ cases)
+//     with 0 raw/unexpected errors and 0 decodes > 10x normal decode time.
+
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  S6K_CODEC_LIMITS,
+  S6kFormatError,
+  abac32Decode,
+  abac32Encode,
+  crc32c,
+  decodeNcapSection,
+  decodeNtcbSection,
+  decodeS6k,
+  encodeS6k,
+  rans4DecodeRgbaGroup,
+  rans4EncodeRgbaGroup,
+} from '../src/s6k-codec.js';
+import {
+  CORE_WORDS,
+  S6K_CODEC,
+  S6K_FOURCC,
+  S6K_MAGIC,
+  S6K_PROFILE,
+  createDefaultCorePreset,
+} from '../src/s6k-schema.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function fixHeaderCrcAndSize(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  dv.setUint32(0x0c, buf.byteLength, true);
+  dv.setUint32(0x10, crc32c(buf, 0x14, buf.byteLength), true);
+  return buf;
+}
+
+function fixCrcOnly(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  dv.setUint32(0x10, crc32c(buf, 0x14, buf.byteLength), true);
+  return buf;
+}
+
+function findSectionDir(buf, fourcc) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const n = dv.getUint16(0x1c, true);
+  for (let i = 0; i < n; i++) {
+    const dirOff = 64 + i * 16;
+    if (dv.getUint32(dirOff, true) === fourcc) {
+      return {
+        index: i,
+        dirOff,
+        codec: dv.getUint16(dirOff + 4, true),
+        words: dv.getUint16(dirOff + 6, true),
+        offset: dv.getUint32(dirOff + 8, true),
+        length: dv.getUint32(dirOff + 12, true),
+      };
+    }
+  }
+  return null;
+}
+
+function assertFormatError(fn, codePattern, label) {
+  let threw = false;
+  try {
+    fn();
+  } catch (err) {
+    threw = true;
+    assert.ok(
+      err instanceof S6kFormatError,
+      `${label}: expected S6kFormatError, got ${err?.constructor?.name}: ${err?.message}`,
+    );
+    if (codePattern) {
+      assert.match(err.code, codePattern, `${label}: unexpected error code ${err.code} (${err.message})`);
+    }
+  }
+  assert.ok(threw, `${label}: expected S6kFormatError but call succeeded`);
+}
+
+function makePrng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s;
+  };
+}
+
+function loadFirstPreset(subDir, preferred) {
+  const dir = path.join(ROOT, 'presets', subDir);
+  const p = path.join(dir, preferred);
+  if (existsSync(p)) return new Uint8Array(readFileSync(p));
+  const files = readdirSync(dir).filter((f) => f.endsWith('.s6k')).sort();
+  assert.ok(files.length > 0, `No .s6k presets found in presets/${subDir}`);
+  return new Uint8Array(readFileSync(path.join(dir, files[0])));
+}
+
+test('C1.1: Container header, directory, and section-bounds validation throw clean S6kFormatError', () => {
+  // Invalid JS input types
+  for (const bad of [null, undefined, 42, 'S6K2', {}, []]) {
+    assertFormatError(() => decodeS6k(bad), /INVALID_INPUT/, `bad input ${String(bad)}`);
+  }
+
+  // Truncated headers
+  assertFormatError(() => decodeS6k(new Uint8Array(0)), /TRUNCATED_HEADER/, 'empty buffer');
+  assertFormatError(() => decodeS6k(new Uint8Array(63)), /TRUNCATED_HEADER/, '63-byte buffer');
+
+  const validCore = encodeS6k({
+    slug: 'codec_unit',
+    profile: S6K_PROFILE.CLASSIC_6K,
+    seed: 101,
+    coreF32: createDefaultCorePreset(101),
+  });
+
+  // Bad magic, major version, profile, size mismatch, CRC mismatch
+  {
+    const m = new Uint8Array(validCore);
+    m[0] ^= 0x01;
+    assertFormatError(() => decodeS6k(m), /BAD_MAGIC/, 'bad magic');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x04, 3, true);
+    assertFormatError(() => decodeS6k(m), /UNSUPPORTED_VERSION/, 'major version 3');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x08, 9, true);
+    assertFormatError(() => decodeS6k(m), /INVALID_PROFILE/, 'invalid profile 9');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint32(0x0c, m.byteLength + 1, true);
+    assertFormatError(() => decodeS6k(m), /SIZE_MISMATCH/, 'size mismatch');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    m[m.byteLength - 1] ^= 0xff;
+    assertFormatError(() => decodeS6k(m), /CRC_MISMATCH/, 'CRC mismatch');
+  }
+
+  // Invalid sectionCount (0, > MAX_SECTIONS, directory past EOF)
+  for (const badCount of [0, S6K_CODEC_LIMITS.MAX_SECTIONS + 1, 5000]) {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x1c, badCount, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /INVALID_SECTION_COUNT/, `sectionCount=${badCount}`);
+  }
+  {
+    // sectionCount=16 with only 70-byte file -> truncated directory
+    const m = new Uint8Array(72);
+    m.set(validCore.subarray(0, 64), 0);
+    new DataView(m.buffer).setUint16(0x1c, 16, true);
+    fixHeaderCrcAndSize(m);
+    assertFormatError(() => decodeS6k(m), /TRUNCATED_DIRECTORY/, 'truncated directory');
+  }
+
+  // Invalid header metadata fields (coreWords, nativeResLog2, haloPx, NaN physSizeM)
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x1e, 100, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /INVALID_CORE_WORDS/, 'header coreWords=100');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x18, 99, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /INVALID_HEADER/, 'nativeResLog2=99');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(0x1a, 4096, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /INVALID_HEADER/, 'haloPx=4096');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setFloat32(0x20, Number.NaN, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /NON_FINITE_FLOAT/, 'NaN physSizeM');
+  }
+
+  // Section offset / length out-of-bounds attacks (previously silently clamped by subarray!)
+  const coreDir = findSectionDir(validCore, S6K_FOURCC.CORE);
+  assert.ok(coreDir);
+  for (const [label, off, len] of [
+    ['offset inside header', 16, coreDir.length],
+    ['offset inside directory', 64, coreDir.length],
+    ['offset past EOF (0x7f000000)', 0x7f000000, coreDir.length],
+    ['zero length section', coreDir.offset, 0],
+    ['offset + length past EOF', coreDir.offset, coreDir.length + 1],
+    ['uint32 wraparound offset+length', 0xfffffff0, 0x100],
+  ]) {
+    const m = new Uint8Array(validCore);
+    const dv = new DataView(m.buffer);
+    dv.setUint32(coreDir.dirOff + 8, off >>> 0, true);
+    dv.setUint32(coreDir.dirOff + 12, len >>> 0, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /SECTION_OUT_OF_BOUNDS/, label);
+  }
+
+  // Unsupported codec & invalid codec-section combinations
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(coreDir.dirOff + 4, 99, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /UNSUPPORTED_CODEC/, 'codec=99');
+  }
+  {
+    const m = new Uint8Array(validCore);
+    new DataView(m.buffer).setUint16(coreDir.dirOff + 4, S6K_CODEC.ABAC32_NCAP, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /INVALID_SECTION_CODEC/, 'CORE with ABAC32_NCAP');
+  }
+  {
+    // RAW_F32 with unaligned length (would throw raw Float32Array RangeError without check!)
+    const m = new Uint8Array(validCore);
+    const dv = new DataView(m.buffer);
+    dv.setUint16(coreDir.dirOff + 4, S6K_CODEC.RAW_F32, true);
+    dv.setUint32(coreDir.dirOff + 12, 7, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /RAW_F32_LENGTH_MISMATCH/, 'RAW_F32 unaligned length');
+  }
+  {
+    // Missing CORE section
+    const m = new Uint8Array(validCore);
+    const dv = new DataView(m.buffer);
+    dv.setUint32(coreDir.dirOff + 0, S6K_FOURCC.HARM, true);
+    fixCrcOnly(m);
+    assertFormatError(() => decodeS6k(m), /MISSING_CORE/, 'missing CORE');
+  }
+  {
+    // Duplicate CORE section
+    const m = new Uint8Array(validCore.byteLength + 16);
+    m.set(validCore.subarray(0, 80), 0);
+    m.set(validCore.subarray(64, 80), 80); // duplicate directory entry
+    m.set(validCore.subarray(80), 96);
+    const dv = new DataView(m.buffer);
+    dv.setUint16(0x1c, 2, true);
+    dv.setUint32(64 + 8, 96, true);
+    dv.setUint32(80 + 8, 96, true);
+    fixHeaderCrcAndSize(m);
+    assertFormatError(() => decodeS6k(m), /DUPLICATE_SECTION/, 'duplicate CORE section');
+  }
+});
+
+test('C1.2: NCAP, NTCB, ABAC32, and rANS32 targeted bounds/DoS/malformed-table validation', () => {
+  // Standalone ABAC32 guards
+  assertFormatError(() => abac32Decode(new Uint8Array(3), 16), /TRUNCATED_ABAC32/, 'abac32 < 4B');
+  assertFormatError(() => abac32Decode(new Uint8Array(16), -1), /INVALID_ABAC_LEN/, 'abac32 rawLen=-1');
+  assertFormatError(
+    () => abac32Decode(new Uint8Array(16), S6K_CODEC_LIMITS.MAX_ABAC_RAW_BYTES + 1),
+    /INVALID_ABAC_LEN/,
+    'abac32 rawLen > max',
+  );
+  {
+    const packed = abac32Encode(Uint8Array.from({ length: 512 }, (_, i) => (i * 37 + 13) & 0xff));
+    assertFormatError(() => abac32Decode(packed.subarray(0, 8), 512), /TRUNCATED_ABAC32/, 'abac32 truncated payload');
+  }
+
+  // NCAP direct targeted attacks
+  const classicPreset = loadFirstPreset('classic', 'basalt_rock.s6k');
+  const ncapDir = findSectionDir(classicPreset, S6K_FOURCC.NCAP);
+  assert.ok(ncapDir, 'classic preset should contain NCAP');
+  const validNcapSlice = classicPreset.slice(ncapDir.offset, ncapDir.offset + ncapDir.length);
+
+  assertFormatError(() => decodeNcapSection(new Uint8Array(12)), /TRUNCATED_NCAP/, 'NCAP < 20B');
+  for (const badH of [0, 4, 63, 260, 20000]) {
+    const m = new Uint8Array(validNcapSlice);
+    new DataView(m.buffer).setUint16(0, badH, true);
+    assertFormatError(() => decodeNcapSection(m), /INVALID_NCAP_DIMS/, `NCAP H=${badH}`);
+  }
+  for (const badL of [0, 9, 255]) {
+    const m = new Uint8Array(validNcapSlice);
+    m[2] = badL;
+    assertFormatError(() => decodeNcapSection(m), /INVALID_NCAP_DIMS/, `NCAP L=${badL}`);
+  }
+  {
+    // Truncated NCAP ABAC32 stream
+    const m = validNcapSlice.subarray(0, Math.min(validNcapSlice.byteLength - 1, 260));
+    assertFormatError(() => decodeNcapSection(m), /TRUNCATED_(NCAP|ABAC32)/, 'NCAP truncated body');
+  }
+  {
+    // Mutated v5 reserved flags & channelMask mutually exclusive emissive bits
+    const m = new Uint8Array(validNcapSlice);
+    m[3] = 0x80 | 0x40; // v5 + reserved bit 6
+    assertFormatError(() => decodeNcapSection(m), /INVALID_NCAP_FLAGS/, 'NCAP v5 reserved flag');
+    m[3] = 0x80 | 0x01; // v5 Q7
+    m[16] = 0x08 | 0x10; // EMISSIVE_RAMP | EMISSIVE_RGB
+    m[17] = 0;
+    assertFormatError(() => decodeNcapSection(m), /INVALID_CHANNEL_MASK/, 'NCAP mutually exclusive emissive');
+    m[16] = 0x10 | 0x20; // EMISSIVE_RGB (3) + ANISOTROPY (2) = 5 > 4
+    assertFormatError(() => decodeNcapSection(m), /INVALID_CHANNEL_MASK/, 'NCAP > 4 ext channels');
+  }
+
+  // NTCB targeted DoS & malformed grid/table attacks (must reject in < 5 ms with S6kFormatError!)
+  const bpPreset = loadFirstPreset('blueprint', 'red_brick.s6k');
+  const ntcPreset = loadFirstPreset('ntc', 'red_brick.s6k');
+  const bpDir = findSectionDir(bpPreset, S6K_FOURCC.NTCB);
+  const ntcDir = findSectionDir(ntcPreset, S6K_FOURCC.NTCB);
+  assert.ok(bpDir && ntcDir);
+
+  // Attack 1: 1-byte flip making W1 = 33,280 (previously caused 4.1 s decode / 136 MiB alloc!)
+  {
+    const m = new Uint8Array(ntcPreset);
+    m[ntcDir.offset + 9] ^= 0x80; // W1 |= 0x8000
+    fixCrcOnly(m);
+    const t0 = performance.now();
+    assertFormatError(() => decodeS6k(m), /INVALID_NTCB_DIMS/, 'NTCB W1=33280 DoS');
+    assert.ok(performance.now() - t0 < 20, 'NTCB huge W1 should reject immediately');
+  }
+
+  // Attack 2: Valid-ceiling forged grid W0=2048, H0=2048 on an 80 KiB Blueprint (Shannon preflight guard!)
+  {
+    const m = new Uint8Array(bpPreset);
+    const dv = new DataView(m.buffer);
+    dv.setUint16(bpDir.offset + 4, 2048, true);
+    dv.setUint16(bpDir.offset + 6, 2048, true);
+    fixCrcOnly(m);
+    const t0 = performance.now();
+    assertFormatError(() => decodeS6k(m), /TRUNCATED_RANS_STREAM|INVALID_NTCB_DIMS/, 'Blueprint forged 2048x2048 G0');
+    assert.ok(performance.now() - t0 < 20, 'Shannon preflight must reject forged 2048x2048 before 67 MiB alloc');
+  }
+
+  // Attack 3: Invalid NTCB version, flags, bits0/bits1, C0/H_mlp, reserved bytes
+  const validNtcbSlice = bpPreset.slice(bpDir.offset, bpDir.offset + bpDir.length);
+  assertFormatError(() => decodeNtcbSection(new Uint8Array(10)), /TRUNCATED_NTCB/, 'NTCB < 20B');
+  {
+    const m = new Uint8Array(validNtcbSlice);
+    m[0] = 7;
+    assertFormatError(() => decodeNtcbSection(m), /UNSUPPORTED_NTCB_VERSION/, 'NTCB version=7');
+  }
+  {
+    const m = new Uint8Array(validNtcbSlice);
+    m[1] |= 0x40;
+    assertFormatError(() => decodeNtcbSection(m), /INVALID_NTCB_FLAGS/, 'NTCB reserved flag');
+  }
+  {
+    const m = new Uint8Array(validNtcbSlice);
+    m[3] = 0xF5; // bits1=15
+    assertFormatError(() => decodeNtcbSection(m), /INVALID_NTCB_BITS/, 'NTCB bits1=15');
+  }
+  {
+    const m = new Uint8Array(validNtcbSlice);
+    m[12] = 32; // C0=32
+    assertFormatError(() => decodeNtcbSection(m), /INVALID_NTCB_CONFIG/, 'NTCB C0=32');
+  }
+  {
+    const m = new Uint8Array(validNtcbSlice);
+    m[18] = 1; // reserved byte
+    assertFormatError(() => decodeNtcbSection(m), /INVALID_NTCB_FLAGS/, 'NTCB reserved18!=0');
+  }
+
+  // Attack 4: Direct rANS32 frequency table, initial state, odd-length, truncation, and terminal-state attacks
+  const p = [
+    new Uint8Array(32 * 32).map((_, i) => (i * 5) & 15),
+    new Uint8Array(32 * 32).map((_, i) => (i * 7 + 3) & 15),
+    new Uint8Array(32 * 32).map((_, i) => (i * 11 + 1) & 15),
+    new Uint8Array(32 * 32).map((_, i) => (i * 13 + 2) & 15),
+  ];
+  const validRans = rans4EncodeRgbaGroup(p, 32, 32, 4);
+  const dst = new Uint8Array(32 * 32 * 4);
+
+  // Invalid mode
+  {
+    const m = new Uint8Array(validRans);
+    m[0] = 9;
+    assertFormatError(() => rans4DecodeRgbaGroup(m, 32, 32, 4, dst), /INVALID_RANS_MODE/, 'rANS32 mode=9');
+  }
+  // Sparse n=255 with f=65535 (previously 16.7M loop iterations before failing!)
+  {
+    const badTbl = new Uint8Array(1024);
+    badTbl[0] = 2; // sparse
+    badTbl[1] = 16; // n=16
+    for (let k = 0; k < 16; k++) {
+      badTbl[2 + k * 3] = k;
+      badTbl[2 + k * 3 + 1] = 0xff;
+      badTbl[2 + k * 3 + 2] = 0xff; // f=65535
+    }
+    const t0 = performance.now();
+    assertFormatError(() => rans4DecodeRgbaGroup(badTbl, 32, 32, 4, dst), /INVALID_RANS_SUM/, 'rANS32 f=65535');
+    assert.ok(performance.now() - t0 < 10, 'rANS32 f=65535 should reject in O(1)');
+  }
+  // Duplicate symbol in sparse table
+  {
+    const badDup = new Uint8Array(32);
+    badDup[0] = 2;
+    badDup[1] = 2;
+    badDup[2] = 0; badDup[3] = 0; badDup[4] = 8; // sym 0, f=2048
+    badDup[5] = 0; badDup[6] = 0; badDup[7] = 8; // dup sym 0, f=2048
+    assertFormatError(() => rans4DecodeRgbaGroup(badDup, 32, 32, 4, dst), /INVALID_RANS_TABLE/, 'rANS32 duplicate symbol');
+  }
+  // Truncated rANS32 stream (1 word short)
+  {
+    const m = validRans.subarray(0, validRans.byteLength - 2);
+    assertFormatError(() => rans4DecodeRgbaGroup(m, 32, 32, 4, dst), /TRUNCATED_RANS_STREAM|INVALID_RANS_TERMINAL/, 'rANS32 truncated 2B');
+  }
+  // Odd byte length
+  {
+    const m = validRans.subarray(0, validRans.byteLength - 1);
+    assertFormatError(() => rans4DecodeRgbaGroup(m, 32, 32, 4, dst), /INVALID_RANS_STREAM/, 'rANS32 odd byte length');
+  }
+  // Trailing extra word
+  {
+    const m = new Uint8Array(validRans.byteLength + 2);
+    m.set(validRans, 0);
+    assertFormatError(() => rans4DecodeRgbaGroup(m, 32, 32, 4, dst), /RANS_LENGTH_MISMATCH/, 'rANS32 trailing 2B');
+  }
+  // Negative / bit-31 initial state (0x80000000)
+  {
+    // Construct a 100% constant-table valid header + corrupt state s0 = 0x80000000
+    const m = new Uint8Array(16 + 16);
+    for (let i = 0; i < 8; i++) { m[i * 2] = 1; m[i * 2 + 1] = 0; } // 8 constant tables
+    const dv = new DataView(m.buffer);
+    dv.setUint32(16, 0x80000000, true);
+    dv.setUint32(20, 0x8000, true);
+    dv.setUint32(24, 0x8000, true);
+    dv.setUint32(28, 0x8000, true);
+    assertFormatError(() => rans4DecodeRgbaGroup(m, 32, 32, 4, dst), /INVALID_RANS_STATE/, 'rANS32 negative initial state');
+  }
+});
+
+test('C1.3: All legitimate presets in presets/ decode cleanly with zero false positives', () => {
+  const presetsRoot = path.join(ROOT, 'presets');
+  const files = [];
+  (function walk(dir) {
+    for (const e of readdirSync(dir)) {
+      const full = path.join(dir, e);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (e.endsWith('.s6k')) files.push(full);
+    }
+  })(presetsRoot);
+
+  assert.ok(files.length >= 100, `Expected >= 100 presets, found ${files.length}`);
+  for (const f of files) {
+    const dec = decodeS6k(new Uint8Array(readFileSync(f)));
+    assert.equal(dec.coreF32.length, CORE_WORDS, `${path.relative(ROOT, f)} CORE length`);
+  }
+});
+
+test('C1.4: Seeded fuzz suite (>= 1,000 valid-CRC32C mutations per tier: Classic, Ultra, Blueprint, NTC = 4,000 cases)', () => {
+  const CASES_PER_TIER = 1000;
+  const tiers = [
+    { name: 'Classic',   buf: loadFirstPreset('classic', 'basalt_rock.s6k'),      seed: 0x56A10001 },
+    { name: 'Ultra',     buf: loadFirstPreset('ultra', 'chainlink_fence.s6k'),    seed: 0x56A10002 },
+    { name: 'Blueprint', buf: loadFirstPreset('blueprint', 'red_brick.s6k'),      seed: 0x56A10003 },
+    { name: 'NTC',       buf: loadFirstPreset('ntc', 'red_brick.s6k'),            seed: 0x56A10004 },
+  ];
+
+  const summary = [];
+  for (const tier of tiers) {
+    const orig = tier.buf;
+    // Warm up JIT cleanly before timing baseline
+    for (let w = 0; w < 5; w++) decodeS6k(orig);
+    const times = [];
+    for (let r = 0; r < 11; r++) {
+      const t0 = performance.now();
+      decodeS6k(orig);
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    const normalMs = times[5]; // median normal decode time
+    // Strict 10x cap on normal decode time (5 ms floor only for sub-0.5ms timer resolution)
+    const maxAllowedMs = Math.max(normalMs * 10, 5.0);
+
+    // Collect hot structural offsets (directory + section headers) so fuzzing hits real parser branches heavily!
+    const dv0 = new DataView(orig.buffer, orig.byteOffset, orig.byteLength);
+    const nSec = dv0.getUint16(0x1c, true);
+    const dirEnd = 64 + nSec * 16;
+    const hotRanges = [[0x14, Math.min(orig.byteLength, dirEnd)]];
+    for (let i = 0; i < nSec; i++) {
+      const off = dv0.getUint32(64 + i * 16 + 8, true);
+      const len = dv0.getUint32(64 + i * 16 + 12, true);
+      hotRanges.push([off, Math.min(orig.byteLength, off + Math.min(len, 1600))]);
+    }
+
+    const rng = makePrng(tier.seed);
+    let okCount = 0;
+    let formatErrCount = 0;
+    let rawErrCount = 0;
+    let slowCount = 0;
+    let maxCaseMs = 0;
+    const rawSamples = [];
+    const slowSamples = [];
+
+    for (let iter = 0; iter < CASES_PER_TIER; iter++) {
+      const strategy = iter % 10;
+      let mutated;
+      if (strategy === 9) {
+        // Truncate or extend payload and rewrite header totalBytes + CRC32C
+        const mode = rng() % 3;
+        if (mode === 0) {
+          const cutLen = Math.max(64, dirEnd + (rng() % Math.max(1, orig.byteLength - dirEnd)));
+          mutated = orig.slice(0, cutLen);
+        } else if (mode === 1) {
+          const cutLen = 64 + (rng() % Math.max(1, Math.min(256, orig.byteLength - 64)));
+          mutated = orig.slice(0, cutLen);
+        } else {
+          const extra = 1 + (rng() % 64);
+          mutated = new Uint8Array(orig.byteLength + extra);
+          mutated.set(orig, 0);
+          for (let k = orig.byteLength; k < mutated.byteLength; k++) mutated[k] = rng() & 0xff;
+        }
+        fixHeaderCrcAndSize(mutated);
+      } else {
+        mutated = new Uint8Array(orig);
+        const nFlips = 1 + (rng() % 3);
+        for (let k = 0; k < nFlips; k++) {
+          let idx;
+          if (strategy < 4) {
+            // Container header & directory mutations
+            idx = 0x14 + (rng() % Math.max(1, dirEnd - 0x14));
+          } else if (strategy < 7) {
+            // Section headers, framing lengths, and rANS32 frequency tables
+            const [lo, hi] = hotRanges[rng() % hotRanges.length];
+            idx = lo + (rng() % Math.max(1, hi - lo));
+          } else {
+            // Full-file random 1..3 byte mutations
+            idx = 0x14 + (rng() % Math.max(1, mutated.byteLength - 0x14));
+          }
+          mutated[idx] = (mutated[idx] ^ (1 + (rng() % 255))) & 0xff;
+        }
+        fixCrcOnly(mutated);
+      }
+
+      const t0 = performance.now();
+      try {
+        decodeS6k(mutated);
+        okCount++;
+      } catch (err) {
+        if (err instanceof S6kFormatError) {
+          formatErrCount++;
+        } else {
+          rawErrCount++;
+          if (rawSamples.length < 5) {
+            rawSamples.push(`iter=${iter}: ${err?.constructor?.name}: ${err?.message}`);
+          }
+        }
+      }
+      let dt = performance.now() - t0;
+      if (dt > maxAllowedMs) {
+        // Re-measure 3x (min) to distinguish genuine algorithmic slow-decode from a single OS preemption/GC pause.
+        let minDt = dt;
+        for (let retry = 0; retry < 3; retry++) {
+          const r0 = performance.now();
+          try { decodeS6k(mutated); } catch { /* already classified above */ }
+          const rdt = performance.now() - r0;
+          if (rdt < minDt) minDt = rdt;
+        }
+        dt = minDt;
+      }
+      if (dt > maxCaseMs) maxCaseMs = dt;
+      if (dt > maxAllowedMs) {
+        slowCount++;
+        if (slowSamples.length < 5) {
+          slowSamples.push(`iter=${iter}: ${dt.toFixed(2)} ms > ${maxAllowedMs.toFixed(2)} ms`);
+        }
+      }
+    }
+
+    summary.push({
+      tier: tier.name,
+      cases: CASES_PER_TIER,
+      normalMs: +normalMs.toFixed(2),
+      maxMs: +maxCaseMs.toFixed(2),
+      ratio: +(maxCaseMs / Math.max(normalMs, 0.01)).toFixed(2),
+      okCount,
+      formatErrCount,
+      rawErrCount,
+      slowCount,
+    });
+
+    assert.equal(
+      rawErrCount,
+      0,
+      `[${tier.name}] ${rawErrCount} raw non-S6kFormatError exceptions: ${rawSamples.join('; ')}`,
+    );
+    assert.equal(
+      slowCount,
+      0,
+      `[${tier.name}] ${slowCount} slow decodes (> ${maxAllowedMs.toFixed(1)} ms, normal=${normalMs.toFixed(2)} ms): ${slowSamples.join('; ')}`,
+    );
+    assert.ok(formatErrCount > 0, `[${tier.name}] expected fuzzing to trigger S6kFormatError rejections`);
+  }
+
+  for (const s of summary) {
+    console.log(
+      `[C1 Fuzz ${s.tier}] ${s.cases} cases | normal=${s.normalMs}ms max=${s.maxMs}ms (${s.ratio}x) | ok=${s.okCount} S6kFormatError=${s.formatErrCount} rawErr=${s.rawErrCount} slow=${s.slowCount}`,
+    );
+  }
+});
+
+test('C2: docs/FORMAT.md specification check vectors and section coverage', () => {
+  // Castagnoli CRC32C standard check vector documented in docs/FORMAT.md Section 3
+  const checkBytes = new TextEncoder().encode('123456789');
+  assert.equal(crc32c(checkBytes), 0xE3069283);
+
+  const specPath = path.join(ROOT, 'docs', 'FORMAT.md');
+  assert.ok(existsSync(specPath), 'docs/FORMAT.md must exist');
+  const spec = readFileSync(specPath, 'utf8');
+  for (const required of [
+    '0x324B3653',
+    'CRC32C',
+    '0xE3069283',
+    'ABAC32_F16',
+    'ABAC32_NCAP',
+    'RANS_NTCB',
+    'NCAP',
+    'NTCB',
+    'CORE',
+    'S6K_CODEC_LIMITS',
+    'S6kFormatError',
+    '4096',
+  ]) {
+    assert.ok(spec.includes(required), `docs/FORMAT.md missing required token: ${required}`);
+  }
+});

@@ -1,11 +1,11 @@
 {
   "name": "synth-6k",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
   "types": "./types/index.d.ts",
-  "description": "Synth-6K v6.0: Unified 3-tier PBR synthesis & Neural Texture Compression (Classic 6 KiB / Ultra 16 KiB / Blueprint 160 KiB / NTC 1.5 MiB, Gelatin v19-ready)",
+  "description": "Synth-6K v6.1: Unified 3-tier PBR synthesis & Neural Texture Compression (Classic 6 KiB / Ultra 16 KiB / Blueprint 160 KiB / NTC 1.5 MiB, BC7/ASTC, Gelatin v19-ready)",
   "repository": {
     "type": "git",
     "url": "https://github.com/IanCadle/synth-6k.git"
@@ -17,13 +17,26 @@
   "keywords": [
     "webgpu",
     "pbr",
+    "texture-compression",
     "neural-texture-compression",
     "neural-cellular-automata",
     "procedural-textures",
     "bc7",
+    "astc",
     "slang",
     "wgsl",
     "gelatin"
+  ],
+  "files": [
+    "src/",
+    "types/",
+    "docs/FORMAT.md",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+    "presets/classic/*.s6k",
+    "presets/ultra/*.s6k",
+    "presets/blueprint/*.s6k"
   ],
   "exports": {
     ".": {
@@ -37,47 +50,63 @@
       "default": "./src/gelatin-synth6k.js"
     },
     "./baker": {
-      "types": "./types/index.d.ts",
+      "types": "./types/baker.d.ts",
       "import": "./src/s6k-baker.js",
       "default": "./src/s6k-baker.js"
     },
     "./codec": {
-      "types": "./types/index.d.ts",
+      "types": "./types/codec.d.ts",
       "import": "./src/s6k-codec.js",
       "default": "./src/s6k-codec.js"
     },
     "./schema": {
-      "types": "./types/index.d.ts",
+      "types": "./types/schema.d.ts",
       "import": "./src/s6k-schema.js",
       "default": "./src/s6k-schema.js"
     },
     "./ledger": {
-      "types": "./types/index.d.ts",
+      "types": "./types/ledger.d.ts",
       "import": "./src/s6k-ledger.js",
       "default": "./src/s6k-ledger.js"
     },
     "./virtual-cache": {
-      "types": "./types/index.d.ts",
+      "types": "./types/virtual-cache.d.ts",
       "import": "./src/s6k-virtual-cache.js",
       "default": "./src/s6k-virtual-cache.js"
+    },
+    "./worker": {
+      "types": "./types/worker.d.ts",
+      "import": "./src/s6k-worker-decode.js",
+      "default": "./src/s6k-worker-decode.js"
     },
     "./presets/*": "./presets/*",
     "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "@gelatin/engine": ">=1.7.0"
+    "@gelatin/engine": ">=1.7.0",
+    "@webgpu/types": ">=0.1.40"
   },
   "peerDependenciesMeta": {
     "@gelatin/engine": {
       "optional": true
+    },
+    "@webgpu/types": {
+      "optional": true
     }
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^5.9.3",
+    "webgpu": "^0.6.2"
   },
   "scripts": {
     "fetch-bench": "python tools/fetch-pbr-bench.py",
     "pack": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/s6k-pack.mjs",
     "verify": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/verify-s6k.mjs",
-    "test": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/synth6k.test.mjs test/gelatin-integration.test.mjs",
+    "test": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "test:unit": "node --test test/viewer-server.test.mjs test/types-exports.test.mjs test/codec-fuzz.test.mjs test/provenance-suitability.test.mjs",
     "test:gelatin": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/gelatin-integration.test.mjs",
+    "typecheck": "tsc --noEmit -p types/tsconfig.json",
     "compile-shaders": "node tools/compile-portable-shaders.mjs",
     "viewer": "node viewer/serve.mjs"
   }

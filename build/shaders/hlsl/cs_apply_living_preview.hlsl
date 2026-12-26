@@ -9,35 +9,39 @@
 #endif
 
 
-#line 83 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
+#line 99 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
 Texture2D<float4 > inTex0_0 : register(t0);
 
 
-#line 84
-Texture2D<float4 > inTex1_0 : register(t1);
-
-
-#line 11
-struct S6kLiveParams_0
+#line 87
+struct S6kLivingUniform_0
 {
-    float4 wetPatinaWearRgh_0;
-    float4 coatKcDepth_0;
-    float4 coatScMeanRgh_0;
-    float4 meanAlbNonTile_0;
+    float4 p0_0;
+    float4 p1_0;
+    float4 p2_0;
+    float4 p3_0;
+    float4 p4_0;
+    float4 p5_0;
+    float4 p6_0;
+    float4 p7_0;
 };
 
 
-#line 82
+#line 98
 cbuffer u_live_0 : register(b0)
 {
-    S6kLiveParams_0 u_live_0;
+    S6kLivingUniform_0 u_live_0;
 }
 
-#line 85
+#line 100
+Texture2D<float4 > inTex1_0 : register(t1);
+
+
+#line 101
 RWTexture2D<float4 > outTex0_0 : register(u0);
 
 
-#line 86
+#line 102
 RWTexture2D<float4 > outTex1_0 : register(u1);
 
 
@@ -191,7 +195,17 @@ float3 lekner_dorf_wet_0(float3 R_dry_0, float W_in_0, float R_ext_0, float r_i_
 }
 
 
-#line 39 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
+#line 11 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
+struct S6kLiveParams_0
+{
+    float4 wetPatinaWearRgh_0;
+    float4 coatKcDepth_0;
+    float4 coatScMeanRgh_0;
+    float4 meanAlbNonTile_0;
+};
+
+
+#line 39
 S6kSample_0 apply_s6k_living_material_0(S6kSample_0 m_0, S6kLiveParams_0 lp_0, float worldUpDot_0)
 {
 
@@ -318,51 +332,55 @@ float3 linear_to_srgb_0(float3 c_in_0)
 }
 
 
-#line 90 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
+#line 106 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_runtime_living.slang"
 [numthreads(8, 8, 1)]
 void cs_apply_living_preview(uint3 gid_0 : SV_DispatchThreadID)
 {
 
-#line 91
+#line 107
     uint w_1;
 
-#line 91
+#line 107
     uint h_0;
     inTex0_0.GetDimensions(w_1, h_0);
 
-#line 92
+#line 108
     bool _S13;
     if((gid_0.x) >= w_1)
     {
 
-#line 93
+#line 109
         _S13 = true;
 
-#line 93
+#line 109
     }
     else
     {
 
-#line 93
+#line 109
         _S13 = (gid_0.y) >= h_0;
 
-#line 93
+#line 109
     }
 
-#line 93
+#line 109
     if(_S13)
     {
 
-#line 93
+#line 109
         return;
     }
 
-#line 93
-    S6kLiveParams_0 _S14 = { u_live_0.wetPatinaWearRgh_0, u_live_0.coatKcDepth_0, u_live_0.coatScMeanRgh_0, u_live_0.meanAlbNonTile_0 };
+#line 110
+    S6kLiveParams_0 lp_1;
+    lp_1.wetPatinaWearRgh_0 = u_live_0.p0_0;
+    lp_1.coatKcDepth_0 = u_live_0.p1_0;
+    lp_1.coatScMeanRgh_0 = u_live_0.p2_0;
+    lp_1.meanAlbNonTile_0 = u_live_0.p3_0;
 
 
 
-    S6kSample_0 m_1 = apply_s6k_living_material_0(unpack_s6k_texels_0(inTex0_0.Load(int3(int2(gid_0.xy), int(0))), inTex1_0.Load(int3(int2(gid_0.xy), int(0)))), _S14, 0.85000002384185791f);
+    S6kSample_0 m_1 = apply_s6k_living_material_0(unpack_s6k_texels_0(inTex0_0.Load(int3(int2(gid_0.xy), int(0))), inTex1_0.Load(int3(int2(gid_0.xy), int(0)))), lp_1, 0.85000002384185791f);
     outTex0_0[gid_0.xy] = float4(linear_to_srgb_0(m_1.albedo_0), m_1.roughness_0);
     outTex1_0[gid_0.xy] = float4(0.5f + 0.5f * m_1.normalTS_0.x, 0.5f + 0.5f * m_1.normalTS_0.y, m_1.ao_0, m_1.height_0);
     return;

@@ -9,6 +9,7 @@ import {
   S6K_AUX_TYPE,
   S6K_CHANNEL_MASK,
   S6K_CODEC,
+  S6K_CODEC_LIMITS,
   S6K_EMISSIVE_MODE,
   S6K_FOURCC,
   S6K_HARMONIC_MAX,
@@ -20,9 +21,39 @@ import {
   S6K_PROFILE,
   S6K_VERSION_MAJOR,
   S6K_VERSION_MINOR,
+  S6kFormatError,
   W,
   resolveChannelSlots,
 } from './s6k-schema.js';
+
+export { S6kFormatError, S6K_CODEC_LIMITS };
+
+function toUint8View(input, label) {
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  throw new S6kFormatError(`Invalid ${label}: expected Uint8Array or ArrayBuffer`, 'INVALID_INPUT');
+}
+
+function validateChannelMaskStrict(channelMask, context) {
+  if (!Number.isInteger(channelMask) || channelMask < 0 || (channelMask & ~0x3f) !== 0) {
+    throw new S6kFormatError(
+      `Invalid ${context} channelMask 0x${(channelMask >>> 0).toString(16)}: reserved bits set`,
+      'INVALID_CHANNEL_MASK',
+    );
+  }
+  if ((channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP) && (channelMask & S6K_CHANNEL_MASK.EMISSIVE_RGB)) {
+    throw new S6kFormatError(
+      `Invalid ${context} channelMask 0x${channelMask.toString(16)}: EMISSIVE_RAMP and EMISSIVE_RGB are mutually exclusive`,
+      'INVALID_CHANNEL_MASK',
+    );
+  }
+  try {
+    return resolveChannelSlots(channelMask);
+  } catch (err) {
+    throw new S6kFormatError(`Invalid ${context} channelMask: ${err.message}`, 'INVALID_CHANNEL_MASK');
+  }
+}
 
 // -----------------------------------------------------------------------------
 // IEEE-754 float32 <-> float16 bit-exact conversion
@@ -156,29 +187,59 @@ export function abac32Encode(rawBytes) {
   return new Uint8Array(out);
 }
 
-export function abac32Decode(packed, rawLen) {
+export function abac32Decode(packedInput, rawLen) {
+  const packed = toUint8View(packedInput, 'ABAC32 payload');
+  if (!Number.isSafeInteger(rawLen) || rawLen < 0 || rawLen > S6K_CODEC_LIMITS.MAX_ABAC_RAW_BYTES) {
+    throw new S6kFormatError(
+      `Invalid ABAC32 output length: ${rawLen} (max ${S6K_CODEC_LIMITS.MAX_ABAC_RAW_BYTES})`,
+      'INVALID_ABAC_LEN',
+    );
+  }
+  const plen = packed.byteLength;
+  if (plen < 4) {
+    throw new S6kFormatError(`Truncated ABAC32 stream: ${plen} B < 4 B minimum`, 'TRUNCATED_ABAC32');
+  }
+  if (rawLen === 0) return new Uint8Array(0);
+
   let lo = 0;
   let hi = 0xffffffff;
   let at = 4;
-  let x = (((packed[0] || 0) << 24) | ((packed[1] || 0) << 16) | ((packed[2] || 0) << 8) | (packed[3] || 0)) >>> 0;
+  let padBytes = 0;
+  let x = ((packed[0] << 24) | (packed[1] << 16) | (packed[2] << 8) | packed[3]) >>> 0;
 
-  const probsZero = Array.from({ length: 16 }, () => [32768, 0]);
-  const probsHi = Array.from({ length: 256 }, () => [32768, 0]);
-  const probsLo = Array.from({ length: 256 }, () => [32768, 0]);
+  const probZ = new Int32Array(16).fill(32768);
+  const cntZ = new Int32Array(16);
+  const probHi = new Int32Array(256).fill(32768);
+  const cntHi = new Int32Array(256);
+  const probLo = new Int32Array(256).fill(32768);
+  const cntLo = new Int32Array(256);
 
-  const decBit = (c) => {
+  const decBit = (probs, cnts, idx) => {
+    const p = probs[idx];
+    const c = cnts[idx];
     const r = hi - lo;
-    const mid = (lo + Math.imul(r >>> 16, c[0]) + (((r & 0xffff) * c[0]) >>> 16)) >>> 0;
+    const mid = (lo + Math.imul(r >>> 16, p) + (((r & 0xffff) * p) >>> 16)) >>> 0;
     const b = x <= mid ? 1 : 0;
     if (b) hi = mid;
     else lo = (mid + 1) >>> 0;
     while (((lo ^ hi) >>> 24) === 0) {
-      x = ((x << 8) | (at < packed.length ? packed[at++] : 0)) >>> 0;
+      let nextByte = 0;
+      if (at < plen) {
+        nextByte = packed[at++];
+      } else if (++padBytes > 4) {
+        throw new S6kFormatError('Truncated ABAC32 stream (unexpected EOF)', 'TRUNCATED_ABAC32');
+      }
+      x = ((x << 8) | nextByte) >>> 0;
       lo = (lo << 8) >>> 0;
       hi = ((hi << 8) | 0xff) >>> 0;
     }
-    c[0] = Math.min(65000, Math.max(536, c[0] + Math.floor(((65535 * b - c[0]) * 2) / (2 * c[1] + 3))));
-    c[1] = Math.min(c[1] + 1, 48);
+    const diff = (65535 * b - p) << 1;
+    const d = (c << 1) + 3;
+    let np = p + (diff >= 0 ? ((diff / d) | 0) : (((diff - d + 1) / d) | 0));
+    if (np > 65000) np = 65000;
+    else if (np < 536) np = 536;
+    probs[idx] = np;
+    if (c < 48) cnts[idx] = c + 1;
     return b;
   };
 
@@ -187,17 +248,18 @@ export function abac32Decode(packed, rawLen) {
   let zRun = 0;
   for (let i = 0; i < rawLen; i++) {
     const plane = i < half ? 0 : 1;
-    const zCtx = probsZero[(plane << 3) | Math.min(zRun, 7)];
-    if (decBit(zCtx)) {
+    const zIdx = (plane << 3) | (zRun < 7 ? zRun : 7);
+    if (decBit(probZ, cntZ, zIdx)) {
       out[i] = 0;
       zRun++;
       continue;
     }
     zRun = 0;
-    const tree = plane === 0 ? probsHi : probsLo;
+    const pTree = plane === 0 ? probHi : probLo;
+    const cTree = plane === 0 ? cntHi : cntLo;
     let node = 1;
     for (let bit = 7; bit >= 0; bit--) {
-      const b = decBit(tree[node]);
+      const b = decBit(pTree, cTree, node);
       node = (node << 1) | b;
     }
     out[i] = node & 0xff;
@@ -231,6 +293,12 @@ function encodeF16PlaneBytes(f32Arr, isCore) {
 }
 
 function decodeF16PlaneBytes(plane, words, isCore) {
+  if (!Number.isSafeInteger(words) || words < 0 || plane.byteLength !== words * 2) {
+    throw new S6kFormatError(
+      `Invalid F16 plane size: got ${plane.byteLength} B for ${words} words (expected ${words * 2} B)`,
+      'F16_LENGTH_MISMATCH',
+    );
+  }
   const u16 = new Uint16Array(words);
   for (let i = 0; i < words; i++) {
     u16[i] = (plane[i] << 8) | plane[words + i];
@@ -244,7 +312,13 @@ function decodeF16PlaneBytes(plane, words, isCore) {
     }
   }
   const f32 = new Float32Array(words);
-  for (let i = 0; i < words; i++) f32[i] = f16ToF32(u16[i]);
+  for (let i = 0; i < words; i++) {
+    const v = f16ToF32(u16[i]);
+    if (!Number.isFinite(v)) {
+      throw new S6kFormatError(`Non-finite IEEE-754 f16 value at word ${i}`, 'NON_FINITE_FLOAT');
+    }
+    f32[i] = v;
+  }
   if (isCore && words === CORE_WORDS && Math.abs(f32[0] - 6002) <= 16) f32[0] = 6002;
   return f32;
 }
@@ -314,12 +388,21 @@ function abac32EncodeNcapSymbols(segments) {
   return new Uint8Array(out);
 }
 
-function abac32DecodeNcapSymbols(packed, segSpecs) {
+function abac32DecodeNcapSymbols(packedInput, segSpecs) {
+  const packed = toUint8View(packedInput, 'ABAC32 symbol payload');
+  const plen = packed.byteLength;
+  if (plen < 4) {
+    throw new S6kFormatError(`Truncated ABAC32 symbol stream: ${plen} B < 4 B minimum`, 'TRUNCATED_ABAC32');
+  }
+  if (!Array.isArray(segSpecs) || segSpecs.length === 0 || segSpecs.length > 5) {
+    throw new S6kFormatError('Invalid ABAC32 segment specification', 'INVALID_ABAC_SEGMENTS');
+  }
+
   let lo = 0;
   let hi = 0xffffffff;
   let at = 4;
-  const plen = packed.length;
-  let x = (((packed[0] || 0) << 24) | ((packed[1] || 0) << 16) | ((packed[2] || 0) << 8) | (packed[3] || 0)) >>> 0;
+  let padBytes = 0;
+  let x = ((packed[0] << 24) | (packed[1] << 16) | (packed[2] << 8) | packed[3]) >>> 0;
 
   // Flat Int32Array context tables (zero tiny-array GC allocations, 100% bit-exact!)
   const probZ = new Int32Array(5).fill(32768);
@@ -330,6 +413,9 @@ function abac32DecodeNcapSymbols(packed, segSpecs) {
   const results = new Array(segSpecs.length);
   for (let segIdx = 0; segIdx < segSpecs.length; segIdx++) {
     const { len, bits, unsigned } = segSpecs[segIdx];
+    if (!Number.isSafeInteger(len) || len < 0 || len > 65536 || !Number.isInteger(bits) || bits < 2 || bits > 8) {
+      throw new S6kFormatError(`Invalid ABAC32 segment[${segIdx}] spec: len=${len}, bits=${bits}`, 'INVALID_ABAC_SEGMENTS');
+    }
     const magBits = unsigned ? bits : (bits - 1);
     const treeLen = 1 << magBits;
     const magMask = treeLen - 1;
@@ -347,7 +433,10 @@ function abac32DecodeNcapSymbols(packed, segSpecs) {
       let b = x <= mid ? 1 : 0;
       if (b) hi = mid; else lo = (mid + 1) >>> 0;
       while (((lo ^ hi) >>> 24) === 0) {
-        x = ((x << 8) | (at < plen ? packed[at++] : 0)) >>> 0;
+        let nb = 0;
+        if (at < plen) nb = packed[at++];
+        else if (++padBytes > 4) throw new S6kFormatError('Truncated ABAC32 symbol stream', 'TRUNCATED_ABAC32');
+        x = ((x << 8) | nb) >>> 0;
         lo = (lo << 8) >>> 0;
         hi = ((hi << 8) | 0xff) >>> 0;
       }
@@ -372,7 +461,10 @@ function abac32DecodeNcapSymbols(packed, segSpecs) {
         neg = x <= mid ? 1 : 0;
         if (neg) hi = mid; else lo = (mid + 1) >>> 0;
         while (((lo ^ hi) >>> 24) === 0) {
-          x = ((x << 8) | (at < plen ? packed[at++] : 0)) >>> 0;
+          let nb = 0;
+          if (at < plen) nb = packed[at++];
+          else if (++padBytes > 4) throw new S6kFormatError('Truncated ABAC32 symbol stream', 'TRUNCATED_ABAC32');
+          x = ((x << 8) | nb) >>> 0;
           lo = (lo << 8) >>> 0;
           hi = ((hi << 8) | 0xff) >>> 0;
         }
@@ -394,7 +486,10 @@ function abac32DecodeNcapSymbols(packed, segSpecs) {
         b = x <= mid ? 1 : 0;
         if (b) hi = mid; else lo = (mid + 1) >>> 0;
         while (((lo ^ hi) >>> 24) === 0) {
-          x = ((x << 8) | (at < plen ? packed[at++] : 0)) >>> 0;
+          let nb = 0;
+          if (at < plen) nb = packed[at++];
+          else if (++padBytes > 4) throw new S6kFormatError('Truncated ABAC32 symbol stream', 'TRUNCATED_ABAC32');
+          x = ((x << 8) | nb) >>> 0;
           lo = (lo << 8) >>> 0;
           hi = ((hi << 8) | 0xff) >>> 0;
         }
@@ -755,24 +850,48 @@ export function encodeNcapSection(ncap) {
   return { bytes: combined, gpuWords };
 }
 
-export function decodeNcapSection(slice) {
+export function decodeNcapSection(sliceInput) {
+  const slice = toUint8View(sliceInput, 'NCAP section');
+  if (slice.byteLength < 20) {
+    throw new S6kFormatError(`Truncated NCAP section header: ${slice.byteLength} B < 20 B`, 'TRUNCATED_NCAP');
+  }
   const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
   const H = dv.getUint16(0, true);
   const L = dv.getUint8(2);
   const flags = dv.getUint8(3);
+  if (H < S6K_CODEC_LIMITS.MIN_NCAP_H || H > S6K_CODEC_LIMITS.MAX_NCAP_H || (H & 3) !== 0) {
+    throw new S6kFormatError(
+      `Invalid NCAP hiddenH=${H} (must be multiple of 4 in ${S6K_CODEC_LIMITS.MIN_NCAP_H}..${S6K_CODEC_LIMITS.MAX_NCAP_H})`,
+      'INVALID_NCAP_DIMS',
+    );
+  }
+  if (L < S6K_CODEC_LIMITS.MIN_NCAP_L || L > S6K_CODEC_LIMITS.MAX_NCAP_L) {
+    throw new S6kFormatError(
+      `Invalid NCAP numLevels=${L} (must be in ${S6K_CODEC_LIMITS.MIN_NCAP_L}..${S6K_CODEC_LIMITS.MAX_NCAP_L})`,
+      'INVALID_NCAP_DIMS',
+    );
+  }
   const isV5 = (flags & S6K_NCAP_FLAG.V5) !== 0;
   const levelSteps = new Uint8Array(8);
   for (let i = 0; i < 8; i++) levelSteps[i] = dv.getUint8(4 + i);
   const tb_s = f16ToF32(dv.getUint16(12, true));
   const ns_s = f16ToF32(dv.getUint16(14, true));
+  if (!Number.isFinite(tb_s) || !Number.isFinite(ns_s)) {
+    throw new S6kFormatError('Non-finite NCAP header scale (tb_s or ns_s)', 'NON_FINITE_FLOAT');
+  }
 
   let pos;
+  const readF16 = () => {
+    const v = f16ToF32(dv.getUint16(pos, true));
+    pos += 2;
+    if (!Number.isFinite(v)) {
+      throw new S6kFormatError(`Non-finite IEEE-754 f16 value in NCAP header at byte ${pos - 2}`, 'NON_FINITE_FLOAT');
+    }
+    return v;
+  };
   const readF16Arr = (n) => {
     const out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      out[i] = f16ToF32(dv.getUint16(pos, true));
-      pos += 2;
-    }
+    for (let i = 0; i < n; i++) out[i] = readF16();
     return out;
   };
 
@@ -800,8 +919,18 @@ export function decodeNcapSection(slice) {
     // 100% Bit-Exact v3.1 / v4.0 Legacy Decode
     wBits = (flags & 1) ? 7 : 6;
     auxType = (flags >>> 1) & 3;
+    if (auxType > S6K_AUX_TYPE.TRANSLUCENCY) {
+      throw new S6kFormatError(`Invalid legacy NCAP auxType=${auxType}`, 'INVALID_NCAP_FLAGS');
+    }
+    const expectedHead = 20 + (16 + 8 + H + 16 + L + (auxType > 0 ? 2 : 0)) * 2;
+    if (slice.byteLength < expectedHead + 4) {
+      throw new S6kFormatError(
+        `Truncated legacy NCAP section: ${slice.byteLength} B < ${expectedHead + 4} B`,
+        'TRUNCATED_NCAP',
+      );
+    }
     channelMask = auxType === 1 ? S6K_CHANNEL_MASK.METALLIC : (auxType === 2 ? S6K_CHANNEL_MASK.THICKNESS : 0);
-    slots = resolveChannelSlots(channelMask);
+    slots = validateChannelMaskStrict(channelMask, 'NCAP');
 
     for (let i = 0; i < 4; i++) phaseFreq[i] = dv.getInt8(16 + i);
     // Map legacy 2 waves -> Bank A (i=0) & Bank B (i=3)
@@ -820,21 +949,49 @@ export function decodeNcapSection(slice) {
     w2_s = readF16Arr(16);
     e_s = readF16Arr(L);
     if (auxType > 0) {
-      extMean[0] = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-      extStd[0] = f16ToF32(dv.getUint16(pos, true)); pos += 2;
+      extMean[0] = readF16();
+      extStd[0] = readF16();
     }
   } else {
     // Synth-6K v5.0 Extended NCAP Decode
+    const validV5Flags = S6K_NCAP_FLAG.V5
+      | S6K_NCAP_FLAG.WBITS_MASK
+      | S6K_NCAP_FLAG.MULTI_HARMONIC
+      | S6K_NCAP_FLAG.ALPHA_META
+      | S6K_NCAP_FLAG.EMISSIVE_HDR;
+    if ((flags & ~validV5Flags) !== 0) {
+      throw new S6kFormatError(`Invalid NCAP v5 flags: 0x${flags.toString(16)} (reserved bits set)`, 'INVALID_NCAP_FLAGS');
+    }
     const wBitsCode = flags & S6K_NCAP_FLAG.WBITS_MASK;
+    if (wBitsCode > 2) {
+      throw new S6kFormatError(`Invalid NCAP v5 weightBits code: ${wBitsCode}`, 'INVALID_NCAP_FLAGS');
+    }
     wBits = wBitsCode === 2 ? 8 : (wBitsCode === 1 ? 7 : 6);
     const hasMultiHarmonic = (flags & S6K_NCAP_FLAG.MULTI_HARMONIC) !== 0;
     const hasAlphaMeta = (flags & S6K_NCAP_FLAG.ALPHA_META) !== 0;
     const hasEmissiveHdr = (flags & S6K_NCAP_FLAG.EMISSIVE_HDR) !== 0;
 
     channelMask = dv.getUint8(16);
-    // byte 17 = reserved
-    slots = resolveChannelSlots(channelMask);
+    const reserved17 = dv.getUint8(17);
+    if (reserved17 !== 0) {
+      throw new S6kFormatError(`Invalid NCAP v5 reserved byte[17]=0x${reserved17.toString(16)}`, 'INVALID_NCAP_FLAGS');
+    }
+    slots = validateChannelMaskStrict(channelMask, 'NCAP v5');
     const K_ext = slots.extCount;
+    const hasEmissiveRamp = hasEmissiveHdr && ((channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP) !== 0);
+    const expectedHead = 18
+      + (hasMultiHarmonic ? 40 : 0)
+      + (16 + K_ext * 2) * 2
+      + (hasAlphaMeta ? 6 : 0)
+      + (hasEmissiveHdr ? (2 + (hasEmissiveRamp ? 18 : 0)) : 0)
+      + (H + 16 + L) * 2;
+    if (slice.byteLength < expectedHead + 4) {
+      throw new S6kFormatError(
+        `Truncated v5 NCAP section: ${slice.byteLength} B < ${expectedHead + 4} B`,
+        'TRUNCATED_NCAP',
+      );
+    }
+
     auxType = (channelMask & S6K_CHANNEL_MASK.METALLIC)
       ? S6K_AUX_TYPE.METALLIC
       : ((channelMask & S6K_CHANNEL_MASK.THICKNESS) ? S6K_AUX_TYPE.TRANSLUCENCY : S6K_AUX_TYPE.NONE);
@@ -875,14 +1032,14 @@ export function decodeNcapSection(slice) {
     }
 
     if (hasAlphaMeta) {
-      alphaCutoff = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-      alphaSlope = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-      alphaCoverage0 = f16ToF32(dv.getUint16(pos, true)); pos += 2;
+      alphaCutoff = readF16();
+      alphaSlope = readF16();
+      alphaCoverage0 = readF16();
     }
 
     if (hasEmissiveHdr) {
-      emissiveIntensity = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-      if (channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP) {
+      emissiveIntensity = readF16();
+      if (hasEmissiveRamp) {
         emissiveRamp = readF16Arr(9);
       }
     }
@@ -1044,42 +1201,204 @@ const _ransLutPool = [
   new Int32Array(RANS_M), new Int32Array(RANS_M),
   new Int32Array(RANS_M), new Int32Array(RANS_M),
 ];
+const _ransSymSeen = new Uint32Array(8); // 256-bit duplicate-symbol guard (0 GC allocs)
 
-function readFreqTablePackedLut(slice, posRef, Q, poolSlot) {
+function scanFreqTableHeader(slice, posRef, Q) {
+  const end = slice.byteLength;
+  if (posRef.pos >= end) {
+    throw new S6kFormatError('Truncated rANS32 frequency table header', 'TRUNCATED_RANS_TABLE');
+  }
   const mode = slice[posRef.pos++];
   if (mode === 1) {
+    if (posRef.pos >= end) {
+      throw new S6kFormatError('Truncated rANS32 constant-symbol table', 'TRUNCATED_RANS_TABLE');
+    }
     const sym = slice[posRef.pos++];
-    return { lut: null, constSym: sym };
+    if (sym >= Q) {
+      throw new S6kFormatError(`Invalid rANS32 constant symbol ${sym} >= Q=${Q}`, 'INVALID_RANS_SYMBOL');
+    }
+    return { isConst: true, maxFreq: RANS_M };
   }
-  const lut = _ransLutPool[poolSlot];
   let acc = 0;
+  let maxFreq = 0;
   if (mode === 2) {
+    if (posRef.pos >= end) {
+      throw new S6kFormatError('Truncated rANS32 sparse count', 'TRUNCATED_RANS_TABLE');
+    }
     const n = slice[posRef.pos++];
+    if (n < 2 || n > Q) {
+      throw new S6kFormatError(`Invalid rANS32 sparse symbol count n=${n} for Q=${Q}`, 'INVALID_RANS_TABLE');
+    }
+    if (posRef.pos + n * 3 > end) {
+      throw new S6kFormatError('Truncated rANS32 sparse frequency table', 'TRUNCATED_RANS_TABLE');
+    }
+    _ransSymSeen.fill(0);
     for (let k = 0; k < n; k++) {
       const sym = slice[posRef.pos++];
       const f = slice[posRef.pos] | (slice[posRef.pos + 1] << 8);
       posRef.pos += 2;
+      if (sym >= Q) {
+        throw new S6kFormatError(`Invalid rANS32 symbol ${sym} >= Q=${Q}`, 'INVALID_RANS_SYMBOL');
+      }
+      const wIdx = sym >>> 5;
+      const wBit = 1 << (sym & 31);
+      if ((_ransSymSeen[wIdx] & wBit) !== 0) {
+        throw new S6kFormatError(`Duplicate rANS32 symbol ${sym} in sparse table`, 'INVALID_RANS_TABLE');
+      }
+      _ransSymSeen[wIdx] |= wBit;
+      if (f < 1 || f >= RANS_M || acc + f > RANS_M) {
+        throw new S6kFormatError(`Invalid rANS32 frequency f=${f} (acc=${acc})`, 'INVALID_RANS_SUM');
+      }
+      if (f > maxFreq) maxFreq = f;
+      acc += f;
+    }
+  } else if (mode === 3) {
+    if (posRef.pos + Q * 2 > end) {
+      throw new S6kFormatError('Truncated rANS32 dense frequency table', 'TRUNCATED_RANS_TABLE');
+    }
+    for (let sym = 0; sym < Q; sym++) {
+      const f = slice[posRef.pos] | (slice[posRef.pos + 1] << 8);
+      posRef.pos += 2;
+      if (f > 0) {
+        if (f >= RANS_M || acc + f > RANS_M) {
+          throw new S6kFormatError(`Invalid rANS32 dense frequency f=${f} (acc=${acc})`, 'INVALID_RANS_SUM');
+        }
+        if (f > maxFreq) maxFreq = f;
+        acc += f;
+      }
+    }
+  } else {
+    throw new S6kFormatError(`Invalid rANS32 table mode: ${mode}`, 'INVALID_RANS_MODE');
+  }
+  if (acc !== RANS_M) {
+    throw new S6kFormatError(`Corrupt rANS32 frequency table: sum=${acc} != ${RANS_M}`, 'INVALID_RANS_SUM');
+  }
+  return { isConst: false, maxFreq };
+}
+
+function preflightRans4Group(slice, W, H, bits) {
+  const Q = 1 << bits;
+  const posRef = { pos: 0 };
+  let minBitsPerPx = 0;
+  let anyActive = false;
+  for (let ch = 0; ch < 4; ch++) {
+    const tf = scanFreqTableHeader(slice, posRef, Q);
+    const te = scanFreqTableHeader(slice, posRef, Q);
+    if (!tf.isConst || !te.isConst) anyActive = true;
+    if (!tf.isConst && !te.isConst) {
+      const mf = tf.maxFreq >= te.maxFreq ? tf.maxFreq : te.maxFreq;
+      if (mf > 0 && mf < RANS_M) minBitsPerPx += -Math.log2(mf / RANS_M);
+    }
+  }
+  const ptr = posRef.pos;
+  const sliceLen = slice.byteLength;
+  if (ptr + 16 > sliceLen) {
+    throw new S6kFormatError('Truncated rANS32 initial states', 'TRUNCATED_RANS_STREAM');
+  }
+  const streamBytes = sliceLen - (ptr + 16);
+  if ((streamBytes & 1) !== 0) {
+    throw new S6kFormatError(`Odd rANS32 stream byte length: ${streamBytes}`, 'INVALID_RANS_STREAM');
+  }
+  const dvS = new DataView(slice.buffer, slice.byteOffset + ptr, 16);
+  const u0 = dvS.getUint32(0, true);
+  const u1 = dvS.getUint32(4, true);
+  const u2 = dvS.getUint32(8, true);
+  const u3 = dvS.getUint32(12, true);
+  if (u0 < RANS_L || u0 > 0x7fffffff || u1 < RANS_L || u1 > 0x7fffffff
+    || u2 < RANS_L || u2 > 0x7fffffff || u3 < RANS_L || u3 > 0x7fffffff) {
+    throw new S6kFormatError('Invalid rANS32 initial state (must lie in [0x8000, 0x7fffffff])', 'INVALID_RANS_STATE');
+  }
+  if (!anyActive) {
+    if (streamBytes !== 0 || u0 !== RANS_L || u1 !== RANS_L || u2 !== RANS_L || u3 !== RANS_L) {
+      throw new S6kFormatError('Corrupt constant-plane rANS32 stream', 'INVALID_RANS_STREAM');
+    }
+    return;
+  }
+  const minExpectedBytes = Math.floor((0.85 * W * H * minBitsPerPx) / 8) - 32;
+  if (minExpectedBytes > 0 && streamBytes < minExpectedBytes) {
+    throw new S6kFormatError(
+      `rANS32 stream too short for ${W}x${H} group: ${streamBytes} B < min ${minExpectedBytes} B`,
+      'TRUNCATED_RANS_STREAM',
+    );
+  }
+}
+
+function readFreqTablePackedLut(slice, posRef, Q, poolSlot) {
+  const end = slice.byteLength;
+  if (posRef.pos >= end) {
+    throw new S6kFormatError('Truncated rANS32 frequency table header', 'TRUNCATED_RANS_TABLE');
+  }
+  const mode = slice[posRef.pos++];
+  if (mode === 1) {
+    if (posRef.pos >= end) {
+      throw new S6kFormatError('Truncated rANS32 constant-symbol table', 'TRUNCATED_RANS_TABLE');
+    }
+    const sym = slice[posRef.pos++];
+    if (sym >= Q) {
+      throw new S6kFormatError(`Invalid rANS32 constant symbol ${sym} >= Q=${Q}`, 'INVALID_RANS_SYMBOL');
+    }
+    return { lut: null, constSym: sym, maxFreq: RANS_M };
+  }
+  const lut = _ransLutPool[poolSlot];
+  let acc = 0;
+  let maxFreq = 0;
+  if (mode === 2) {
+    if (posRef.pos >= end) {
+      throw new S6kFormatError('Truncated rANS32 sparse count', 'TRUNCATED_RANS_TABLE');
+    }
+    const n = slice[posRef.pos++];
+    if (n < 2 || n > Q) {
+      throw new S6kFormatError(`Invalid rANS32 sparse symbol count n=${n} for Q=${Q}`, 'INVALID_RANS_TABLE');
+    }
+    if (posRef.pos + n * 3 > end) {
+      throw new S6kFormatError('Truncated rANS32 sparse frequency table', 'TRUNCATED_RANS_TABLE');
+    }
+    _ransSymSeen.fill(0);
+    for (let k = 0; k < n; k++) {
+      const sym = slice[posRef.pos++];
+      const f = slice[posRef.pos] | (slice[posRef.pos + 1] << 8);
+      posRef.pos += 2;
+      if (sym >= Q) {
+        throw new S6kFormatError(`Invalid rANS32 symbol ${sym} >= Q=${Q}`, 'INVALID_RANS_SYMBOL');
+      }
+      const wIdx = sym >>> 5;
+      const wBit = 1 << (sym & 31);
+      if ((_ransSymSeen[wIdx] & wBit) !== 0) {
+        throw new S6kFormatError(`Duplicate rANS32 symbol ${sym} in sparse table`, 'INVALID_RANS_TABLE');
+      }
+      _ransSymSeen[wIdx] |= wBit;
+      if (f < 1 || f >= RANS_M || acc + f > RANS_M) {
+        throw new S6kFormatError(`Invalid rANS32 frequency f=${f} (acc=${acc})`, 'INVALID_RANS_SUM');
+      }
+      if (f > maxFreq) maxFreq = f;
       const base = (sym & 0xff) | ((f & 0xfff) << 8);
       for (let d = 0; d < f; d++) lut[acc + d] = base | (d << 20);
       acc += f;
     }
   } else if (mode === 3) {
+    if (posRef.pos + Q * 2 > end) {
+      throw new S6kFormatError('Truncated rANS32 dense frequency table', 'TRUNCATED_RANS_TABLE');
+    }
     for (let sym = 0; sym < Q; sym++) {
       const f = slice[posRef.pos] | (slice[posRef.pos + 1] << 8);
       posRef.pos += 2;
       if (f > 0) {
+        if (f >= RANS_M || acc + f > RANS_M) {
+          throw new S6kFormatError(`Invalid rANS32 dense frequency f=${f} (acc=${acc})`, 'INVALID_RANS_SUM');
+        }
+        if (f > maxFreq) maxFreq = f;
         const base = (sym & 0xff) | ((f & 0xfff) << 8);
         for (let d = 0; d < f; d++) lut[acc + d] = base | (d << 20);
         acc += f;
       }
     }
   } else {
-    throw new Error(`Invalid rANS32 table mode: ${mode}`);
+    throw new S6kFormatError(`Invalid rANS32 table mode: ${mode}`, 'INVALID_RANS_MODE');
   }
   if (acc !== RANS_M) {
-    throw new Error(`Corrupt rANS32 frequency table: sum=${acc} != ${RANS_M}`);
+    throw new S6kFormatError(`Corrupt rANS32 frequency table: sum=${acc} != ${RANS_M}`, 'INVALID_RANS_SUM');
   }
-  return { lut, constSym: 0 };
+  return { lut, constSym: 0, maxFreq };
 }
 
 export function rans4EncodeRgbaGroup(planes4, W, H, bits) {
@@ -1203,10 +1522,26 @@ export function rans4EncodeRgbaGroup(planes4, W, H, bits) {
   return out;
 }
 
-export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset = 0) {
+export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOffset = 0) {
+  const slice = toUint8View(sliceInput, 'rANS32 RGBA group');
+  if (!Number.isInteger(W) || !Number.isInteger(H) || W < 1 || H < 1
+    || W > S6K_NTCB_LIMITS.MAX_GRID_DIM || H > S6K_NTCB_LIMITS.MAX_GRID_DIM
+    || W * H > S6K_CODEC_LIMITS.MAX_RANS_PIXELS) {
+    throw new S6kFormatError(`Invalid rANS32 group dimensions: ${W}x${H}`, 'INVALID_RANS_DIMS');
+  }
+  if (!Number.isInteger(bits) || bits < S6K_NTCB_LIMITS.MIN_BITS || bits > S6K_NTCB_LIMITS.MAX_BITS) {
+    throw new S6kFormatError(`Invalid rANS32 bit depth: ${bits}`, 'INVALID_RANS_BITS');
+  }
+  if (!(dstRgba instanceof Uint8Array) || !Number.isSafeInteger(dstByteOffset) || dstByteOffset < 0
+    || ((dstRgba.byteOffset + dstByteOffset) & 3) !== 0
+    || dstByteOffset + W * H * 4 > dstRgba.byteLength) {
+    throw new S6kFormatError('Invalid rANS32 destination RGBA buffer or alignment', 'INVALID_RANS_DST');
+  }
+
   const Q = 1 << bits;
   const qMask = Q - 1;
   const posRef = { pos: 0 };
+  const sliceLen = slice.byteLength;
 
   const t0F = readFreqTablePackedLut(slice, posRef, Q, 0);
   const t0E = readFreqTablePackedLut(slice, posRef, Q, 1);
@@ -1223,15 +1558,57 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
   const l3F = t3F.lut, l3E = t3E.lut, k3F = t3F.constSym, k3E = t3E.constSym;
 
   let ptr = posRef.pos;
+  if (ptr + 16 > sliceLen) {
+    throw new S6kFormatError('Truncated rANS32 initial states', 'TRUNCATED_RANS_STREAM');
+  }
+  const streamBytes = sliceLen - (ptr + 16);
+  if ((streamBytes & 1) !== 0) {
+    throw new S6kFormatError(`Odd rANS32 stream byte length: ${streamBytes}`, 'INVALID_RANS_STREAM');
+  }
+
   // Strictly signed 31-bit positive Int32 states (0x8000 .. 0x7fffffff -> 0 HeapNumber boxing!)
-  let s0 = (slice[ptr] | (slice[ptr + 1] << 8) | (slice[ptr + 2] << 16) | (slice[ptr + 3] << 24)) | 0;
-  let s1 = (slice[ptr + 4] | (slice[ptr + 5] << 8) | (slice[ptr + 6] << 16) | (slice[ptr + 7] << 24)) | 0;
-  let s2 = (slice[ptr + 8] | (slice[ptr + 9] << 8) | (slice[ptr + 10] << 16) | (slice[ptr + 11] << 24)) | 0;
-  let s3 = (slice[ptr + 12] | (slice[ptr + 13] << 8) | (slice[ptr + 14] << 16) | (slice[ptr + 15] << 24)) | 0;
+  const dvS = new DataView(slice.buffer, slice.byteOffset + ptr, 16);
+  const u0 = dvS.getUint32(0, true);
+  const u1 = dvS.getUint32(4, true);
+  const u2 = dvS.getUint32(8, true);
+  const u3 = dvS.getUint32(12, true);
+  if (u0 < RANS_L || u0 > 0x7fffffff || u1 < RANS_L || u1 > 0x7fffffff
+    || u2 < RANS_L || u2 > 0x7fffffff || u3 < RANS_L || u3 > 0x7fffffff) {
+    throw new S6kFormatError('Invalid rANS32 initial state (must lie in [0x8000, 0x7fffffff])', 'INVALID_RANS_STATE');
+  }
+  let s0 = u0 | 0;
+  let s1 = u1 | 0;
+  let s2 = u2 | 0;
+  let s3 = u3 | 0;
   ptr += 16;
+
+  // Information-theoretic lower-bound check before entering pixel decode loop
+  const anyActive = Boolean(l0F || l0E || l1F || l1E || l2F || l2E || l3F || l3E);
+  if (!anyActive) {
+    if (streamBytes !== 0 || s0 !== RANS_L || s1 !== RANS_L || s2 !== RANS_L || s3 !== RANS_L) {
+      throw new S6kFormatError('Corrupt constant-plane rANS32 stream', 'INVALID_RANS_STREAM');
+    }
+  } else {
+    let minBitsPerPx = 0;
+    if (l0F && l0E) { const mf = t0F.maxFreq >= t0E.maxFreq ? t0F.maxFreq : t0E.maxFreq; if (mf < RANS_M) minBitsPerPx += -Math.log2(mf / RANS_M); }
+    if (l1F && l1E) { const mf = t1F.maxFreq >= t1E.maxFreq ? t1F.maxFreq : t1E.maxFreq; if (mf < RANS_M) minBitsPerPx += -Math.log2(mf / RANS_M); }
+    if (l2F && l2E) { const mf = t2F.maxFreq >= t2E.maxFreq ? t2F.maxFreq : t2E.maxFreq; if (mf < RANS_M) minBitsPerPx += -Math.log2(mf / RANS_M); }
+    if (l3F && l3E) { const mf = t3F.maxFreq >= t3E.maxFreq ? t3F.maxFreq : t3E.maxFreq; if (mf < RANS_M) minBitsPerPx += -Math.log2(mf / RANS_M); }
+    const minExpectedBytes = Math.floor((0.85 * W * H * minBitsPerPx) / 8) - 32;
+    if (minExpectedBytes > 0 && streamBytes < minExpectedBytes) {
+      throw new S6kFormatError(
+        `rANS32 stream too short for ${W}x${H} group: ${streamBytes} B < min ${minExpectedBytes} B`,
+        'TRUNCATED_RANS_STREAM',
+      );
+    }
+  }
 
   // Aligned signed Int32 RGBA pixel view (1 load + 1 store per 4 channels, 0 bit-31 HeapNumber boxing!)
   const u32 = new Int32Array(dstRgba.buffer, dstRgba.byteOffset + dstByteOffset, W * H);
+  if (!anyActive && k0F === 0 && k0E === 0 && k1F === 0 && k1E === 0 && k2F === 0 && k2E === 0 && k3F === 0 && k3E === 0) {
+    u32.fill(0);
+    return { endStates: [s0, s1, s2, s3], bytesRead: ptr };
+  }
   let dst32 = 0;
 
   // Row 0 (b = 0, c = 0 -> pred = a, ctx = (a === 0 ? flat : edge))
@@ -1246,7 +1623,7 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
           p = lut[s0 & 0xfff];
           sym = p & 0xff;
           s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0;
-          if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
         } else { sym = isF ? k0F : k0E; }
         a0 = (a0 + sym) & qMask;
       }
@@ -1257,7 +1634,7 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
           p = lut[s1 & 0xfff];
           sym = p & 0xff;
           s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0;
-          if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
         } else { sym = isF ? k1F : k1E; }
         a1 = (a1 + sym) & qMask;
       }
@@ -1268,7 +1645,7 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
           p = lut[s2 & 0xfff];
           sym = p & 0xff;
           s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0;
-          if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
         } else { sym = isF ? k2F : k2E; }
         a2 = (a2 + sym) & qMask;
       }
@@ -1279,7 +1656,7 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
           p = lut[s3 & 0xfff];
           sym = p & 0xff;
           s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0;
-          if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
         } else { sym = isF ? k3F : k3E; }
         a3 = (a3 + sym) & qMask;
       }
@@ -1303,22 +1680,22 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
       let p;
       p = (c0 === 0 ? l0F : l0E)[s0 & 0xfff];
       s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0;
-      if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+      if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
       let a0 = (c0 + (p & 0xff)) & qMask;
 
       p = (c1 === 0 ? l1F : l1E)[s1 & 0xfff];
       s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0;
-      if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+      if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
       let a1 = (c1 + (p & 0xff)) & qMask;
 
       p = (c2 === 0 ? l2F : l2E)[s2 & 0xfff];
       s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0;
-      if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+      if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
       let a2 = (c2 + (p & 0xff)) & qMask;
 
       p = (c3 === 0 ? l3F : l3E)[s3 & 0xfff];
       s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0;
-      if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+      if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
       let a3 = (c3 + (p & 0xff)) & qMask;
 
       u32[dst32++] = a0 | (a1 << 8) | (a2 << 16) | (a3 << 24);
@@ -1331,12 +1708,12 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
         if (a0 === c0 && b === c0) {
           p = l0F[s0 & 0xfff];
           s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0;
-          if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           a0 = (a0 + (p & 0xff)) & qMask;
         } else {
           p = l0E[s0 & 0xfff];
           s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0;
-          if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           mx = a0 >= b ? a0 : b; mn = a0 <= b ? a0 : b;
           pred = c0 >= mx ? mn : (c0 <= mn ? mx : (a0 + b - c0));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1348,12 +1725,12 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
         if (a1 === c1 && b === c1) {
           p = l1F[s1 & 0xfff];
           s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0;
-          if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           a1 = (a1 + (p & 0xff)) & qMask;
         } else {
           p = l1E[s1 & 0xfff];
           s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0;
-          if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           mx = a1 >= b ? a1 : b; mn = a1 <= b ? a1 : b;
           pred = c1 >= mx ? mn : (c1 <= mn ? mx : (a1 + b - c1));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1365,12 +1742,12 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
         if (a2 === c2 && b === c2) {
           p = l2F[s2 & 0xfff];
           s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0;
-          if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           a2 = (a2 + (p & 0xff)) & qMask;
         } else {
           p = l2E[s2 & 0xfff];
           s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0;
-          if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           mx = a2 >= b ? a2 : b; mn = a2 <= b ? a2 : b;
           pred = c2 >= mx ? mn : (c2 <= mn ? mx : (a2 + b - c2));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1382,12 +1759,12 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
         if (a3 === c3 && b === c3) {
           p = l3F[s3 & 0xfff];
           s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0;
-          if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           a3 = (a3 + (p & 0xff)) & qMask;
         } else {
           p = l3E[s3 & 0xfff];
           s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0;
-          if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
+          if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; }
           mx = a3 >= b ? a3 : b; mn = a3 <= b ? a3 : b;
           pred = c3 >= mx ? mn : (c3 <= mn ? mx : (a3 + b - c3));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1411,22 +1788,22 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
       let a0, a1, a2, a3, sym, p;
       {
         const isF = c0 === 0, lut = isF ? l0F : l0E;
-        if (lut) { p = lut[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k0F : k0E;
+        if (lut) { p = lut[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k0F : k0E;
         a0 = (c0 + sym) & qMask;
       }
       {
         const isF = c1 === 0, lut = isF ? l1F : l1E;
-        if (lut) { p = lut[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k1F : k1E;
+        if (lut) { p = lut[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k1F : k1E;
         a1 = (c1 + sym) & qMask;
       }
       {
         const isF = c2 === 0, lut = isF ? l2F : l2E;
-        if (lut) { p = lut[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k2F : k2E;
+        if (lut) { p = lut[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k2F : k2E;
         a2 = (c2 + sym) & qMask;
       }
       {
         const isF = c3 === 0, lut = isF ? l3F : l3E;
-        if (lut) { p = lut[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k3F : k3E;
+        if (lut) { p = lut[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = isF ? k3F : k3E;
         a3 = (c3 + sym) & qMask;
       }
       u32[dst32++] = a0 | (a1 << 8) | (a2 << 16) | (a3 << 24);
@@ -1437,10 +1814,10 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
 
         b = tpx & 0xff;
         if (a0 === c0 && b === c0) {
-          if (l0F) { p = l0F[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k0F;
+          if (l0F) { p = l0F[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k0F;
           a0 = (a0 + sym) & qMask;
         } else {
-          if (l0E) { p = l0E[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k0E;
+          if (l0E) { p = l0E[s0 & 0xfff]; sym = p & 0xff; s0 = (Math.imul((p >>> 8) & 0xfff, s0 >> 12) + (p >>> 20)) | 0; if (s0 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s0 = (s0 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k0E;
           mx = a0 >= b ? a0 : b; mn = a0 <= b ? a0 : b;
           pred = c0 >= mx ? mn : (c0 <= mn ? mx : (a0 + b - c0));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1450,10 +1827,10 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
 
         b = (tpx >>> 8) & 0xff;
         if (a1 === c1 && b === c1) {
-          if (l1F) { p = l1F[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k1F;
+          if (l1F) { p = l1F[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k1F;
           a1 = (a1 + sym) & qMask;
         } else {
-          if (l1E) { p = l1E[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k1E;
+          if (l1E) { p = l1E[s1 & 0xfff]; sym = p & 0xff; s1 = (Math.imul((p >>> 8) & 0xfff, s1 >> 12) + (p >>> 20)) | 0; if (s1 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s1 = (s1 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k1E;
           mx = a1 >= b ? a1 : b; mn = a1 <= b ? a1 : b;
           pred = c1 >= mx ? mn : (c1 <= mn ? mx : (a1 + b - c1));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1463,10 +1840,10 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
 
         b = (tpx >>> 16) & 0xff;
         if (a2 === c2 && b === c2) {
-          if (l2F) { p = l2F[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k2F;
+          if (l2F) { p = l2F[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k2F;
           a2 = (a2 + sym) & qMask;
         } else {
-          if (l2E) { p = l2E[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k2E;
+          if (l2E) { p = l2E[s2 & 0xfff]; sym = p & 0xff; s2 = (Math.imul((p >>> 8) & 0xfff, s2 >> 12) + (p >>> 20)) | 0; if (s2 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s2 = (s2 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k2E;
           mx = a2 >= b ? a2 : b; mn = a2 <= b ? a2 : b;
           pred = c2 >= mx ? mn : (c2 <= mn ? mx : (a2 + b - c2));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1476,10 +1853,10 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
 
         b = (tpx >>> 24) & 0xff;
         if (a3 === c3 && b === c3) {
-          if (l3F) { p = l3F[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k3F;
+          if (l3F) { p = l3F[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k3F;
           a3 = (a3 + sym) & qMask;
         } else {
-          if (l3E) { p = l3E[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k3E;
+          if (l3E) { p = l3E[s3 & 0xfff]; sym = p & 0xff; s3 = (Math.imul((p >>> 8) & 0xfff, s3 >> 12) + (p >>> 20)) | 0; if (s3 < 0x8000) { if (ptr >= sliceLen) throw new S6kFormatError('Truncated rANS32 stream', 'TRUNCATED_RANS_STREAM'); s3 = (s3 << 16) | slice[ptr] | (slice[ptr + 1] << 8); ptr += 2; } } else sym = k3E;
           mx = a3 >= b ? a3 : b; mn = a3 <= b ? a3 : b;
           pred = c3 >= mx ? mn : (c3 <= mn ? mx : (a3 + b - c3));
           if (pred < 0) pred = 0; else if (pred > qMask) pred = qMask;
@@ -1490,6 +1867,12 @@ export function rans4DecodeRgbaGroup(slice, W, H, bits, dstRgba, dstByteOffset =
         u32[dst32++] = a0 | (a1 << 8) | (a2 << 16) | (a3 << 24);
       }
     }
+  }
+  if (ptr !== sliceLen) {
+    throw new S6kFormatError(`rANS32 stream length mismatch: read ${ptr} B of ${sliceLen} B`, 'RANS_LENGTH_MISMATCH');
+  }
+  if (s0 !== RANS_L || s1 !== RANS_L || s2 !== RANS_L || s3 !== RANS_L) {
+    throw new S6kFormatError('rANS32 terminal state mismatch (corrupt bitstream)', 'INVALID_RANS_TERMINAL');
   }
   return { endStates: [s0, s1, s2, s3], bytesRead: ptr };
 }
@@ -1721,11 +2104,24 @@ export function encodeNtcbSection(ntcb) {
   };
 }
 
-export function decodeNtcbSection(slice) {
+export function decodeNtcbSection(sliceInput) {
+  const slice = toUint8View(sliceInput, 'NTCB section');
+  if (slice.byteLength < 20) {
+    throw new S6kFormatError(`Truncated NTCB header: ${slice.byteLength} B < 20 B`, 'TRUNCATED_NTCB');
+  }
   const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
   const version = dv.getUint8(0);
-  if (version !== 6) throw new Error(`Unsupported NTCB version: ${version}`);
+  if (version !== 6) {
+    throw new S6kFormatError(`Unsupported NTCB version: ${version}`, 'UNSUPPORTED_NTCB_VERSION');
+  }
   const flags = dv.getUint8(1);
+  const validNtcbFlags = S6K_NTCB_FLAG.BORDER_CLAMP
+    | S6K_NTCB_FLAG.HAS_FINE_NCA
+    | S6K_NTCB_FLAG.ALPHA_META
+    | S6K_NTCB_FLAG.EMISSIVE_HDR;
+  if ((flags & ~validNtcbFlags) !== 0) {
+    throw new S6kFormatError(`Invalid NTCB flags: 0x${flags.toString(16)} (reserved bits set)`, 'INVALID_NTCB_FLAGS');
+  }
   const channelMask = dv.getUint8(2);
   const bitsPacked = dv.getUint8(3);
   const bits0 = bitsPacked & 0x0f;
@@ -1739,24 +2135,127 @@ export function decodeNtcbSection(slice) {
   const H_mlp = dv.getUint8(14);
   const numHidden = dv.getUint8(15);
   const maxResidual = f16ToF32(dv.getUint16(16, true));
+  const reserved18 = dv.getUint16(18, true);
 
-  const slots = resolveChannelSlots(channelMask);
+  if (reserved18 !== 0) {
+    throw new S6kFormatError(`Invalid NTCB reserved bytes[18..19]=0x${reserved18.toString(16)}`, 'INVALID_NTCB_FLAGS');
+  }
+  if (!Number.isFinite(maxResidual) || maxResidual < 0) {
+    throw new S6kFormatError(`Invalid NTCB maxResidual: ${maxResidual}`, 'NON_FINITE_FLOAT');
+  }
+  if (C0 !== S6K_NTCB_LIMITS.C0 || C1 !== S6K_NTCB_LIMITS.C1
+    || H_mlp !== S6K_NTCB_LIMITS.H_MLP || numHidden !== S6K_NTCB_LIMITS.NUM_HIDDEN) {
+    throw new S6kFormatError(
+      `Unsupported NTCB MLP/channel config: C0=${C0}, C1=${C1}, H_mlp=${H_mlp}, numHidden=${numHidden}`,
+      'INVALID_NTCB_CONFIG',
+    );
+  }
+  if (bits0 < S6K_NTCB_LIMITS.MIN_BITS || bits0 > S6K_NTCB_LIMITS.MAX_BITS
+    || bits1 < S6K_NTCB_LIMITS.MIN_BITS || bits1 > S6K_NTCB_LIMITS.MAX_BITS) {
+    throw new S6kFormatError(`Invalid NTCB bit depths: bits0=${bits0}, bits1=${bits1}`, 'INVALID_NTCB_BITS');
+  }
+  if (W0 < S6K_NTCB_LIMITS.MIN_GRID_DIM || H0 < S6K_NTCB_LIMITS.MIN_GRID_DIM
+    || W1 < S6K_NTCB_LIMITS.MIN_GRID_DIM || H1 < S6K_NTCB_LIMITS.MIN_GRID_DIM
+    || W0 > S6K_NTCB_LIMITS.MAX_GRID_DIM || H0 > S6K_NTCB_LIMITS.MAX_GRID_DIM
+    || W1 > S6K_NTCB_LIMITS.MAX_GRID_DIM || H1 > S6K_NTCB_LIMITS.MAX_GRID_DIM) {
+    throw new S6kFormatError(`Invalid NTCB grid dimensions: G0=${W0}x${H0}, G1=${W1}x${H1}`, 'INVALID_NTCB_DIMS');
+  }
+  const g0LayerBytes = W0 * H0 * 4;
+  const g1LayerBytes = W1 * H1 * 4;
+  if (4 * g0LayerBytes + 2 * g1LayerBytes > S6K_CODEC_LIMITS.MAX_NTCB_RGBA_BYTES) {
+    throw new S6kFormatError(
+      `NTCB unpacked grid allocation exceeds ${S6K_CODEC_LIMITS.MAX_NTCB_RGBA_BYTES} B limit`,
+      'INVALID_NTCB_DIMS',
+    );
+  }
+
+  const slots = validateChannelMaskStrict(channelMask, 'NTCB');
   const K_ext = slots.extCount;
   const borderClamp = (flags & S6K_NTCB_FLAG.BORDER_CLAMP) !== 0;
   const hasFineNca = (flags & S6K_NTCB_FLAG.HAS_FINE_NCA) !== 0;
   const hasAlphaMeta = (flags & S6K_NTCB_FLAG.ALPHA_META) !== 0;
   const hasEmissiveHdr = (flags & S6K_NTCB_FLAG.EMISSIVE_HDR) !== 0;
+  const hasEmissiveRamp = hasEmissiveHdr && ((channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP) !== 0);
   const auxType = (channelMask & S6K_CHANNEL_MASK.METALLIC)
     ? S6K_AUX_TYPE.METALLIC
     : ((channelMask & S6K_CHANNEL_MASK.THICKNESS) ? S6K_AUX_TYPE.TRANSLUCENCY : S6K_AUX_TYPE.NONE);
 
+  // Upfront exact header + structural framing check BEFORE decoding MLP or allocating G0/G1 buffers!
+  const headerBytes = 20
+    + (16 + K_ext * 2) * 2
+    + (hasAlphaMeta ? 6 : 0)
+    + (hasEmissiveHdr ? (2 + (hasEmissiveRamp ? 18 : 0)) : 0)
+    + (16 * 2 + 8 * 2) * 2
+    + (64 * 4 + 16 * 2) * 2;
+  if (slice.byteLength < headerBytes + 4) {
+    throw new S6kFormatError(`Truncated NTCB header/metadata: ${slice.byteLength} B < ${headerBytes + 4} B`, 'TRUNCATED_NTCB');
+  }
+
+  let scan = headerBytes;
+  const mlpLen = dv.getUint32(scan, true);
+  scan += 4;
+  if (mlpLen < 4 || scan + mlpLen > slice.byteLength) {
+    throw new S6kFormatError(`Invalid NTCB MLP payload length: ${mlpLen}`, 'TRUNCATED_NTCB');
+  }
+  const mlpOff = scan;
+  scan += mlpLen;
+
+  const g0Specs = [];
+  let g0EncodedBytes = 0;
+  for (let grp = 0; grp < 4; grp++) {
+    if (scan + 4 > slice.byteLength) {
+      throw new S6kFormatError(`Truncated NTCB G0[${grp}] length field`, 'TRUNCATED_NTCB');
+    }
+    const grpLen = dv.getUint32(scan, true);
+    scan += 4;
+    if (grpLen < 32 || scan + grpLen > slice.byteLength) {
+      throw new S6kFormatError(`Invalid NTCB G0[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
+    }
+    g0Specs.push({ off: scan, len: grpLen });
+    scan += grpLen;
+    g0EncodedBytes += 4 + grpLen;
+  }
+
+  const g1Specs = [];
+  let g1EncodedBytes = 0;
+  for (let grp = 0; grp < 2; grp++) {
+    if (scan + 4 > slice.byteLength) {
+      throw new S6kFormatError(`Truncated NTCB G1[${grp}] length field`, 'TRUNCATED_NTCB');
+    }
+    const grpLen = dv.getUint32(scan, true);
+    scan += 4;
+    if (grpLen < 32 || scan + grpLen > slice.byteLength) {
+      throw new S6kFormatError(`Invalid NTCB G1[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
+    }
+    g1Specs.push({ off: scan, len: grpLen });
+    scan += grpLen;
+    g1EncodedBytes += 4 + grpLen;
+  }
+
+  if (scan !== slice.byteLength) {
+    throw new S6kFormatError(`NTCB section length mismatch: framed ${scan} B != ${slice.byteLength} B`, 'NTCB_LENGTH_MISMATCH');
+  }
+
+  // Preflight all 6 rANS32 group headers + Shannon lower bounds BEFORE allocating multi-MB RGBA grids!
+  for (let grp = 0; grp < 4; grp++) {
+    preflightRans4Group(slice.subarray(g0Specs[grp].off, g0Specs[grp].off + g0Specs[grp].len), W0, H0, bits0);
+  }
+  for (let grp = 0; grp < 2; grp++) {
+    preflightRans4Group(slice.subarray(g1Specs[grp].off, g1Specs[grp].off + g1Specs[grp].len), W1, H1, bits1);
+  }
+
   let pos = 20;
+  const readF16 = () => {
+    const v = f16ToF32(dv.getUint16(pos, true));
+    pos += 2;
+    if (!Number.isFinite(v)) {
+      throw new S6kFormatError(`Non-finite IEEE-754 f16 value in NTCB header at byte ${pos - 2}`, 'NON_FINITE_FLOAT');
+    }
+    return v;
+  };
   const readF16Arr = (n) => {
     const out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      out[i] = f16ToF32(dv.getUint16(pos, true));
-      pos += 2;
-    }
+    for (let i = 0; i < n; i++) out[i] = readF16();
     return out;
   };
 
@@ -1773,16 +2272,16 @@ export function decodeNtcbSection(slice) {
   let alphaSlope = 2.5;
   let alphaCoverage0 = 1.0;
   if (hasAlphaMeta) {
-    alphaCutoff = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-    alphaSlope = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-    alphaCoverage0 = f16ToF32(dv.getUint16(pos, true)); pos += 2;
+    alphaCutoff = readF16();
+    alphaSlope = readF16();
+    alphaCoverage0 = readF16();
   }
 
   let emissiveIntensity = 1.0;
   let emissiveRamp = new Float32Array(9);
   if (hasEmissiveHdr) {
-    emissiveIntensity = f16ToF32(dv.getUint16(pos, true)); pos += 2;
-    if (channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP) {
+    emissiveIntensity = readF16();
+    if (hasEmissiveRamp) {
       emissiveRamp = readF16Arr(9);
     }
   }
@@ -1798,32 +2297,22 @@ export function decodeNtcbSection(slice) {
   const w2_s = readF16Arr(16);
   const b2 = readF16Arr(16);
 
-  const mlpLen = dv.getUint32(pos, true); pos += 4;
-  const [w0_q, w1_q, w2_q] = abac32DecodeNcapSymbols(slice.subarray(pos, pos + mlpLen), [
+  const [w0_q, w1_q, w2_q] = abac32DecodeNcapSymbols(slice.subarray(mlpOff, mlpOff + mlpLen), [
     { len: 64 * 56, bits: 8, unsigned: false },
     { len: 64 * 64, bits: 8, unsigned: false },
     { len: 16 * 64, bits: 8, unsigned: false },
   ]);
-  pos += mlpLen;
 
-  const g0LayerBytes = W0 * H0 * 4;
   const g0Rgba = new Uint8Array(4 * g0LayerBytes);
-  let g0EncodedBytes = 0;
   for (let grp = 0; grp < 4; grp++) {
-    const grpLen = dv.getUint32(pos, true); pos += 4;
-    rans4DecodeRgbaGroup(slice.subarray(pos, pos + grpLen), W0, H0, bits0, g0Rgba, grp * g0LayerBytes);
-    pos += grpLen;
-    g0EncodedBytes += 4 + grpLen;
+    const { off, len } = g0Specs[grp];
+    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W0, H0, bits0, g0Rgba, grp * g0LayerBytes);
   }
 
-  const g1LayerBytes = W1 * H1 * 4;
   const g1Rgba = new Uint8Array(2 * g1LayerBytes);
-  let g1EncodedBytes = 0;
   for (let grp = 0; grp < 2; grp++) {
-    const grpLen = dv.getUint32(pos, true); pos += 4;
-    rans4DecodeRgbaGroup(slice.subarray(pos, pos + grpLen), W1, H1, bits1, g1Rgba, grp * g1LayerBytes);
-    pos += grpLen;
-    g1EncodedBytes += 4 + grpLen;
+    const { off, len } = g1Specs[grp];
+    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W1, H1, bits1, g1Rgba, grp * g1LayerBytes);
   }
 
   const uNtcF32 = buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 });
@@ -1962,26 +2451,44 @@ export function encodeS6k({
 }
 
 export function decodeS6k(input) {
-  const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (u8.byteLength < 64) throw new Error('Invalid .s6k: file smaller than 64-byte header');
+  const u8 = toUint8View(input, '.s6k file');
+  if (u8.byteLength < S6K_CODEC_LIMITS.HEADER_BYTES) {
+    throw new S6kFormatError('Invalid .s6k: file smaller than 64-byte header', 'TRUNCATED_HEADER');
+  }
+  if (u8.byteLength > S6K_CODEC_LIMITS.MAX_FILE_BYTES) {
+    throw new S6kFormatError(
+      `Invalid .s6k: file size ${u8.byteLength} B exceeds ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B limit`,
+      'FILE_TOO_LARGE',
+    );
+  }
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
 
   const magic = dv.getUint32(0x00, true);
-  if (magic !== S6K_MAGIC) throw new Error(`Invalid .s6k magic: 0x${magic.toString(16)}`);
+  if (magic !== S6K_MAGIC) {
+    throw new S6kFormatError(`Invalid .s6k magic: 0x${magic.toString(16)}`, 'BAD_MAGIC');
+  }
   const major = dv.getUint16(0x04, true);
   const minor = dv.getUint16(0x06, true);
-  if (major !== S6K_VERSION_MAJOR) throw new Error(`Unsupported .s6k major version: ${major}`);
+  if (major !== S6K_VERSION_MAJOR) {
+    throw new S6kFormatError(`Unsupported .s6k major version: ${major}`, 'UNSUPPORTED_VERSION');
+  }
 
   const profile = dv.getUint16(0x08, true);
+  if (profile > S6K_PROFILE.NTC_1536K) {
+    throw new S6kFormatError(`Invalid .s6k profile: ${profile}`, 'INVALID_PROFILE');
+  }
   const flags = dv.getUint16(0x0a, true);
   const totalBytes = dv.getUint32(0x0c, true);
   if (totalBytes !== u8.byteLength) {
-    throw new Error(`.s6k size mismatch: header=${totalBytes} B, actual=${u8.byteLength} B`);
+    throw new S6kFormatError(`.s6k size mismatch: header=${totalBytes} B, actual=${u8.byteLength} B`, 'SIZE_MISMATCH');
   }
   const expectedCrc = dv.getUint32(0x10, true);
   const actualCrc = crc32c(u8, 0x14, totalBytes);
   if (expectedCrc !== actualCrc) {
-    throw new Error(`.s6k CRC32C mismatch: header=0x${expectedCrc.toString(16)}, actual=0x${actualCrc.toString(16)}`);
+    throw new S6kFormatError(
+      `.s6k CRC32C mismatch: header=0x${expectedCrc.toString(16)}, actual=0x${actualCrc.toString(16)}`,
+      'CRC_MISMATCH',
+    );
   }
 
   const seed = dv.getUint32(0x14, true);
@@ -1991,40 +2498,156 @@ export function decodeS6k(input) {
   const coreWords = dv.getUint16(0x1e, true);
   const physSizeM = dv.getFloat32(0x20, true);
   const heightScaleM = dv.getFloat32(0x24, true);
+
+  if (nativeResLog2 > S6K_CODEC_LIMITS.MAX_NATIVE_RES_LOG2) {
+    throw new S6kFormatError(`Invalid .s6k nativeResLog2: ${nativeResLog2}`, 'INVALID_HEADER');
+  }
+  if (haloPx > S6K_CODEC_LIMITS.MAX_HALO_PX) {
+    throw new S6kFormatError(`Invalid .s6k haloPx: ${haloPx}`, 'INVALID_HEADER');
+  }
+  if (coreWords !== CORE_WORDS) {
+    throw new S6kFormatError(`Invalid .s6k coreWords: ${coreWords} (expected ${CORE_WORDS})`, 'INVALID_CORE_WORDS');
+  }
+  if (!Number.isFinite(physSizeM) || !Number.isFinite(heightScaleM)) {
+    throw new S6kFormatError('Invalid .s6k non-finite physical scale in header', 'NON_FINITE_FLOAT');
+  }
+  if (sectionCount < 1 || sectionCount > S6K_CODEC_LIMITS.MAX_SECTIONS) {
+    throw new S6kFormatError(
+      `Invalid .s6k sectionCount: ${sectionCount} (must be 1..${S6K_CODEC_LIMITS.MAX_SECTIONS})`,
+      'INVALID_SECTION_COUNT',
+    );
+  }
+  const dirEnd = S6K_CODEC_LIMITS.HEADER_BYTES + sectionCount * S6K_CODEC_LIMITS.DIR_ENTRY_BYTES;
+  if (dirEnd > totalBytes) {
+    throw new S6kFormatError(
+      `Truncated .s6k section directory: needs ${dirEnd} B, file is ${totalBytes} B`,
+      'TRUNCATED_DIRECTORY',
+    );
+  }
+
   const slugRaw = u8.subarray(0x28, 0x40);
   const nul = slugRaw.indexOf(0);
   const slug = new TextDecoder().decode(nul >= 0 ? slugRaw.subarray(0, nul) : slugRaw);
 
+  // Upfront directory bounds & schema validation BEFORE decoding any section payload!
   const fourccToName = Object.fromEntries(Object.entries(S6K_FOURCC).map(([k, v]) => [v, k]));
-  const sections = {};
-  const sectionStats = [];
-  let coreF32 = null;
+  const seenFourcc = new Set();
+  const dirEntries = [];
+  let hasCore = false;
 
   for (let i = 0; i < sectionCount; i++) {
-    const dirOff = 64 + i * 16;
+    const dirOff = S6K_CODEC_LIMITS.HEADER_BYTES + i * S6K_CODEC_LIMITS.DIR_ENTRY_BYTES;
     const fourcc = dv.getUint32(dirOff + 0, true);
     const codec = dv.getUint16(dirOff + 4, true);
     const words = dv.getUint16(dirOff + 6, true);
     const offset = dv.getUint32(dirOff + 8, true);
     const length = dv.getUint32(dirOff + 12, true);
-    const slice = u8.subarray(offset, offset + length);
     const name = fourccToName[fourcc] || `0x${fourcc.toString(16)}`;
     const isCore = fourcc === S6K_FOURCC.CORE;
+
+    if (seenFourcc.has(fourcc)) {
+      throw new S6kFormatError(`Duplicate .s6k section: ${name}`, 'DUPLICATE_SECTION');
+    }
+    seenFourcc.add(fourcc);
+
+    if (codec > S6K_CODEC.RANS_NTCB) {
+      throw new S6kFormatError(`Unsupported .s6k section codec: ${codec} (section ${name})`, 'UNSUPPORTED_CODEC');
+    }
+    if (offset < dirEnd || offset > totalBytes || length === 0 || offset + length > totalBytes) {
+      throw new S6kFormatError(
+        `Section ${name} out of bounds: offset=${offset}, length=${length}, file=${totalBytes} B`,
+        'SECTION_OUT_OF_BOUNDS',
+      );
+    }
+
+    if (isCore) {
+      hasCore = true;
+      if (codec !== S6K_CODEC.RAW_F32 && codec !== S6K_CODEC.F16_DELTA_TRANSPOSE && codec !== S6K_CODEC.ABAC32_F16) {
+        throw new S6kFormatError(`Invalid codec ${codec} for CORE section`, 'INVALID_SECTION_CODEC');
+      }
+      if (words !== CORE_WORDS) {
+        throw new S6kFormatError(`Invalid CORE section words=${words} (expected ${CORE_WORDS})`, 'INVALID_CORE_WORDS');
+      }
+    }
+
+    if (codec === S6K_CODEC.ABAC32_NCAP) {
+      if (fourcc !== S6K_FOURCC.NCAP) {
+        throw new S6kFormatError(`Codec ABAC32_NCAP used on non-NCAP section ${name}`, 'INVALID_SECTION_CODEC');
+      }
+      if (words > S6K_CODEC_LIMITS.MAX_SECTION_WORDS) {
+        throw new S6kFormatError(`Invalid NCAP section words=${words}`, 'INVALID_SECTION_WORDS');
+      }
+    } else if (codec === S6K_CODEC.RANS_NTCB) {
+      if (fourcc !== S6K_FOURCC.NTCB) {
+        throw new S6kFormatError(`Codec RANS_NTCB used on non-NTCB section ${name}`, 'INVALID_SECTION_CODEC');
+      }
+      if (words !== 0) {
+        throw new S6kFormatError(`Invalid NTCB section words=${words} (expected 0)`, 'INVALID_SECTION_WORDS');
+      }
+    } else if (codec === S6K_CODEC.RAW_F32) {
+      if (words < 1 || words > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS) {
+        throw new S6kFormatError(`Invalid RAW_F32 section ${name} words=${words}`, 'INVALID_SECTION_WORDS');
+      }
+      if (length !== words * 4) {
+        throw new S6kFormatError(`RAW_F32 section ${name} length=${length} != ${words * 4}`, 'RAW_F32_LENGTH_MISMATCH');
+      }
+    } else if (codec === S6K_CODEC.F16_DELTA_TRANSPOSE) {
+      if (words < 1 || words > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS) {
+        throw new S6kFormatError(`Invalid F16 section ${name} words=${words}`, 'INVALID_SECTION_WORDS');
+      }
+      if (length !== words * 2) {
+        throw new S6kFormatError(`F16 section ${name} length=${length} != ${words * 2}`, 'F16_LENGTH_MISMATCH');
+      }
+    } else if (codec === S6K_CODEC.ABAC32_F16) {
+      if (words < 1 || words > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS) {
+        throw new S6kFormatError(`Invalid ABAC32_F16 section ${name} words=${words}`, 'INVALID_SECTION_WORDS');
+      }
+      if (length < 4) {
+        throw new S6kFormatError(`Truncated ABAC32_F16 section ${name}: ${length} B < 4 B`, 'TRUNCATED_ABAC32');
+      }
+    }
+
+    dirEntries.push({ fourcc, codec, words, offset, length, name, isCore });
+  }
+
+  if (!hasCore) {
+    throw new S6kFormatError('.s6k missing CORE section', 'MISSING_CORE');
+  }
+
+  const sections = {};
+  const sectionStats = [];
+  let coreF32 = null;
+
+  for (const entry of dirEntries) {
+    const { codec, words, offset, length, name, isCore } = entry;
+    const slice = u8.subarray(offset, offset + length);
 
     let decodedSec;
     if (codec === S6K_CODEC.ABAC32_NCAP) {
       decodedSec = decodeNcapSection(slice);
+      const expectedV5 = decodedSec.gpuWeightsF32.length;
+      const bodyWords = decodedSec.hiddenH * (80 + decodedSec.numLevels + 1);
+      const validLegacyWords = !decodedSec.isV5 && (words === 160 + bodyWords || words === 144 + bodyWords);
+      if (words !== 0 && words !== expectedV5 && !validLegacyWords) {
+        throw new S6kFormatError(
+          `NCAP directory words=${words} != decoded gpuWords=${expectedV5}`,
+          'INVALID_SECTION_WORDS',
+        );
+      }
     } else if (codec === S6K_CODEC.RANS_NTCB) {
       decodedSec = decodeNtcbSection(slice);
     } else if (codec === S6K_CODEC.RAW_F32) {
       decodedSec = new Float32Array(slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength));
+      for (let k = 0; k < decodedSec.length; k++) {
+        if (!Number.isFinite(decodedSec[k])) {
+          throw new S6kFormatError(`Non-finite float32 in section ${name} at word ${k}`, 'NON_FINITE_FLOAT');
+        }
+      }
     } else if (codec === S6K_CODEC.F16_DELTA_TRANSPOSE) {
       decodedSec = decodeF16PlaneBytes(slice, words, isCore);
-    } else if (codec === S6K_CODEC.ABAC32_F16) {
+    } else {
       const plane = abac32Decode(slice, words * 2);
       decodedSec = decodeF16PlaneBytes(plane, words, isCore);
-    } else {
-      throw new Error(`Unsupported .s6k section codec: ${codec}`);
     }
 
     if (isCore) coreF32 = decodedSec;
@@ -2032,7 +2655,6 @@ export function decodeS6k(input) {
     sectionStats.push({ name, codec, words, encodedBytes: length });
   }
 
-  if (!coreF32) throw new Error('.s6k missing CORE section');
   return {
     magic,
     version: `${major}.${minor}`,

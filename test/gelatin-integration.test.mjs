@@ -265,7 +265,7 @@ function makeSyntheticV6NtcbPreset(slug, {
   return encodeS6k({ slug, profile, seed, coreF32: new Float32Array(2176), extraSections });
 }
 
-test('1. Browser-safety audit (ZERO node:* imports), package.json v6.0.0 exports & TypeScript declarations', () => {
+test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports & TypeScript declarations', () => {
   const browserFiles = [
     'src/gelatin-synth6k.js',
     'src/s6k-baker.js',
@@ -274,6 +274,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.0.0 exports
     'src/s6k-schedules.js',
     'src/s6k-ledger.js',
     'src/s6k-virtual-cache.js',
+    'src/s6k-worker-decode.js',
     'src/compiled-wgsl.js',
   ];
   for (const rel of browserFiles) {
@@ -284,20 +285,33 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.0.0 exports
   }
 
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.0.0');
+  assert.equal(pkg.version, '6.1.0');
   assert.equal(pkg.types, './types/index.d.ts');
+  assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json must declare a strict files whitelist');
   assert.equal(pkg.exports['.'].import, './src/gelatin-synth6k.js');
   assert.equal(pkg.exports['.'].types, './types/index.d.ts');
   assert.equal(pkg.exports['./gelatin'].import, './src/gelatin-synth6k.js');
   assert.equal(pkg.exports['./baker'].import, './src/s6k-baker.js');
+  assert.equal(pkg.exports['./baker'].types, './types/baker.d.ts');
   assert.equal(pkg.exports['./codec'].import, './src/s6k-codec.js');
+  assert.equal(pkg.exports['./codec'].types, './types/codec.d.ts');
+  assert.equal(pkg.exports['./schema'].types, './types/schema.d.ts');
+  assert.equal(pkg.exports['./ledger'].types, './types/ledger.d.ts');
+  assert.equal(pkg.exports['./virtual-cache'].types, './types/virtual-cache.d.ts');
+  assert.equal(pkg.exports['./worker'].import, './src/s6k-worker-decode.js');
+  assert.equal(pkg.exports['./worker'].types, './types/worker.d.ts');
   assert.equal(pkg.exports['./presets/*'], './presets/*');
   assert.equal(pkg.peerDependencies['@gelatin/engine'], '>=1.7.0');
   assert.equal(pkg.peerDependenciesMeta['@gelatin/engine'].optional, true);
+  assert.ok(pkg.peerDependencies['@webgpu/types'], 'package.json must declare @webgpu/types');
 
-  const dtsPath = path.join(ROOT, 'types', 'index.d.ts');
-  assert.ok(existsSync(dtsPath), 'types/index.d.ts missing');
-  const dts = readFileSync(dtsPath, 'utf8');
+  const dtsBundle = ['index.d.ts', 'baker.d.ts', 'codec.d.ts', 'schema.d.ts', 'ledger.d.ts', 'virtual-cache.d.ts', 'worker.d.ts']
+    .map((f) => {
+      const p = path.join(ROOT, 'types', f);
+      assert.ok(existsSync(p), `types/${f} missing`);
+      return readFileSync(p, 'utf8');
+    })
+    .join('\n');
   for (const sym of [
     'createGelatinSynth6k',
     'bakeGelatinMaterial',
@@ -322,7 +336,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.0.0 exports
     'alphaCutoff',
     'emissiveIntensity',
   ]) {
-    assert.ok(dts.includes(sym), `types/index.d.ts missing declaration for ${sym}`);
+    assert.ok(dtsBundle.includes(sym), `types/*.d.ts missing declaration for ${sym}`);
   }
 });
 
@@ -371,7 +385,7 @@ test('2. Gelatin v19 device context resolution, VRAM ledger auto-detection, reso
   assert.ok(Math.abs(u[4] - basalt.coreF32[W.LIVE_MOSS_KC]) < 1e-6);
 });
 
-test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine MaterialTextures drop-in, v4.0 atlas compat & 0-B leak', async () => {
+test('3. Live Dawn WebGPU: v6.0 12-ch bakeGelatinMaterial, Tier 1/2/3 atlas compat, optional @gelatin/engine drop-in & 0-B leak', async (t) => {
   const { device, supportsBC } = await createDawnDevice();
   const validationErrors = [];
   device.addEventListener?.('uncapturederror', (e) => {
@@ -498,7 +512,8 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
     assert.equal(matFence.materialProps.alphaCutoff, 0.5);
     assert.equal(matFence.materialProps.doubleSided, true);
     for (const k of Object.keys(matFence.materialProps)) assert.ok(VALID_GELATIN_KEYS.has(k), `Invalid Gelatin key: ${k}`);
-    if (supportsBC) {
+    await t.test('3a. Tier 1 Fence Cutout BC7 Castaño mips 0..5', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const m0Px = await decodeTexMipOnGpu(device, s6k.baker, matFence.baseColorTexture, 0, 256);
       let pass0 = 0;
       for (let i = 3; i < m0Px.length; i += 4) if (m0Px[i] >= 128) pass0++;
@@ -512,7 +527,7 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
         const drift = Math.abs(pm / (mw * mw) - c0);
         assert.ok(drift <= 0.05, `bakeGelatinMaterial cutout BC7 mip ${m} drift ${drift.toFixed(4)} > 0.05`);
       }
-    }
+    });
 
     // 3b. HDR Emissive Ramp (0x08) with cold crust (zeroWeights + extMean <= 0.01 -> exact 0.0 leak post-emissiveIntensity & post-BC7!)
     const coldCrustPreset = makeSyntheticV5Preset('v5_lava_cold', {
@@ -576,7 +591,8 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
     assert.equal(matAniso.materialProps.anisotropy, 1.0);
     assert.equal(matAniso.materialProps.anisoAngle, 0.0);
     for (const k of Object.keys(matAniso.materialProps)) assert.ok(VALID_GELATIN_KEYS.has(k), `Invalid Gelatin key: ${k}`);
-    if (supportsBC) {
+    await t.test('3b. Tier 1 Anisotropy BC7 sign-align', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const decAniso = await decodeTexMipOnGpu(device, s6k.baker, matAniso.anisotropyTexture, 0, 256);
       let minLen = 1e9;
       let collapse = 0;
@@ -588,11 +604,17 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
         if (len < 0.90) collapse++;
       }
       assert.equal(collapse, 0, `Anisotropy bakeGelatinMaterial BC7 had ${collapse} collapse pixels (minLen=${minLen.toFixed(4)})`);
-    }
+    });
 
-    // 3e. Real `@gelatin/engine` `normalizeMaterial` + `MaterialTextures` drop-in test (when installed nearby)!
-    const gelatinRoot = path.resolve(ROOT, '..', 'Gelatin-ultrawater with synth-6k', 'node_modules', '@gelatin', 'engine');
-    if (existsSync(path.join(gelatinRoot, 'src', 'gpu', 'material-textures.mjs'))) {
+    // 3c. Real `@gelatin/engine` `normalizeMaterial` + `MaterialTextures` drop-in test (explicitly skipped if absent!)
+    const gelatinRoot = process.env.GELATIN_ENGINE_DIR
+      || path.resolve(ROOT, '..', 'Gelatin-ultrawater with synth-6k', 'node_modules', '@gelatin', 'engine');
+    const hasGelatinEngine = existsSync(path.join(gelatinRoot, 'src', 'gpu', 'material-textures.mjs'));
+    await t.test('3c. Real @gelatin/engine MaterialTextures drop-in (Tier 1 Cutout+Emissive+Aniso)', async (st) => {
+      if (!hasGelatinEngine) {
+        st.skip('@gelatin/engine optional peer not installed locally (set GELATIN_ENGINE_DIR to run)');
+        return;
+      }
       const { normalizeMaterial } = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'core', 'index.mjs')).href);
       const { MaterialTextures } = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'material-textures.mjs')).href);
       const mt = new MaterialTextures(device, { layerCount: 0, customLayerMap: null, size: 256, ensureLayers: async () => {} }, {
@@ -606,7 +628,6 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
         { label: 'aniso', look: normalizeMaterial(matAniso.materialProps) },
       ];
       for (const m of mats) mt.attach(m, {});
-      // Load baker mod and place all 3 materials directly into Gelatin's native 2D-array atlas!
       mt.place(mats);
       await mt.ready;
       mt.place(mats);
@@ -619,22 +640,23 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
       assert.equal(mats[0].look.alphaCutoff, 0.5);
       assert.equal(mats[0].look.doubleSided, true);
       mt.dispose();
-      console.log('[gelatin-integration v5.0] Real @gelatin/engine MaterialTextures drop-in verified (0 errors, Cutout+Emissive+Aniso!)');
-    }
+      console.log('[gelatin-integration v6.0] Real @gelatin/engine MaterialTextures drop-in verified (0 errors, Cutout+Emissive+Aniso!)');
+    });
 
     matFence.dispose();
     matEmRgb.dispose();
     matAniso.dispose();
 
     // 4. Verify 2048^2 Mode-Q L7 BC7 bakeGelatinMaterial with Cutout + Metallic!
-    if (supportsBC) {
+    await t.test('3d. 2048^2 Mode-Q L7 BC7 bakeGelatinMaterial', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const mat2k = await s6k.bakeGelatinMaterial(fencePreset, { size: 2048, format: 'bc7', includeHeight: true });
       assert.equal(mat2k.mipCount, 12);
       const ormM11 = await s6k.baker.readTextureMipRaw(mat2k.metallicRoughnessTexture, 11, 1, 0, true);
       assert.equal(ormM11.byteLength, 16);
       assert.ok(ormM11.some((b) => b !== 0));
       mat2k.dispose();
-    }
+    });
 
     // Confirm lazy _v6NtcReady STILL false after all Tier 1 bakeGelatinMaterial calls!
     assert.equal(s6k.baker._v6NtcReady, false, '_v6NtcReady must stay false until an NTCB preset is baked');
@@ -672,7 +694,8 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
     assert.equal(matBp.hasOpacity, true);
     assert.equal(matBp.materialProps.alphaMode, 'MASK');
     assert.equal(matBp.materialProps.doubleSided, true);
-    if (supportsBC) {
+    await t.test('3e. Tier 2 Blueprint Cutout BC7 Castaño mips 0..5', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const m0 = await decodeTexMipOnGpu(device, s6k.baker, matBp.baseColorTexture, 0, 256);
       let p0 = 0;
       for (let i = 3; i < m0.length; i += 4) if (m0[i] >= 128) p0++;
@@ -685,7 +708,7 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
         for (let i = 3; i < mp.length; i += 4) if (mp[i] >= 128) pm++;
         assert.ok(Math.abs(pm / (mw * mw) - c0) <= 0.05, `Tier 2 Blueprint Castaño mip ${m} drift > 0.05`);
       }
-    }
+    });
 
     const matNtc = await s6k.bakeGelatinMaterial(ntcHeroBin, { size: 256, format: 'bc7', includeHeight: true });
     assert.equal(matNtc.isNtc, true);
@@ -693,17 +716,22 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
     assert.equal(matNtc.borderClamp, true);
     assert.equal(matNtc.hasEmissive, true);
     assert.ok(matNtc.emissiveTexture && matNtc.heightTexture);
-    if (supportsBC) {
+    await t.test('3f. Tier 3 NTC borderClamp cold-crust emissive BC7 leak', async (st) => {
+      if (!supportsBC) { st.skip('GPU adapter does not support texture-compression-bc'); return; }
       const emCold = await decodeTexMipOnGpu(device, s6k.baker, matNtc.emissiveTexture, 0, 256);
       let maxLeak = 0;
       for (let i = 0; i < emCold.length; i += 4) {
         for (let c = 0; c < 3; c++) maxLeak = Math.max(maxLeak, srgbToLin(emCold[i + c] / 255) * matNtc.emissiveIntensity);
       }
       assert.ok(maxLeak <= 1e-3, `Tier 3 NTC cold-crust emissive leak ${maxLeak} > 1e-3`);
-    }
+    });
 
     // Real `@gelatin/engine` MaterialTextures drop-in check on v6.0 Tier 2 Blueprint + Tier 3 NTC!
-    if (existsSync(path.join(gelatinRoot, 'src', 'gpu', 'material-textures.mjs'))) {
+    await t.test('3g. Real @gelatin/engine MaterialTextures drop-in (Tier 2 Blueprint + Tier 3 NTC)', async (st) => {
+      if (!hasGelatinEngine) {
+        st.skip('@gelatin/engine optional peer not installed locally (set GELATIN_ENGINE_DIR to run)');
+        return;
+      }
       const { normalizeMaterial } = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'core', 'index.mjs')).href);
       const { MaterialTextures } = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'material-textures.mjs')).href);
       const mt6 = new MaterialTextures(device, { layerCount: 0, customLayerMap: null, size: 256, ensureLayers: async () => {} }, {
@@ -722,7 +750,7 @@ test('3. Live Dawn WebGPU: v5.0 12-ch bakeGelatinMaterial, real @gelatin/engine 
       assert.equal(mats6[0].look.alphaCutoff, 0.5);
       assert.ok((mats6[1].images.flags & 2) !== 0, 'Tier 3 NTC missing Gelatin hasEmissive flag');
       mt6.dispose();
-    }
+    });
     matBp.dispose();
     matNtc.dispose();
 

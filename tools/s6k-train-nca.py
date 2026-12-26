@@ -25,6 +25,7 @@ import os
 import random
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 import numpy as np
@@ -1778,6 +1779,76 @@ def random_crop_pair(tensor_bchw: torch.Tensor, crop_sz: int, rng: random.Random
     return tensor_bchw[:, :, y:y + crop_sz, x:x + crop_sz], x, y
 
 
+def assess_tier1_suitability(pyr_512: torch.Tensor, harmonics: list, meta_info: dict, mat_meta: dict) -> str:
+    """
+    Detects regular periodic patterns, non-tiling clamp signage, or sparse sharp geometric seams/veins
+    where the ~5 KiB Tier-1 stochastic NCA may blur motifs, joints, or feature scale, and emits a
+    recommendation to use Tier 2 Blueprint (<= 160 KiB) or Tier 3 NTC (<= 1.5 MiB) via s6k-train-ntc.py.
+    """
+    mid = mat_meta.get("id", "material")
+    if mat_meta.get("borderMode", "wrap") == "clamp":
+        return (
+            f"'{mid}' uses non-tiling borderMode='clamp' (signage/typography/decal): "
+            f"5 KiB Tier-1 stochastic NCA cannot preserve fixed layouts; use Tier 3 NTC (tools/s6k-train-ntc.py --profile ntc)."
+        )
+
+    active_k = [(int(kx), int(ky)) for kx, ky, amp, _ in harmonics if amp > 0 and (kx != 0 or ky != 0)]
+    has_2d_lattice = any(abs(k1[0] * k2[1] - k1[1] * k2[0]) > 0 for k1 in active_k for k2 in active_k)
+
+    # Measure spatial gradient tail-to-mean sparsity on 512^2 luma/chroma + normals to catch thin veins, cut-stone joints & weld seams
+    t = pyr_512.float()
+    c_sub = torch.cat([t[:, 0:3], 0.5 * t[:, 4:6]], dim=1)
+    dx = c_sub[:, :, :, 1:] - c_sub[:, :, :, :-1]
+    dy = c_sub[:, :, 1:, :] - c_sub[:, :, :-1, :]
+    g_mag = torch.sqrt(dx[:, :, :-1, :] ** 2 + dy[:, :, :, :-1] ** 2 + 1e-12).mean(dim=1)
+    g_flat = g_mag.reshape(-1)[::4]
+    g_mean = float(g_flat.mean().item())
+    g_q995 = float(torch.quantile(g_flat, 0.995).item())
+    grad_sparsity = g_q995 / max(g_mean, 1e-4)
+
+    # Catch full-span rectilinear or +-45-deg parquet/chevron seam lines (e.g. veined_marble, herringbone_wood)
+    row_proj = dy.abs().mean(dim=(0, 1, 3))
+    col_proj = dx.abs().mean(dim=(0, 1, 2))
+    axis_line_ratio = max(
+        float(row_proj.amax().item()) / max(float(row_proj.mean().item()), 1e-5),
+        float(col_proj.amax().item()) / max(float(col_proj.mean().item()), 1e-5),
+    )
+    # Local radial-ring FFT peak SNR (immune to 1/f^2 low-frequency slope!) for chevron/parquet lattices below K-carrier lock
+    ring_fft_snr = 0.0
+    if not active_k:
+        w1 = torch.hann_window(512, periodic=True, device=t.device, dtype=torch.float32)
+        yn = ((t[0, 0] - t[0, 0].mean()) / (t[0, 0].std() + 1e-4)) * torch.outer(w1, w1)
+        pw = torch.fft.fftshift(torch.fft.fft2(yn)).abs().pow(2)
+        yy, xx = torch.meshgrid(torch.arange(-48, 49, device=t.device), torch.arange(-48, 49, device=t.device), indexing="ij")
+        rr = torch.sqrt((xx * xx + yy * yy).float())
+        sub_p = pw[256 - 48:256 + 49, 256 - 48:256 + 49]
+        for r_bin in range(5, 42, 3):
+            m_ring = (rr >= float(r_bin)) & (rr < float(r_bin + 3))
+            vals = sub_p[m_ring]
+            if vals.numel() > 8:
+                med_r = float(torch.quantile(vals, 0.50).item()) + 1e-9
+                ring_fft_snr = max(ring_fft_snr, float(vals.amax().item()) / med_r)
+
+    reasons = []
+    if has_2d_lattice:
+        reasons.append(f"regular 2D periodic lattice (K={len(active_k)} harmonics: {active_k})")
+    elif len(active_k) >= 1:
+        reasons.append(f"regular 1D periodic structure (K={len(active_k)} harmonics: {active_k})")
+    elif ring_fft_snr >= 28.0:
+        reasons.append(f"periodic parquet/geometric motif (radial-ring 2D-FFT SNR={ring_fft_snr:.1f})")
+    if grad_sparsity >= 5.6:
+        reasons.append(f"sparse sharp geometric edges/veins (gradient tail/mean={grad_sparsity:.2f})")
+    elif axis_line_ratio >= 3.05:
+        reasons.append(f"rectilinear slab/plank seam lines (axis gradient peak/mean={axis_line_ratio:.2f})")
+
+    if not reasons:
+        return ""
+    return (
+        f"'{mid}' exhibits {' + '.join(reasons)}: 5 KiB Tier-1 stochastic synthesis may blur intricate motifs, "
+        f"sharp joints, or long-range veins. Consider Tier 2 Blueprint (<=160 KiB) or Tier 3 NTC (<=1.5 MiB) via tools/s6k-train-ntc.py."
+    )
+
+
 def stratified_quadrant_crops(tensor_1chw: torch.Tensor, crop_sz: int, rng: random.Random):
     """Extracts 4 golden-ratio coprime crops (B=4, C, crop_sz, crop_sz): incommensurable with ALL lattice periods k=1..64!"""
     _, _, H, W = tensor_1chw.shape
@@ -1843,6 +1914,9 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
     }
 
     harmonics = detect_multi_harmonic_lattice(ref_pyr[512], meta_info["slots"])
+    tier1_warning = assess_tier1_suitability(ref_pyr[512], harmonics, meta_info, mat_meta)
+    if tier1_warning:
+        print(f"[WARN][Tier-1 Suitability] {tier1_warning}", file=sys.stderr, flush=True)
     spectral_ns = compute_closed_form_noise_scale(ref_pyr, full_std, num_levels=8)
 
     level_steps = [10, 8, 6, 6, 6, 4, 4, 4]
@@ -2197,6 +2271,7 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
     exported["mode"] = mode
     exported["usedMetaPrior"] = used_prior
     exported["finalLoss"] = float(loss.item())
+    exported["tier1SuitabilityWarning"] = tier1_warning
     train_sec = time.perf_counter() - t0
 
     raw_path = None
@@ -2333,6 +2408,7 @@ def main():
             "encodeSec": exp["encodeSec"],
             "finalLoss": exp["finalLoss"],
             "usedMetaPrior": exp["usedMetaPrior"],
+            "tier1SuitabilityWarning": exp.get("tier1SuitabilityWarning", ""),
         })
 
     if args.report_json:

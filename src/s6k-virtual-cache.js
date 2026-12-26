@@ -6,6 +6,7 @@
 //   - 64-byte atomic GPU feedback buffer + frame-budgeted async LRU (max 1 quadrant/frame)
 
 import { QUAD_CORE, VIRTUAL_APRON } from './s6k-schema.js';
+import { validateBakeSize } from './s6k-baker.js';
 
 export class S6kVirtualTileCache {
   constructor(baker, {
@@ -15,6 +16,9 @@ export class S6kVirtualTileCache {
     virtualSize = 4096,
     bc5Normals = false,
   } = {}) {
+    baker._assertNotLost?.();
+    validateBakeSize(baker.device, coarseSize, { min: 64, max: 4096, label: 'coarseSize' });
+    validateBakeSize(baker.device, virtualSize, { min: 1024, max: 4096, label: 'virtualSize' });
     this.baker = baker;
     this.device = baker.device;
     this.ledger = baker.ledger;
@@ -34,10 +38,12 @@ export class S6kVirtualTileCache {
     this.frameIndex = 0;
 
     const useBC = baker.supportsBC;
-    const fmt0 = useBC ? 'bc7-rgba-unorm' : 'rgba8unorm';
-    const fmt1 = useBC ? (bc5Normals ? 'bc5-rg-unorm' : 'bc7-rgba-unorm') : 'rgba8unorm';
+    const useASTC = !useBC && Boolean(baker.supportsASTC);
+    const isCompressed = useBC || useASTC;
+    const fmt0 = useBC ? 'bc7-rgba-unorm' : (useASTC ? 'astc-4x4-unorm' : 'rgba8unorm');
+    const fmt1 = useBC ? (bc5Normals ? 'bc5-rg-unorm' : 'bc7-rgba-unorm') : (useASTC ? 'astc-4x4-unorm' : 'rgba8unorm');
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC
-      | (useBC ? 0 : GPUTextureUsage.STORAGE_BINDING);
+      | (isCompressed ? 0 : GPUTextureUsage.STORAGE_BINDING);
     const mkTex = (desc, cat) => this.ledger ? this.ledger.createTexture(desc, cat) : this.device.createTexture(desc);
     const mkBuf = (desc, cat) => this.ledger ? this.ledger.createBuffer(desc, cat) : this.device.createBuffer(desc);
 
@@ -71,15 +77,16 @@ export class S6kVirtualTileCache {
     }, 'vcache-meta');
   }
 
-  // Register material and immediately populate its pinned 512^2 Tier-0 coarse BC7 layer
+  // Register material and immediately populate its pinned 512^2 Tier-0 coarse BC7/ASTC layer
   async registerMaterial(matId, presetInput) {
+    this.baker._assertNotLost?.();
     if (matId < 0 || matId >= this.maxMaterials) throw new Error(`matId ${matId} out of range`);
     this.presets[matId] = presetInput;
     this.materialCount = Math.max(this.materialCount, matId + 1);
     const res = await this.baker.bakeMaterial(presetInput, {
       size: this.coarseSize,
       mode: 'monolithic',
-      format: this.bc5Normals ? 'bc7+bc5' : 'bc7',
+      format: this.bc5Normals ? 'bc7+bc5' : 'auto',
       generateMips: true,
       targetTex0: this.coarseTex0,
       targetTex1: this.coarseTex1,
@@ -103,6 +110,7 @@ export class S6kVirtualTileCache {
 
   // Request one quadrant (matId, qx, qy) into the 1032^2 aproned BC7 pool (LRU-managed)
   async ensureQuadrant(matId, qx, qy) {
+    this.baker._assertNotLost?.();
     this.frameIndex++;
     const key = matId * 16 + qy * 4 + qx;
     const hitSlot = this.pageToSlot.get(key);
@@ -134,12 +142,13 @@ export class S6kVirtualTileCache {
 
   // Poll 64-byte atomic feedback buffer and stream up to maxTilesPerFrame missing quadrants
   async serviceFeedback({ maxTilesPerFrame = 1 } = {}) {
+    this.baker._assertNotLost?.();
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.feedbackGpuBuf, 0, this.feedbackReadBuf, 0, this.feedbackBytes);
     enc.clearBuffer(this.feedbackGpuBuf, 0, this.feedbackBytes);
     this.device.queue.submit([enc.finish()]);
 
-    await this.feedbackReadBuf.mapAsync(GPUMapMode.READ, 0, this.feedbackBytes);
+    await this.baker._raceLost(this.feedbackReadBuf.mapAsync(GPUMapMode.READ, 0, this.feedbackBytes));
     const words = new Uint32Array(this.feedbackReadBuf.getMappedRange(0, this.feedbackBytes).slice(0));
     this.feedbackReadBuf.unmap();
 

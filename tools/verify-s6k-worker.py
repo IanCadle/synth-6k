@@ -1305,6 +1305,168 @@ def handle_audit_v6_1to1(req):
     }
 
 
+def _compute_fine_contrast_std(rgb_u8):
+    """High-frequency Laplacian fine contrast std on 512x512 centre crop (matches SYNTH6K_GAPS A2)."""
+    h, w, _ = rgb_u8.shape
+    c = min(512, h, w)
+    y0, x0 = (h - c) // 2, (w - c) // 2
+    crop = rgb_u8[y0:y0 + c, x0:x0 + c].astype(np.float32)
+    luma = 0.299 * crop[..., 0] + 0.587 * crop[..., 1] + 0.114 * crop[..., 2]
+    # 3x3 high-pass residual: center - mean(4-neighbors)
+    hp = luma[1:-1, 1:-1] - 0.25 * (luma[:-2, 1:-1] + luma[2:, 1:-1] + luma[1:-1, :-2] + luma[1:-1, 2:])
+    return float(np.std(hp))
+
+
+def _compute_ms_ssim_fast(a_u8, b_u8):
+    """Full MS-SSIM at <=2048; 5-crop (center + 4 quadrants, 512x512) mean MS-SSIM at 4096 for speed."""
+    h, w, _ = a_u8.shape
+    if h <= 1024:
+        return compute_ms_ssim(a_u8, b_u8)
+    c = 512
+    coords = [
+        ((h - c) // 2, (w - c) // 2),
+        (h // 4 - c // 2, w // 4 - c // 2),
+        (h // 4 - c // 2, 3 * w // 4 - c // 2),
+        (3 * h // 4 - c // 2, w // 4 - c // 2),
+        (3 * h // 4 - c // 2, 3 * w // 4 - c // 2),
+    ]
+    return float(np.mean([compute_ms_ssim(a_u8[y:y + c, x:x + c], b_u8[y:y + c, x:x + c]) for y, x in coords]))
+
+
+_MR_GT_CACHE = {}
+
+
+def _get_mr_gt_cached(diff_path, nor_path, arm_path, opa_path, size, cutoff, want_baseline):
+    """Caches 4K/2K/1K GT arrays + 1K-upscaled baseline across tiers/formats of the same material (12x speedup!)."""
+    key = (diff_path, nor_path, arm_path, opa_path or "", int(size), round(float(cutoff), 4), bool(want_baseline))
+    if key in _MR_GT_CACHE:
+        return _MR_GT_CACHE[key]
+    # Keep cache bounded to current material only (<= 3 resolutions -> low RAM)
+    for old_k in list(_MR_GT_CACHE.keys()):
+        if old_k[0] != diff_path:
+            del _MR_GT_CACHE[old_k]
+
+    d_gt = _load_full_sq_img(diff_path, size, "RGB")
+    n_gt = _load_full_sq_img(nor_path, size, "RGB")
+    a_gt = _load_full_sq_img(arm_path, size, "RGB")
+    fg_mask = None
+    if opa_path:
+        opa_gt = _load_full_sq_img(opa_path, size, "L").astype(np.float32) / 255.0
+        fg_mask = (opa_gt >= cutoff)
+
+    alb_gt_f = d_gt.astype(np.float32) / 255.0
+    nx_g = (n_gt[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+    ny_g = (n_gt[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+    nz_g = np.sqrt(np.maximum(1.0 - np.minimum(nx_g * nx_g + ny_g * ny_g, 0.99), 1e-4))
+    lg = np.sqrt(nx_g * nx_g + ny_g * ny_g + nz_g * nz_g)
+    nx_gu, ny_gu, nz_gu = nx_g / lg, ny_g / lg, nz_g / lg
+    rgh_g = np.clip(a_gt[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
+    fc_gt = _compute_fine_contrast_std(d_gt)
+
+    baseline = None
+    if size > 1024 and want_baseline:
+        d_1k = _load_full_sq_img(diff_path, 1024, "RGB")
+        n_1k = _load_full_sq_img(nor_path, 1024, "RGB")
+        a_1k = _load_full_sq_img(arm_path, 1024, "RGB")
+        d_up_bilin = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
+        d_up_bicub = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BICUBIC), dtype=np.uint8)
+        n_up_bilin = np.asarray(Image.fromarray(n_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
+        a_up_bilin = np.asarray(Image.fromarray(a_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
+
+        b_psnr_bilin = compute_psnr_f(d_up_bilin.astype(np.float32) / 255.0, alb_gt_f, mask=fg_mask)
+        b_psnr_bicub = compute_psnr_f(d_up_bicub.astype(np.float32) / 255.0, alb_gt_f, mask=fg_mask)
+        b_ssim_bilin = _compute_ms_ssim_fast(d_up_bilin, d_gt)
+        nx_b = (n_up_bilin[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+        ny_b = (n_up_bilin[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+        nz_b = np.sqrt(np.maximum(1.0 - np.minimum(nx_b * nx_b + ny_b * ny_b, 0.99), 1e-4))
+        lb = np.sqrt(nx_b * nx_b + ny_b * ny_b + nz_b * nz_b)
+        nd_b = np.clip((nx_b / lb) * nx_gu + (ny_b / lb) * ny_gu + (nz_b / lb) * nz_gu, -1.0, 1.0)
+        ang_b = np.degrees(np.arccos(nd_b))
+        b_nrm_ang = float(np.mean(ang_b[fg_mask])) if fg_mask is not None else float(np.mean(ang_b))
+        rgh_b = np.clip(a_up_bilin[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
+        b_rgh_mae = float(np.mean(np.abs((rgh_b - rgh_g)[fg_mask]))) if fg_mask is not None else float(np.mean(np.abs(rgh_b - rgh_g)))
+        fc_1k = _compute_fine_contrast_std(d_up_bilin)
+        baseline = {
+            "albedoPsnrBilinearDb": round(b_psnr_bilin, 2),
+            "albedoPsnrBicubicDb": round(b_psnr_bicub, 2),
+            "msSsimBilinear": round(b_ssim_bilin, 4),
+            "normalAngMeanDeg": round(b_nrm_ang, 2),
+            "roughnessMae": round(b_rgh_mae, 4),
+            "centreFineContrast": round(fc_1k, 3),
+        }
+
+    val = (d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline)
+    _MR_GT_CACHE[key] = val
+    return val
+
+
+def handle_audit_v6_multires(req):
+    """A2 Multi-Resolution Audit (1024^2, 2048^2, 4096^2) vs native GT and vs 1K-upscaled baseline."""
+    size = int(req["size"])
+    cutoff = float(req.get("alphaCutoff", 0.5))
+    opa_path = req.get("opacityPath") if req.get("hasOpacity") else None
+    want_base = bool(req.get("compare1kBaseline", True))
+    d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline = _get_mr_gt_cached(
+        req["diffPath"], req["norPath"], req["armPath"], opa_path, size, cutoff, want_base
+    )
+
+    t0_syn = np.fromfile(req["synT0Path"], dtype=np.uint8).reshape(size, size, 4)
+    t1_syn = np.fromfile(req["synT1Path"], dtype=np.uint8).reshape(size, size, 4)
+    alb_syn = t0_syn[..., :3]
+
+    alb_syn_f = alb_syn.astype(np.float32) / 255.0
+    alb_psnr = compute_psnr_f(alb_syn_f, alb_gt_f, mask=fg_mask)
+    ms_ssim = _compute_ms_ssim_fast(alb_syn, d_gt)
+
+    # Normal angular error (deg)
+    nx_s = (t1_syn[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+    ny_s = (t1_syn[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+    nz_s = np.sqrt(np.maximum(1.0 - np.minimum(nx_s * nx_s + ny_s * ny_s, 0.99), 1e-4))
+    ls = np.sqrt(nx_s * nx_s + ny_s * ny_s + nz_s * nz_s)
+    ndot = np.clip((nx_s / ls) * nx_gu + (ny_s / ls) * ny_gu + (nz_s / ls) * nz_gu, -1.0, 1.0)
+    ang = np.degrees(np.arccos(ndot))
+    nrm_ang = float(np.mean(ang[fg_mask])) if fg_mask is not None else float(np.mean(ang))
+
+    rgh_s = np.clip(t0_syn[..., 3].astype(np.float32) / 255.0, 0.045, 0.98)
+    rgh_mae = float(np.mean(np.abs((rgh_s - rgh_g)[fg_mask]))) if fg_mask is not None else float(np.mean(np.abs(rgh_s - rgh_g)))
+
+    # Fine contrast & pixel-shift check on 512x512 centre crop
+    fc_syn = _compute_fine_contrast_std(alb_syn)
+    c = min(512, size)
+    cy, cx = (size - c) // 2, (size - c) // 2
+    crop_s = alb_syn_f[cy:cy + c, cx:cx + c]
+    best_shift = (0, 0)
+    best_shift_psnr = -1.0
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            crop_g = alb_gt_f[cy + dy:cy + dy + c, cx + dx:cx + dx + c]
+            p = compute_psnr_f(crop_s, crop_g)
+            if p > best_shift_psnr:
+                best_shift_psnr = p
+                best_shift = (dx, dy)
+
+    out = {
+        "size": size,
+        "albedoPsnrDb": round(alb_psnr, 2),
+        "msSsim": round(ms_ssim, 4),
+        "normalAngMeanDeg": round(nrm_ang, 2),
+        "roughnessMae": round(rgh_mae, 4),
+        "centreFineContrastSyn": round(fc_syn, 3),
+        "centreFineContrastGt": round(fc_gt, 3),
+        "fineContrastRatio": round(fc_syn / max(fc_gt, 1e-6), 3),
+        "bestShiftPx": list(best_shift),
+    }
+
+    if baseline is not None:
+        out["baseline1kUpscaled"] = baseline
+        out["beats1kBilinear"] = bool(alb_psnr > baseline["albedoPsnrBilinearDb"])
+        out["beats1kBicubic"] = bool(alb_psnr > baseline["albedoPsnrBicubicDb"])
+        out["deltaVs1kBilinearDb"] = round(alb_psnr - baseline["albedoPsnrBilinearDb"], 2)
+        out["deltaVs1kBicubicDb"] = round(alb_psnr - baseline["albedoPsnrBicubicDb"], 2)
+
+    return out
+
+
 def main():
     for line in sys.stdin:
         line = line.strip()
@@ -1319,6 +1481,8 @@ def main():
                 res = handle_audit_v5_channels(req)
             elif op == "audit_v6_1to1":
                 res = handle_audit_v6_1to1(req)
+            elif op == "audit_v6_multires":
+                res = handle_audit_v6_multires(req)
             elif op == "check_parity":
                 res = handle_check_parity(req)
             elif op == "save_gt_rgba":

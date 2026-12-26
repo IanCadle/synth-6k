@@ -1,0 +1,2427 @@
+{
+  "timestamp": "2026-12-26T02:59:12.745Z",
+  "size": 1024,
+  "supportsBC": true,
+  "vggDevice": "cuda",
+  "tools": {
+    "synth6k": "Synth-6K v6.0 (pure-JS rANS32 decode + Dawn WebGPU RTX 3060 direct BC7 bake, all 11 mips)",
+    "avif": "Pillow 13.0.0 native libavif (libaom-av1 speed=6 encode, libdav1d CPU decode; scored raw RGBA8 & GPU-encoded BC7)",
+    "ktx2": "Basis Universal v1.16.4 (basisu -ktx2 -mipmap, Zstd lvl 9) + three@0.174.0 basis_transcoder.wasm in-memory -> all 11 mips BC7 GPU upload"
+  },
+  "methodologyNotes": [
+    "All 11 materials evaluated at 1024x1024 against exact ground truth (identical metric functions to tools/verify-s6k-v6.mjs).",
+    "AVIF and KTX2 encode standard glTF 2.0 multi-map sets (BaseColor [RGBA if opacity], Normal, ARM, + optional Emissive/Anisotropy = 3-4 maps). Height/displacement is NOT charged to AVIF/KTX2.",
+    "Phase 2 Dawn WebGPU timings run completely before Phase 3 PyTorch CUDA scoring so there is zero Vulkan<->CUDA WDDM context-switch interference.",
+    "Both standard glTF VRAM (mapCount textures) and packed-layout VRAM (Synth-6K 2-3 textures) are recorded."
+  ],
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 212567572,
+    "steadyMiB": 0,
+    "peakMiB": 202.72,
+    "activeHandles": 0,
+    "allocCount": 774,
+    "destroyCount": 774,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    }
+  },
+  "materials": [
+    {
+      "id": "ornate_mosaic",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5290,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 2.52,
+          "gpuWorkMs": 51.54,
+          "totalTimeToGpuMs": 54.06,
+          "bc7Metrics": {
+            "albedoPsnrDb": 7.31,
+            "normalAngMeanDeg": 5.56,
+            "roughnessMae": 0.0637,
+            "msSsim": 0.0914,
+            "vggLpips": 0.6707,
+            "deltaEMean": 28.1
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 133498,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 16.49,
+          "gpuWorkMs": 33.81,
+          "totalTimeToGpuMs": 50.3,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.28,
+            "normalAngMeanDeg": 1.67,
+            "roughnessMae": 0.0091,
+            "msSsim": 0.9936,
+            "vggLpips": 0.0156,
+            "deltaEMean": 2.09
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 500424,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 32.6,
+          "gpuWorkMs": 25.24,
+          "totalTimeToGpuMs": 57.84,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.34,
+            "normalAngMeanDeg": 1.21,
+            "roughnessMae": 0.0088,
+            "msSsim": 0.9981,
+            "vggLpips": 0.0025,
+            "deltaEMean": 1.28
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 31,
+          "totalBytes": 130002,
+          "mapCount": 3,
+          "cpuDecodeMs": 83.61,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 105.91,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 16.06,
+          "totalTimeToGpuMs": 99.67,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 25.75,
+            "normalAngMeanDeg": 3.07,
+            "roughnessMae": 0.0118,
+            "msSsim": 0.9836,
+            "vggLpips": 0.0159,
+            "deltaEMean": 2.74
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.99,
+            "normalAngMeanDeg": 3.09,
+            "roughnessMae": 0.0147,
+            "msSsim": 0.9838,
+            "vggLpips": 0.0165,
+            "deltaEMean": 2.73
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 82,
+          "totalBytes": 493887,
+          "mapCount": 3,
+          "cpuDecodeMs": 104.07,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 114.53,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 14.62,
+          "totalTimeToGpuMs": 118.69,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 30.84,
+            "normalAngMeanDeg": 2.51,
+            "roughnessMae": 0.0062,
+            "msSsim": 0.9945,
+            "vggLpips": 0.0018,
+            "deltaEMean": 1.27
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.31,
+            "normalAngMeanDeg": 2.53,
+            "roughnessMae": 0.0101,
+            "msSsim": 0.9934,
+            "vggLpips": 0.003,
+            "deltaEMean": 1.34
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 476739,
+          "mapCount": 3,
+          "cpuDecodeMs": 129.12,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 142.85,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 23.79,
+          "totalTimeToGpuMs": 152.91,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 30.81,
+            "normalAngMeanDeg": 2.52,
+            "roughnessMae": 0.0062,
+            "msSsim": 0.9945,
+            "vggLpips": 0.0018,
+            "deltaEMean": 1.28
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.28,
+            "normalAngMeanDeg": 2.54,
+            "roughnessMae": 0.0101,
+            "msSsim": 0.9934,
+            "vggLpips": 0.003,
+            "deltaEMean": 1.35
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 217708,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 40.6,
+          "transcodeCliMs": 167.06,
+          "gpuUploadMs": 3.83,
+          "totalTimeToGpuMs": 44.43,
+          "bc7Metrics": {
+            "albedoPsnrDb": 22.84,
+            "normalAngMeanDeg": 3.27,
+            "roughnessMae": 0.0209,
+            "msSsim": 0.978,
+            "vggLpips": 0.0168,
+            "deltaEMean": 3.29
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 307587,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 40.22,
+          "transcodeCliMs": 143.6,
+          "gpuUploadMs": 4.04,
+          "totalTimeToGpuMs": 44.26,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.24,
+            "normalAngMeanDeg": 3.2,
+            "roughnessMae": 0.0198,
+            "msSsim": 0.9894,
+            "vggLpips": 0.0059,
+            "deltaEMean": 1.89
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 1217376,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 172.81,
+          "transcodeCliMs": 157.5,
+          "gpuUploadMs": 1.86,
+          "totalTimeToGpuMs": 174.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.15,
+            "normalAngMeanDeg": 0.93,
+            "roughnessMae": 0.003,
+            "msSsim": 0.9994,
+            "vggLpips": 0.0009,
+            "deltaEMean": 0.54
+          }
+        }
+      }
+    },
+    {
+      "id": "tartan_plaid",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5303,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.1,
+          "gpuWorkMs": 138.38,
+          "totalTimeToGpuMs": 139.48,
+          "bc7Metrics": {
+            "albedoPsnrDb": 10.04,
+            "normalAngMeanDeg": 16.43,
+            "roughnessMae": 0.0447,
+            "msSsim": 0.1782,
+            "vggLpips": 0.5717,
+            "deltaEMean": 17.86
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 146339,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 15.01,
+          "gpuWorkMs": 69.23,
+          "totalTimeToGpuMs": 84.24,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.61,
+            "normalAngMeanDeg": 7.69,
+            "roughnessMae": 0.0268,
+            "msSsim": 0.9584,
+            "vggLpips": 0.0505,
+            "deltaEMean": 2.09
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 842842,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 43.31,
+          "gpuWorkMs": 41.65,
+          "totalTimeToGpuMs": 84.96,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.22,
+            "normalAngMeanDeg": 4.77,
+            "roughnessMae": 0.0174,
+            "msSsim": 0.9791,
+            "vggLpips": 0.0217,
+            "deltaEMean": 1.48
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 41,
+          "totalBytes": 135129,
+          "mapCount": 3,
+          "cpuDecodeMs": 61.42,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 80.07,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 38.58,
+          "totalTimeToGpuMs": 100,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 27.32,
+            "normalAngMeanDeg": 6.39,
+            "roughnessMae": 0.0193,
+            "msSsim": 0.9186,
+            "vggLpips": 0.0424,
+            "deltaEMean": 2.92
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.17,
+            "normalAngMeanDeg": 6.42,
+            "roughnessMae": 0.0232,
+            "msSsim": 0.9156,
+            "vggLpips": 0.0428,
+            "deltaEMean": 2.97
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 83,
+          "totalBytes": 824759,
+          "mapCount": 3,
+          "cpuDecodeMs": 72.55,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 94.07,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 33.48,
+          "totalTimeToGpuMs": 106.03,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 31.78,
+            "normalAngMeanDeg": 4.5,
+            "roughnessMae": 0.009,
+            "msSsim": 0.968,
+            "vggLpips": 0.0039,
+            "deltaEMean": 1.53
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.98,
+            "normalAngMeanDeg": 4.64,
+            "roughnessMae": 0.018,
+            "msSsim": 0.9583,
+            "vggLpips": 0.0074,
+            "deltaEMean": 1.75
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 762032,
+          "mapCount": 3,
+          "cpuDecodeMs": 77.38,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 92.85,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 36.15,
+          "totalTimeToGpuMs": 113.53,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 31.64,
+            "normalAngMeanDeg": 4.54,
+            "roughnessMae": 0.0095,
+            "msSsim": 0.9669,
+            "vggLpips": 0.0045,
+            "deltaEMean": 1.57
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.88,
+            "normalAngMeanDeg": 4.67,
+            "roughnessMae": 0.0181,
+            "msSsim": 0.9577,
+            "vggLpips": 0.0079,
+            "deltaEMean": 1.79
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 316801,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 36.89,
+          "transcodeCliMs": 127.98,
+          "gpuUploadMs": 4.57,
+          "totalTimeToGpuMs": 41.46,
+          "bc7Metrics": {
+            "albedoPsnrDb": 24.53,
+            "normalAngMeanDeg": 5.61,
+            "roughnessMae": 0.0227,
+            "msSsim": 0.895,
+            "vggLpips": 0.041,
+            "deltaEMean": 3.12
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 516772,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 39.93,
+          "transcodeCliMs": 126.39,
+          "gpuUploadMs": 1.98,
+          "totalTimeToGpuMs": 41.91,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.72,
+            "normalAngMeanDeg": 5.37,
+            "roughnessMae": 0.0187,
+            "msSsim": 0.9123,
+            "vggLpips": 0.0263,
+            "deltaEMean": 2.7
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 2404387,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 233.25,
+          "transcodeCliMs": 329.38,
+          "gpuUploadMs": 2.92,
+          "totalTimeToGpuMs": 236.17,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.68,
+            "normalAngMeanDeg": 4.34,
+            "roughnessMae": 0.0109,
+            "msSsim": 0.9922,
+            "vggLpips": 0.0056,
+            "deltaEMean": 1.08
+          }
+        }
+      }
+    },
+    {
+      "id": "chainlink_fence",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5252,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 2.42,
+          "gpuWorkMs": 51.91,
+          "totalTimeToGpuMs": 54.33,
+          "bc7Metrics": {
+            "albedoPsnrDb": 21.53,
+            "normalAngMeanDeg": 50.13,
+            "roughnessMae": 0.1208,
+            "msSsim": 0.3586,
+            "vggLpips": 0.5953,
+            "deltaEMean": 5.54
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 95262,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 11.48,
+          "gpuWorkMs": 37.51,
+          "totalTimeToGpuMs": 48.99,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.45,
+            "normalAngMeanDeg": 5.78,
+            "roughnessMae": 0.0376,
+            "msSsim": 0.9148,
+            "vggLpips": 0.22,
+            "deltaEMean": 1.88
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 404607,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 28.09,
+          "gpuWorkMs": 26.19,
+          "totalTimeToGpuMs": 54.28,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.4,
+            "normalAngMeanDeg": 3.96,
+            "roughnessMae": 0.0281,
+            "msSsim": 0.9641,
+            "vggLpips": 0.0967,
+            "deltaEMean": 1.52
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 33,
+          "totalBytes": 93297,
+          "mapCount": 3,
+          "cpuDecodeMs": 170.07,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 183.35,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 19.53,
+          "totalTimeToGpuMs": 189.6,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 32.64,
+            "normalAngMeanDeg": 8.11,
+            "roughnessMae": 0.0317,
+            "msSsim": 0.9539,
+            "vggLpips": 0.1229,
+            "deltaEMean": 1.52
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.24,
+            "normalAngMeanDeg": 8.44,
+            "roughnessMae": 0.0334,
+            "msSsim": 0.9514,
+            "vggLpips": 0.1208,
+            "deltaEMean": 1.59
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 70,
+          "totalBytes": 392202,
+          "mapCount": 3,
+          "cpuDecodeMs": 129.39,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 141.55,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 29.25,
+          "totalTimeToGpuMs": 158.64,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.32,
+            "normalAngMeanDeg": 5.04,
+            "roughnessMae": 0.0159,
+            "msSsim": 0.9924,
+            "vggLpips": 0.0199,
+            "deltaEMean": 0.82
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.91,
+            "normalAngMeanDeg": 5.67,
+            "roughnessMae": 0.0235,
+            "msSsim": 0.9875,
+            "vggLpips": 0.0314,
+            "deltaEMean": 1.06
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 529898,
+          "mapCount": 3,
+          "cpuDecodeMs": 113.94,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 159.22,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 39.06,
+          "totalTimeToGpuMs": 153,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 40.29,
+            "normalAngMeanDeg": 4.75,
+            "roughnessMae": 0.0141,
+            "msSsim": 0.9954,
+            "vggLpips": 0.0126,
+            "deltaEMean": 0.66
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.67,
+            "normalAngMeanDeg": 5.46,
+            "roughnessMae": 0.0229,
+            "msSsim": 0.9902,
+            "vggLpips": 0.0249,
+            "deltaEMean": 0.96
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 356949,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 51.02,
+          "transcodeCliMs": 218.87,
+          "gpuUploadMs": 3.75,
+          "totalTimeToGpuMs": 54.77,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.38,
+            "normalAngMeanDeg": 12.91,
+            "roughnessMae": 0.0311,
+            "msSsim": 0.9586,
+            "vggLpips": 0.0914,
+            "deltaEMean": 1.61
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 564737,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 54.38,
+          "transcodeCliMs": 227.84,
+          "gpuUploadMs": 5.97,
+          "totalTimeToGpuMs": 60.35,
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.56,
+            "normalAngMeanDeg": 12.57,
+            "roughnessMae": 0.0257,
+            "msSsim": 0.9729,
+            "vggLpips": 0.0607,
+            "deltaEMean": 1.3
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 2095912,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 195.73,
+          "transcodeCliMs": 280.94,
+          "gpuUploadMs": 3.16,
+          "totalTimeToGpuMs": 198.89,
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.74,
+            "normalAngMeanDeg": 3.38,
+            "roughnessMae": 0.0193,
+            "msSsim": 0.991,
+            "vggLpips": 0.0209,
+            "deltaEMean": 0.78
+          }
+        }
+      }
+    },
+    {
+      "id": "molten_lava",
+      "mapCount": 4,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5314,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.75,
+          "gpuWorkMs": 67.02,
+          "totalTimeToGpuMs": 68.77,
+          "bc7Metrics": {
+            "albedoPsnrDb": 20.13,
+            "normalAngMeanDeg": 29.01,
+            "roughnessMae": 0.0179,
+            "msSsim": 0.3875,
+            "vggLpips": 0.6204,
+            "deltaEMean": 6.61
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 129206,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 27.24,
+          "gpuWorkMs": 39.16,
+          "totalTimeToGpuMs": 66.4,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.69,
+            "normalAngMeanDeg": 9.57,
+            "roughnessMae": 0.0061,
+            "msSsim": 0.8782,
+            "vggLpips": 0.1758,
+            "deltaEMean": 2.74
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1213245,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 69.69,
+          "gpuWorkMs": 49.41,
+          "totalTimeToGpuMs": 119.1,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.14,
+            "normalAngMeanDeg": 5.62,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9685,
+            "vggLpips": 0.0337,
+            "deltaEMean": 1.71
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 31,
+          "totalBytes": 125412,
+          "mapCount": 4,
+          "cpuDecodeMs": 76.89,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 85.33,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 22.32,
+          "totalTimeToGpuMs": 99.21,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 28.12,
+            "normalAngMeanDeg": 10.57,
+            "roughnessMae": 0.0082,
+            "msSsim": 0.8764,
+            "vggLpips": 0.1597,
+            "deltaEMean": 2.87
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.18,
+            "normalAngMeanDeg": 10.61,
+            "roughnessMae": 0.0084,
+            "msSsim": 0.8751,
+            "vggLpips": 0.1595,
+            "deltaEMean": 2.86
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 86,
+          "totalBytes": 1193374,
+          "mapCount": 4,
+          "cpuDecodeMs": 105.95,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 121.44,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 42.12,
+          "totalTimeToGpuMs": 148.07,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 33.62,
+            "normalAngMeanDeg": 6.23,
+            "roughnessMae": 0.0035,
+            "msSsim": 0.982,
+            "vggLpips": 0.0072,
+            "deltaEMean": 1.2
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.54,
+            "normalAngMeanDeg": 6.71,
+            "roughnessMae": 0.0046,
+            "msSsim": 0.9748,
+            "vggLpips": 0.0114,
+            "deltaEMean": 1.27
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 1009374,
+          "mapCount": 4,
+          "cpuDecodeMs": 160.18,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 176.9,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 17.08,
+          "totalTimeToGpuMs": 177.26,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 33.25,
+            "normalAngMeanDeg": 6.42,
+            "roughnessMae": 0.0038,
+            "msSsim": 0.9796,
+            "vggLpips": 0.0095,
+            "deltaEMean": 1.32
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.22,
+            "normalAngMeanDeg": 6.87,
+            "roughnessMae": 0.0047,
+            "msSsim": 0.9728,
+            "vggLpips": 0.0135,
+            "deltaEMean": 1.37
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 434143,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 50.67,
+          "transcodeCliMs": 171.9,
+          "gpuUploadMs": 4.13,
+          "totalTimeToGpuMs": 54.8,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.04,
+            "normalAngMeanDeg": 11.08,
+            "roughnessMae": 0.0088,
+            "msSsim": 0.8874,
+            "vggLpips": 0.109,
+            "deltaEMean": 2.96
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 695867,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 79.62,
+          "transcodeCliMs": 142.88,
+          "gpuUploadMs": 3.03,
+          "totalTimeToGpuMs": 82.65,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.01,
+            "normalAngMeanDeg": 10.36,
+            "roughnessMae": 0.008,
+            "msSsim": 0.9117,
+            "vggLpips": 0.0625,
+            "deltaEMean": 2.59
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 3548315,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 289.73,
+          "transcodeCliMs": 213.45,
+          "gpuUploadMs": 13.29,
+          "totalTimeToGpuMs": 303.02,
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.88,
+            "normalAngMeanDeg": 3.77,
+            "roughnessMae": 0.0042,
+            "msSsim": 0.9917,
+            "vggLpips": 0.0081,
+            "deltaEMean": 0.87
+          }
+        }
+      }
+    },
+    {
+      "id": "brushed_steel",
+      "mapCount": 4,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5291,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.47,
+          "gpuWorkMs": 68.04,
+          "totalTimeToGpuMs": 69.51,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.56,
+            "normalAngMeanDeg": 2.76,
+            "roughnessMae": 0.0469,
+            "msSsim": 0.7825,
+            "vggLpips": 0.3043,
+            "deltaEMean": 1.99
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 102972,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 9.27,
+          "gpuWorkMs": 44.72,
+          "totalTimeToGpuMs": 53.99,
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.67,
+            "normalAngMeanDeg": 1.19,
+            "roughnessMae": 0.0161,
+            "msSsim": 0.9843,
+            "vggLpips": 0.0413,
+            "deltaEMean": 0.71
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 382639,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 27.15,
+          "gpuWorkMs": 23.76,
+          "totalTimeToGpuMs": 50.91,
+          "bc7Metrics": {
+            "albedoPsnrDb": 46.96,
+            "normalAngMeanDeg": 0.84,
+            "roughnessMae": 0.0075,
+            "msSsim": 0.9969,
+            "vggLpips": 0.0078,
+            "deltaEMean": 0.32
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 61,
+          "totalBytes": 101810,
+          "mapCount": 4,
+          "cpuDecodeMs": 92.06,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 99.12,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 21.22,
+          "totalTimeToGpuMs": 113.28,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 44.09,
+            "normalAngMeanDeg": 1.53,
+            "roughnessMae": 0.011,
+            "msSsim": 0.9938,
+            "vggLpips": 0.0214,
+            "deltaEMean": 0.46
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.97,
+            "normalAngMeanDeg": 1.57,
+            "roughnessMae": 0.0109,
+            "msSsim": 0.9932,
+            "vggLpips": 0.021,
+            "deltaEMean": 0.47
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 93,
+          "totalBytes": 363844,
+          "mapCount": 4,
+          "cpuDecodeMs": 133.07,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 146.81,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 12.33,
+          "totalTimeToGpuMs": 145.4,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 47.5,
+            "normalAngMeanDeg": 1.37,
+            "roughnessMae": 0.0084,
+            "msSsim": 0.998,
+            "vggLpips": 0.0085,
+            "deltaEMean": 0.31
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 46.73,
+            "normalAngMeanDeg": 1.41,
+            "roughnessMae": 0.0082,
+            "msSsim": 0.9971,
+            "vggLpips": 0.0111,
+            "deltaEMean": 0.35
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 193689,
+          "mapCount": 4,
+          "cpuDecodeMs": 84.44,
+          "rgba8VramGltfMiB": 21.33,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 97.5,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 27.53,
+          "totalTimeToGpuMs": 111.97,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 46.35,
+            "normalAngMeanDeg": 1.4,
+            "roughnessMae": 0.0094,
+            "msSsim": 0.9969,
+            "vggLpips": 0.0122,
+            "deltaEMean": 0.36
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 45.84,
+            "normalAngMeanDeg": 1.44,
+            "roughnessMae": 0.0092,
+            "msSsim": 0.9962,
+            "vggLpips": 0.0127,
+            "deltaEMean": 0.38
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 262514,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 41.55,
+          "transcodeCliMs": 167.88,
+          "gpuUploadMs": 3.2,
+          "totalTimeToGpuMs": 44.75,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.83,
+            "normalAngMeanDeg": 1.88,
+            "roughnessMae": 0.017,
+            "msSsim": 0.9623,
+            "vggLpips": 0.0879,
+            "deltaEMean": 0.93
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 436415,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 52.25,
+          "transcodeCliMs": 199.39,
+          "gpuUploadMs": 4.04,
+          "totalTimeToGpuMs": 56.29,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.7,
+            "normalAngMeanDeg": 1.86,
+            "roughnessMae": 0.0158,
+            "msSsim": 0.9617,
+            "vggLpips": 0.0807,
+            "deltaEMean": 0.86
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 1955244,
+          "mapCount": 4,
+          "vramMiB": 5.33,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 216.89,
+          "transcodeCliMs": 280.13,
+          "gpuUploadMs": 4.82,
+          "totalTimeToGpuMs": 221.71,
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.76,
+            "normalAngMeanDeg": 1.09,
+            "roughnessMae": 0.0112,
+            "msSsim": 0.99,
+            "vggLpips": 0.0302,
+            "deltaEMean": 0.49
+          }
+        }
+      }
+    },
+    {
+      "id": "red_brick",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5322,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.21,
+          "gpuWorkMs": 89.59,
+          "totalTimeToGpuMs": 90.8,
+          "bc7Metrics": {
+            "albedoPsnrDb": 14.53,
+            "normalAngMeanDeg": 34.37,
+            "roughnessMae": 0.0201,
+            "msSsim": 0.1077,
+            "vggLpips": 0.7001,
+            "deltaEMean": 13.76
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 154242,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 12.2,
+          "gpuWorkMs": 30.85,
+          "totalTimeToGpuMs": 43.05,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.44,
+            "normalAngMeanDeg": 10.78,
+            "roughnessMae": 0.008,
+            "msSsim": 0.9174,
+            "vggLpips": 0.135,
+            "deltaEMean": 3.77
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1375337,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 58.08,
+          "gpuWorkMs": 36.23,
+          "totalTimeToGpuMs": 94.31,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.29,
+            "normalAngMeanDeg": 5.79,
+            "roughnessMae": 0.005,
+            "msSsim": 0.9899,
+            "vggLpips": 0.0101,
+            "deltaEMean": 1.89
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 33,
+          "totalBytes": 143052,
+          "mapCount": 3,
+          "cpuDecodeMs": 75.93,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 84.09,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 29.15,
+          "totalTimeToGpuMs": 105.08,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 26.57,
+            "normalAngMeanDeg": 11.99,
+            "roughnessMae": 0.0081,
+            "msSsim": 0.9415,
+            "vggLpips": 0.1131,
+            "deltaEMean": 3.38
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 26.55,
+            "normalAngMeanDeg": 12.14,
+            "roughnessMae": 0.0077,
+            "msSsim": 0.9412,
+            "vggLpips": 0.113,
+            "deltaEMean": 3.38
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 86,
+          "totalBytes": 1290025,
+          "mapCount": 3,
+          "cpuDecodeMs": 107.33,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 127.82,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 29.3,
+          "totalTimeToGpuMs": 136.63,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 36.89,
+            "normalAngMeanDeg": 6.95,
+            "roughnessMae": 0.0055,
+            "msSsim": 0.9957,
+            "vggLpips": 0.0044,
+            "deltaEMean": 0.98
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.75,
+            "normalAngMeanDeg": 7.79,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.994,
+            "vggLpips": 0.0063,
+            "deltaEMean": 1.08
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 1097564,
+          "mapCount": 3,
+          "cpuDecodeMs": 79.58,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 87.99,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 29.41,
+          "totalTimeToGpuMs": 108.99,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 35.79,
+            "normalAngMeanDeg": 7.14,
+            "roughnessMae": 0.0057,
+            "msSsim": 0.9946,
+            "vggLpips": 0.0058,
+            "deltaEMean": 1.13
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.95,
+            "normalAngMeanDeg": 7.92,
+            "roughnessMae": 0.0043,
+            "msSsim": 0.993,
+            "vggLpips": 0.0077,
+            "deltaEMean": 1.22
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 424608,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 23.92,
+          "transcodeCliMs": 150.27,
+          "gpuUploadMs": 2.73,
+          "totalTimeToGpuMs": 26.65,
+          "bc7Metrics": {
+            "albedoPsnrDb": 26.58,
+            "normalAngMeanDeg": 12.31,
+            "roughnessMae": 0.0125,
+            "msSsim": 0.9468,
+            "vggLpips": 0.0816,
+            "deltaEMean": 3.27
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 692964,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 34.09,
+          "transcodeCliMs": 122.53,
+          "gpuUploadMs": 1.54,
+          "totalTimeToGpuMs": 35.63,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.68,
+            "normalAngMeanDeg": 11.34,
+            "roughnessMae": 0.0136,
+            "msSsim": 0.9688,
+            "vggLpips": 0.0413,
+            "deltaEMean": 2.57
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 3661689,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 123.83,
+          "transcodeCliMs": 188.89,
+          "gpuUploadMs": 1.3,
+          "totalTimeToGpuMs": 125.13,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.92,
+            "normalAngMeanDeg": 4.06,
+            "roughnessMae": 0.004,
+            "msSsim": 0.9957,
+            "vggLpips": 0.005,
+            "deltaEMean": 0.95
+          }
+        }
+      }
+    },
+    {
+      "id": "veined_marble",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5300,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.3,
+          "gpuWorkMs": 47.74,
+          "totalTimeToGpuMs": 49.04,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.83,
+            "normalAngMeanDeg": 0.7,
+            "roughnessMae": 0.0133,
+            "msSsim": 0.7498,
+            "vggLpips": 0.4378,
+            "deltaEMean": 2.4
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 79342,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 6.1,
+          "gpuWorkMs": 28.19,
+          "totalTimeToGpuMs": 34.29,
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.95,
+            "normalAngMeanDeg": 0.35,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9695,
+            "vggLpips": 0.1624,
+            "deltaEMean": 0.77
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 343950,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 23.97,
+          "gpuWorkMs": 24.13,
+          "totalTimeToGpuMs": 48.1,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.82,
+            "normalAngMeanDeg": 0.32,
+            "roughnessMae": 0.0036,
+            "msSsim": 0.9872,
+            "vggLpips": 0.0488,
+            "deltaEMean": 0.63
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 63,
+          "totalBytes": 79261,
+          "mapCount": 3,
+          "cpuDecodeMs": 64.71,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 72.06,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 13.39,
+          "totalTimeToGpuMs": 78.1,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 39.45,
+            "normalAngMeanDeg": 0.63,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9849,
+            "vggLpips": 0.056,
+            "deltaEMean": 0.71
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.42,
+            "normalAngMeanDeg": 0.63,
+            "roughnessMae": 0.0044,
+            "msSsim": 0.9848,
+            "vggLpips": 0.0559,
+            "deltaEMean": 0.71
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 90,
+          "totalBytes": 317703,
+          "mapCount": 3,
+          "cpuDecodeMs": 67.43,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 152.89,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 97.33,
+          "totalTimeToGpuMs": 164.76,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 43.84,
+            "normalAngMeanDeg": 0.59,
+            "roughnessMae": 0.0033,
+            "msSsim": 0.9936,
+            "vggLpips": 0.022,
+            "deltaEMean": 0.47
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.65,
+            "normalAngMeanDeg": 0.59,
+            "roughnessMae": 0.0037,
+            "msSsim": 0.9933,
+            "vggLpips": 0.0225,
+            "deltaEMean": 0.48
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 175381,
+          "mapCount": 3,
+          "cpuDecodeMs": 70.42,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 222.46,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 161.5,
+          "totalTimeToGpuMs": 231.92,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 41.75,
+            "normalAngMeanDeg": 0.59,
+            "roughnessMae": 0.0036,
+            "msSsim": 0.9912,
+            "vggLpips": 0.0296,
+            "deltaEMean": 0.57
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 41.65,
+            "normalAngMeanDeg": 0.6,
+            "roughnessMae": 0.0039,
+            "msSsim": 0.991,
+            "vggLpips": 0.0298,
+            "deltaEMean": 0.58
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 168088,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 26.11,
+          "transcodeCliMs": 116.86,
+          "gpuUploadMs": 4.67,
+          "totalTimeToGpuMs": 30.78,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.9,
+            "normalAngMeanDeg": 0.45,
+            "roughnessMae": 0.0082,
+            "msSsim": 0.9469,
+            "vggLpips": 0.1222,
+            "deltaEMean": 1
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 269976,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 25.51,
+          "transcodeCliMs": 133.81,
+          "gpuUploadMs": 2.06,
+          "totalTimeToGpuMs": 27.57,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.55,
+            "normalAngMeanDeg": 0.45,
+            "roughnessMae": 0.0082,
+            "msSsim": 0.9564,
+            "vggLpips": 0.0901,
+            "deltaEMean": 0.88
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 1641799,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 120.73,
+          "transcodeCliMs": 206.86,
+          "gpuUploadMs": 6.01,
+          "totalTimeToGpuMs": 126.74,
+          "bc7Metrics": {
+            "albedoPsnrDb": 41.76,
+            "normalAngMeanDeg": 0.43,
+            "roughnessMae": 0.0037,
+            "msSsim": 0.9913,
+            "vggLpips": 0.0259,
+            "deltaEMean": 0.5
+          }
+        }
+      }
+    },
+    {
+      "id": "metal_plate",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5323,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 1.06,
+          "gpuWorkMs": 68.4,
+          "totalTimeToGpuMs": 69.46,
+          "bc7Metrics": {
+            "albedoPsnrDb": 29.53,
+            "normalAngMeanDeg": 1.08,
+            "roughnessMae": 0.0416,
+            "msSsim": 0.8837,
+            "vggLpips": 0.3323,
+            "deltaEMean": 2.4
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 75980,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 7.43,
+          "gpuWorkMs": 47.08,
+          "totalTimeToGpuMs": 54.51,
+          "bc7Metrics": {
+            "albedoPsnrDb": 41.65,
+            "normalAngMeanDeg": 0.54,
+            "roughnessMae": 0.007,
+            "msSsim": 0.9875,
+            "vggLpips": 0.0701,
+            "deltaEMean": 0.49
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 330016,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 24.03,
+          "gpuWorkMs": 39.36,
+          "totalTimeToGpuMs": 63.39,
+          "bc7Metrics": {
+            "albedoPsnrDb": 44,
+            "normalAngMeanDeg": 0.47,
+            "roughnessMae": 0.0051,
+            "msSsim": 0.9947,
+            "vggLpips": 0.0182,
+            "deltaEMean": 0.39
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 67,
+          "totalBytes": 71530,
+          "mapCount": 3,
+          "cpuDecodeMs": 128.72,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 145.75,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 33.29,
+          "totalTimeToGpuMs": 162.01,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 42.79,
+            "normalAngMeanDeg": 0.67,
+            "roughnessMae": 0.0059,
+            "msSsim": 0.9892,
+            "vggLpips": 0.038,
+            "deltaEMean": 0.55
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.83,
+            "normalAngMeanDeg": 0.69,
+            "roughnessMae": 0.0059,
+            "msSsim": 0.9887,
+            "vggLpips": 0.0384,
+            "deltaEMean": 0.55
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 94,
+          "totalBytes": 321935,
+          "mapCount": 3,
+          "cpuDecodeMs": 85.41,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 109.73,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 32.23,
+          "totalTimeToGpuMs": 117.64,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 45.3,
+            "normalAngMeanDeg": 0.6,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9947,
+            "vggLpips": 0.0114,
+            "deltaEMean": 0.42
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 45.19,
+            "normalAngMeanDeg": 0.62,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9942,
+            "vggLpips": 0.0124,
+            "deltaEMean": 0.43
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 130511,
+          "mapCount": 3,
+          "cpuDecodeMs": 69.17,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 78.74,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 15.34,
+          "totalTimeToGpuMs": 84.51,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 43.78,
+            "normalAngMeanDeg": 0.64,
+            "roughnessMae": 0.0052,
+            "msSsim": 0.9923,
+            "vggLpips": 0.0217,
+            "deltaEMean": 0.5
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.8,
+            "normalAngMeanDeg": 0.65,
+            "roughnessMae": 0.0052,
+            "msSsim": 0.9918,
+            "vggLpips": 0.0226,
+            "deltaEMean": 0.5
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 161297,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 17.47,
+          "transcodeCliMs": 164.75,
+          "gpuUploadMs": 1.56,
+          "totalTimeToGpuMs": 19.03,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.82,
+            "normalAngMeanDeg": 0.73,
+            "roughnessMae": 0.0128,
+            "msSsim": 0.951,
+            "vggLpips": 0.1005,
+            "deltaEMean": 0.9
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 249029,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 22.19,
+          "transcodeCliMs": 259.01,
+          "gpuUploadMs": 1.51,
+          "totalTimeToGpuMs": 23.7,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.47,
+            "normalAngMeanDeg": 0.72,
+            "roughnessMae": 0.0121,
+            "msSsim": 0.9536,
+            "vggLpips": 0.0886,
+            "deltaEMean": 0.86
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 1621020,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 109.82,
+          "transcodeCliMs": 216.48,
+          "gpuUploadMs": 1.48,
+          "totalTimeToGpuMs": 111.3,
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.97,
+            "normalAngMeanDeg": 0.49,
+            "roughnessMae": 0.006,
+            "msSsim": 0.9925,
+            "vggLpips": 0.0241,
+            "deltaEMean": 0.44
+          }
+        }
+      }
+    },
+    {
+      "id": "pebbles",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5355,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 0.99,
+          "gpuWorkMs": 48.52,
+          "totalTimeToGpuMs": 49.51,
+          "bc7Metrics": {
+            "albedoPsnrDb": 14.31,
+            "normalAngMeanDeg": 44.28,
+            "roughnessMae": 0.0557,
+            "msSsim": 0.1872,
+            "vggLpips": 0.681,
+            "deltaEMean": 14.46
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 129020,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 7.97,
+          "gpuWorkMs": 45.46,
+          "totalTimeToGpuMs": 53.43,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.62,
+            "normalAngMeanDeg": 9,
+            "roughnessMae": 0.0165,
+            "msSsim": 0.9288,
+            "vggLpips": 0.1714,
+            "deltaEMean": 2.77
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1139085,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 41.51,
+          "gpuWorkMs": 36.84,
+          "totalTimeToGpuMs": 78.35,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.63,
+            "normalAngMeanDeg": 5,
+            "roughnessMae": 0.011,
+            "msSsim": 0.9912,
+            "vggLpips": 0.0126,
+            "deltaEMean": 1.37
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 31,
+          "totalBytes": 123711,
+          "mapCount": 3,
+          "cpuDecodeMs": 69.56,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 85.01,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 27.82,
+          "totalTimeToGpuMs": 97.38,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 29.75,
+            "normalAngMeanDeg": 9.39,
+            "roughnessMae": 0.0163,
+            "msSsim": 0.9603,
+            "vggLpips": 0.1199,
+            "deltaEMean": 2.27
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 29.73,
+            "normalAngMeanDeg": 9.6,
+            "roughnessMae": 0.0163,
+            "msSsim": 0.9601,
+            "vggLpips": 0.1193,
+            "deltaEMean": 2.28
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 87,
+          "totalBytes": 1097615,
+          "mapCount": 3,
+          "cpuDecodeMs": 119.03,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 142.36,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 26.92,
+          "totalTimeToGpuMs": 145.95,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 40.96,
+            "normalAngMeanDeg": 4.75,
+            "roughnessMae": 0.0106,
+            "msSsim": 0.9972,
+            "vggLpips": 0.0065,
+            "deltaEMean": 0.66
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 40.36,
+            "normalAngMeanDeg": 5.59,
+            "roughnessMae": 0.0117,
+            "msSsim": 0.9967,
+            "vggLpips": 0.0077,
+            "deltaEMean": 0.7
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 842508,
+          "mapCount": 3,
+          "cpuDecodeMs": 110.74,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 124.36,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 28.37,
+          "totalTimeToGpuMs": 139.11,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.78,
+            "normalAngMeanDeg": 5.03,
+            "roughnessMae": 0.0111,
+            "msSsim": 0.9959,
+            "vggLpips": 0.0091,
+            "deltaEMean": 0.85
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.47,
+            "normalAngMeanDeg": 5.78,
+            "roughnessMae": 0.0119,
+            "msSsim": 0.9955,
+            "vggLpips": 0.0101,
+            "deltaEMean": 0.88
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 435584,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 25.15,
+          "transcodeCliMs": 151.4,
+          "gpuUploadMs": 1.75,
+          "totalTimeToGpuMs": 26.9,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.03,
+            "normalAngMeanDeg": 10.04,
+            "roughnessMae": 0.0275,
+            "msSsim": 0.9681,
+            "vggLpips": 0.0679,
+            "deltaEMean": 2.11
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 677800,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 34.51,
+          "transcodeCliMs": 150.41,
+          "gpuUploadMs": 1.66,
+          "totalTimeToGpuMs": 36.17,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.33,
+            "normalAngMeanDeg": 9.07,
+            "roughnessMae": 0.0282,
+            "msSsim": 0.9802,
+            "vggLpips": 0.0401,
+            "deltaEMean": 1.66
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 3356959,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 107.3,
+          "transcodeCliMs": 379.67,
+          "gpuUploadMs": 2.36,
+          "totalTimeToGpuMs": 109.66,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.93,
+            "normalAngMeanDeg": 3.34,
+            "roughnessMae": 0.009,
+            "msSsim": 0.9959,
+            "vggLpips": 0.0084,
+            "deltaEMean": 0.71
+          }
+        }
+      }
+    },
+    {
+      "id": "palm_bark",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_classic": {
+          "totalBytes": 5354,
+          "isSynthesis": true,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 0.81,
+          "gpuWorkMs": 49.57,
+          "totalTimeToGpuMs": 50.38,
+          "bc7Metrics": {
+            "albedoPsnrDb": 14.3,
+            "normalAngMeanDeg": 7.21,
+            "roughnessMae": 0.0667,
+            "msSsim": 0.1243,
+            "vggLpips": 0.6176,
+            "deltaEMean": 12.85
+          }
+        },
+        "s6k_blueprint": {
+          "totalBytes": 132212,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 9.32,
+          "gpuWorkMs": 28.08,
+          "totalTimeToGpuMs": 37.4,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.83,
+            "normalAngMeanDeg": 3.91,
+            "roughnessMae": 0.0188,
+            "msSsim": 0.9306,
+            "vggLpips": 0.1166,
+            "deltaEMean": 3.34
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 535457,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 15.48,
+          "gpuWorkMs": 20.92,
+          "totalTimeToGpuMs": 36.4,
+          "bc7Metrics": {
+            "albedoPsnrDb": 29.6,
+            "normalAngMeanDeg": 3.29,
+            "roughnessMae": 0.0114,
+            "msSsim": 0.9881,
+            "vggLpips": 0.0186,
+            "deltaEMean": 2.09
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 41,
+          "totalBytes": 131029,
+          "mapCount": 3,
+          "cpuDecodeMs": 605.28,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 609.64,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 10.8,
+          "totalTimeToGpuMs": 616.08,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 27.51,
+            "normalAngMeanDeg": 3.82,
+            "roughnessMae": 0.0217,
+            "msSsim": 0.9704,
+            "vggLpips": 0.0797,
+            "deltaEMean": 2.79
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.51,
+            "normalAngMeanDeg": 3.83,
+            "roughnessMae": 0.0202,
+            "msSsim": 0.9703,
+            "vggLpips": 0.0789,
+            "deltaEMean": 2.79
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 67,
+          "totalBytes": 513152,
+          "mapCount": 3,
+          "cpuDecodeMs": 638.31,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 644.58,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 16.74,
+          "totalTimeToGpuMs": 655.05,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 34.33,
+            "normalAngMeanDeg": 3.03,
+            "roughnessMae": 0.0137,
+            "msSsim": 0.9946,
+            "vggLpips": 0.0215,
+            "deltaEMean": 1.31
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.19,
+            "normalAngMeanDeg": 3.13,
+            "roughnessMae": 0.0113,
+            "msSsim": 0.9944,
+            "vggLpips": 0.0219,
+            "deltaEMean": 1.33
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 787143,
+          "mapCount": 3,
+          "cpuDecodeMs": 226.49,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 232.07,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 9.22,
+          "totalTimeToGpuMs": 235.71,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 37.16,
+            "normalAngMeanDeg": 2.66,
+            "roughnessMae": 0.0114,
+            "msSsim": 0.9971,
+            "vggLpips": 0.0104,
+            "deltaEMean": 0.95
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.81,
+            "normalAngMeanDeg": 2.81,
+            "roughnessMae": 0.0093,
+            "msSsim": 0.9968,
+            "vggLpips": 0.0114,
+            "deltaEMean": 0.99
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 355382,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 18.16,
+          "transcodeCliMs": 236.18,
+          "gpuUploadMs": 1.3,
+          "totalTimeToGpuMs": 19.46,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.89,
+            "normalAngMeanDeg": 3.73,
+            "roughnessMae": 0.0237,
+            "msSsim": 0.9532,
+            "vggLpips": 0.0971,
+            "deltaEMean": 3.24
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 568297,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 23.95,
+          "transcodeCliMs": 225.16,
+          "gpuUploadMs": 0.98,
+          "totalTimeToGpuMs": 24.93,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.48,
+            "normalAngMeanDeg": 3.5,
+            "roughnessMae": 0.0206,
+            "msSsim": 0.9756,
+            "vggLpips": 0.0574,
+            "deltaEMean": 2.44
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 3339348,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 83.12,
+          "transcodeCliMs": 174.84,
+          "gpuUploadMs": 1.61,
+          "totalTimeToGpuMs": 84.73,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.41,
+            "normalAngMeanDeg": 1.63,
+            "roughnessMae": 0.0111,
+            "msSsim": 0.9972,
+            "vggLpips": 0.005,
+            "deltaEMean": 0.69
+          }
+        }
+      }
+    },
+    {
+      "id": "danger_sign",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 149901,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 8.56,
+          "gpuWorkMs": 27.5,
+          "totalTimeToGpuMs": 36.06,
+          "bc7Metrics": {
+            "albedoPsnrDb": 26.21,
+            "normalAngMeanDeg": 6.06,
+            "roughnessMae": 0.0258,
+            "msSsim": 0.9516,
+            "vggLpips": 0.0829,
+            "deltaEMean": 2.94
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1525036,
+          "isSynthesis": false,
+          "texCount": 2,
+          "vramMiB": 2.67,
+          "cpuDecodeMs": 66.52,
+          "gpuWorkMs": 20.77,
+          "totalTimeToGpuMs": 87.29,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.59,
+            "normalAngMeanDeg": 3.53,
+            "roughnessMae": 0.0156,
+            "msSsim": 0.9924,
+            "vggLpips": 0.0134,
+            "deltaEMean": 1.42
+          }
+        },
+        "avif_bp_budget": {
+          "quality": 38,
+          "totalBytes": 138034,
+          "mapCount": 3,
+          "cpuDecodeMs": 63.27,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 68.2,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 9.49,
+          "totalTimeToGpuMs": 72.76,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 27.45,
+            "normalAngMeanDeg": 6.1,
+            "roughnessMae": 0.0252,
+            "msSsim": 0.965,
+            "vggLpips": 0.0667,
+            "deltaEMean": 2.65
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.45,
+            "normalAngMeanDeg": 6.13,
+            "roughnessMae": 0.0253,
+            "msSsim": 0.9647,
+            "vggLpips": 0.0659,
+            "deltaEMean": 2.64
+          }
+        },
+        "avif_ntc_budget": {
+          "quality": 93,
+          "totalBytes": 1490359,
+          "mapCount": 3,
+          "cpuDecodeMs": 96.5,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 103.44,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 11.5,
+          "totalTimeToGpuMs": 108,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 37.17,
+            "normalAngMeanDeg": 3.77,
+            "roughnessMae": 0.0175,
+            "msSsim": 0.9966,
+            "vggLpips": 0.003,
+            "deltaEMean": 0.76
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.51,
+            "normalAngMeanDeg": 4.14,
+            "roughnessMae": 0.0192,
+            "msSsim": 0.9953,
+            "vggLpips": 0.0045,
+            "deltaEMean": 0.9
+          }
+        },
+        "avif_hq_q80": {
+          "quality": 80,
+          "totalBytes": 935321,
+          "mapCount": 3,
+          "cpuDecodeMs": 114.37,
+          "rgba8VramGltfMiB": 16,
+          "rgba8VramPackedMiB": 10.67,
+          "rgba8TotalTimeToGpuMs": 121.64,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "gpuWorkMs": 10.39,
+          "totalTimeToGpuMs": 124.76,
+          "rgba8Metrics": {
+            "albedoPsnrDb": 35.43,
+            "normalAngMeanDeg": 4.11,
+            "roughnessMae": 0.0177,
+            "msSsim": 0.9948,
+            "vggLpips": 0.0055,
+            "deltaEMean": 1.07
+          },
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.06,
+            "normalAngMeanDeg": 4.41,
+            "roughnessMae": 0.0191,
+            "msSsim": 0.9938,
+            "vggLpips": 0.0067,
+            "deltaEMean": 1.14
+          }
+        },
+        "ktx2_etc1s_q24": {
+          "mode": "etc1s",
+          "totalBytes": 392361,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 20.26,
+          "transcodeCliMs": 145.43,
+          "gpuUploadMs": 1.62,
+          "totalTimeToGpuMs": 21.88,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.17,
+            "normalAngMeanDeg": 5.82,
+            "roughnessMae": 0.0363,
+            "msSsim": 0.9569,
+            "vggLpips": 0.0627,
+            "deltaEMean": 2.99
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "mode": "etc1s",
+          "totalBytes": 634028,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 31.43,
+          "transcodeCliMs": 126.49,
+          "gpuUploadMs": 1.45,
+          "totalTimeToGpuMs": 32.88,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.27,
+            "normalAngMeanDeg": 5.49,
+            "roughnessMae": 0.0359,
+            "msSsim": 0.9761,
+            "vggLpips": 0.0348,
+            "deltaEMean": 2.28
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "mode": "uastc",
+          "totalBytes": 3662742,
+          "mapCount": 3,
+          "vramMiB": 4,
+          "vramPackedMiB": 2.67,
+          "transcodeMethod": "basis_transcoder.wasm (in-memory, all 11 mips)",
+          "transcodeMs": 89.36,
+          "transcodeCliMs": 147.61,
+          "gpuUploadMs": 1.08,
+          "totalTimeToGpuMs": 90.44,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.35,
+            "normalAngMeanDeg": 2.45,
+            "roughnessMae": 0.0116,
+            "msSsim": 0.997,
+            "vggLpips": 0.0042,
+            "deltaEMean": 0.74
+          }
+        }
+      }
+    }
+  ],
+  "summaries": {
+    "s6k_classic": {
+      "count": 10,
+      "medianKiB": 5.2,
+      "medianVramBc7MiB": 2.67,
+      "medianTimeToGpuBc7Ms": 61.5,
+      "medianBc7PsnrDb": 17.33,
+      "medianBc7NormalDeg": 11.82,
+      "medianBc7RoughnessMae": 0.0458,
+      "medianBc7MsSsim": 0.2729,
+      "medianBc7VggLpips": 0.6065
+    },
+    "s6k_blueprint": {
+      "count": 11,
+      "medianKiB": 126.2,
+      "medianVramBc7MiB": 2.67,
+      "medianTimeToGpuBc7Ms": 50.3,
+      "medianBc7PsnrDb": 28.61,
+      "medianBc7NormalDeg": 5.78,
+      "medianBc7RoughnessMae": 0.0161,
+      "medianBc7MsSsim": 0.9516,
+      "medianBc7VggLpips": 0.1166
+    },
+    "avif_bp_budget": {
+      "count": 11,
+      "medianKiB": 122.5,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 100,
+      "medianBc7PsnrDb": 28.18,
+      "medianBc7NormalDeg": 6.13,
+      "medianBc7RoughnessMae": 0.0147,
+      "medianBc7MsSsim": 0.9647,
+      "medianBc7VggLpips": 0.0659,
+      "medianRgba8PsnrDb": 28.12,
+      "medianRgba8NormalDeg": 6.1,
+      "medianRgba8RoughnessMae": 0.0118,
+      "medianRgba8MsSsim": 0.965,
+      "medianRgba8VggLpips": 0.0667,
+      "medianRgba8TimeToGpuMs": 85.3,
+      "medianRgba8VramGltfMiB": 16
+    },
+    "ktx2_etc1s_q24": {
+      "count": 11,
+      "medianKiB": 347.1,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 30.8,
+      "medianBc7PsnrDb": 27.04,
+      "medianBc7NormalDeg": 5.61,
+      "medianBc7RoughnessMae": 0.0209,
+      "medianBc7MsSsim": 0.9532,
+      "medianBc7VggLpips": 0.0879
+    },
+    "s6k_ntc": {
+      "count": 11,
+      "medianKiB": 522.9,
+      "medianVramBc7MiB": 2.67,
+      "medianTimeToGpuBc7Ms": 63.4,
+      "medianBc7PsnrDb": 33.14,
+      "medianBc7NormalDeg": 3.53,
+      "medianBc7RoughnessMae": 0.0088,
+      "medianBc7MsSsim": 0.9899,
+      "medianBc7VggLpips": 0.0182
+    },
+    "avif_ntc_budget": {
+      "count": 11,
+      "medianKiB": 501.1,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 145.4,
+      "medianBc7PsnrDb": 35.91,
+      "medianBc7NormalDeg": 4.14,
+      "medianBc7RoughnessMae": 0.0101,
+      "medianBc7MsSsim": 0.994,
+      "medianBc7VggLpips": 0.0111,
+      "medianRgba8PsnrDb": 37.17,
+      "medianRgba8NormalDeg": 3.77,
+      "medianRgba8RoughnessMae": 0.0084,
+      "medianRgba8MsSsim": 0.9946,
+      "medianRgba8VggLpips": 0.0072,
+      "medianRgba8TimeToGpuMs": 127.8,
+      "medianRgba8VramGltfMiB": 16
+    },
+    "ktx2_etc1s_q160": {
+      "count": 11,
+      "medianKiB": 551.5,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 36.2,
+      "medianBc7PsnrDb": 28.68,
+      "medianBc7NormalDeg": 5.37,
+      "medianBc7RoughnessMae": 0.0187,
+      "medianBc7MsSsim": 0.9688,
+      "medianBc7VggLpips": 0.0574
+    },
+    "avif_hq_q80": {
+      "count": 11,
+      "medianKiB": 744.2,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 139.1,
+      "medianBc7PsnrDb": 36.67,
+      "medianBc7NormalDeg": 4.41,
+      "medianBc7RoughnessMae": 0.0093,
+      "medianBc7MsSsim": 0.993,
+      "medianBc7VggLpips": 0.0114,
+      "medianRgba8PsnrDb": 37.16,
+      "medianRgba8NormalDeg": 4.11,
+      "medianRgba8RoughnessMae": 0.0094,
+      "medianRgba8MsSsim": 0.9946,
+      "medianRgba8VggLpips": 0.0095,
+      "medianRgba8TimeToGpuMs": 124.4,
+      "medianRgba8VramGltfMiB": 16
+    },
+    "ktx2_uastc_zstd": {
+      "count": 11,
+      "medianKiB": 2348,
+      "medianVramBc7MiB": 4,
+      "medianTimeToGpuBc7Ms": 126.7,
+      "medianBc7PsnrDb": 37.93,
+      "medianBc7NormalDeg": 2.45,
+      "medianBc7RoughnessMae": 0.009,
+      "medianBc7MsSsim": 0.9925,
+      "medianBc7VggLpips": 0.0081
+    }
+  },
+  "headToHeadWins": {
+    "blueprintVsAvifSameBytes": {
+      "total": 11,
+      "psnrWins": 3,
+      "nrmWins": 9,
+      "rghWins": 4,
+      "ssimWins": 3,
+      "lpipsWins": 1,
+      "timeToGpuBc7Wins": 11
+    },
+    "ntcVsAvifSameBytes": {
+      "total": 11,
+      "psnrWins": 3,
+      "nrmWins": 9,
+      "rghWins": 7,
+      "ssimWins": 3,
+      "lpipsWins": 3,
+      "timeToGpuBc7Wins": 11
+    },
+    "blueprintVsKtx2Etc1sLow": {
+      "total": 11,
+      "psnrWins": 7,
+      "nrmWins": 8,
+      "rghWins": 9,
+      "ssimWins": 5,
+      "lpipsWins": 3,
+      "timeToGpuBc7Wins": 1
+    },
+    "ntcVsKtx2Etc1sHigh": {
+      "total": 11,
+      "psnrWins": 10,
+      "nrmWins": 11,
+      "rghWins": 10,
+      "ssimWins": 10,
+      "lpipsWins": 10,
+      "timeToGpuBc7Wins": 2
+    }
+  }
+}

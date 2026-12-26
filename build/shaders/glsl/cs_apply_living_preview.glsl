@@ -4,44 +4,52 @@
 layout(row_major) uniform;
 layout(row_major) buffer;
 
-#line 83 0
+#line 99 0
 layout(binding = 1)
 uniform texture2D inTex0_0;
 
 
-#line 84
+#line 87
+struct S6kLivingUniform_0
+{
+    vec4 p0_0;
+    vec4 p1_0;
+    vec4 p2_0;
+    vec4 p3_0;
+    vec4 p4_0;
+    vec4 p5_0;
+    vec4 p6_0;
+    vec4 p7_0;
+};
+
+
+#line 98
+layout(binding = 0)
+layout(std140) uniform block_S6kLivingUniform_0
+{
+    vec4 p0_0;
+    vec4 p1_0;
+    vec4 p2_0;
+    vec4 p3_0;
+    vec4 p4_0;
+    vec4 p5_0;
+    vec4 p6_0;
+    vec4 p7_0;
+}u_live_0;
+
+#line 100
 layout(binding = 2)
 uniform texture2D inTex1_0;
 
 
-#line 11
-struct S6kLiveParams_0
-{
-    vec4 wetPatinaWearRgh_0;
-    vec4 coatKcDepth_0;
-    vec4 coatScMeanRgh_0;
-    vec4 meanAlbNonTile_0;
-};
-
-
-#line 82
-layout(binding = 0)
-layout(std140) uniform block_S6kLiveParams_0
-{
-    vec4 wetPatinaWearRgh_0;
-    vec4 coatKcDepth_0;
-    vec4 coatScMeanRgh_0;
-    vec4 meanAlbNonTile_0;
-}u_live_0;
-
-#line 85
+#line 101
 layout(rgba8)
 writeonly
 layout(binding = 3)
 uniform image2D outTex0_0;
 
 
-#line 86
+#line 102
 layout(rgba8)
 writeonly
 layout(binding = 4)
@@ -198,7 +206,17 @@ vec3 lekner_dorf_wet_0(vec3 R_dry_0, float W_in_0, float R_ext_0, float r_i_max_
 }
 
 
-#line 39 0
+#line 11 0
+struct S6kLiveParams_0
+{
+    vec4 wetPatinaWearRgh_0;
+    vec4 coatKcDepth_0;
+    vec4 coatScMeanRgh_0;
+    vec4 meanAlbNonTile_0;
+};
+
+
+#line 39
 S6kSample_0 apply_s6k_living_material_0(S6kSample_0 m_0, S6kLiveParams_0 lp_0, float worldUpDot_0)
 {
 
@@ -325,53 +343,55 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 }
 
 
-#line 90 0
+#line 106 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 91
+#line 107
     uint w_1;
 
-#line 91
+#line 107
     uint h_0;
     ((w_1) = textureSize((inTex0_0), 0).x), ((h_0) = textureSize((inTex0_0), 0).y);
 
-#line 92
+#line 108
     bool _S13;
     if((gl_GlobalInvocationID.x) >= w_1)
     {
 
-#line 93
+#line 109
         _S13 = true;
 
-#line 93
+#line 109
     }
     else
     {
 
-#line 93
+#line 109
         _S13 = (gl_GlobalInvocationID.y) >= h_0;
 
-#line 93
+#line 109
     }
 
-#line 93
+#line 109
     if(_S13)
     {
 
-#line 93
+#line 109
         return;
     }
 
-#line 94
+#line 110
+    S6kLiveParams_0 lp_1;
+    lp_1.wetPatinaWearRgh_0 = u_live_0.p0_0;
+    lp_1.coatKcDepth_0 = u_live_0.p1_0;
+    lp_1.coatScMeanRgh_0 = u_live_0.p2_0;
+    lp_1.meanAlbNonTile_0 = u_live_0.p3_0;
     ivec3 _S14 = ivec3(ivec2(gl_GlobalInvocationID.xy), 0);
     ivec3 _S15 = ivec3(ivec2(gl_GlobalInvocationID.xy), 0);
 
-#line 95
-    S6kLiveParams_0 _S16 = S6kLiveParams_0(u_live_0.wetPatinaWearRgh_0, u_live_0.coatKcDepth_0, u_live_0.coatScMeanRgh_0, u_live_0.meanAlbNonTile_0);
-
-    S6kSample_0 m_1 = apply_s6k_living_material_0(unpack_s6k_texels_0((texelFetch((inTex0_0), ((_S14)).xy, ((_S14)).z)), (texelFetch((inTex1_0), ((_S15)).xy, ((_S15)).z))), _S16, 0.85000002384185791);
+    S6kSample_0 m_1 = apply_s6k_living_material_0(unpack_s6k_texels_0((texelFetch((inTex0_0), ((_S14)).xy, ((_S14)).z)), (texelFetch((inTex1_0), ((_S15)).xy, ((_S15)).z))), lp_1, 0.85000002384185791);
     imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(linear_to_srgb_0(m_1.albedo_0), m_1.roughness_0));
     imageStore((outTex1_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(0.5 + 0.5 * m_1.normalTS_0.x, 0.5 + 0.5 * m_1.normalTS_0.y, m_1.ao_0, m_1.height_0));
     return;

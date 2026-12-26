@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit-types-pack:
+    name: Unit, Codec Fuzz, Viewer, Types & Package Size
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript strict declaration check
+        run: npm run typecheck
+
+      - name: Run CPU unit, viewer, type-parity, provenance & codec fuzz tests
+        run: |
+          TEST_FILES="test/viewer-server.test.mjs test/types-exports.test.mjs"
+          if [ -f test/codec-fuzz.test.mjs ]; then
+            TEST_FILES="$TEST_FILES test/codec-fuzz.test.mjs"
+          fi
+          if [ -f test/provenance-suitability.test.mjs ]; then
+            TEST_FILES="$TEST_FILES test/provenance-suitability.test.mjs"
+          fi
+          node --test $TEST_FILES
+
+      - name: Run non-GPU invariants from core test suites
+        run: node --test --test-name-pattern="^[12]\." test/synth6k.test.mjs test/gelatin-integration.test.mjs
+
+      - name: Verify npm pack tarball size < 5 MB
+        run: |
+          node --input-type=module -e '
+            import { execSync } from "node:child_process";
+            const out = execSync("npm pack --dry-run --json", { encoding: "utf8" });
+            const info = JSON.parse(out)[0];
+            console.log(`Tarball: ${(info.size / 1048576).toFixed(2)} MiB | Unpacked: ${(info.unpackedSize / 1048576).toFixed(2)} MiB | Files: ${info.entryCount}`);
+            if (info.size >= 5 * 1048576 || info.unpackedSize >= 5 * 1048576) {
+              throw new Error(`Package exceeds 5 MB cap (size=${info.size}, unpacked=${info.unpackedSize})`);
+            }
+          '
+
+  gpu-lavapipe:
+    name: WebGPU Suite (Software Vulkan / Mesa Lavapipe)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Mesa Lavapipe software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full WebGPU test suite on Lavapipe (BC7 skips reported explicitly via TAP)
+        env:
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+        run: npm test

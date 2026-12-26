@@ -65,7 +65,12 @@ const MODULES = [
   {
     file: 's6k_runtime_living.slang',
     key: 'RUNTIME_LIVING',
-    entries: ['cs_apply_living_preview'],
+    entries: ['cs_apply_living_preview', 'cs_spot_edit', 'cs_antirepeat_blend'],
+  },
+  {
+    file: 's6k_astc.slang',
+    key: 'ASTC',
+    entries: ['cs_encode_astc_pair'],
   },
   {
     file: 's6k_nca_pbr.slang',

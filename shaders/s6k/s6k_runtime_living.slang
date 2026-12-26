@@ -78,8 +78,24 @@ S6kSample apply_s6k_living_material(S6kSample m, S6kLiveParams lp, float worldUp
     return o;
 }
 
-// Compute shader entry point for live preview & runtime validation of living-material math
-[[vk::binding(0, 0)]] ConstantBuffer<S6kLiveParams> u_live;
+// Compute shader entry points for live preview, localized 32x32 dirty-tile spot edits (B6),
+// and height-modulated variance-preserving stochastic hexagonal anti-repetition (B5).
+// Unified 5-binding layout (b0..b4) shared across all 3 kernels in s6k_runtime_living.slang!
+//   cs_apply_living_preview : u_live (64 B = S6kLiveParams)
+//   cs_spot_edit            : u_live (128 B = S6kSpotParams, dirty-tile offset in dirtyRect)
+//   cs_antirepeat_blend     : u_live (128 B = S6kAntiRepeatParams, height-modulated hex tiling)
+struct S6kLivingUniform {
+    float4 p0; // preview: wetPatinaWearRgh | spot: (x0, y0, x1, y1) px         | antiRepeat: (outW, outH, srcW, srcH)
+    float4 p1; // preview: coatKcDepth      | spot: (radius, heightDelta, wet, pat) | antiRepeat: (scale, seed, tileOffX, tileOffY)
+    float4 p2; // preview: coatScMeanRgh    | spot: (wear, rimStrength, normalStr, shape[0=circle,1=capsule]) | antiRepeat: (meanAlbLin.rgb, contrastPreserve)
+    float4 p3; // preview: meanAlbNonTile   | spot: (dirtyX, dirtyY, dirtyW, dirtyH) | antiRepeat: (meanRgh, rotateFlags, wrapPeriod, sharpen)
+    float4 p4; // spot: (texW, texH, wrap, 0)
+    float4 p5; // spot: (coatKc.rgb, coatDepth)
+    float4 p6; // spot: (coatSc.rgb, roughBias)
+    float4 p7; // reserved
+};
+
+[[vk::binding(0, 0)]] ConstantBuffer<S6kLivingUniform> u_live;
 [[vk::binding(1, 0)]] Texture2D<float4> inTex0;
 [[vk::binding(2, 0)]] Texture2D<float4> inTex1;
 [[vk::binding(3, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> outTex0;
@@ -91,10 +107,284 @@ void cs_apply_living_preview(uint3 gid : SV_DispatchThreadID) {
     uint w, h;
     inTex0.GetDimensions(w, h);
     if (gid.x >= w || gid.y >= h) return;
+    S6kLiveParams lp;
+    lp.wetPatinaWearRgh = u_live.p0;
+    lp.coatKcDepth = u_live.p1;
+    lp.coatScMeanRgh = u_live.p2;
+    lp.meanAlbNonTile = u_live.p3;
     float4 t0 = inTex0.Load(int3(gid.xy, 0));
     float4 t1 = inTex1.Load(int3(gid.xy, 0));
     S6kSample s = unpack_s6k_texels(t0, t1);
-    S6kSample m = apply_s6k_living_material(s, u_live, 0.85);
+    S6kSample m = apply_s6k_living_material(s, lp, 0.85);
     outTex0.Store(gid.xy, float4(linear_to_srgb(m.albedo), m.roughness));
     outTex1.Store(gid.xy, float4(0.5 + 0.5 * m.normalTS.x, 0.5 + 0.5 * m.normalTS.y, m.ao, m.height));
+}
+
+// -----------------------------------------------------------------------------
+// B6: Localized Dirty-Tile Surface Spot Edit (footprint / tyre rut / puddle)
+// Dispatched STRICTLY over touched 32x32 texel tiles; 0 pixels outside dirtyRect touched!
+// -----------------------------------------------------------------------------
+float spot_signed_dist(float2 p, float2 a, float2 b, float isCapsule, float2 texDim, bool doWrap) {
+    float2 pa = p - a;
+    float2 ba = b - a;
+    if (doWrap) {
+        pa -= round(pa / texDim) * texDim;
+        ba -= round(ba / texDim) * texDim;
+    }
+    if (isCapsule > 0.5 && dot(ba, ba) > 1e-4) {
+        float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        return length(pa - ba * t);
+    }
+    return length(pa);
+}
+
+float spot_height_profile(float d, float radius, float heightDelta, float rimStrength) {
+    float u = d / max(radius, 1.0);
+    if (u >= 1.35) return 0.0;
+    // Smooth core depression/bump on u in [0, 1], optional displaced rim on u in [0.75, 1.35]
+    float core = 1.0 - smoothstep(0.0, 1.0, u);
+    core = core * core * (3.0 - 2.0 * core);
+    float rim = 0.0;
+    if (rimStrength > 1e-4 && heightDelta < 0.0) {
+        float rt = clamp((u - 0.72) / 0.63, 0.0, 1.0);
+        float bell = sin(rt * 3.14159265);
+        rim = (-heightDelta) * rimStrength * bell * bell;
+    }
+    return heightDelta * core + rim;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_spot_edit(uint3 gid : SV_DispatchThreadID) {
+    uint dirtyX = uint(max(u_live.p3.x, 0.0));
+    uint dirtyY = uint(max(u_live.p3.y, 0.0));
+    uint dirtyW = uint(max(u_live.p3.z, 0.0));
+    uint dirtyH = uint(max(u_live.p3.w, 0.0));
+    if (gid.x >= dirtyW || gid.y >= dirtyH) return;
+
+    uint texW = uint(max(u_live.p4.x, 1.0));
+    uint texH = uint(max(u_live.p4.y, 1.0));
+    uint px = dirtyX + gid.x;
+    uint py = dirtyY + gid.y;
+    if (px >= texW || py >= texH) return;
+
+    bool doWrap = u_live.p4.z > 0.5;
+    float2 texDim = float2(float(texW), float(texH));
+    float2 pos = float2(float(px) + 0.5, float(py) + 0.5);
+    float2 a = u_live.p0.xy;
+    float2 b = u_live.p0.zw;
+    float radius = max(u_live.p1.x, 1.0);
+    float heightDelta = u_live.p1.y;
+    float wetAmt = clamp(u_live.p1.z, 0.0, 1.0);
+    float patAmt = clamp(u_live.p1.w, 0.0, 1.0);
+    float wearAmt = clamp(u_live.p2.x, 0.0, 1.0);
+    float rimStr = clamp(u_live.p2.y, 0.0, 1.0);
+    float nrmStr = max(u_live.p2.z, 0.0);
+    float isCap = u_live.p2.w;
+
+    float dC = spot_signed_dist(pos, a, b, isCap, texDim, doWrap);
+    float u = dC / radius;
+    float4 t0 = inTex0.Load(int3(int(px), int(py), 0));
+    float4 t1 = inTex1.Load(int3(int(px), int(py), 0));
+
+    if (u >= 1.38) {
+        outTex0.Store(gid.xy, t0);
+        outTex1.Store(gid.xy, t1);
+        return;
+    }
+
+    float dhC = spot_height_profile(dC, radius, heightDelta, rimStr);
+    float wetMask = 1.0 - smoothstep(0.15, 1.05, u);
+    wetMask = wetMask * wetMask * (3.0 - 2.0 * wetMask);
+
+    S6kSample s = unpack_s6k_texels(t0, t1);
+    s.height = clamp(s.height + dhC, 0.0, 1.0);
+    if (dhC < -1e-4) {
+        // Subtle crevice darkening inside depressed footprint / tyre rut
+        s.ao = clamp(s.ao * (1.0 + dhC * 0.45), 0.12, 1.0);
+    }
+
+    if (abs(heightDelta) > 1e-5 && nrmStr > 1e-5) {
+        float dXp = spot_signed_dist(pos + float2(1.0, 0.0), a, b, isCap, texDim, doWrap);
+        float dXm = spot_signed_dist(pos - float2(1.0, 0.0), a, b, isCap, texDim, doWrap);
+        float dYp = spot_signed_dist(pos + float2(0.0, 1.0), a, b, isCap, texDim, doWrap);
+        float dYm = spot_signed_dist(pos - float2(0.0, 1.0), a, b, isCap, texDim, doWrap);
+        float gx = (spot_height_profile(dXp, radius, heightDelta, rimStr) - spot_height_profile(dXm, radius, heightDelta, rimStr)) * 0.5;
+        float gy = (spot_height_profile(dYp, radius, heightDelta, rimStr) - spot_height_profile(dYm, radius, heightDelta, rimStr)) * 0.5;
+        float2 dn = float2(-gx, -gy) * (nrmStr * radius * 0.35);
+        float2 nxy = s.normalTS.xy + dn;
+        float l = length(nxy);
+        if (l > 0.94) nxy *= (0.94 / max(l, 1e-6));
+        s.normalTS = normalize(float3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0025))));
+    }
+
+    if (wetMask > 1e-4 && (wetAmt > 1e-4 || patAmt > 1e-4 || wearAmt > 1e-4)) {
+        S6kLiveParams lp;
+        lp.wetPatinaWearRgh = float4(wetAmt * wetMask, patAmt * wetMask, wearAmt * wetMask, u_live.p6.w * wetMask);
+        lp.coatKcDepth = u_live.p5;
+        lp.coatScMeanRgh = float4(u_live.p6.xyz, 0.65);
+        lp.meanAlbNonTile = float4(0.3, 0.3, 0.3, 0.0);
+        s = apply_s6k_living_material(s, lp, 0.90);
+    }
+
+    outTex0.Store(gid.xy, float4(linear_to_srgb(s.albedo), s.roughness));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * s.normalTS.x, 0.5 + 0.5 * s.normalTS.y, s.ao, s.height));
+}
+
+// -----------------------------------------------------------------------------
+// B5: Height-Modulated, Variance-Preserving Stochastic Hexagonal Anti-Repetition
+// Eliminates obvious macro tiling on Tier 2 Blueprint & Tier 3 NTC walls while
+// preserving brick/pebble sharpness, exact mean/contrast, and seamless boundaries!
+// -----------------------------------------------------------------------------
+int ar_wrap_i(int v, uint p) {
+    float fp = float(p);
+    int q = int(floor(float(v) / fp));
+    return v - q * int(p);
+}
+
+float4 ar_bilerp_tex(Texture2D<float4> tex, float2 uv, uint w, uint h) {
+    float2 f = uv - floor(uv);
+    float2 p = f * float2(float(w), float(h)) - 0.5;
+    int2 p0 = int2(floor(p));
+    float2 fr = p - floor(p);
+    int x0 = ar_wrap_i(p0.x, w);
+    int y0 = ar_wrap_i(p0.y, h);
+    int x1 = (x0 + 1 >= int(w)) ? 0 : (x0 + 1);
+    int y1 = (y0 + 1 >= int(h)) ? 0 : (y0 + 1);
+    float4 c00 = tex.Load(int3(x0, y0, 0));
+    float4 c10 = tex.Load(int3(x1, y0, 0));
+    float4 c01 = tex.Load(int3(x0, y1, 0));
+    float4 c11 = tex.Load(int3(x1, y1, 0));
+    return lerp(lerp(c00, c10, fr.x), lerp(c01, c11, fr.x), fr.y);
+}
+
+float3 ar_hash3(int2 cell, uint seed) {
+    uint hx = uint(cell.x * 374761393) ^ uint(cell.y * 668265263) ^ (seed * 2246822519u);
+    hx = (hx ^ (hx >> 13u)) * 1274126177u;
+    uint hy = (hx ^ (hx >> 16u)) * 2246822519u;
+    uint hz = (hy ^ (hy >> 15u)) * 3266489917u;
+    return float3(
+        float(hx & 0xFFFFu) / 65536.0,
+        float(hy & 0xFFFFu) / 65536.0,
+        float(hz & 0xFFFFu) / 65536.0
+    );
+}
+
+float2 ar_rot_uv(float2 uv, uint rotMode) {
+    if (rotMode == 1u) return float2(1.0 - uv.x, 1.0 - uv.y); // 180 deg (preserves horizontal brick/plank courses!)
+    if (rotMode == 2u) return float2(uv.y, 1.0 - uv.x);       // 90 deg CW
+    if (rotMode == 3u) return float2(1.0 - uv.y, uv.x);       // 270 deg CW
+    return uv;
+}
+
+float2 ar_rot_nxy(float2 nxy, uint rotMode) {
+    if (rotMode == 1u) return float2(-nxy.x, -nxy.y);
+    if (rotMode == 2u) return float2(nxy.y, -nxy.x);
+    if (rotMode == 3u) return float2(-nxy.y, nxy.x);
+    return nxy;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
+    uint outW = uint(max(u_live.p0.x, 1.0));
+    uint outH = uint(max(u_live.p0.y, 1.0));
+    if (gid.x >= outW || gid.y >= outH) return;
+
+    uint srcW = uint(max(u_live.p0.z, 1.0));
+    uint srcH = uint(max(u_live.p0.w, 1.0));
+    float hexScale = max(u_live.p1.x, 0.25);
+    uint seed = uint(max(u_live.p1.y, 0.0));
+    float2 tileOff = u_live.p1.zw;
+    float3 meanAlb = u_live.p2.xyz;
+    float contrastAmt = clamp(u_live.p2.w, 0.0, 1.0);
+    float meanRgh = clamp(u_live.p3.x, 0.045, 0.98);
+    uint rotFlags = uint(max(u_live.p3.y, 0.0)); // 0=translate-only, 1=0/180, 2=0/90/180/270
+    int wrapPeriod = int(round(max(u_live.p3.z, 0.0)));
+    float heightSharp = clamp(u_live.p3.w, 0.0, 1.0);
+    float uvRepeat = u_live.p4.x > 1e-4 ? u_live.p4.x : 1.0;
+
+    float2 uv = ((float2(gid.xy) + 0.5) / float2(float(outW), float(outH))) * uvRepeat + tileOff;
+
+    // Exact integer-periodic 2D triangular (skewed hexagonal) lattice:
+    // skewed = (p.x - 0.5 * p.y, p.y) wraps seamlessly over X mod W and Y mod 2W when uvRepeat*hexScale == 2W!
+    float2 p = uv * hexScale;
+    float2 skewed = float2(p.x - 0.5 * p.y, p.y);
+    int2 vBase = int2(floor(skewed));
+    float2 f = skewed - floor(skewed);
+
+    int2 v0 = vBase;
+    int2 v1 = (f.x > f.y) ? (vBase + int2(1, 0)) : (vBase + int2(0, 1));
+    int2 v2 = vBase + int2(1, 1);
+
+    float w0 = 1.0 - max(f.x, f.y);
+    float w1 = abs(f.x - f.y);
+    float w2 = min(f.x, f.y);
+
+    if (wrapPeriod > 0) {
+        uint wpX = uint(wrapPeriod);
+        uint wpY = wpX * 2u;
+        v0 = int2(ar_wrap_i(v0.x, wpX), ar_wrap_i(v0.y, wpY));
+        v1 = int2(ar_wrap_i(v1.x, wpX), ar_wrap_i(v1.y, wpY));
+        v2 = int2(ar_wrap_i(v2.x, wpX), ar_wrap_i(v2.y, wpY));
+    }
+
+    float3 h0 = ar_hash3(v0, seed);
+    float3 h1 = ar_hash3(v1, seed);
+    float3 h2 = ar_hash3(v2, seed);
+
+    uint r0 = rotFlags == 2u ? (uint(h0.z * 4.0) & 3u) : (rotFlags == 1u ? (h0.z > 0.5 ? 1u : 0u) : 0u);
+    uint r1 = rotFlags == 2u ? (uint(h1.z * 4.0) & 3u) : (rotFlags == 1u ? (h1.z > 0.5 ? 1u : 0u) : 0u);
+    uint r2 = rotFlags == 2u ? (uint(h2.z * 4.0) & 3u) : (rotFlags == 1u ? (h2.z > 0.5 ? 1u : 0u) : 0u);
+
+    float2 uv0 = ar_rot_uv(uv, r0) + h0.xy;
+    float2 uv1 = ar_rot_uv(uv, r1) + h1.xy;
+    float2 uv2 = ar_rot_uv(uv, r2) + h2.xy;
+
+    float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
+    float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
+    float4 a2 = ar_bilerp_tex(inTex0, uv2, srcW, srcH);
+
+    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
+    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
+    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
+
+    // Height-modulated sharp patch weights -> aligns seams to crevices/mortar, eliminates ghosting!
+    float s0 = max(w0 + heightSharp * 0.42 * (n0.a - 0.5), 1e-4);
+    float s1 = max(w1 + heightSharp * 0.42 * (n1.a - 0.5), 1e-4);
+    float s2 = max(w2 + heightSharp * 0.42 * (n2.a - 0.5), 1e-4);
+    float p0 = s0 * s0 * s0;
+    float p1 = s1 * s1 * s1;
+    float p2 = s2 * s2 * s2;
+    float invSum = 1.0 / max(p0 + p1 + p2, 1e-6);
+    float W0 = p0 * invSum;
+    float W1 = p1 * invSum;
+    float W2 = p2 * invSum;
+
+    // Heitz-Neyret variance-preserving linear blend (preserves local micro-contrast across transitions!)
+    float wNorm = sqrt(max(W0 * W0 + W1 * W1 + W2 * W2, 0.34));
+    float invVar = lerp(1.0, min(1.0 / wNorm, 1.55), contrastAmt);
+
+    float3 lin0 = srgb_to_linear(a0.rgb);
+    float3 lin1 = srgb_to_linear(a1.rgb);
+    float3 lin2 = srgb_to_linear(a2.rgb);
+    float3 linBlend = W0 * lin0 + W1 * lin1 + W2 * lin2;
+    float3 linOut = clamp(meanAlb + (linBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+
+    float rghBlend = W0 * a0.a + W1 * a1.a + W2 * a2.a;
+    float rghOut = clamp(meanRgh + (rghBlend - meanRgh) * invVar, 0.045, 0.98);
+
+    float2 nx0 = ar_rot_nxy(n0.xy * 2.0 - 1.0, r0);
+    float2 nx1 = ar_rot_nxy(n1.xy * 2.0 - 1.0, r1);
+    float2 nx2 = ar_rot_nxy(n2.xy * 2.0 - 1.0, r2);
+    float3 N0 = normalize(float3(nx0, sqrt(max(1.0 - dot(nx0, nx0), 0.01))));
+    float3 N1 = normalize(float3(nx1, sqrt(max(1.0 - dot(nx1, nx1), 0.01))));
+    float3 N2 = normalize(float3(nx2, sqrt(max(1.0 - dot(nx2, nx2), 0.01))));
+    float3 Nout = normalize(W0 * N0 + W1 * N1 + W2 * N2);
+
+    float aoOut = clamp(W0 * n0.b + W1 * n1.b + W2 * n2.b, 0.0, 1.0);
+    float hOut  = clamp(W0 * n0.a + W1 * n1.a + W2 * n2.a, 0.0, 1.0);
+
+    outTex0.Store(gid.xy, float4(linear_to_srgb(linOut), rghOut));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * Nout.x, 0.5 + 0.5 * Nout.y, aoOut, hOut));
 }
