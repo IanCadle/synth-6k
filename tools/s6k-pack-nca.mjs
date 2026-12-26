@@ -25,9 +25,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-const PY_EXE = existsSync('C:\\Users\\ianca\\Desktop\\Img2Gelatin\\python\\.venv\\Scripts\\python.exe')
-  ? 'C:\\Users\\ianca\\Desktop\\Img2Gelatin\\python\\.venv\\Scripts\\python.exe'
-  : 'python';
+const PY_EXE = process.env.S6K_PYTHON || process.env.PYTHON || 'python';
 
 function parseS6kRawV5Buffer(ab, byteOffset, byteLength, label) {
   if (byteLength < 236) {

@@ -8,6 +8,7 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +26,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const BENCH_DIR = path.join(ROOT, 'datasets', 'pbr-bench');
 const EVIDENCE_DIR = path.join(ROOT, 'evidence');
-const V6_SCRATCH = path.join(
-  'C:\\Users\\ianca\\.gemini\\antigravity\\brain\\e9d37fb9-a6d9-4ac4-afa8-da5d8e9ed62b\\scratch',
-  'v6_verify_raw',
-);
+const V6_SCRATCH = process.env.S6K_VERIFY_SCRATCH
+  || path.join(os.tmpdir(), 'synth6k_v6_verify_raw');
 
-const PY_EXE = existsSync('C:\\Users\\ianca\\Desktop\\Img2Gelatin\\python\\.venv\\Scripts\\python.exe')
-  ? 'C:\\Users\\ianca\\Desktop\\Img2Gelatin\\python\\.venv\\Scripts\\python.exe'
-  : 'python';
+const PY_EXE = process.env.S6K_PYTHON || process.env.PYTHON || 'python';
 
 const V6_11_IDS = [
   'ornate_mosaic', 'tartan_plaid', 'chainlink_fence', 'molten_lava', 'brushed_steel',

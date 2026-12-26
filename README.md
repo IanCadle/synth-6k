@@ -37,6 +37,8 @@ See [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) and the full [Visual Evidence Gal
 
 All comparisons below are decoded directly from **hardware BC7 (`bc7-rgba-unorm`)** textures baked on an RTX 3060 (Dawn / Chrome WebGPU) against the original CC0-1.0 4K PBR photogrammetry scans. Machine-readable audit JSONs live in [`evidence/`](evidence/): [`verification-v6.json`](evidence/verification-v6.json), [`verification-v5-torture.json`](evidence/verification-v5-torture.json), [`verification-classic.json`](evidence/verification-classic.json), and [`verification-ultra.json`](evidence/verification-ultra.json).
 
+> **1080p 60 FPS Side-by-Side Zoom Video (5 Real 4K CC0 Textures vs. Synth-6K v6.0 Hardware BC7):** [`evidence/synth6k-vs-real-4k-zoom.mp4`](evidence/synth6k-vs-real-4k-zoom.mp4) (`34.1 MB` — `danger_sign`, `ornate_mosaic`, `tartan_plaid`, `molten_lava`, `chainlink_fence`, zooming smoothly from `1.0×` full texture to `4.4×` 1:1 macro!)
+
 ### 1. v6.0 11-Material 1:1 Photographic PBR Comparison (Real 4K vs. Classic `5 KiB` vs. Blueprint `<=160 KiB` vs. NTC `<=1.5 MiB`)
 
 ![Synth-6K v6.0 11-Material 1:1 Photographic PBR Comparison](evidence/v6-1to1-photographic-comparison.png)
