@@ -157,7 +157,7 @@
     {
       "file": "s6k_mip_bcn.slang",
       "key": "MIP_BCN",
-      "wgslBytes": 35220,
+      "wgslBytes": 56750,
       "entries": [
         {
           "entry": "cs_mip_joint",
@@ -166,20 +166,20 @@
         },
         {
           "entry": "cs_encode_bcn_pair",
-          "spvBytes": 117764,
-          "hlslBytes": 32217
+          "spvBytes": 216024,
+          "hlslBytes": 56683
         }
       ]
     },
     {
       "file": "s6k_mip_bcn_ext.slang",
       "key": "MIP_BCN_EXT",
-      "wgslBytes": 45710,
+      "wgslBytes": 67477,
       "entries": [
         {
           "entry": "cs_mip_joint_ext",
           "spvBytes": 15416,
-          "hlslBytes": 9482
+          "hlslBytes": 9489
         },
         {
           "entry": "cs_alpha_hist",
@@ -198,42 +198,42 @@
         },
         {
           "entry": "cs_encode_bcn_ext",
-          "spvBytes": 154504,
-          "hlslBytes": 35442
+          "spvBytes": 256708,
+          "hlslBytes": 60169
         }
       ]
     },
     {
       "file": "s6k_runtime_living.slang",
       "key": "RUNTIME_LIVING",
-      "wgslBytes": 26564,
+      "wgslBytes": 25878,
       "entries": [
         {
           "entry": "cs_apply_living_preview",
           "spvBytes": 10092,
-          "hlslBytes": 10099
+          "hlslBytes": 9711
         },
         {
           "entry": "cs_spot_edit",
           "spvBytes": 23412,
-          "hlslBytes": 16496
+          "hlslBytes": 15797
         },
         {
           "entry": "cs_antirepeat_blend",
           "spvBytes": 27332,
-          "hlslBytes": 13275
+          "hlslBytes": 12570
         }
       ]
     },
     {
       "file": "s6k_astc.slang",
       "key": "ASTC",
-      "wgslBytes": 44690,
+      "wgslBytes": 43292,
       "entries": [
         {
           "entry": "cs_encode_astc_pair",
           "spvBytes": 331500,
-          "hlslBytes": 46672
+          "hlslBytes": 43818
         }
       ]
     },

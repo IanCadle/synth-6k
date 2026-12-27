@@ -1,0 +1,687 @@
+{
+  "timestamp": "2026-12-27T19:01:52.035Z",
+  "supportsBC": true,
+  "vggDevice": "cuda",
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 263667308,
+    "steadyMiB": 0,
+    "peakMiB": 251.453,
+    "activeHandles": 0,
+    "allocCount": 188,
+    "destroyCount": 188,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    }
+  },
+  "description": "Synth-6K v6.2 Controlled Before-vs-After Ablation: isolates Phase A (normal-aware BC7 Mode 4/5/6) and Phase A+B (fixed Stage 1 schedule + asymmetric zero-aligned quantization + multi-scale Laplacian/NormalXY HF loss + normal-aware BC7) at matching grid sizes.",
+  "ablation1k": {
+    "pebbles": {
+      "v610_baseline_bc7": {
+        "bytes": 1139085,
+        "albedoPsnrDb": 33.63,
+        "normalAngMeanDeg": 5,
+        "roughnessMae": 0.011,
+        "msSsim": 0.9912,
+        "vggLpips": 0.0126,
+        "deltaEMean": 1.37
+      },
+      "v610_preset_with_v62_bc7": {
+        "bytes": 1139085,
+        "G0": [
+          112,
+          112,
+          16,
+          7
+        ],
+        "G1": [
+          448,
+          448,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 33.78,
+          "normalAngMeanDeg": 3.64,
+          "roughnessMae": 0.0094,
+          "msSsim": 0.9918,
+          "vggLpips": 0.0115,
+          "deltaEMean": 1.33
+        },
+        "bc7": {
+          "albedoPsnrDb": 33.63,
+          "normalAngMeanDeg": 4.18,
+          "roughnessMae": 0.011,
+          "msSsim": 0.9912,
+          "vggLpips": 0.0126,
+          "deltaEMean": 1.37
+        }
+      },
+      "v62_full": {
+        "bytes": 1156709,
+        "G0": [
+          112,
+          112,
+          16,
+          7
+        ],
+        "G1": [
+          448,
+          448,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 33.76,
+          "normalAngMeanDeg": 3.58,
+          "roughnessMae": 0.0094,
+          "msSsim": 0.9917,
+          "vggLpips": 0.012,
+          "deltaEMean": 1.34
+        },
+        "bc7": {
+          "albedoPsnrDb": 33.6,
+          "normalAngMeanDeg": 4.14,
+          "roughnessMae": 0.0109,
+          "msSsim": 0.9911,
+          "vggLpips": 0.0132,
+          "deltaEMean": 1.37
+        }
+      }
+    },
+    "red_brick": {
+      "v610_baseline_bc7": {
+        "bytes": 1375337,
+        "albedoPsnrDb": 31.29,
+        "normalAngMeanDeg": 5.79,
+        "roughnessMae": 0.005,
+        "msSsim": 0.9899,
+        "vggLpips": 0.0101,
+        "deltaEMean": 1.89
+      },
+      "v610_preset_with_v62_bc7": {
+        "bytes": 1375337,
+        "G0": [
+          112,
+          112,
+          16,
+          7
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          5
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 31.74,
+          "normalAngMeanDeg": 3.54,
+          "roughnessMae": 0.0046,
+          "msSsim": 0.9918,
+          "vggLpips": 0.0086,
+          "deltaEMean": 1.8
+        },
+        "bc7": {
+          "albedoPsnrDb": 31.29,
+          "normalAngMeanDeg": 4.37,
+          "roughnessMae": 0.005,
+          "msSsim": 0.9899,
+          "vggLpips": 0.0101,
+          "deltaEMean": 1.89
+        }
+      },
+      "v62_full": {
+        "bytes": 1396348,
+        "G0": [
+          112,
+          112,
+          16,
+          7
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          5
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 31.88,
+          "normalAngMeanDeg": 3.41,
+          "roughnessMae": 0.0048,
+          "msSsim": 0.9919,
+          "vggLpips": 0.0085,
+          "deltaEMean": 1.78
+        },
+        "bc7": {
+          "albedoPsnrDb": 31.44,
+          "normalAngMeanDeg": 4.27,
+          "roughnessMae": 0.0052,
+          "msSsim": 0.99,
+          "vggLpips": 0.0099,
+          "deltaEMean": 1.87
+        }
+      }
+    },
+    "veined_marble": {
+      "v610_baseline_bc7": {
+        "bytes": 343950,
+        "albedoPsnrDb": 38.82,
+        "normalAngMeanDeg": 0.32,
+        "roughnessMae": 0.0036,
+        "msSsim": 0.9872,
+        "vggLpips": 0.0488,
+        "deltaEMean": 0.63
+      },
+      "v610_preset_with_v62_bc7": {
+        "bytes": 343950,
+        "G0": [
+          80,
+          80,
+          16,
+          6
+        ],
+        "G1": [
+          320,
+          320,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 38.92,
+          "normalAngMeanDeg": 0.28,
+          "roughnessMae": 0.0033,
+          "msSsim": 0.988,
+          "vggLpips": 0.0464,
+          "deltaEMean": 0.62
+        },
+        "bc7": {
+          "albedoPsnrDb": 38.82,
+          "normalAngMeanDeg": 0.3,
+          "roughnessMae": 0.0036,
+          "msSsim": 0.9872,
+          "vggLpips": 0.0488,
+          "deltaEMean": 0.63
+        }
+      },
+      "v62_full": {
+        "bytes": 335006,
+        "G0": [
+          80,
+          80,
+          16,
+          6
+        ],
+        "G1": [
+          320,
+          320,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 38.88,
+          "normalAngMeanDeg": 0.29,
+          "roughnessMae": 0.0034,
+          "msSsim": 0.9874,
+          "vggLpips": 0.0528,
+          "deltaEMean": 0.62
+        },
+        "bc7": {
+          "albedoPsnrDb": 38.78,
+          "normalAngMeanDeg": 0.31,
+          "roughnessMae": 0.0037,
+          "msSsim": 0.9866,
+          "vggLpips": 0.0551,
+          "deltaEMean": 0.63
+        }
+      }
+    },
+    "palm_bark": {
+      "v610_baseline_bc7": {
+        "bytes": 535457,
+        "albedoPsnrDb": 29.6,
+        "normalAngMeanDeg": 3.29,
+        "roughnessMae": 0.0114,
+        "msSsim": 0.9881,
+        "vggLpips": 0.0186,
+        "deltaEMean": 2.09
+      },
+      "v610_preset_with_v62_bc7": {
+        "bytes": 535457,
+        "G0": [
+          80,
+          80,
+          16,
+          6
+        ],
+        "G1": [
+          304,
+          304,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 29.68,
+          "normalAngMeanDeg": 3.17,
+          "roughnessMae": 0.0112,
+          "msSsim": 0.9884,
+          "vggLpips": 0.0178,
+          "deltaEMean": 2.06
+        },
+        "bc7": {
+          "albedoPsnrDb": 29.6,
+          "normalAngMeanDeg": 3.24,
+          "roughnessMae": 0.0114,
+          "msSsim": 0.9881,
+          "vggLpips": 0.0186,
+          "deltaEMean": 2.09
+        }
+      },
+      "v62_full": {
+        "bytes": 567719,
+        "G0": [
+          80,
+          80,
+          16,
+          6
+        ],
+        "G1": [
+          304,
+          304,
+          8,
+          6
+        ],
+        "rgba8": {
+          "albedoPsnrDb": 27.9,
+          "normalAngMeanDeg": 3.2,
+          "roughnessMae": 0.0125,
+          "msSsim": 0.9588,
+          "vggLpips": 0.0409,
+          "deltaEMean": 2.29
+        },
+        "bc7": {
+          "albedoPsnrDb": 27.85,
+          "normalAngMeanDeg": 3.27,
+          "roughnessMae": 0.0127,
+          "msSsim": 0.9585,
+          "vggLpips": 0.0416,
+          "deltaEMean": 2.31
+        }
+      },
+      "tallRectVerticalWrapAudit": {
+        "sourceDimensions": [
+          4096,
+          8192
+        ],
+        "note": "Trainer applies 384-px (96-px at 1K) C^1 vertical overlap cross-fade for seamless T^2 wrapping; v6.1.0 preset predated wrap fix so rows 0..96 had a hard seam.",
+        "nonCrossfadeRows96_1024Bc7PsnrDb": {
+          "v610_preset_with_v62_bc7": 29.42,
+          "v62_full": 29.76
+        },
+        "verticalSeamRow0Vs1023MaeU8": {
+          "v610_preset_with_v62_bc7": 17.33,
+          "v62_full": 9.88
+        }
+      }
+    }
+  },
+  "ablation4k": {
+    "red_brick": {
+      "baseline1kBilinear4kDb": 26.6,
+      "baseline1kBicubic4kDb": 27.16,
+      "v61PresetWithV62Bc7": {
+        "bytes": 3933616,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 28.62,
+          "deltaVs1kBilinearDb": 2.02,
+          "deltaVs1kBicubicDb": 1.46,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.49,
+          "roughnessMae4k": 0.007,
+          "fineContrastRatio4k": 0.301,
+          "center512MsSsim": 0.9476,
+          "center512VggLpips": 0.2497
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 28.59,
+          "deltaVs1kBilinearDb": 1.99,
+          "deltaVs1kBicubicDb": 1.43,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.62,
+          "roughnessMae4k": 0.0071,
+          "fineContrastRatio4k": 0.316,
+          "center512MsSsim": 0.9468,
+          "center512VggLpips": 0.2516
+        }
+      },
+      "v62_1024q4": {
+        "bytes": 4071103,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 29.1,
+          "deltaVs1kBilinearDb": 2.5,
+          "deltaVs1kBicubicDb": 1.94,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.06,
+          "roughnessMae4k": 0.0066,
+          "fineContrastRatio4k": 0.328,
+          "center512MsSsim": 0.956,
+          "center512VggLpips": 0.2283
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 29.05,
+          "deltaVs1kBilinearDb": 2.45,
+          "deltaVs1kBicubicDb": 1.89,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.21,
+          "roughnessMae4k": 0.0069,
+          "fineContrastRatio4k": 0.344,
+          "center512MsSsim": 0.9551,
+          "center512VggLpips": 0.2305
+        }
+      }
+    },
+    "pebbles": {
+      "baseline1kBilinear4kDb": 30.73,
+      "baseline1kBicubic4kDb": 31.32,
+      "v61PresetWithV62Bc7": {
+        "bytes": 3242339,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 32.18,
+          "deltaVs1kBilinearDb": 1.45,
+          "deltaVs1kBicubicDb": 0.86,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.92,
+          "roughnessMae4k": 0.0121,
+          "fineContrastRatio4k": 0.25,
+          "center512MsSsim": 0.9606,
+          "center512VggLpips": 0.2906
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 32.15,
+          "deltaVs1kBilinearDb": 1.42,
+          "deltaVs1kBicubicDb": 0.83,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.99,
+          "roughnessMae4k": 0.0121,
+          "fineContrastRatio4k": 0.261,
+          "center512MsSsim": 0.9601,
+          "center512VggLpips": 0.2895
+        }
+      },
+      "v62_1024q4": {
+        "bytes": 3701194,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 32.8,
+          "deltaVs1kBilinearDb": 2.07,
+          "deltaVs1kBicubicDb": 1.48,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.63,
+          "roughnessMae4k": 0.0112,
+          "fineContrastRatio4k": 0.229,
+          "center512MsSsim": 0.968,
+          "center512VggLpips": 0.2642
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 32.76,
+          "deltaVs1kBilinearDb": 2.03,
+          "deltaVs1kBicubicDb": 1.44,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.71,
+          "roughnessMae4k": 0.0112,
+          "fineContrastRatio4k": 0.248,
+          "center512MsSsim": 0.9673,
+          "center512VggLpips": 0.2639
+        }
+      },
+      "v62_1280q3": {
+        "bytes": 3834004,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1280,
+          1280,
+          8,
+          3
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 33.32,
+          "deltaVs1kBilinearDb": 2.59,
+          "deltaVs1kBicubicDb": 2,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.45,
+          "roughnessMae4k": 0.0108,
+          "fineContrastRatio4k": 0.232,
+          "center512MsSsim": 0.9691,
+          "center512VggLpips": 0.2471
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 33.26,
+          "deltaVs1kBilinearDb": 2.53,
+          "deltaVs1kBicubicDb": 1.94,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.55,
+          "roughnessMae4k": 0.0109,
+          "fineContrastRatio4k": 0.252,
+          "center512MsSsim": 0.9682,
+          "center512VggLpips": 0.249
+        }
+      }
+    },
+    "ornate_mosaic": {
+      "baseline1kBilinear4kDb": 24.63,
+      "baseline1kBicubic4kDb": 26.08,
+      "v61PresetWithV62Bc7": {
+        "bytes": 2366940,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 35,
+          "deltaVs1kBilinearDb": 10.37,
+          "deltaVs1kBicubicDb": 8.92,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.48,
+          "roughnessMae4k": 0.0069,
+          "fineContrastRatio4k": 0.791,
+          "center512MsSsim": 0.9938,
+          "center512VggLpips": 0.0574
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 34.84,
+          "deltaVs1kBilinearDb": 10.21,
+          "deltaVs1kBicubicDb": 8.76,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.53,
+          "roughnessMae4k": 0.0068,
+          "fineContrastRatio4k": 0.826,
+          "center512MsSsim": 0.9936,
+          "center512VggLpips": 0.0571
+        }
+      },
+      "v62_1024q4": {
+        "bytes": 2544616,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 36.65,
+          "deltaVs1kBilinearDb": 12.02,
+          "deltaVs1kBicubicDb": 10.57,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.33,
+          "roughnessMae4k": 0.0053,
+          "fineContrastRatio4k": 0.847,
+          "center512MsSsim": 0.9968,
+          "center512VggLpips": 0.0245
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 36.43,
+          "deltaVs1kBilinearDb": 11.8,
+          "deltaVs1kBicubicDb": 10.35,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.37,
+          "roughnessMae4k": 0.0055,
+          "fineContrastRatio4k": 0.88,
+          "center512MsSsim": 0.9966,
+          "center512VggLpips": 0.0247
+        }
+      }
+    },
+    "danger_sign": {
+      "baseline1kBilinear4kDb": 25.06,
+      "baseline1kBicubic4kDb": 25.79,
+      "v61PresetWithV62Bc7": {
+        "bytes": 3421654,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 28.18,
+          "deltaVs1kBilinearDb": 3.12,
+          "deltaVs1kBicubicDb": 2.39,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 10.68,
+          "roughnessMae4k": 0.0184,
+          "fineContrastRatio4k": 0.347,
+          "center512MsSsim": 0.9649,
+          "center512VggLpips": 0.2005
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 28.16,
+          "deltaVs1kBilinearDb": 3.1,
+          "deltaVs1kBicubicDb": 2.37,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 10.74,
+          "roughnessMae4k": 0.0181,
+          "fineContrastRatio4k": 0.361,
+          "center512MsSsim": 0.9652,
+          "center512VggLpips": 0.1983
+        }
+      },
+      "v62_1024q4": {
+        "bytes": 3842446,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "rgba8": {
+          "albedoPsnr4kDb": 28.5,
+          "deltaVs1kBilinearDb": 3.44,
+          "deltaVs1kBicubicDb": 2.71,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 10.36,
+          "roughnessMae4k": 0.0188,
+          "fineContrastRatio4k": 0.372,
+          "center512MsSsim": 0.9682,
+          "center512VggLpips": 0.1879
+        },
+        "bc7": {
+          "albedoPsnr4kDb": 28.48,
+          "deltaVs1kBilinearDb": 3.42,
+          "deltaVs1kBicubicDb": 2.69,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 10.44,
+          "roughnessMae4k": 0.0185,
+          "fineContrastRatio4k": 0.386,
+          "center512MsSsim": 0.9683,
+          "center512VggLpips": 0.1863
+        }
+      }
+    }
+  }
+}

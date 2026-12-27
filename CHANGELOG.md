@@ -2,6 +2,23 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.2.0] - 2026-12-27
+
+### Added
+- **Adaptive Compression Budget Optimizer (`src/s6k-pack-planner.js`, `synth-6k/planner`, `types/planner.d.ts`, `tools/s6k-optimize-pack.mjs`):**
+  - Browser-safe exact MCKP solver (`optimiseMaterials` / `optimizeMaterials`, `estimateBudgetBounds`, `candidatesFromBenchmarkJson`, `S6kPlannerError`) exposed both as subpath `synth-6k/planner` and on `createGelatinSynth6k()` instances.
+  - Supports `priority: 'balanced' | 'colour' | 'color' | 'normals' | 'size'`, `minAlbedoPSNR`, `maxNormalError`, `preserveTypography`, `allowStochastic`, and `infeasiblePolicy: 'error' | 'best-effort'`, using exact LP-bounded branch-and-bound (`<= 24` active materials) and quantized-byte DP (`~8 ms` on 40-material scenes).
+  - Added CLI (`npm run optimize-pack`) and pure-CPU regression tests (`test/pack-planner.test.mjs`).
+- **1-Command Custom PBR Importer CLI (`tools/s6k-import-material.mjs`, `npm run import-material`):**
+  - Auto-detects industry PBR folder conventions (Poly Haven, AmbientCG, Substance Painter, Quixel Megascans, glTF), packs separate AO/Roughness/Metallic into ARM (with 16-bit grayscale downscaling), auto-flips DirectX normal Y (`--normal-dx` / `NormalDX`), routes `--tier auto` by `--budget-kb` (`<256 KB` Blueprint, `<=1536 KB` NTC, `>1536 KB` NTC-4K), supports pure-Node `--dry-run --json`, and prints a copy-paste WebGPU `bakeGelatinMaterial()` snippet (`test/import-material.test.mjs`).
+- **Normal-Aware BC7 Encoding (`FLAG_NORMAL_WEIGHTED`, bit 8 in `shaders/s6k/s6k_bcn_common.slang` / `s6k_mip_bcn*.slang` + `src/s6k-baker.js`):**
+  - Adds BC7 Mode 4 (`rot=1..2`, `idxMode=0..1`, LS endpoint refinement) + Mode 5 LS refinement + normal-XY weighting (`wN=(2.8, 2.8, 0.75, 0.90)`) on PBR `tex1` & glTF normal bakes with 0 dB albedo cost and 0 warnings across all 41 Slang kernels (WGSL, SPIR-V, GLSL 450, HLSL).
+  - Cuts post-BC7 normal angular error on identical `v6.1.0` `.s6k` presets by `-1.42°` on `red_brick` (`5.79° -> 4.37°`) and `-0.82°` on `pebbles` (`5.00° -> 4.18°`).
+- **RTX-NTC v6.2 Trainer Quality Upgrades (`tools/s6k-train-ntc.py`):**
+  - Asymmetric zero-aligned per-channel `(g_neg, g_pos)` grid quantization (100% `"S6K2"` wire-compatible), `--adaptive-grid` GPU complexity analyzer, multi-scale 4-tap Laplacian + NormalXY Sobel HF loss, and improved True-4K `presets/ntc-4k/*.s6k` (`ornate_mosaic +1.59 dB`, `pebbles 1280² Q3 +1.11 dB`, `red_brick +0.46 dB`, `danger_sign +0.32 dB` post-BC7; `evidence/v62-ablation.json`).
+- **10-Material Brand-New Unseen 4K CC0 Holdout Benchmark (`datasets/pbr-unseen-4k/manifest.json`, `tools/bench-v62-unseen.mjs`, `evidence/benchmark-v62-unseen-10.json`):**
+  - Zero overlap with `datasets/pbr-bench/manifest.json`; evaluates Blueprint, NTC-1K, True-4K NTC (`9/10` beat 1K-bicubic on RGBA8 & BC7, `+1.37 dB` median), AVIF, KTX2 ETC1S/UASTC+Zstd, and unseen `optimiseMaterials()` budget validation (`evidence/v62-unseen-10-4k-crops.png`, `evidence/v62-before-after-ablation.png`).
+
 ## [6.1.1] - 2026-12-27
 
 ### Fixed

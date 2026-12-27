@@ -92,6 +92,34 @@ export type {
 export { S6kVirtualTileCache } from './virtual-cache.js';
 
 export {
+  S6kPlannerError,
+  candidatesFromBenchmarkJson,
+  estimateBudgetBounds,
+  optimiseMaterials,
+  optimizeMaterials,
+} from './planner.js';
+export type {
+  S6kBenchmarkJsonLike,
+  S6kBudgetBoundsOptions,
+  S6kBudgetBoundsResult,
+  S6kOptimiseMaterialsOptions,
+  S6kOptimiseMaterialsResult,
+  S6kPlannerCandidate,
+  S6kPlannerCandidateInput,
+  S6kPlannerErrorCode,
+  S6kPlannerInfeasiblePolicy,
+  S6kPlannerMaterial,
+  S6kPlannerMaterialInput,
+  S6kPlannerMaterialsInput,
+  S6kPlannerMetrics,
+  S6kPlannerPriority,
+  S6kPlannerSavings,
+  S6kPlannerSelection,
+  S6kPlannerSolver,
+  S6kPlannerSummary,
+} from './planner.js';
+
+export {
   S6kDecodeWorkerPool,
   createDecodeWorkerPool,
   decodeS6kAsync,
@@ -125,6 +153,13 @@ import type { S6kDecodedPreset, S6kPresetInput } from './codec.js';
 import type { GpuResourceLedger, S6kLedgerSnapshot } from './ledger.js';
 import type { S6kAuxChannel, S6kBcMode, S6kColorSpace } from './schema.js';
 import type { S6kVirtualTileCache } from './virtual-cache.js';
+import type {
+  S6kBudgetBoundsOptions,
+  S6kBudgetBoundsResult,
+  S6kOptimiseMaterialsOptions,
+  S6kOptimiseMaterialsResult,
+  S6kPlannerMaterialsInput,
+} from './planner.js';
 
 export type GelatinGpuContext =
   | GPUDevice
@@ -273,6 +308,9 @@ export interface GelatinSynth6kInstance {
   packAuxChannel(presetInput: S6kPresetInput, dstTexOrAtlas: GPUTexture | S6kAtlasArray, channelIdx?: S6kAuxChannel, opts?: S6kPackAuxOptions): Promise<S6kPackAuxResult>;
   copyAtlasLayer(atlasOrTex: GPUTexture | S6kAtlasArray, srcLayer: number, dstLayer: number, opts?: { mipCount?: number | null; wait?: boolean }): Promise<void>;
   createVirtualCache(opts?: { maxMaterials?: number; poolSlots?: number; coarseSize?: number; virtualSize?: number; bc5Normals?: boolean }): S6kVirtualTileCache;
+  optimiseMaterials(materials: S6kPlannerMaterialsInput, options: S6kOptimiseMaterialsOptions): S6kOptimiseMaterialsResult;
+  optimizeMaterials(materials: S6kPlannerMaterialsInput, options: S6kOptimiseMaterialsOptions): S6kOptimiseMaterialsResult;
+  estimateBudgetBounds(materials: S6kPlannerMaterialsInput, options?: S6kBudgetBoundsOptions): S6kBudgetBoundsResult;
   packLiveUniform: typeof packLiveUniform;
   releaseScratch(): void;
   vramSnapshot(): S6kLedgerSnapshot | null;

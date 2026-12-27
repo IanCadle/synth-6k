@@ -19,6 +19,7 @@ struct BcnExtCfg {
                   //   bit5 (32):  FLAG_TEX0_MODE5_ALPHA (Adaptive Mode 6 + Mode 5 rot=0 independent 8-bit alpha on Tex0!)
                   //   bit6 (64):  FLAG_ANISO_SIGN_ALIGN (4x4 block half-angle sign alignment on Tex1 RGB!)
                   //   bit7 (128): FLAG_ANISO_SIGN_ALIGN_TEX0 (4x4 block half-angle sign alignment on Tex0 RGB!)
+                  //   bit8 (256): FLAG_NORMAL_WEIGHTED (normal-aware (Nx, Ny) weighting + Mode 4/5/6 search on Tex1!)
     float4 meta;  // cs_mip_joint_ext: (alphaSlotF[-1 if none else 0..3], alphaCutoff, 0, 0)
                   // cs_alpha_hist / cs_alpha_solve: (alphaCutoff, minScale, maxScale, fallbackC0)
 };
@@ -317,12 +318,21 @@ void cs_encode_bcn_ext(uint3 gid : SV_DispatchThreadID) {
             uint2 gBlk = encode_bc4_channel(ny);
             bcOut1[outIdx] = uint4(rBlk.x, rBlk.y, gBlk.x, gBlk.y);
         } else {
-            float4 wN = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.45, 1.45, 1.0, 0.85);
+            bool normalW = ((flags & 256u) != 0u) && !uniW && !tex1AnisoAlign;
+            float4 wN = uniW
+                ? float4(1.0, 1.0, 1.0, 1.0)
+                : (normalW ? float4(2.8, 2.8, 0.75, 0.90) : float4(1.45, 1.45, 1.0, 0.85));
             Bc7Cand best1 = encode_bc7_mode6(px1, wN);
             if (doMode5Tex1) {
                 for (uint rot = 1u; rot <= 2u; rot++) {
                     Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
                     if (m5.err < best1.err) best1 = m5;
+                    if (normalW) {
+                        Bc7Cand m4a = encode_bc7_mode4(px1, rot, 0u, wN);
+                        if (m4a.err < best1.err) best1 = m4a;
+                        Bc7Cand m4b = encode_bc7_mode4(px1, rot, 1u, wN);
+                        if (m4b.err < best1.err) best1 = m4b;
+                    }
                 }
             }
             bcOut1[outIdx] = best1.bits;

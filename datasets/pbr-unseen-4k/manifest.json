@@ -1,0 +1,380 @@
+{
+  "name": "Synth-6K v6.2 Brand-New Unseen 4K Photorealistic CC0-1.0 PBR Holdout Suite (10 Materials)",
+  "count": 10,
+  "license": "CC0-1.0",
+  "overlapWithPbrBench": 0,
+  "totalSourceBytes": 326316379,
+  "note": "All 10 4K PBR scans were selected fresh from Poly Haven with 0 overlap against datasets/pbr-bench/manifest.json. Raw 4K JPG files live in datasets/pbr-unseen-4k/raw/ (gitignored) and are reproducible from the recorded HTTPS URLs + SHA-256/MD5 checksums.",
+  "materials": [
+    {
+      "id": "patterned_tile",
+      "source": "polyhaven:floor_tiles_06",
+      "sourcePageUrl": "https://polyhaven.com/a/floor_tiles_06",
+      "downloadUrl": "https://api.polyhaven.com/files/floor_tiles_06",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "tile",
+      "label": "Patterned Ceramic Floor Tiles",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/patterned_tile_diff.jpg",
+          "bytes": 5653655,
+          "sha256": "e9e61cd5c02d35797b0aeb5b8e62db969c800285ef055670fa9804c9fc828bd9",
+          "md5": "d4ab2ac24cea29af5619d843a7e830ba",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/floor_tiles_06/floor_tiles_06_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/patterned_tile_nor.jpg",
+          "bytes": 5600028,
+          "sha256": "5a66c14ac3aba6009807a87818db7b641e3605bec0cca9e9e788aa4a48554635",
+          "md5": "578b6fb61a59ed8cb4dcb9bb19d76d70",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/floor_tiles_06/floor_tiles_06_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/patterned_tile_arm.jpg",
+          "bytes": 1543581,
+          "sha256": "fe2c1d016e19eb1764b92eaf7a63d066af04f71796237fa34585d8d06f2d7eaa",
+          "md5": "3c78e1a49c49e33c2077a789cf46793e",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/floor_tiles_06/floor_tiles_06_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 12797264
+    },
+    {
+      "id": "weathered_wood",
+      "source": "polyhaven:rough_wood",
+      "sourcePageUrl": "https://polyhaven.com/a/rough_wood",
+      "downloadUrl": "https://api.polyhaven.com/files/rough_wood",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "wood",
+      "label": "Weathered Rough Wood Planks",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/weathered_wood_diff.jpg",
+          "bytes": 8069907,
+          "sha256": "2a7714192151b892e1fc3850e0d83beac385b933e7615b356d5537aa42ad3410",
+          "md5": "3c6d37c559b9dd8ab9bf2d192f0ae629",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/weathered_wood_nor.jpg",
+          "bytes": 7089554,
+          "sha256": "6d01bfa129d42d90a6b58bdc1dcf358a37bbbeca9422ac6e974ed2457ff01c05",
+          "md5": "c5b3e30e8f00b38c93404f2b70c51729",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/weathered_wood_arm.jpg",
+          "bytes": 2365401,
+          "sha256": "e9f19a69a76a9fd93e290634fe1691aa7c2d2763811c7cc2e3e94dab172ce661",
+          "md5": "c26de6fd2f6f6a92ef25318c4a876a4d",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 17524862
+    },
+    {
+      "id": "pine_bark",
+      "source": "polyhaven:pine_bark",
+      "sourcePageUrl": "https://polyhaven.com/a/pine_bark",
+      "downloadUrl": "https://api.polyhaven.com/files/pine_bark",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "organic",
+      "label": "Rough Pine Tree Bark",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/pine_bark_diff.jpg",
+          "bytes": 11772992,
+          "sha256": "ee29dfafa102dfec9c54753c42b4d0813f6f4b642975c493dd847da8fc02a5d5",
+          "md5": "4a9aac215ce5740f54b784780a45e5c9",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/pine_bark/pine_bark_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/pine_bark_nor.jpg",
+          "bytes": 18446130,
+          "sha256": "de75047a450de79ed9d33ad84995f7eea08ea37a40d921b428ecdd6e813bc1b3",
+          "md5": "0a0336d38e01c57f8f2c02c3ced3ec53",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/pine_bark/pine_bark_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/pine_bark_arm.jpg",
+          "bytes": 11602814,
+          "sha256": "037352481e8310af86d273f61d846bdfb3a63ce1545b9c5d010874b83637b4ee",
+          "md5": "c766465ee4736adeecafd3c889645284",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/pine_bark/pine_bark_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 41821936
+    },
+    {
+      "id": "woven_carpet",
+      "source": "polyhaven:dirty_carpet",
+      "sourcePageUrl": "https://polyhaven.com/a/dirty_carpet",
+      "downloadUrl": "https://api.polyhaven.com/files/dirty_carpet",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "fabric",
+      "label": "Woven Textured Carpet Fabric",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/woven_carpet_diff.jpg",
+          "bytes": 13196738,
+          "sha256": "88ab81df252f96ee9371a1a9144be9b05cbc6bc09e27caf65dd54b27efccf978",
+          "md5": "5e5ab7f3155872457fa8feff064bc174",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/dirty_carpet/dirty_carpet_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/woven_carpet_nor.jpg",
+          "bytes": 16986254,
+          "sha256": "13109b7167a33a411b208858c34ef77c3092ddd4bbae53c99de76b0c71007a51",
+          "md5": "b5fa4314579ddf86448ab304976ce24e",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/dirty_carpet/dirty_carpet_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/woven_carpet_arm.jpg",
+          "bytes": 17403634,
+          "sha256": "0294d2718018f71d5e72669ea55b6dd23657abdcac908cc56c05c7e84017f718",
+          "md5": "5fbe2e46c4df1e9ef296945ac59e49ac",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/dirty_carpet/dirty_carpet_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 47586626
+    },
+    {
+      "id": "rusted_metal",
+      "source": "polyhaven:rusty_metal_02",
+      "sourcePageUrl": "https://polyhaven.com/a/rusty_metal_02",
+      "downloadUrl": "https://api.polyhaven.com/files/rusty_metal_02",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "metal",
+      "label": "Rusted Industrial Metal",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/rusted_metal_diff.jpg",
+          "bytes": 6794718,
+          "sha256": "0110d6bf4a7a233968047cccf7bb366927278f625de6299821f6b4a9cb441d75",
+          "md5": "6a91641fad92a869d9c262837169f84a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_metal_02/rusty_metal_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/rusted_metal_nor.jpg",
+          "bytes": 3569260,
+          "sha256": "21951f8de5466806be97d746fcaeac0cd988ef6a8f734f6c1cd7333d535f187c",
+          "md5": "e7fb5ed66d0901cc2ed0eaf6fd11991b",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_metal_02/rusty_metal_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/rusted_metal_arm.jpg",
+          "bytes": 3648302,
+          "sha256": "83da72a40a8a3c148f24b0e5e198c3b2e4687406e03993db3f4034290841b227",
+          "md5": "f6dd623552e2ca66bd1618b86644b1a5",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rusty_metal_02/rusty_metal_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 14012280
+    },
+    {
+      "id": "cracked_asphalt",
+      "source": "polyhaven:asphalt_04",
+      "sourcePageUrl": "https://polyhaven.com/a/asphalt_04",
+      "downloadUrl": "https://api.polyhaven.com/files/asphalt_04",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "road",
+      "label": "Cracked Weathered Asphalt Road",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/cracked_asphalt_diff.jpg",
+          "bytes": 17095862,
+          "sha256": "8bdcf7db4ca716160802c32d548e0c342d11ea50eeea97791fde9cb957cc8616",
+          "md5": "21fb15e625e3ce3a5cce8662b93c08a2",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_04/asphalt_04_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/cracked_asphalt_nor.jpg",
+          "bytes": 18878597,
+          "sha256": "5ff28cbd81475580706f4fdba64a4656c0ddec697411f575ee1dfcb888714add",
+          "md5": "ebcd0aaef02aaad62f38f0f738972bbc",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_04/asphalt_04_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/cracked_asphalt_arm.jpg",
+          "bytes": 11844679,
+          "sha256": "73b7ce11fdb758b9ce57b31623dc9b1d0b0c2e26ffd79f2631e86c0a412be1db",
+          "md5": "e8ce15a9e150e8dacec2d8dce92eeb30",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/asphalt_04/asphalt_04_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 47819138
+    },
+    {
+      "id": "grained_leather",
+      "source": "polyhaven:leather_white",
+      "sourcePageUrl": "https://polyhaven.com/a/leather_white",
+      "downloadUrl": "https://api.polyhaven.com/files/leather_white",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "leather",
+      "label": "Fine-Grained White Leather",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/grained_leather_diff.jpg",
+          "bytes": 14972596,
+          "sha256": "96732ff766b1347acf2f02a110c619234bce97e9847c2b01a5d69e45b353b10e",
+          "md5": "26a2ffa8618206fbf99b63ab3bcbfd92",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/leather_white/leather_white_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/grained_leather_nor.jpg",
+          "bytes": 11526033,
+          "sha256": "a7effe884016e447e797920fd49f24cb4b8de7880905fb3753fa0190bcc425d3",
+          "md5": "045e3dd252719ba8641dd5107428fcc0",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/leather_white/leather_white_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/grained_leather_arm.jpg",
+          "bytes": 16853510,
+          "sha256": "7a834c1da0053e812fc6e98020457b3ed4ab3e166d0282e31e01f5e78f15122b",
+          "md5": "5a54f45b5a2cd0d2605f13e3d14fddc9",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/leather_white/leather_white_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 43352139
+    },
+    {
+      "id": "forest_floor",
+      "source": "polyhaven:forest_leaves_02",
+      "sourcePageUrl": "https://polyhaven.com/a/forest_leaves_02",
+      "downloadUrl": "https://api.polyhaven.com/files/forest_leaves_02",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "organic",
+      "label": "Fallen Leaves & Forest Floor",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/forest_floor_diff.jpg",
+          "bytes": 5749081,
+          "sha256": "e713aa7e0d7cf16705dd3ad5c32d72e5495b45957b5264a3f3b448111e9e9178",
+          "md5": "35672d38fea49e67f87e9fe794255e5a",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/forest_leaves_02/forest_leaves_02_diffuse_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/forest_floor_nor.jpg",
+          "bytes": 8627256,
+          "sha256": "0666140761d688ae6b246103676ee0d131588ee29326edec4803c50c61fa9d9b",
+          "md5": "717ee61381feed3e1d668a1c0c8cb528",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/forest_leaves_02/forest_leaves_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/forest_floor_arm.jpg",
+          "bytes": 3455499,
+          "sha256": "0e41c55d8bb60e192218e68426fbc98686ecb0101eae375a23271d5e3e843e31",
+          "md5": "6cb9296c40ced60e711d6a77a428be56",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/forest_leaves_02/forest_leaves_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 17831836
+    },
+    {
+      "id": "rough_stucco",
+      "source": "polyhaven:plastered_wall_02",
+      "sourcePageUrl": "https://polyhaven.com/a/plastered_wall_02",
+      "downloadUrl": "https://api.polyhaven.com/files/plastered_wall_02",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "plaster",
+      "label": "Rough Plastered Stucco Wall",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/rough_stucco_diff.jpg",
+          "bytes": 6146550,
+          "sha256": "dc3fbfbf4706938b4dac590c3c86c22e4d24dde4e831b28d1e27b06f85d22811",
+          "md5": "9d0a03f193b5cfee399bef6c3a5aa12c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/plastered_wall_02/plastered_wall_02_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/rough_stucco_nor.jpg",
+          "bytes": 15393623,
+          "sha256": "9bb47c786b752db07bb762e68dfe69f8e7fdeae6f34f4db5a590bc21c171ca6e",
+          "md5": "ad43acaf8af531f866ea1066f5c83986",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/plastered_wall_02/plastered_wall_02_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/rough_stucco_arm.jpg",
+          "bytes": 9314939,
+          "sha256": "ccee4e285020663b12205c1127effd231a7a8adefdd6cdb9cd710076c795a49d",
+          "md5": "57cef0bd3cf4a056878070edc4beb273",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/plastered_wall_02/plastered_wall_02_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 30855112
+    },
+    {
+      "id": "fine_gravel",
+      "source": "polyhaven:gravel_embedded_concrete",
+      "sourcePageUrl": "https://polyhaven.com/a/gravel_embedded_concrete",
+      "downloadUrl": "https://api.polyhaven.com/files/gravel_embedded_concrete",
+      "license": "CC0-1.0",
+      "suite": "v62-unseen-4k",
+      "category": "granular",
+      "label": "Gravel-Embedded Aggregate Concrete",
+      "borderMode": "wrap",
+      "width": 4096,
+      "height": 4096,
+      "files": {
+        "diff": {
+          "name": "raw/fine_gravel_diff.jpg",
+          "bytes": 16986907,
+          "sha256": "b09e44269532bcf2835dd424b9e0aef65855101dc8643b67449376f1fbe55d1d",
+          "md5": "ad845d60f606922699297c25b755a6af",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/gravel_embedded_concrete/gravel_embedded_concrete_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "raw/fine_gravel_nor.jpg",
+          "bytes": 21172136,
+          "sha256": "21ab49b875b92362860d7d68752e73b74b462f07de37addc04b43321c01aa7ca",
+          "md5": "f05b88ec3c62ae0dc8be52e5693a2e17",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/gravel_embedded_concrete/gravel_embedded_concrete_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "raw/fine_gravel_arm.jpg",
+          "bytes": 14556143,
+          "sha256": "bd00cb49e91354c97b2e88e036f0f7fd01a416b4cf06ae313abf1c90e3e50f24",
+          "md5": "44fc95a0a8e907120cfd421def6b084c",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/gravel_embedded_concrete/gravel_embedded_concrete_arm_4k.jpg"
+        }
+      },
+      "totalBytes": 52715186
+    }
+  ]
+}
