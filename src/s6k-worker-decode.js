@@ -126,6 +126,8 @@ export class S6kDecodeWorkerPool {
     this.fallbackMainThread = Boolean(fallbackMainThread);
     this._workers = [];
     this._spawning = 0;
+    this._spawningJobs = new Set();
+    this._workerSeq = 0;
     this._queue = [];
     this._nextId = 1;
     this._terminated = false;
@@ -134,156 +136,248 @@ export class S6kDecodeWorkerPool {
     this._decodedCount = 0;
   }
 
-  async _spawnWorker() {
-    const url = this.workerUrl ?? new URL('./s6k-worker-decode.js', import.meta.url);
+  _resolveJob(job, value) {
+    if (job.settled) return;
+    job.settled = true;
+    job.resolve(value);
+  }
 
-    // 1. Browser Web Worker (standard ESM module worker)
-    if (typeof Worker === 'function' && !_isNodeRuntime) {
-      const w = new Worker(url, { type: 'module', name: `s6k-decode-${this._workers.length}` });
-      this._mode = 'browser-worker';
-      const slot = {
-        kind: 'browser',
-        raw: w,
-        busy: false,
-        current: null,
-      };
-      w.onmessage = (ev) => this._onWorkerMessage(slot, ev.data);
-      w.onerror = (ev) => this._onWorkerFatal(slot, new Error(ev?.message || 'Web Worker error'));
-      this._workers.push(slot);
-      return slot;
+  _rejectJob(job, err) {
+    if (job.settled) return;
+    job.settled = true;
+    job.reject(err);
+  }
+
+  _runMainThreadFallback(job) {
+    this._mode = 'main-thread-fallback';
+    try {
+      const dec = decodeS6k(job.bytes);
+      if (!job.settled) {
+        this._decodedCount++;
+        this._resolveJob(job, dec);
+      }
+    } catch (err) {
+      this._rejectJob(job, err);
+    }
+  }
+
+  _handleNoWorker(job) {
+    if (this.fallbackMainThread && !this._terminated) {
+      this._runMainThreadFallback(job);
+    } else {
+      this._rejectJob(job, new Error('Web Workers are unavailable in this environment'));
+    }
+  }
+
+  _handleSpawnFailure(job, err) {
+    if (this.fallbackMainThread && !this._terminated) {
+      this._runMainThreadFallback(job);
+    } else {
+      this._rejectJob(job, err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  _dispatchJob(slot, job) {
+    if (this._terminated || slot.terminated || job.settled) return;
+    slot.busy = true;
+    slot.current = job;
+    try {
+      slot.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
+    } catch (err) {
+      if (slot.current === job) {
+        slot.busy = false;
+        slot.current = null;
+      }
+      this._rejectJob(job, err);
+      this._pump();
+    }
+  }
+
+  async _spawnNodeWorker(job) {
+    if (this._terminated) return null;
+    const url = this.workerUrl ?? new URL('./s6k-worker-decode.js', import.meta.url);
+    if (!this._wtModP) {
+      const wtSpec = ['node', 'worker_threads'].join(':');
+      this._wtModP = import(wtSpec);
+    }
+    const wt = await this._wtModP;
+    if (this._terminated) return null;
+
+    const w = new wt.Worker(url);
+    w.unref?.();
+    if (this._terminated) {
+      try { w.terminate?.(); } catch {}
+      return null;
+    }
+
+    this._mode = 'node-worker-threads';
+    const slot = {
+      kind: 'node',
+      raw: w,
+      busy: true,
+      current: job,
+      terminated: false,
+    };
+    w.on('message', (data) => this._onWorkerMessage(slot, data));
+    w.on('error', (err) => this._onWorkerFatal(slot, err));
+    w.on('exit', (code) => {
+      if (slot.terminated) return;
+      if (slot.current) {
+        this._onWorkerFatal(slot, new Error(`Synth-6K decode worker exited with code ${code}`));
+      } else {
+        slot.terminated = true;
+        const idx = this._workers.indexOf(slot);
+        if (idx >= 0) this._workers.splice(idx, 1);
+      }
+    });
+    return slot;
+  }
+
+  _startSpawn(job) {
+    const WorkerCtor = globalThis.Worker;
+
+    // 1. Browser Web Worker (standard ESM module worker — reserved atomically before pushing!)
+    if (typeof WorkerCtor === 'function') {
+      this._spawning++;
+      this._spawningJobs.add(job);
+      let slot = null;
+      let spawnErr = null;
+      try {
+        const url = this.workerUrl ?? new URL('./s6k-worker-decode.js', import.meta.url);
+        const w = new WorkerCtor(url, { type: 'module', name: `s6k-decode-${this._workerSeq++}` });
+        if (this._terminated) {
+          try { w.terminate?.(); } catch {}
+        } else {
+          this._mode = 'browser-worker';
+          slot = {
+            kind: 'browser',
+            raw: w,
+            busy: true,
+            current: job,
+            terminated: false,
+          };
+          w.onmessage = (ev) => this._onWorkerMessage(slot, ev?.data);
+          w.onerror = (ev) => this._onWorkerFatal(slot, new Error(ev?.message || 'Web Worker error'));
+        }
+      } catch (err) {
+        spawnErr = err;
+      } finally {
+        this._spawning--;
+        this._spawningJobs.delete(job);
+      }
+
+      if (this._terminated) {
+        if (slot && !slot.terminated) {
+          slot.terminated = true;
+          slot.current = null;
+          slot.busy = false;
+          try { slot.raw.terminate?.(); } catch {}
+        }
+        this._rejectJob(job, new Error('S6kDecodeWorkerPool was terminated'));
+        return;
+      }
+      if (spawnErr) {
+        this._handleSpawnFailure(job, spawnErr);
+        return;
+      }
+      if (slot && !slot.terminated) {
+        this._workers.push(slot);
+        this._dispatchJob(slot, job);
+      }
+      return;
     }
 
     // 2. Node worker_threads (dynamic non-static import -> 0 browser bundler impact!)
     if (_isNodeRuntime) {
-      if (!this._wtModP) {
-        const wtSpec = ['node', 'worker_threads'].join(':');
-        this._wtModP = import(wtSpec);
-      }
-      const wt = await this._wtModP;
-      const w = new wt.Worker(url);
-      w.unref?.();
-      this._mode = 'node-worker-threads';
-      const slot = {
-        kind: 'node',
-        raw: w,
-        busy: false,
-        current: null,
-      };
-      w.on('message', (data) => this._onWorkerMessage(slot, data));
-      w.on('error', (err) => this._onWorkerFatal(slot, err));
-      w.on('exit', (code) => {
-        if (code !== 0 && slot.current) {
-          this._onWorkerFatal(slot, new Error(`Synth-6K decode worker exited with code ${code}`));
+      this._spawning++;
+      this._spawningJobs.add(job);
+      this._spawnNodeWorker(job).then((slot) => {
+        this._spawning--;
+        this._spawningJobs.delete(job);
+        if (this._terminated || slot?.terminated) {
+          if (slot && !slot.terminated) {
+            slot.terminated = true;
+            slot.current = null;
+            slot.busy = false;
+            try { slot.raw.terminate?.(); } catch {}
+          }
+          if (this._terminated) {
+            this._rejectJob(job, new Error('S6kDecodeWorkerPool was terminated'));
+          }
+          return;
         }
+        if (!slot) {
+          this._handleNoWorker(job);
+          this._pump();
+          return;
+        }
+        this._workers.push(slot);
+        this._dispatchJob(slot, job);
+      }, (err) => {
+        this._spawning--;
+        this._spawningJobs.delete(job);
+        if (this._terminated) {
+          this._rejectJob(job, new Error('S6kDecodeWorkerPool was terminated'));
+          return;
+        }
+        this._handleSpawnFailure(job, err);
+        this._pump();
       });
-      this._workers.push(slot);
-      return slot;
+      return;
     }
 
-    return null;
+    this._handleNoWorker(job);
   }
 
   _onWorkerMessage(slot, data) {
+    if (this._terminated || slot.terminated) return;
     const job = slot.current;
+    if (!job || !data || data.id !== job.id) return;
     slot.current = null;
     slot.busy = false;
-    if (job) {
-      if (data?.ok) {
+    if (data.ok) {
+      if (!job.settled) {
         this._decodedCount++;
-        job.resolve(data.decoded);
-      } else {
-        job.reject(deserializeError(data?.error));
+        this._resolveJob(job, data.decoded);
       }
+    } else {
+      this._rejectJob(job, deserializeError(data.error));
     }
     this._pump();
   }
 
   _onWorkerFatal(slot, err) {
+    if (slot.terminated) return;
+    slot.terminated = true;
     const job = slot.current;
     slot.current = null;
     slot.busy = false;
     const idx = this._workers.indexOf(slot);
     if (idx >= 0) this._workers.splice(idx, 1);
     try { slot.raw.terminate?.(); } catch {}
-    if (job) job.reject(err instanceof Error ? err : new Error(String(err)));
-    this._pump();
+    if (job) this._rejectJob(job, err instanceof Error ? err : new Error(String(err)));
+    if (!this._terminated) this._pump();
   }
 
   _pump() {
-    if (this._terminated || this._queue.length === 0) return;
-    let idle = null;
-    for (let i = 0; i < this._workers.length; i++) {
-      if (!this._workers[i].busy) {
-        idle = this._workers[i];
-        break;
+    while (!this._terminated && this._queue.length > 0) {
+      let idle = null;
+      for (let i = 0; i < this._workers.length; i++) {
+        if (!this._workers[i].busy && !this._workers[i].terminated) {
+          idle = this._workers[i];
+          break;
+        }
       }
-    }
-    if (idle) {
-      const job = this._queue.shift();
-      idle.busy = true;
-      idle.current = job;
-      try {
-        idle.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
-      } catch (err) {
-        idle.busy = false;
-        idle.current = null;
-        job.reject(err);
-        this._pump();
+      if (idle) {
+        const job = this._queue.shift();
+        this._dispatchJob(idle, job);
+        continue;
       }
-      return;
-    }
-    if (this._workers.length + this._spawning < this.maxWorkers) {
+      if (this._workers.length + this._spawning >= this.maxWorkers) {
+        return;
+      }
       const job = this._queue.shift();
-      this._spawning++;
-      this._spawnWorker().then((slot) => {
-        this._spawning--;
-        if (this._terminated) {
-          try { slot?.raw?.terminate?.(); } catch {}
-          job.reject(new Error('S6kDecodeWorkerPool was terminated'));
-          return;
-        }
-        if (!slot) {
-          if (this.fallbackMainThread) {
-            this._mode = 'main-thread-fallback';
-            try {
-              const dec = decodeS6k(job.bytes);
-              this._decodedCount++;
-              job.resolve(dec);
-            } catch (err) {
-              job.reject(err);
-            }
-          } else {
-            job.reject(new Error('Web Workers are unavailable in this environment'));
-          }
-          this._pump();
-          return;
-        }
-        slot.busy = true;
-        slot.current = job;
-        try {
-          slot.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
-        } catch (err) {
-          slot.busy = false;
-          slot.current = null;
-          job.reject(err);
-          this._pump();
-        }
-      }, (err) => {
-        this._spawning--;
-        if (this.fallbackMainThread && !this._terminated) {
-          this._mode = 'main-thread-fallback';
-          try {
-            const dec = decodeS6k(job.bytes);
-            this._decodedCount++;
-            job.resolve(dec);
-          } catch (decErr) {
-            job.reject(decErr);
-          }
-          this._pump();
-        } else {
-          job.reject(err);
-        }
-      });
+      this._startSpawn(job);
     }
   }
 
@@ -302,6 +396,7 @@ export class S6kDecodeWorkerPool {
         id: this._nextId++,
         bytes: payload.bytes,
         transfer: payload.transfer,
+        settled: false,
         resolve,
         reject,
       });
@@ -325,13 +420,19 @@ export class S6kDecodeWorkerPool {
     this._terminated = true;
     const err = new Error('S6kDecodeWorkerPool terminated');
     while (this._queue.length > 0) {
-      this._queue.shift().reject(err);
+      this._rejectJob(this._queue.shift(), err);
     }
+    for (const job of this._spawningJobs) {
+      this._rejectJob(job, err);
+    }
+    this._spawningJobs.clear();
     for (const slot of this._workers) {
+      slot.terminated = true;
       if (slot.current) {
-        slot.current.reject(err);
+        this._rejectJob(slot.current, err);
         slot.current = null;
       }
+      slot.busy = false;
       try { slot.raw.terminate?.(); } catch {}
     }
     this._workers.length = 0;

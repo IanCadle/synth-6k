@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Pack trained Synth-6K v5.0 NCAP & v6.0 NTCB/Blueprint weights (*.s6kraw or *_nca.npz) -> universal .s6k binary presets!
 // - Zero-Python-subprocess fast path for flat LE binary *.s6kraw v5 (NCAP) & v6 (NTCB + optional sibling fine NCAP) (< 25 ms!)
-// - Supports Classic (<= 6 KiB), Ultra (<= 16 KiB), Blueprint (<= 160 KiB), and NTC (<= 1.5 MiB) with lossless CRC32C round-trip!
-// - Supports both single-file CLI (`--in foo.s6kraw --out foo.s6k --profile auto|classic|ultra|blueprint|ntc`) and batch `--in-dir`.
+// - Supports Classic (<= 6 KiB), Ultra (<= 16 KiB), Blueprint (<= 160 KiB), NTC (<= 1.5 MiB), and NTC-4K (<= 8 MiB / --max-kb up to 16 MiB) with lossless CRC32C round-trip!
+// - Supports both single-file CLI (`--in foo.s6kraw --out foo.s6k --profile auto|classic|ultra|blueprint|ntc|ntc-4k [--max-bytes N | --max-kb K]`) and batch `--in-dir`.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import {
   CLASSIC_MAX_BYTES,
   NTC_MAX_BYTES,
   S6K_CHANNEL_MASK,
+  S6K_CODEC_LIMITS,
   S6K_NTCB_FLAG,
   S6K_PROFILE,
   S6K_RAW_MAGIC,
@@ -25,7 +26,10 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-const PY_EXE = process.env.S6K_PYTHON || process.env.PYTHON || 'python';
+// Default cap for True-4K (`presets/ntc-4k`, G1=1024^2..1536^2 Q4) presets; strictly <= S6K_CODEC_LIMITS.MAX_FILE_BYTES (16 MiB).
+export const NTC_4K_MAX_BYTES = 8 * 1024 * 1024;
+
+const PY_EXE = process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
 function parseS6kRawV5Buffer(ab, byteOffset, byteLength, label) {
   if (byteLength < 236) {
@@ -391,7 +395,17 @@ function slugSeed(slug) {
   return (h % 60000) + 101;
 }
 
-function resolveProfileSpec(profileName, loaded) {
+function validateMaxBytesOverride(maxBytesOverride) {
+  if (maxBytesOverride === null || maxBytesOverride === undefined) return null;
+  if (!Number.isInteger(maxBytesOverride) || maxBytesOverride <= 0 || maxBytesOverride > S6K_CODEC_LIMITS.MAX_FILE_BYTES) {
+    throw new RangeError(
+      `Invalid maxBytes override (${maxBytesOverride}): must be a positive integer <= ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B (16 MiB container limit)`,
+    );
+  }
+  return maxBytesOverride;
+}
+
+function resolveProfileSpec(profileName, loaded, maxBytesOverride = null) {
   let name = profileName;
   if (name === 'auto') {
     if (loaded.kind === 'ntcb') {
@@ -400,20 +414,26 @@ function resolveProfileSpec(profileName, loaded) {
       name = (loaded.hiddenH > 64 || loaded.weightBits >= 8) ? 'ultra' : 'classic';
     }
   }
-  if (name === 'blueprint') return { name, profile: S6K_PROFILE.BLUEPRINT_160K, maxBytes: BLUEPRINT_MAX_BYTES };
-  if (name === 'ntc') return { name, profile: S6K_PROFILE.NTC_1536K, maxBytes: NTC_MAX_BYTES };
-  if (name === 'ultra') return { name, profile: S6K_PROFILE.ULTRA_16K, maxBytes: ULTRA_MAX_BYTES };
-  return { name: 'classic', profile: S6K_PROFILE.CLASSIC_6K, maxBytes: CLASSIC_MAX_BYTES };
+  let spec;
+  if (name === 'blueprint') spec = { name, profile: S6K_PROFILE.BLUEPRINT_160K, maxBytes: BLUEPRINT_MAX_BYTES };
+  else if (name === 'ntc-4k') spec = { name, profile: S6K_PROFILE.NTC_1536K, maxBytes: NTC_4K_MAX_BYTES };
+  else if (name === 'ntc') spec = { name, profile: S6K_PROFILE.NTC_1536K, maxBytes: NTC_MAX_BYTES };
+  else if (name === 'ultra') spec = { name, profile: S6K_PROFILE.ULTRA_16K, maxBytes: ULTRA_MAX_BYTES };
+  else spec = { name: 'classic', profile: S6K_PROFILE.CLASSIC_6K, maxBytes: CLASSIC_MAX_BYTES };
+
+  const validated = validateMaxBytesOverride(maxBytesOverride);
+  if (validated !== null) spec.maxBytes = validated;
+  return spec;
 }
 
-export function packSingleNcaFile(inPath, outPath, { slug = null, profileName = 'auto', quiet = false } = {}) {
+export function packSingleNcaFile(inPath, outPath, { slug = null, profileName = 'auto', maxBytes = null, quiet = false } = {}) {
   const t0 = performance.now();
   const isRaw = inPath.endsWith('.s6kraw');
   const loaded = isRaw ? loadS6kRaw(inPath) : loadNpzViaPython(inPath);
 
   const baseName = path.basename(inPath).replace(/(_nca|_ntc|_bp)?\.(s6kraw|npz)$/, '');
   const resolvedSlug = slug || baseName;
-  const spec = resolveProfileSpec(profileName, loaded);
+  const spec = resolveProfileSpec(profileName, loaded, maxBytes);
   const seed = slugSeed(resolvedSlug);
 
   if (loaded.kind === 'ntcb') {
@@ -521,6 +541,7 @@ function main() {
   let inDir = path.join(ROOT, 'presets', 'nca-raw');
   let outDir = path.join(ROOT, 'presets', 'classic');
   let profileName = 'auto';
+  let maxBytes = null;
   let only = null;
   let quiet = false;
 
@@ -531,13 +552,19 @@ function main() {
     else if (args[i] === '--in-dir' && args[i + 1]) inDir = path.resolve(args[++i]);
     else if (args[i] === '--out-dir' && args[i + 1]) outDir = path.resolve(args[++i]);
     else if (args[i] === '--profile' && args[i + 1]) profileName = args[++i];
-    else if (args[i] === '--only' && args[i + 1]) only = new Set(args[++i].split(',').map((s) => s.trim()));
+    else if (args[i] === '--max-bytes' && args[i + 1]) {
+      const rawVal = Number(args[++i]);
+      maxBytes = validateMaxBytesOverride(Number.isFinite(rawVal) ? Math.round(rawVal) : NaN);
+    } else if (args[i] === '--max-kb' && args[i + 1]) {
+      const rawKb = Number(args[++i]);
+      maxBytes = validateMaxBytesOverride(Number.isFinite(rawKb) ? Math.round(rawKb * 1024) : NaN);
+    } else if (args[i] === '--only' && args[i + 1]) only = new Set(args[++i].split(',').map((s) => s.trim()));
     else if (args[i] === '--quiet') quiet = true;
   }
 
   if (inFile) {
     const resolvedOut = outFile || inFile.replace(/(_nca|_ntc|_bp)?\.(s6kraw|npz)$/, '.s6k');
-    packSingleNcaFile(inFile, resolvedOut, { slug, profileName, quiet });
+    packSingleNcaFile(inFile, resolvedOut, { slug, profileName, maxBytes, quiet });
     return;
   }
 
@@ -560,11 +587,13 @@ function main() {
   let capBytes = CLASSIC_MAX_BYTES;
   if (profileName === 'ultra') capBytes = ULTRA_MAX_BYTES;
   else if (profileName === 'blueprint') capBytes = BLUEPRINT_MAX_BYTES;
+  else if (profileName === 'ntc-4k') capBytes = NTC_4K_MAX_BYTES;
   else if (profileName === 'ntc') capBytes = NTC_MAX_BYTES;
+  if (maxBytes !== null) capBytes = maxBytes;
 
   for (const [s, filePath] of [...bySlug.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (only && !only.has(s)) continue;
-    const res = packSingleNcaFile(filePath, path.join(outDir, `${s}.s6k`), { slug: s, profileName, quiet });
+    const res = packSingleNcaFile(filePath, path.join(outDir, `${s}.s6k`), { slug: s, profileName, maxBytes, quiet });
     totalBytes += res.bytes;
     maxFile = Math.max(maxFile, res.bytes);
     capBytes = res.maxBytes;
