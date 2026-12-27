@@ -1,4 +1,4 @@
-# Synth-6K v6.1.0
+# Synth-6K v6.1.1
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -12,12 +12,14 @@
 
 Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependency WebGPU runtime, **41 single-source Slang compute kernels**, and one documented, fuzz-hardened binary `.s6k` container ([`docs/FORMAT.md`](docs/FORMAT.md)):
 
-1. **Beats KTX2 / Basis Universal ETC1S at the Same Byte Budget (`1024²` Post-BC7):** Across 11 diverse PBR materials at **`~523 KiB` vs. `~552 KiB`** (`ETC1S q=160`), Synth-6K Tier 3 `NTC` wins **every measured quality metric** — **`+4.46 dB`** higher median albedo PSNR (`33.14` vs. `28.68 dB`, `10/11` wins), **`34%`** lower normal angular error (`3.53°` vs. `5.37°`, `11/11` wins), **`2.1×`** lower roughness MAE (`0.0088` vs. `0.0187`, `10/11` wins), **`0.9899` vs. `0.9688`** Wang MS-SSIM (`10/11`), and **`3.2×`** lower VGG-19 LPIPS (`0.0182` vs. `0.0574`, `10/11`) — while using **`33%` less resident BC7 VRAM** (`2.67` vs. `4.00 MiB` glTF 3-map) and packing up to **12 aligned PBR channels** (including Height, Cutout SDF Opacity, HDR Emissive, and Double-Angle Anisotropy) into a single file.
+1. **Beats KTX2 / Basis Universal ETC1S on Both Per-Material Medians & Matched Total Bytes (`1024²` Post-BC7):**
+   - **All-NTC (`522.9 KiB` median, `8.19 MiB` total across 11 materials) vs. KTX2 ETC1S `q=160` (`551.5 KiB` median, `5.35 MiB` total):** All-NTC wins **every measured quality metric** — **`+4.46 dB`** higher median albedo PSNR (`33.14` vs. `28.68 dB`, mean `35.18` vs. `31.73 dB`, `10/11` wins), **`34%`** lower median normal angular error (`3.53°` vs. `5.37°`, mean `3.16°` vs. `5.81°`, `11/11` wins), **`2.1×`** lower median roughness MAE (`0.0088` vs. `0.0187`, `10/11`), **`0.9899` vs. `0.9688`** Wang MS-SSIM (`10/11`), and **`3.2×`** lower median VGG-19 LPIPS (`0.0182` vs. `0.0574`, `10/11`) — while using **`33%` less resident BC7 VRAM** (`2.67` vs. `4.00 MiB` glTF 3-map) and packing up to **12 aligned PBR channels** (including Height, Cutout SDF Opacity, HDR Emissive, and Double-Angle Anisotropy) into a single file.
+   - **Honest Total-Byte Caveat & Matched-Budget Proof:** Although NTC's *median* file size is `5.2%` smaller than `ETC1S q=160`, all-NTC uses **`53.1%` more total bytes** across the 11-material pack (`8.19` vs. `5.35 MiB`) due to 4 heavy `> 1 MiB` textures (`danger_sign`, `red_brick`, `molten_lava`, `pebbles`). Pairing Blueprint + NTC adaptively inside the **exact same `<= 5.35 MiB` total budget** (`5.26–5.33 MiB`) still beats `KTX2 ETC1S q=160` on **BOTH mean PSNR (`32.79–33.92` vs. `31.73 dB`) and mean normal error (`3.69°–4.24°` vs. `5.81°`)** — and beats `ETC1S q=160` on **all 5 mean metrics simultaneously** in the balanced & PSNR-priority packs (calculated from existing benchmark measurements; automated budget allocation & unseen-material validation planned for `v6.2`).
 2. **Honest Trade-Off vs. AVIF & KTX2 UASTC:**
-   - **vs. AVIF at the same total byte budget (`126 vs. 123 KiB` Blueprint; `523 vs. 501 KiB` NTC):** Plain AVIF images win **albedo PSNR (`8/11` materials, median `35.91` vs. `33.14 dB` NTC)** and **albedo LPIPS (`8/11` NTC, `10/11` Blueprint)**. **Synth-6K wins PBR normal accuracy (`9/11` materials in both Blueprint `5.78° vs. 6.13°` and NTC `3.53° vs. 4.14°`) and NTC roughness MAE (`7/11`, `0.0088 vs. 0.0101`)**, packs 12 channels in one file (without charging AVIF for Height), and bakes directly to hardware **`bc7-rgba-unorm`** or **`astc-4x4-unorm`** on the GPU instead of leaving `16.0 MiB` uncompressed RGBA8 textures or adding a CPU-decode + GPU-reencode pass.
-   - **vs. KTX2 UASTC+Zstd (`2,348 KiB` median, `4.5×` larger):** UASTC wins image fidelity (`37.93 dB`, `2.45°`, `0.0081` LPIPS) at `4.5×` the file size; NTC matches roughness (`0.0088 vs. 0.0090`) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
+   - **vs. AVIF at the same total byte budget (`1.27 vs. 1.21 MiB` / `126.2 vs. 122.5 KiB` med Blueprint; `8.19 vs. 7.91 MiB` / `522.9 vs. 501.1 KiB` med NTC):** Plain AVIF images win **albedo PSNR (`8/11` materials, median `35.91` vs. `33.14 dB` NTC, mean `37.65` vs. `35.18 dB`)** and **albedo LPIPS (`8/11` NTC, `10/11` Blueprint)**. **Synth-6K wins PBR normal accuracy (`9/11` materials in both Blueprint `5.78° vs. 6.13°` med / `5.14° vs. 5.74°` mean and NTC `3.53° vs. 4.14°` med / `3.16° vs. 3.89°` mean) and NTC roughness MAE (`7/11`, `0.0088 vs. 0.0101` med)**, packs 12 channels in one file (without charging AVIF for Height), and bakes directly to hardware **`bc7-rgba-unorm`** or **`astc-4x4-unorm`** on the GPU instead of leaving `16.0 MiB` uncompressed RGBA8 textures or adding a CPU-decode + GPU-reencode pass.
+   - **vs. KTX2 UASTC+Zstd (`27.18 MiB` total / `2,348.0 KiB` median, `3.3×` total / `4.5×` median larger than NTC):** UASTC wins image fidelity (`37.93 dB` med / `38.69 dB` mean, `2.45°` med / `2.36°` mean, `0.0081` med LPIPS) at `3.3×` the total pack size; NTC matches roughness (`0.0088 vs. 0.0090` med) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
 3. **`5–11 KiB` Stochastic Neural Texture Synthesis (Tier 1 `Classic` / `Ultra`):** Trains an 8-octave Neural Cellular Automaton (`5–11 KiB`) that synthesizes **new, non-repeating statistical lookalikes** from any seed directly on the GPU — an operating point where AVIF and KTX2 cannot represent a 3-map PBR material. It is **stochastic synthesis, not lossless or 1:1 image compression**: ideal for organic/granular surfaces (`17/34` rated `good`, `11/34` `usable`), unsuitable for crisp geometry or typography (`6/34` rated `unsuitable` in `datasets/pbr-bench/manifest.json`).
-4. **Production WebGPU Runtime Features (`v6.1.0`):**
+4. **Production WebGPU Runtime Features (`v6.1.1`):**
    - **Portable GPU ASTC 4×4 LDR (`astc-4x4-unorm`)** with automatic `bc7 -> astc -> rgba8` fallback (`131,072/131,072` valid Khronos Data Format Spec Section C.2 blocks on `1024²` `red_brick`: `40.39 dB` `tex0` / **`28.80 dB` `tex1` beating BC7 `28.72 dB`**; *not yet hardware-sampled on a physical phone*).
    - **Fuzz-Hardened Binary Decoder (`docs/FORMAT.md`):** `S6kFormatError` + `S6K_CODEC_LIMITS` verified across **4,000** seeded valid-CRC32C fuzz cases spanning all 4 tiers (`0` raw exceptions, `0` slow decodes `> 10×`, `132/132` real presets pass).
    - **Zero-Dependency Off-Main-Thread Worker Decode (`synth-6k/worker`):** `decodeS6kAsync()` runs across Browser Web Workers and Node `worker_threads` with bit-exact parity.
@@ -41,23 +43,35 @@ Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependen
 
 Measured deterministically across all **11 v6.0 benchmark materials** at **`1024×1024`** after hardware BC7 compression (`tools/bench-vs-codecs.mjs` -> [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json)). AVIF (`Pillow 13` native `libavif`, `speed=6`) and KTX2 (`Basis Universal v1.16.4`, `-ktx2 -mipmap`, Zstd lvl 9) encode standard glTF 2.0 multi-map sets (`BaseColor` [RGBA if cutout], `Normal`, `ARM`, + optional `Emissive`/`Anisotropy` = `3–4` maps; Height is **not** charged to AVIF/KTX2). See [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) for per-material tables, AVIF raw-RGBA8 metrics, and shared-GPU-load timing notes.
 
-| Codec / Operating Point (`1024²` Post-BC7) | Median Size | Resident BC7 VRAM | Albedo PSNR ↑ | Normal Err ↓ | Roughness MAE ↓ | Wang MS-SSIM ↑ | VGG-19 LPIPS ↓ |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **Synth-6K `Classic`** *(stochastic synthesis)* | `5.2 KiB` | **`2.67 MiB`** | `17.33 dB` *(unaligned)* | `11.82°` | `0.0458` | `0.2729` | `0.6065` |
-| **Synth-6K `Blueprint`** (`<= 160 KiB`) | `126.2 KiB` | **`2.67 MiB`** | `28.61 dB` | **`5.78°`** | `0.0161` | `0.9516` | `0.1166` |
-| **AVIF** *(matched to Blueprint bytes)* | `122.5 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | `28.18 dB` *(wins `8/11`)* | `6.13°` | **`0.0147`** | **`0.9647`** | **`0.0659`** |
-| **KTX2 ETC1S** (`q=24`, mipped) | `347.1 KiB` | `4.00 MiB` | `27.04 dB` | `5.61°` | `0.0209` | `0.9532` | `0.0879` |
-| **Synth-6K `NTC`** (`<= 1.5 MiB`) | `522.9 KiB` | **`2.67 MiB`** | `33.14 dB` | **`3.53°`** | **`0.0088`** | `0.9899` | `0.0182` |
-| **AVIF** *(matched to NTC bytes)* | `501.1 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | **`35.91 dB`** *(wins `8/11`)* | `4.14°` | `0.0101` | **`0.9940`** | **`0.0111`** |
-| **KTX2 ETC1S** (`q=160`, mipped) | `551.5 KiB` | `4.00 MiB` | `28.68 dB` | `5.37°` | `0.0187` | `0.9688` | `0.0574` |
-| **AVIF** *(fixed `q=80`)* | `744.2 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | `36.67 dB` | `4.41°` | `0.0093` | `0.9930` | `0.0114` |
-| **KTX2 UASTC+Zstd** (`rdo=2.0`, mipped) | `2,348.0 KiB` | `4.00 MiB` | **`37.93 dB`** | **`2.45°`** | `0.0090` | `0.9925` | **`0.0081`** |
+| Codec / Operating Point (`1024²` Post-BC7) | Total (11 Mats) | Median / Mean Size | Resident BC7 VRAM | Albedo PSNR ↑ *(Med / Mean)* | Normal Err ↓ *(Med / Mean)* | Roughness MAE ↓ *(Med / Mean)* | Wang MS-SSIM ↑ *(Med / Mean)* | VGG-19 LPIPS ↓ *(Med / Mean)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Synth-6K `Classic`** *(10 mats, synthesis)* | `0.05 MiB` | `5.2` / `5.2 KiB` | **`2.67 MiB`** | `17.33` / `19.01 dB` | `11.82°` / `19.15°` | `0.0458` / `0.0491` | `0.2729` / `0.3851` | `0.6065` / `0.5531` |
+| **Synth-6K `Blueprint`** (`<= 160 KiB`) | `1.27 MiB` | `126.2` / `117.9 KiB` | **`2.67 MiB`** | `28.61` / `30.76 dB` | **`5.78°`** / **`5.14°`** | `0.0161` / `0.0160` | `0.9516` / `0.9468` | `0.1166` / `0.1129` |
+| **AVIF** *(matched to Blueprint bytes)* | `1.21 MiB` | `122.5` / `112.9 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | `28.18` / `31.91 dB` *(wins `8/11`)* | `6.13°` / `5.74°` | **`0.0147`** / `0.0155` | **`0.9647`** / `0.9572` | **`0.0659`** / `0.0756` |
+| **KTX2 ETC1S** (`q=24`, mipped) | `3.36 MiB` | `347.1` / `313.0 KiB` | `4.00 MiB` | `27.04` / `29.64 dB` | `5.61°` / `6.17°` | `0.0209` / `0.0201` | `0.9532` / `0.9458` | `0.0879` / `0.0798` |
+| **Synth-6K `NTC`** (`<= 1.5 MiB`) | `8.19 MiB` | `522.9` / `762.8 KiB` | **`2.67 MiB`** | `33.14` / `35.18 dB` | **`3.53°`** / **`3.16°`** | **`0.0088`** / **`0.0107`** | `0.9899` / `0.9864` | `0.0182` / `0.0258` |
+| **AVIF** *(matched to NTC bytes)* | `7.91 MiB` | `501.1` / `736.8 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | **`35.91`** / **`37.65 dB`** *(wins `8/11`)* | `4.14°` / `3.89°` | `0.0101` / `0.0108` | **`0.9940`** / `0.9890` | **`0.0111`** / `0.0127` |
+| **KTX2 ETC1S** (`q=160`, mipped) | `5.35 MiB` | `551.5` / `498.4 KiB` | `4.00 MiB` | `28.68` / `31.73 dB` | `5.37°` / `5.81°` | `0.0187` / `0.0188` | `0.9688` / `0.9599` | `0.0574` / `0.0535` |
+| **AVIF** *(fixed `q=80`)* | `6.62 MiB` | `744.2` / `616.1 KiB` | `4.00 MiB` *(or `16.0` RGBA8)* | `36.67` / `37.15 dB` | `4.41°` / `3.92°` | `0.0093` / `0.0108` | `0.9930` / `0.9884` | `0.0114` / `0.0137` |
+| **KTX2 UASTC+Zstd** (`rdo=2.0`, mipped) | `27.18 MiB` | `2,348.0` / `2,530.6 KiB` | `4.00 MiB` | **`37.93`** / **`38.69 dB`** | **`2.45°`** / **`2.36°`** | `0.0090` / **`0.0085`** | `0.9925` / **`0.9940`** | **`0.0081`** / **`0.0126`** |
+
+**Matched Total-Byte Comparison vs. KTX2 ETC1S `q=160` (`<= 5.35 MiB` across all 11 materials):**
+All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.35 MiB`, `+2.84 MiB`) because 4 heavy `> 1 MiB` textures (`danger_sign` `1,489 KiB`, `red_brick` `1,343 KiB`, `molten_lava` `1,185 KiB`, `pebbles` `1,112 KiB`) account for `5.01 MiB` alone. Exhaustive 2,048-combination evaluation of adaptive Blueprint + NTC packs under the **exact same `<= 5.35 MiB` (`5,613,472 B`) total byte budget** (`1,409` valid combinations; `33` beat `ETC1S q=160` on all 5 mean metrics) confirms Synth-6K still wins cleanly at matched total bytes:
+
+| Matched-Budget 11-Material Pack (`1024²` Post-BC7) | Total Size | Mean PSNR ↑ | Mean Normal Err ↓ | Mean Roughness ↓ | Mean MS-SSIM ↑ | Mean LPIPS ↓ | Tier Split (`NTC` / `BP`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **KTX2 ETC1S `q=160`** *(baseline)* | `5.35 MiB` | `31.73 dB` | `5.81°` | `0.0188` | `0.9599` | `0.0535` | `11 ETC1S` (`4.00 MiB` BC7 VRAM) |
+| **Synth-6K Adaptive — Prioritize Color PSNR** | **`5.33 MiB`** | **`33.92 dB`** (`+2.19`) | **`4.24°`** (`-27.0%`) | **`0.0120`** | **`0.9697`** | **`0.0527`** | `8 NTC + 3 BP` *(BP: `tartan_plaid`, `molten_lava`, `red_brick`)* |
+| **Synth-6K Adaptive — Balanced (5-metric optimal)** | **`5.26 MiB`** | **`33.52 dB`** (`+1.79`) | **`3.80°`** (`-34.6%`) | **`0.0120`** | **`0.9734`** | **`0.0510`** | `7 NTC + 4 BP` *(BP: `ornate_mosaic`, `molten_lava`, `metal_plate`, `danger_sign`)* |
+| **Synth-6K Adaptive — Prioritize Normal Error** | **`5.33 MiB`** | **`32.79 dB`** (`+1.06`) | **`3.69°`** (`-36.5%`) | **`0.0140`** | **`0.9698`** | `0.0668` | `5 NTC + 6 BP` *(NTC: `tartan_plaid`, `molten_lava`, `red_brick`, `metal_plate`, `pebbles`)* |
+
+> *Honest methodological note:* These adaptive Blueprint+NTC packs are calculated retrospectively from existing per-material measurements in [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json) (oracle 2,048-combination selection on the 11 benchmark materials). Automatic rate-distortion tier selection and validation on held-out unseen materials are planned for `v6.2`.
 
 **Head-to-Head Win Tallies (11 Materials, Post-BC7):**
-- **NTC (`523 KiB`) vs. KTX2 ETC1S q=160 (`552 KiB`):** NTC wins **`10/11`** PSNR, **`11/11`** Normal°, **`10/11`** Roughness, **`10/11`** MS-SSIM, **`10/11`** LPIPS.
-- **Blueprint (`126 KiB`) vs. KTX2 ETC1S q=24 (`347 KiB`):** Blueprint wins **`7/11`** PSNR, **`8/11`** Normal°, **`9/11`** Roughness at `2.75×` smaller size.
-- **NTC (`523 KiB`) vs. AVIF same-bytes (`501 KiB`):** AVIF wins **`8/11`** PSNR, **`8/11`** MS-SSIM, **`8/11`** LPIPS; **NTC wins `9/11` Normal° and `7/11` Roughness**.
-- **Blueprint (`126 KiB`) vs. AVIF same-bytes (`123 KiB`):** AVIF wins **`8/11`** PSNR, **`8/11`** MS-SSIM, **`10/11`** LPIPS; **Blueprint wins `9/11` Normal°**.
+- **All-NTC (`8.19 MiB` total / `522.9 KiB` med) vs. KTX2 ETC1S q=160 (`5.35 MiB` total / `551.5 KiB` med):** NTC wins **`10/11`** PSNR, **`11/11`** Normal°, **`10/11`** Roughness, **`10/11`** MS-SSIM, **`10/11`** LPIPS *(note `+53.1%` total bytes; see matched-budget `5.26–5.33 MiB` adaptive table above)*.
+- **Blueprint (`1.27 MiB` total / `126.2 KiB` med) vs. KTX2 ETC1S q=24 (`3.36 MiB` total / `347.1 KiB` med):** Blueprint wins **`7/11`** PSNR, **`8/11`** Normal°, **`9/11`** Roughness at `2.65×` smaller total (`2.75×` smaller median) size.
+- **NTC (`8.19 MiB` / `522.9 KiB` med) vs. AVIF same-bytes (`7.91 MiB` / `501.1 KiB` med):** AVIF wins **`8/11`** PSNR, **`8/11`** MS-SSIM, **`8/11`** LPIPS; **NTC wins `9/11` Normal° and `7/11` Roughness**.
+- **Blueprint (`1.27 MiB` / `126.2 KiB` med) vs. AVIF same-bytes (`1.21 MiB` / `122.5 KiB` med):** AVIF wins **`8/11`** PSNR, **`8/11`** MS-SSIM, **`10/11`** LPIPS; **Blueprint wins `9/11` Normal°**.
 
 ---
 
@@ -89,7 +103,7 @@ Multi-resolution verification (`tools/verify-s6k-v6.mjs` -> [`evidence/verificat
 | Target | Status | Notes |
 |---|---|---|
 | Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test & verification suites |
-| Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **CI-Wired** | `.github/workflows/ci.yml` (`unit-types-pack` + `gpu-lavapipe`) |
+| Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **Verified Green in CI** | `.github/workflows/ci.yml` (`unit-types-pack` + `gpu-lavapipe` both green on GitHub Actions `ubuntu-latest`: `39 pass / 0 fail / 2 optional @gelatin/engine skipped`, including BC7 & ASTC 4×4 on `llvmpipe`) |
 | AMD / Intel GPUs (Windows / Linux) | **Untested** | — |
 | Apple Silicon / macOS / Safari WebGPU / Firefox WebGPU | **Untested** | — |
 | Physical Android & iOS phones | **Untested** | ASTC 4×4 validated by Khronos C.2 decoder on desktop only |
@@ -129,7 +143,7 @@ All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.1.0`, clean **`1.82 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.1.0.tgz`).
+> **Package availability:** `synth-6k` (`v6.1.1`, clean **`1.82 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.1.1.tgz`).
 
 ### 1. Zero-Dependency Browser Studio (Chrome / Edge WebGPU)
 

@@ -26,6 +26,7 @@ import os
 import random
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 import numpy as np
@@ -38,6 +39,11 @@ import torchvision.io as tvio
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 torch.backends.cudnn.benchmark = False
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+from s6k_schedule import Stage1ScheduleCounters
 
 # Reuse verified physical PBR extractors, renderer, VGG cache, and v5 fine-NCA exporter from s6k-train-nca.py
 _NCA_PATH = Path(__file__).resolve().parent / "s6k-train-nca.py"
@@ -63,6 +69,8 @@ CH_ANISOTROPY = s6k_v5.CH_ANISOTROPY
 
 BLUEPRINT_CAP_BYTES = 163840     # 160 KiB
 NTC_CAP_BYTES = 1572864          # 1.5 MiB (1,536 KiB)
+NTC_4K_CAP_BYTES = 4194304       # 4.0 MiB (4,096 KiB; presets/ntc-4k G1=1024^2 Q4 envelope)
+MAX_CONTAINER_BYTES = 16777216   # 16.0 MiB (S6K_CODEC_LIMITS.MAX_FILE_BYTES)
 
 
 # -----------------------------------------------------------------------------
@@ -951,7 +959,7 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
                         light_a: tuple, light_b: tuple, run_vgg: bool = False, run_ssim: bool = True,
                         detail_gate_tgt: torch.Tensor = None, ref_dec_pre: dict = None,
                         lit_r_a_pre: torch.Tensor = None, lit_r_b_pre: torch.Tensor = None,
-                        q_slice: tuple = None) -> torch.Tensor:
+                        q_slice: tuple = None, vgg_sub_slice: tuple = None) -> torch.Tensor:
     phys_ch = ntc_model.phys_ch
     syn_dec = ntc_model.decode_pbr_v6(x_syn)
     ref_dec = ref_dec_pre if ref_dec_pre is not None else s6k_v5.decode_ref_dict(r_raw, meta_info, ntc_model.emissive_ramp_t)
@@ -1074,10 +1082,15 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
     # 6. Fast Aligned VGG-19 Feature L1 (evaluated on 256^2 slice up to layer 14 -> < 2 ms overhead!)
     l_vgg = 0.0
     if run_vgg:
-        alb_v_s = (s_alb * s_op if s_op is not None else s_alb)[:, :, :256, :256]
-        alb_v_r = (r_alb * r_op if r_op is not None else r_alb)[:, :, :256, :256]
-        lit_v_s = lit_s_a[:, :, :256, :256]
-        lit_v_r = lit_r_a[:, :, :256, :256]
+        vy0, vx0 = (
+            vgg_sub_slice
+            if (vgg_sub_slice is not None and s_alb.shape[2] >= 512 and s_alb.shape[3] >= 512)
+            else (0, 0)
+        )
+        alb_v_s = (s_alb * s_op if s_op is not None else s_alb)[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
+        alb_v_r = (r_alb * r_op if r_op is not None else r_alb)[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
+        lit_v_s = lit_s_a[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
+        lit_v_r = lit_r_a[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
         fs = vgg_loss.extract(torch.cat([alb_v_s, lit_v_s], dim=0), max_layer=14)
         with torch.no_grad():
             fr = vgg_loss.extract(torch.cat([alb_v_r, lit_v_r], dim=0), max_layer=14)
@@ -1326,11 +1339,34 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                       g0_bits: int = None, g1_bits: int = None,
                       out_dir: str = None, pack_out_dir: str = None,
                       packer_script: str = None, de_vignette: bool = None,
+                      seed: int = None,
                       device: str = "cuda") -> dict:
     t0 = time.perf_counter()
+    if profile == "ntc-4k":
+        profile = "ntc"
+        train_4k = True
     is_blueprint = (profile == "blueprint")
     profile_id = PROFILE_BLUEPRINT if is_blueprint else PROFILE_NTC
-    hard_cap_bytes = int(float(max_kb) * 1024.0) if max_kb is not None else (BLUEPRINT_CAP_BYTES if is_blueprint else NTC_CAP_BYTES)
+
+    # Deterministic per-material RNG seeding across Python, NumPy, and PyTorch (CPU + CUDA)
+    run_seed = int(seed) if seed is not None else (20260600 + profile_id)
+    random.seed(run_seed)
+    np.random.seed(run_seed)
+    torch.manual_seed(run_seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(run_seed)
+    rng = random.Random(run_seed)
+
+    if max_kb is not None:
+        hard_cap_bytes = int(round(float(max_kb) * 1024.0))
+    elif is_blueprint:
+        hard_cap_bytes = BLUEPRINT_CAP_BYTES
+    elif train_4k:
+        hard_cap_bytes = NTC_4K_CAP_BYTES
+    else:
+        hard_cap_bytes = NTC_CAP_BYTES
+    if hard_cap_bytes <= 0 or hard_cap_bytes > MAX_CONTAINER_BYTES:
+        raise ValueError(f"max_kb resolves to {hard_cap_bytes} B, outside valid (0, {MAX_CONTAINER_BYTES}] container cap")
 
     full_4096, full_2048, full_1024, meta_info = load_full_pbr_v6(mat_meta, bench_dir, device, de_vignette=de_vignette)
     phys_ch = full_1024.shape[1]
@@ -1349,7 +1385,12 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             stage2_steps = 55 if enable_fine_nca else 0
         default_target_bytes = 82_000.0
     else:
-        if hero_4k or border_clamp:
+        if train_4k:
+            # True-4K (4096^2) NTC grid (presets/ntc-4k: G0=128^2 Q6 + G1=1024^2 Q4, 2.26-3.75 MiB <= 4 MiB cap)
+            w0_d, h0_d, b0_bits = 128, 128, 6
+            w1_d, h1_d, b1_bits = 1024, 1024, 4
+            default_target_bytes = 3_400_000.0
+        elif hero_4k or border_clamp:
             # Hero-4K Signage grid: 672^2 x 8 @ Q4 + 128^2 x 16 @ Q6 (<= 1.5 MiB, >= 34.2 dB post-BC7 typography!)
             w0_d, h0_d, b0_bits = 128, 128, 6
             w1_d, h1_d, b1_bits = 672, 672, 4
@@ -1499,7 +1540,6 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     max_lam_rd = 0.18 if is_blueprint else 0.10
 
     lights = s6k_v5.FIB_LIGHTS_8
-    rng = random.Random(20260600 + profile_id)
 
     # Precompute full 1024x1024 single-batch coordinate pack & ground-truth reference renders ONCE (100% of pixels updated every step in ~32s!)
     with torch.no_grad():
@@ -1532,7 +1572,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     #-------------------------------------------------------------------------
     # Stage 1: Anti-Aliased Full-Frame 1024^2 OR 4x4 Phase-Strided True-4096^2 NTC-MLP + MED RD QAT
     #-------------------------------------------------------------------------
-    quad_slices = [(0, 0), (0, 512), (512, 0), (512, 512)]
+    sched_counters = Stage1ScheduleCounters(
+        stage1_steps=stage1_steps,
+        use_4k_supervision=use_4k_supervision,
+        t_ste=t_ste,
+    )
     ar_1k = torch.arange(1024, device=device, dtype=torch.float32)
     full_mean_v = full_mean.view(1, phys_ch, 1, 1)
     full_std_v  = full_std.view(1, phys_ch, 1, 1)
@@ -1543,28 +1587,18 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             ntc_model.freeze_integer_grids()
 
         opt1.zero_grad(set_to_none=True)
-        q_mode = "ste" if it >= t_ste else "cont"
-        qat_mlp = (it >= t_ste)
+        st = sched_counters.step(it)
 
-        li_a = 0 if it >= t_ste else (it & 7)
-        li_b = 2 if it >= t_ste else ((it + 2) & 7)
-        la, lb = lights[li_a], lights[li_b]
+        z0, z1, u0, u1 = ntc_model.get_active_grids(q_mode=st.q_mode)
 
-        z0, z1, u0, u1 = ntc_model.get_active_grids(q_mode=q_mode)
-        run_vgg = (it >= (stage1_steps // 2)) and ((it & 31) == 0)
-        run_ssim = ((it & 1) == 0)
-
-        if use_4k_supervision and ((it & 7) != 7):
+        if st.is_4k_step:
             # 4x4 interleaved sub-pixel phase striding (1024x1024 = 1.05M true-4K pixels/step, ~28 ms/step!):
             # - 4 offset taps (+-0.25/W1) hit 100% of all G1 cells (up to 1536^2!) on EVERY step with low atomicAdd contention!
-            # - Cycles through all 16 sub-pixel phases (0..3)x(0..3) -> 100% of all 16.77M unblurred 4096^2 pixels every 16 steps!
-            ph16 = it & 15
-            py_s = (ph16 >> 2) & 3
-            px_s = ph16 & 3
-            u_ph = ((ar_1k * 4.0 + float(px_s) + 0.5) / 4096.0).view(1, 1, 1024).expand(1, 1024, 1024)
-            v_ph = ((ar_1k * 4.0 + float(py_s) + 0.5) / 4096.0).view(1, 1024, 1).expand(1, 1024, 1024)
-            x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=qat_mlp)
-            r_ph_raw = full_4096[:, :phys_ch, py_s::4, px_s::4].float()
+            # - Independent ph4k_idx cycles through all 16 sub-pixel phases (0..3)x(0..3) -> 100% of all 16.77M unblurred 4096^2 pixels!
+            u_ph = ((ar_1k * 4.0 + float(st.px_s) + 0.5) / 4096.0).view(1, 1, 1024).expand(1, 1024, 1024)
+            v_ph = ((ar_1k * 4.0 + float(st.py_s) + 0.5) / 4096.0).view(1, 1024, 1).expand(1, 1024, 1024)
+            x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=st.qat_mlp)
+            r_ph_raw = full_4096[:, :phys_ch, st.py_s::4, st.px_s::4].float()
             r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
 
             ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
@@ -1582,7 +1616,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             cox = rng.randint(0, 4096 - 256)
             coy = rng.randint(0, 4096 - 256)
             u_c4, v_c4 = ntc_model.make_uv_crop(256, 256, 4096, 4096, cox, coy, device=device)
-            x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=qat_mlp)
+            x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=st.qat_mlp)
             r_c4_raw = full_4096[:, :phys_ch, coy:coy + 256, cox:cox + 256].float()
             syn_c4_alb = s6k_v5.ycocg_to_srgb(x_c4[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
             ref_c4_alb = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
@@ -1593,16 +1627,17 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             l_c4 = (
                 l2_charbonnier_loss(syn_c4_alb, ref_c4_alb, eps=4e-4)
                 + 0.85 * (l2_charbonnier_loss(dx_s, dx_r, 4e-4) + l2_charbonnier_loss(dy_s, dy_r, 4e-4))
-                + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if run_ssim else 0.0)
+                + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if st.run_ssim else 0.0)
             )
             d_loss = 0.78 * (l_ph_norm + 2.5 * l_ph_alb) + 0.32 * l_c4
         else:
-            x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=qat_mlp)
+            la, lb = lights[st.li_a], lights[st.li_b]
+            x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=st.qat_mlp)
             d_loss = aligned_pbr_loss_v6(
                 x_syn, full_1024, ref_norm_1024, ntc_model, meta_info, vgg_loss, la, lb,
-                run_vgg=run_vgg, run_ssim=run_ssim, detail_gate_tgt=g_tgt_full,
-                ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[li_a], lit_r_b_pre=lit_alt_full[li_b],
-                q_slice=quad_slices[it & 3],
+                run_vgg=st.run_vgg, run_ssim=st.run_ssim, detail_gate_tgt=g_tgt_full,
+                ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st.li_a], lit_r_b_pre=lit_alt_full[st.li_b],
+                q_slice=st.q_slice, vgg_sub_slice=st.vgg_sub_slice,
             )
 
         if (not ntc_model.grids_frozen) and ((it & 1) == 0):
@@ -1734,8 +1769,16 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         s6k_path = os.path.join(pack_out_dir, f"{mat_meta['id']}.s6k")
 
         def _try_pack_s6k() -> int:
+            pack_profile = "ntc-4k" if (not is_blueprint and (train_4k or hard_cap_bytes > NTC_CAP_BYTES)) else profile
             res = subprocess.run(
-                ["node", packer_script, "--in", raw_path, "--out", s6k_path, "--profile", profile, "--quiet"],
+                [
+                    "node", packer_script,
+                    "--in", raw_path,
+                    "--out", s6k_path,
+                    "--profile", pack_profile,
+                    "--max-bytes", str(hard_cap_bytes),
+                    "--quiet",
+                ],
                 capture_output=True, text=True,
             )
             if res.returncode == 0:
@@ -1747,7 +1790,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
 
         s6k_bytes = _try_pack_s6k()
 
-        # Hard Byte-Cap Safeguard: if rANS coded size ever exceeds hard_cap_bytes, step down bits1 (and bits0 if needed) + 120-step MLP polish!
+        # Hard Byte-Cap Safeguard: if rANS coded size ever exceeds hard_cap_bytes, step down bits1 (and bits0 if needed) + 96-step MLP polish!
         while s6k_bytes > hard_cap_bytes and (ntc_model.bits1 > 3 or ntc_model.bits0 > 3):
             if ntc_model.bits1 > 3:
                 ntc_model.bits1 -= 1
@@ -1792,6 +1835,13 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             exp = ntc_model.export_quantized_ntcb(profile_id=profile_id, fine_nca_bytes=fine_nca_bytes)
             save_s6kraw_v6(exp, raw_path)
             s6k_bytes = _try_pack_s6k()
+
+        if s6k_bytes > hard_cap_bytes or not os.path.exists(s6k_path):
+            raise RuntimeError(
+                f"Packed {mat_meta['id']}.s6k still exceeded {hard_cap_bytes} B cap after bit-depth fallback "
+                f"(G0={ntc_model.W0_dim}x{ntc_model.H0_dim} Q{ntc_model.bits0}, "
+                f"G1={ntc_model.W1_dim}x{ntc_model.H1_dim} Q{ntc_model.bits1}); pass a higher --max-kb or smaller --g1-size."
+            )
 
     encode_sec = time.perf_counter() - t0
     metrics_4k = None
@@ -1897,7 +1947,7 @@ def main():
     ap.add_argument("--bench-dir", default="datasets/pbr-bench")
     ap.add_argument("--out-dir", default="presets/ntc-raw")
     ap.add_argument("--pack-dir", default="")
-    ap.add_argument("--profile", choices=["blueprint", "ntc", "auto"], default="blueprint")
+    ap.add_argument("--profile", choices=["blueprint", "ntc", "ntc-4k", "auto"], default="blueprint")
     ap.add_argument("--suite", choices=["v6-bench", "v5-torture", "v6-hero", "v4-core", "uw-v6", "all"], default="v6-bench")
     ap.add_argument("--only", default="")
     ap.add_argument("--hero-4k", action="store_true")
@@ -1914,6 +1964,7 @@ def main():
     ap.add_argument("--g1-size", type=int, default=None)
     ap.add_argument("--g0-bits", type=int, default=None)
     ap.add_argument("--g1-bits", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--report-json", default="")
     args = ap.parse_args()
 
@@ -1935,13 +1986,18 @@ def main():
 
     reports = []
     for i, m in enumerate(man):
-        mat_prof = m.get("defaultProfile", "blueprint") if args.profile == "auto" else args.profile
+        if args.profile == "ntc-4k":
+            mat_prof = "ntc"
+            mat_train_4k = True
+        else:
+            mat_prof = m.get("defaultProfile", "blueprint") if args.profile == "auto" else args.profile
+            mat_train_4k = args.train_4k
         devig_flag = True if args.de_vignette else None
         rep = train_material_v6(
             m, bench_dir, vgg_loss,
             profile=mat_prof,
             hero_4k=args.hero_4k,
-            train_4k=args.train_4k,
+            train_4k=mat_train_4k,
             eval_4k=args.eval_4k,
             max_kb=args.max_kb,
             stage1_steps=args.steps,
@@ -1956,6 +2012,7 @@ def main():
             pack_out_dir=pack_dir,
             packer_script=packer_script,
             de_vignette=devig_flag,
+            seed=args.seed,
             device=device,
         )
         kb_str = f" {rep['s6kBytes']/1024.0:6.1f} KiB ({rep['s6kBytes']:7d} B) |" if rep["s6kBytes"] else f" est={rep['estBytes']/1024.0:6.1f} KiB |"

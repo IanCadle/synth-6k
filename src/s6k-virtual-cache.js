@@ -34,7 +34,17 @@ export class S6kVirtualTileCache {
 
     // LRU page table: key = matId * 16 + qy * 4 + qx
     this.pageToSlot = new Map();
-    this.slotMeta = Array.from({ length: poolSlots }, (_, i) => ({ slot: i, key: -1, lastUsedFrame: -1, fade: 0 }));
+    this.slotMeta = Array.from({ length: poolSlots }, (_, i) => ({
+      slot: i,
+      key: -1,
+      lastUsedFrame: -1,
+      fade: 0,
+      pending: false,
+    }));
+    this.inFlight = new Map();
+    this._activeSlotBakes = new Map();
+    this._feedbackBusy = false;
+    this._disposed = false;
     this.frameIndex = 0;
 
     const useBC = baker.supportsBC;
@@ -95,15 +105,30 @@ export class S6kVirtualTileCache {
     return { matId, coarseBakeMs: res.bakeMs };
   }
 
-  _evictLruSlot() {
-    let best = this.slotMeta[0];
+  _evictLruSlot(reserveKey = -1) {
+    let best = null;
     for (const s of this.slotMeta) {
-      if (s.key === -1) return s;
-      if (s.lastUsedFrame < best.lastUsedFrame) best = s;
+      if (s.pending) continue;
+      if (s.key === -1) {
+        best = s;
+        break;
+      }
+      if (!best || s.lastUsedFrame < best.lastUsedFrame) best = s;
     }
+    if (!best) return null;
+
     if (best.key !== -1) {
-      this.pageToSlot.delete(best.key);
-      this.pageTableCpu[best.key] = 0x0000ffff;
+      const oldKey = best.key;
+      this.pageToSlot.delete(oldKey);
+      this.pageTableCpu[oldKey] = 0x0000ffff;
+      this.device.queue.writeBuffer(this.pageTableBuf, oldKey * 4, this.pageTableCpu, oldKey, 1);
+    }
+
+    if (reserveKey !== -1) {
+      best.pending = true;
+      best.key = reserveKey;
+      best.lastUsedFrame = this.frameIndex;
+      best.fade = 0;
     }
     return best;
   }
@@ -111,8 +136,10 @@ export class S6kVirtualTileCache {
   // Request one quadrant (matId, qx, qy) into the 1032^2 aproned BC7 pool (LRU-managed)
   async ensureQuadrant(matId, qx, qy) {
     this.baker._assertNotLost?.();
+    if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
     this.frameIndex++;
     const key = matId * 16 + qy * 4 + qx;
+
     const hitSlot = this.pageToSlot.get(key);
     if (hitSlot !== undefined) {
       const m = this.slotMeta[hitSlot];
@@ -123,50 +150,157 @@ export class S6kVirtualTileCache {
       return { hit: true, slot: hitSlot, bakeMs: 0 };
     }
 
+    const existing = this.inFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
     const preset = this.presets[matId];
     if (!preset) throw new Error(`Material ${matId} not registered in S6kVirtualTileCache`);
-    const victim = this._evictLruSlot();
-    const res = await this.baker.bakeVirtualApronTile(preset, qx, qy, this.poolTex0, this.poolTex1, victim.slot, {
-      virtualSize: this.virtualSize,
-      bc5Normals: this.bc5Normals,
-    });
 
-    victim.key = key;
-    victim.lastUsedFrame = this.frameIndex;
-    victim.fade = 255;
-    this.pageToSlot.set(key, victim.slot);
-    this.pageTableCpu[key] = (victim.slot & 0xffff) | (255 << 16);
-    this.device.queue.writeBuffer(this.pageTableBuf, 0, this.pageTableCpu);
-    return { hit: false, slot: victim.slot, bakeMs: res.bakeMs };
+    let settled = false;
+    let taskP = null;
+    taskP = (async () => {
+      let victim = null;
+      let slotDoneP = null;
+      let releaseSlotWaiters = null;
+      try {
+        while (!victim) {
+          this.baker._assertNotLost?.();
+          if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+
+          const nowSlot = this.pageToSlot.get(key);
+          if (nowSlot !== undefined) {
+            const m = this.slotMeta[nowSlot];
+            m.lastUsedFrame = ++this.frameIndex;
+            m.fade = 255;
+            this.pageTableCpu[key] = (nowSlot & 0xffff) | (255 << 16);
+            this.device.queue.writeBuffer(this.pageTableBuf, key * 4, this.pageTableCpu, key, 1);
+            return { hit: true, slot: nowSlot, bakeMs: 0 };
+          }
+
+          victim = this._evictLruSlot(key);
+          if (!victim) {
+            if (this._activeSlotBakes.size === 0) {
+              throw new Error('S6kVirtualTileCache has no available pool slots');
+            }
+            await Promise.race(this._activeSlotBakes.keys());
+          }
+        }
+
+        slotDoneP = new Promise((resolve) => { releaseSlotWaiters = resolve; });
+        this._activeSlotBakes.set(slotDoneP, releaseSlotWaiters);
+
+        const res = await this.baker.bakeVirtualApronTile(preset, qx, qy, this.poolTex0, this.poolTex1, victim.slot, {
+          virtualSize: this.virtualSize,
+          bc5Normals: this.bc5Normals,
+        });
+
+        if (this._disposed) {
+          throw new Error('S6kVirtualTileCache has been disposed');
+        }
+
+        victim.pending = false;
+        victim.key = key;
+        victim.lastUsedFrame = ++this.frameIndex;
+        victim.fade = 255;
+        this.pageToSlot.set(key, victim.slot);
+        this.pageTableCpu[key] = (victim.slot & 0xffff) | (255 << 16);
+        this.device.queue.writeBuffer(this.pageTableBuf, 0, this.pageTableCpu);
+        return { hit: false, slot: victim.slot, bakeMs: res.bakeMs };
+      } catch (err) {
+        if (victim) {
+          victim.pending = false;
+          victim.key = -1;
+          victim.lastUsedFrame = -1;
+          victim.fade = 0;
+        }
+        throw err;
+      } finally {
+        settled = true;
+        if (slotDoneP) {
+          this._activeSlotBakes.delete(slotDoneP);
+          releaseSlotWaiters();
+        }
+        if (taskP && this.inFlight.get(key) === taskP) {
+          this.inFlight.delete(key);
+        }
+      }
+    })();
+
+    if (!settled) {
+      this.inFlight.set(key, taskP);
+    }
+    return taskP;
   }
 
   // Poll 64-byte atomic feedback buffer and stream up to maxTilesPerFrame missing quadrants
   async serviceFeedback({ maxTilesPerFrame = 1 } = {}) {
     this.baker._assertNotLost?.();
-    const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.feedbackGpuBuf, 0, this.feedbackReadBuf, 0, this.feedbackBytes);
-    enc.clearBuffer(this.feedbackGpuBuf, 0, this.feedbackBytes);
-    this.device.queue.submit([enc.finish()]);
+    if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+    if (this._feedbackBusy) return [];
+    this._feedbackBusy = true;
 
-    await this.baker._raceLost(this.feedbackReadBuf.mapAsync(GPUMapMode.READ, 0, this.feedbackBytes));
-    const words = new Uint32Array(this.feedbackReadBuf.getMappedRange(0, this.feedbackBytes).slice(0));
-    this.feedbackReadBuf.unmap();
+    try {
+      const enc = this.device.createCommandEncoder();
+      enc.copyBufferToBuffer(this.feedbackGpuBuf, 0, this.feedbackReadBuf, 0, this.feedbackBytes);
+      enc.clearBuffer(this.feedbackGpuBuf, 0, this.feedbackBytes);
+      this.device.queue.submit([enc.finish()]);
 
-    const streamed = [];
-    for (let w = 0; w < words.length && streamed.length < maxTilesPerFrame; w++) {
-      let mask = words[w];
-      while (mask !== 0 && streamed.length < maxTilesPerFrame) {
-        const bit = 31 - Math.clz32(mask & -mask);
-        mask &= mask - 1;
-        const pageId = w * 32 + bit;
-        const matId = pageId >> 4;
-        const q = pageId & 15;
-        if (matId < this.maxMaterials && this.presets[matId]) {
-          streamed.push(await this.ensureQuadrant(matId, q & 3, q >> 2));
+      const mapP = this.feedbackReadBuf.mapAsync(GPUMapMode.READ, 0, this.feedbackBytes);
+      await (this.baker._raceLost ? this.baker._raceLost(mapP) : mapP);
+      let words;
+      try {
+        words = new Uint32Array(this.feedbackReadBuf.getMappedRange(0, this.feedbackBytes).slice(0));
+      } finally {
+        try { this.feedbackReadBuf.unmap(); } catch {}
+      }
+
+      if (this._disposed) return [];
+
+      // Pass 1: Warm LRU timestamps for ALL visible resident tiles first so they stay hot
+      // and cannot be evicted while streaming newly missed tiles from the same frame.
+      const missingPages = [];
+      for (let w = 0; w < words.length; w++) {
+        let mask = words[w];
+        while (mask !== 0) {
+          const bit = 31 - Math.clz32(mask & -mask);
+          mask &= mask - 1;
+          const pageId = w * 32 + bit;
+          const matId = pageId >> 4;
+          if (matId >= this.maxMaterials || !this.presets[matId]) continue;
+
+          const hitSlot = this.pageToSlot.get(pageId);
+          if (hitSlot !== undefined) {
+            const m = this.slotMeta[hitSlot];
+            m.lastUsedFrame = ++this.frameIndex;
+            m.fade = 255;
+            const packed = (hitSlot & 0xffff) | (255 << 16);
+            if (this.pageTableCpu[pageId] !== packed) {
+              this.pageTableCpu[pageId] = packed;
+              this.device.queue.writeBuffer(this.pageTableBuf, pageId * 4, this.pageTableCpu, pageId, 1);
+            }
+            continue;
+          }
+          missingPages.push(pageId);
         }
       }
+
+      // Pass 2: Stream up to maxTilesPerFrame actual misses (never counting cache hits).
+      const streamed = [];
+      for (let i = 0; i < missingPages.length && streamed.length < maxTilesPerFrame; i++) {
+        const pageId = missingPages[i];
+        const matId = pageId >> 4;
+        const q = pageId & 15;
+        const res = await this.ensureQuadrant(matId, q & 3, q >> 2);
+        if (!res.hit) {
+          streamed.push(res);
+        }
+      }
+      return streamed;
+    } finally {
+      this._feedbackBusy = false;
     }
-    return streamed;
   }
 
   stats() {
@@ -183,6 +317,7 @@ export class S6kVirtualTileCache {
   }
 
   dispose() {
+    this._disposed = true;
     this.coarseTex0?.destroy();
     this.coarseTex1?.destroy();
     this.poolTex0?.destroy();
@@ -191,5 +326,16 @@ export class S6kVirtualTileCache {
     this.feedbackGpuBuf?.destroy();
     this.feedbackReadBuf?.destroy();
     this.pageToSlot.clear();
+    this.inFlight.clear();
+    for (const release of this._activeSlotBakes.values()) {
+      release();
+    }
+    this._activeSlotBakes.clear();
+    for (const s of this.slotMeta) {
+      s.pending = false;
+      s.key = -1;
+      s.lastUsedFrame = -1;
+      s.fade = 0;
+    }
   }
 }

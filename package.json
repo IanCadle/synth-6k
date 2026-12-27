@@ -1,6 +1,6 @@
 {
   "name": "synth-6k",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
@@ -104,7 +104,7 @@
     "pack": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/s6k-pack.mjs",
     "verify": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/verify-s6k.mjs",
     "test": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 \"test/*.test.mjs\"",
-    "test:unit": "node --test test/viewer-server.test.mjs test/types-exports.test.mjs test/codec-fuzz.test.mjs test/provenance-suitability.test.mjs",
+    "test:unit": "node --test test/viewer-server.test.mjs test/types-exports.test.mjs test/codec-fuzz.test.mjs test/provenance-suitability.test.mjs test/worker-browser-race.test.mjs test/virtual-cache-races.test.mjs test/train-schedule.test.mjs",
     "test:gelatin": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/gelatin-integration.test.mjs",
     "typecheck": "tsc --noEmit -p types/tsconfig.json",
     "compile-shaders": "node tools/compile-portable-shaders.mjs",

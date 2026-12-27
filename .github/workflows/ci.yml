@@ -23,16 +23,8 @@ jobs:
       - name: TypeScript strict declaration check
         run: npm run typecheck
 
-      - name: Run CPU unit, viewer, type-parity, provenance & codec fuzz tests
-        run: |
-          TEST_FILES="test/viewer-server.test.mjs test/types-exports.test.mjs"
-          if [ -f test/codec-fuzz.test.mjs ]; then
-            TEST_FILES="$TEST_FILES test/codec-fuzz.test.mjs"
-          fi
-          if [ -f test/provenance-suitability.test.mjs ]; then
-            TEST_FILES="$TEST_FILES test/provenance-suitability.test.mjs"
-          fi
-          node --test $TEST_FILES
+      - name: Run pure-CPU unit, race, schedule, viewer, type-parity, provenance & codec fuzz tests
+        run: npm run test:unit
 
       - name: Run non-GPU invariants from core test suites
         run: node --test --test-name-pattern="^[12]\." test/synth6k.test.mjs test/gelatin-integration.test.mjs

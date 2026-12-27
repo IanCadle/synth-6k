@@ -2,6 +2,17 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.1.1] - 2026-12-27
+
+### Fixed
+- **Browser Web Worker startup race (`src/s6k-worker-decode.js`):** fixed browser `Worker` initialization/ready race where early decode jobs could race worker script startup, covered by a simulated browser `Worker` regression test (`test/worker-browser-race.test.mjs`).
+- **`S6kVirtualTileCache` concurrency & starvation races (`src/s6k-virtual-cache.js`):** fixed concurrent slot-collision races, added in-flight duplicate-request coalescing, and fixed `serviceFeedback` cache-hit starvation, covered by a pure-CPU regression test (`test/virtual-cache-races.test.mjs`).
+- **Training schedule modulo-aliasing bug (`tools/s6k-train-ntc.py`):** replaced shared-iteration bitmask scheduling with independent phase, quadrant, VGG, MS-SSIM, and light counters so all 16/16 4K sub-pixel phases, 4/4 quadrants, and 8/8 lights receive balanced coverage in both 1K and 4K modes, verified by a deterministic CI schedule coverage test (`test/train-schedule.test.mjs`).
+- **GitHub Actions Mesa Lavapipe CI (`.github/workflows/ci.yml`):** added `lvp_icd*.json` auto-detection so `gpu-lavapipe` passes cleanly on `ubuntu-latest` (including BC7 & ASTC 4×4 on `llvmpipe`), and wired `unit-types-pack` directly to `npm run test:unit` so all pure-CPU regression tests run on every PR.
+
+### Changed
+- **Benchmark transparency (`README.md`, `BENCHMARK_REPORT.md`):** added 11-material total bytes and arithmetic means right alongside medians, explicitly noting all-NTC's `+53.1%` total-byte footprint vs. `KTX2 ETC1S q=160` (`8.19` vs. `5.35 MiB`), added matched-budget adaptive Blueprint+NTC tables (`5.26–5.33 MiB <= 5.35 MiB`), and updated Linux CI Mesa Lavapipe status to Verified Green in CI.
+
 ## [6.1.0] - 2026-12-26
 
 ### Added

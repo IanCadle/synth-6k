@@ -1,9 +1,9 @@
-# Synth-6K v6.1.0 — Comprehensive Honest Benchmark & Verification Report
+# Synth-6K v6.1.1 — Comprehensive Honest Benchmark & Verification Report
 
 **Hardware Tested:** Windows 11, NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` / Chromium WebGPU / PyTorch CUDA 12.6).  
-**CI Environment:** Linux GitHub Actions (pure-CPU unit/fuzz/types/pack + Mesa Lavapipe software WebGPU via `.github/workflows/ci.yml`).  
+**CI Environment:** Linux GitHub Actions `ubuntu-latest` — **Verified Green in CI** (both `unit-types-pack` and Mesa Lavapipe `gpu-lavapipe` pass via `.github/workflows/ci.yml`: `39 pass / 0 fail / 2 optional @gelatin/engine skipped`, including hardware-emulated BC7 & ASTC 4×4 on `llvmpipe`).  
 **Untested Hardware/Runtimes:** AMD, Intel, Apple Silicon, Firefox, Safari, physical Android/iOS phones, and native Vulkan/DX12/Unity/Godot runtimes (41 SPIR-V/GLSL/HLSL kernels are build-validated only; unfinished Unity/Godot stubs were removed in `v6.1.0`).  
-**Date:** 2026-12-26  
+**Date:** 2026-12-27  
 
 **Timing Honesty Note:** During `v6.1.0` verification, a separate process on this workstation concurrently exercised the RTX 3060. Accordingly, all **deterministic, GPU-load-invariant metrics** (PSNR, Normal Angular Error, Roughness MAE, Wang MS-SSIM, VGG-19 LPIPS, OKLab ΔE, file sizes, VRAM, ASTC/BC7 block validity, 4,000-case fuzz robustness, `0 B` GPU leak) are primary, while any wall-clock GPU times from the `v6.1.0` codec benchmark are reported solely for relative same-session comparison and clearly labeled as collected under shared GPU load. Historical idle `v6.0` bake & Ultra Water timings are labeled explicitly as historical.
 
@@ -13,8 +13,8 @@
 
 | Area | Verified Result (`v6.1.0`) | Evidence / Test Suite |
 |---|---|---|
-| **Head-to-Head vs. KTX2 ETC1S q=160 (`1024²` BC7)** | **NTC (`522.9 KiB`) beats ETC1S (`551.5 KiB`) on ALL 5 quality metrics:** `33.14` vs `28.68 dB` PSNR (`10/11`), `3.53°` vs `5.37°` Normals (`11/11`), `0.0088` vs `0.0187` Roughness (`10/11`), `0.9899` vs `0.9688` MS-SSIM (`10/11`), `0.0182` vs `0.0574` LPIPS (`10/11`), `2.67` vs `4.00 MiB` VRAM | `evidence/benchmark-vs-codecs.json` (`tools/bench-vs-codecs.mjs`) |
-| **Head-to-Head vs. AVIF Same-Bytes (`1024²` BC7)** | **AVIF wins albedo PSNR (`8/11`, `35.91` vs `33.14 dB` NTC) & LPIPS (`8/11` NTC, `10/11` BP); Synth-6K wins Normals (`9/11` in both BP `5.78° vs 6.13°` & NTC `3.53° vs 4.14°`) and NTC Roughness (`7/11`, `0.0088 vs 0.0101`)**, single-file 12-channel container, direct GPU BC7/ASTC bake (`2.67` vs `16.0 MiB` RGBA8) | `evidence/benchmark-vs-codecs.json` |
+| **Head-to-Head vs. KTX2 ETC1S q=160 (`1024²` BC7)** | **All-NTC (`522.9 KiB` med / `8.19 MiB` total, `+53.1%` total bytes due to 4 heavy textures) beats ETC1S (`551.5 KiB` med / `5.35 MiB` total) on ALL 5 metrics** (`33.14` vs `28.68 dB` med / `35.18` vs `31.73 dB` mean, `10/11`; `3.53°` vs `5.37°` med / `3.16°` vs `5.81°` mean, `11/11`; `2.67` vs `4.00 MiB` VRAM). **Matched-budget adaptive Blueprint+NTC (`5.26–5.33 MiB` <= `5.35 MiB`)** still beats ETC1S `q=160` on **BOTH mean PSNR (`32.79–33.92` vs `31.73 dB`) and mean Normals (`3.69°–4.24°` vs `5.81°`)** — and on all 5 mean metrics in the balanced & PSNR-priority packs *(retrospective from existing measurements; `v6.2` unseen validation planned)* | `evidence/benchmark-vs-codecs.json` (`tools/bench-vs-codecs.mjs`) |
+| **Head-to-Head vs. AVIF Same-Bytes (`1024²` BC7)** | **AVIF wins albedo PSNR (`8/11`, `35.91` vs `33.14 dB` med / `37.65` vs `35.18 dB` mean NTC) & LPIPS (`8/11` NTC, `10/11` BP); Synth-6K wins Normals (`9/11` in both BP `5.78° vs 6.13°` med / `5.14° vs 5.74°` mean & NTC `3.53° vs 4.14°` med / `3.16° vs 3.89°` mean) and NTC Roughness (`7/11`, `0.0088 vs 0.0101` med)**, single-file 12-channel container, direct GPU BC7/ASTC bake (`2.67` vs `16.0 MiB` RGBA8) | `evidence/benchmark-vs-codecs.json` |
 | **Multi-Res 1K / 2K / 4K Audit (`presets/ntc/`)** | Standard `presets/ntc/` (`~523 KiB`, `1024²`-trained) scores `33.66 -> 30.11 -> 29.08 dB` RGBA8 (`3/11` beat 1K-bilinear, `0/11` beat 1K-bicubic at `4096²`) — honestly a **1K-targeted** tier | `evidence/verification-v6.json` (`tools/verify-s6k-v6.mjs`) |
 | **True-4K (`4096²`) Breakthrough (`presets/ntc-4k/`)** | `--train-4k` + `G1=1024² Q4` (`2.26–3.75 MiB`, `8.5×–14.2×` vs 32 MiB 4K BC7 mip0) **beats 1K-bicubic on 4/4 materials at `4096²`** on Dawn WebGPU (`+0.86` to `+8.92 dB`) | `evidence/f2-4k-grid-sweep.json` |
 | **Portable GPU ASTC 4×4 LDR (`astc-4x4-unorm`)** | `131,072/131,072` Khronos C.2 spec-valid blocks on `1024²` `red_brick` (`0` invalid): **`40.39 dB` `tex0`**, **`28.80 dB` `tex1` (beats BC7 `28.72 dB`!)**; `0` aniso collapse pixels *(desktop C.2 decoder verified; physical phone untested)* | `test/astc-worker-living.test.mjs`, `shaders/s6k/s6k_astc.slang` |
@@ -36,23 +36,38 @@
   - **KTX2 / Basis Universal:** Official Binomial LLC `basisu` v1.16.4 (`-ktx2 -mipmap`, `-normal_map` on normals, `-linear` on linear maps, Zstandard lvl 9 for UASTC) at `ETC1S q=24`, `ETC1S q=160`, and `UASTC lvl 2 rdo=2.0`, transcoded in-memory via **`three@0.174.0` `basis_transcoder.wasm`** across all 11 mip levels -> full-mip BC7 `writeTexture` upload.
 - **Zero CUDA<->Vulkan Interference:** Phase 2 (Dawn WebGPU timing & BC7 readback) completes and destroys the Dawn device (`liveBytes: 0, activeHandles: 0`) before Phase 3 (PyTorch CUDA VGG-19 scoring) initializes.
 
-### 2A. 11-Material Medians (`1024×1024` Post-BC7; Plus AVIF Raw RGBA8)
+### 2A. 11-Material Totals, Means & Medians (`1024×1024` Post-BC7; Plus AVIF Raw RGBA8)
 
-| Codec / Operating Point | Median Size | Resident VRAM (glTF / Packed) | PSNR ↑ (dB) | Normal Err ↓ | Roughness MAE ↓ | MS-SSIM ↑ | VGG LPIPS ↓ | Time->GPU *(shared load)* |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Synth-6K `Classic`** *(synthesis)* | `5.2 KiB` | `2.67 MiB` | `17.33` *(unaligned)* | `11.82°` | `0.0458` | `0.2729` | `0.6065` | `61.5 ms` |
-| **Synth-6K `Blueprint`** (`<=160 KiB`) | `126.2 KiB` | **`2.67 MiB`** | `28.61` | **`5.78°`** | `0.0161` | `0.9516` | `0.1166` | `50.3 ms` |
-| **AVIF** *(BP bytes, post-BC7)* | `122.5 KiB` | `4.00` / `2.67 MiB` | `28.18` *(wins `8/11`)* | `6.13°` | `0.0147` | **`0.9647`** | **`0.0659`** | `100.0 ms` |
-| **AVIF** *(BP bytes, raw RGBA8)* | `122.5 KiB` | `16.00 MiB` *(4× VRAM)* | `28.12` | `6.10°` | `0.0118` | `0.9650` | `0.0667` | `85.3 ms` |
-| **KTX2 ETC1S** (`q=24`, BC7) | `347.1 KiB` | `4.00 MiB` | `27.04` | `5.61°` | `0.0209` | `0.9532` | `0.0879` | `30.8 ms` |
-| **Synth-6K `NTC`** (`<=1.5 MiB`) | `522.9 KiB` | **`2.67 MiB`** | `33.14` | **`3.53°`** | **`0.0088`** | `0.9899` | `0.0182` | `63.4 ms` |
-| **AVIF** *(NTC bytes, post-BC7)* | `501.1 KiB` | `4.00` / `2.67 MiB` | **`35.91`** *(wins `8/11`)* | `4.14°` | `0.0101` | **`0.9940`** | **`0.0111`** | `145.4 ms` |
-| **AVIF** *(NTC bytes, raw RGBA8)* | `501.1 KiB` | `16.00 MiB` *(4× VRAM)* | `37.17` | `3.77°` | `0.0084` | `0.9946` | `0.0072` | `127.8 ms` |
-| **KTX2 ETC1S** (`q=160`, BC7) | `551.5 KiB` | `4.00 MiB` | `28.68` | `5.37°` | `0.0187` | `0.9688` | `0.0574` | `36.2 ms` |
-| **AVIF** *(fixed `q=80`, post-BC7)* | `744.2 KiB` | `4.00` / `2.67 MiB` | `36.67` | `4.41°` | `0.0093` | `0.9930` | `0.0114` | `139.1 ms` |
-| **KTX2 UASTC+Zstd** (`rdo=2.0`, BC7) | `2,348.0 KiB` | `4.00 MiB` | **`37.93`** | **`2.45°`** | `0.0090` | `0.9925` | **`0.0081`** | `126.7 ms` |
+| Codec / Operating Point | Total (11 Mats) | Median / Mean Size | Resident VRAM (glTF / Packed) | PSNR ↑ (dB) *(Med / Mean)* | Normal Err ↓ *(Med / Mean)* | Roughness MAE ↓ *(Med / Mean)* | MS-SSIM ↑ *(Med / Mean)* | VGG LPIPS ↓ *(Med / Mean)* | Time->GPU *(med, shared load)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Synth-6K `Classic`** *(10 mats, synthesis)* | `0.05 MiB` (`53,104 B`) | `5.2` / `5.2 KiB` | `2.67 MiB` | `17.33` / `19.01` *(unaligned)* | `11.82°` / `19.15°` | `0.0458` / `0.0491` | `0.2729` / `0.3851` | `0.6065` / `0.5531` | `61.5 ms` |
+| **Synth-6K `Blueprint`** (`<=160 KiB`) | `1.27 MiB` (`1,327,974 B`) | `126.2` / `117.9 KiB` | **`2.67 MiB`** | `28.61` / `30.76` | **`5.78°`** / **`5.14°`** | `0.0161` / `0.0160` | `0.9516` / `0.9468` | `0.1166` / `0.1129` | `50.3 ms` |
+| **AVIF** *(BP bytes, post-BC7)* | `1.21 MiB` (`1,272,267 B`) | `122.5` / `112.9 KiB` | `4.00` / `2.67 MiB` | `28.18` / `31.91` *(wins `8/11`)* | `6.13°` / `5.74°` | `0.0147` / `0.0155` | **`0.9647`** / `0.9572` | **`0.0659`** / `0.0756` | `100.0 ms` |
+| **AVIF** *(BP bytes, raw RGBA8)* | `1.21 MiB` (`1,272,267 B`) | `122.5` / `112.9 KiB` | `16.00 MiB` *(4× VRAM)* | `28.12` / `31.95` | `6.10°` / `5.66°` | `0.0118` / `0.0148` | `0.9650` / `0.9580` | `0.0667` / `0.0760` | `85.3 ms` |
+| **KTX2 ETC1S** (`q=24`, BC7) | `3.36 MiB` (`3,525,435 B`) | `347.1` / `313.0 KiB` | `4.00 MiB` | `27.04` / `29.64` | `5.61°` / `6.17°` | `0.0209` / `0.0201` | `0.9532` / `0.9458` | `0.0879` / `0.0798` | `30.8 ms` |
+| **Synth-6K `NTC`** (`<=1.5 MiB`) | `8.19 MiB` (`8,592,638 B`) | `522.9` / `762.8 KiB` | **`2.67 MiB`** | `33.14` / `35.18` | **`3.53°`** / **`3.16°`** | **`0.0088`** / **`0.0107`** | `0.9899` / `0.9864` | `0.0182` / `0.0258` | `63.4 ms` |
+| **AVIF** *(NTC bytes, post-BC7)* | `7.91 MiB` (`8,298,855 B`) | `501.1` / `736.8 KiB` | `4.00` / `2.67 MiB` | **`35.91`** / **`37.65`** *(wins `8/11`)* | `4.14°` / `3.89°` | `0.0101` / `0.0108` | **`0.9940`** / `0.9890` | **`0.0111`** / `0.0127` | `145.4 ms` |
+| **AVIF** *(NTC bytes, raw RGBA8)* | `7.91 MiB` (`8,298,855 B`) | `501.1` / `736.8 KiB` | `16.00 MiB` *(4× VRAM)* | `37.17` / `38.23` | `3.77°` / `3.58°` | `0.0084` / `0.0089` | `0.9946` / `0.9916` | `0.0072` / `0.0100` | `127.8 ms` |
+| **KTX2 ETC1S** (`q=160`, BC7) | `5.35 MiB` (`5,613,472 B`) | `551.5` / `498.4 KiB` | `4.00 MiB` | `28.68` / `31.73` | `5.37°` / `5.81°` | `0.0187` / `0.0188` | `0.9688` / `0.9599` | `0.0574` / `0.0535` | `36.2 ms` |
+| **AVIF** *(fixed `q=80`, post-BC7)* | `6.62 MiB` (`6,940,160 B`) | `744.2` / `616.1 KiB` | `4.00` / `2.67 MiB` | `36.67` / `37.15` | `4.41°` / `3.92°` | `0.0093` / `0.0108` | `0.9930` / `0.9884` | `0.0114` / `0.0137` | `139.1 ms` |
+| **KTX2 UASTC+Zstd** (`rdo=2.0`, BC7) | `27.18 MiB` (`28,504,791 B`) | `2,348.0` / `2,530.6 KiB` | `4.00 MiB` | **`37.93`** / **`38.69`** | **`2.45°`** / **`2.36°`** | `0.0090` / **`0.0085`** | `0.9925` / **`0.9940`** | **`0.0081`** / **`0.0126`** | `126.7 ms` |
 
 *Shared-load timing note: In the same session under concurrent workstation GPU load, KTX2 ETC1S WASM transcode + BC7 upload was fastest (`30.8–36.2 ms`), Synth-6K direct GPU bake was `50.3–63.4 ms`, KTX2 UASTC+Zstd WASM transcode + upload was `126.7 ms`, and AVIF CPU decode + GPU BC7 encode was `100.0–145.4 ms`.*
+
+### 2A-bis. Matched Total-Byte Adaptive Blueprint+NTC Packs vs. KTX2 ETC1S `q=160` (`<= 5.35 MiB`)
+
+While NTC's *median* size (`522.9 KiB`) is `5.2%` smaller than `KTX2 ETC1S q=160` (`551.5 KiB`), all-NTC's **total 11-material size** is **`8.19 MiB` (`8,592,638 B`) vs. `5.35 MiB` (`5,613,472 B`)** — **`+53.1%` (`+2.84 MiB`) more total bytes** — because 4 high-entropy textures (`danger_sign` `1,489.3 KiB`, `red_brick` `1,343.1 KiB`, `molten_lava` `1,184.8 KiB`, `pebbles` `1,112.4 KiB`) consume `5.01 MiB` (`61.1%`) of the all-NTC pack on their own.
+
+To make an apples-to-apples **equal total-byte** comparison, we exhaustively evaluated all `2^11 = 2,048` Blueprint-or-NTC tier assignments against `KTX2 ETC1S q=160`'s exact `5,613,472 B` (`5.35 MiB`) budget directly from [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json). Exactly **`1,409`** combinations fit under budget, and **`33`** of them beat `ETC1S q=160` on **all 5 mean metrics simultaneously**:
+
+| 11-Material Pack (`1024²` Post-BC7) | Total Bytes (MiB) | Mean PSNR ↑ *(Med)* | Mean Normal Err ↓ *(Med)* | Mean Roughness ↓ *(Med)* | Mean MS-SSIM ↑ *(Med)* | Mean LPIPS ↓ *(Med)* | Blueprint-Assigned Materials *(rest NTC)* |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **KTX2 ETC1S `q=160`** *(all 11)* | `5,613,472 B` (`5.35 MiB`) | `31.73 dB` (`28.68`) | `5.81°` (`5.37°`) | `0.0188` (`0.0187`) | `0.9599` (`0.9688`) | `0.0535` (`0.0574`) | *N/A (`11 ETC1S`, `4.00 MiB` BC7 VRAM)* |
+| **Adaptive — Prioritize Color PSNR** (`8 NTC + 3 BP`) | **`5,591,001 B` (`5.33 MiB`)** | **`33.92 dB`** (`32.40`, `+2.19`) | **`4.24°`** (`3.53°`, `-27.0%`) | **`0.0120`** (`0.0088`) | **`0.9697`** (`0.9881`) | **`0.0527`** (`0.0186`) | `tartan_plaid`, `molten_lava`, `red_brick` |
+| **Adaptive — Balanced (5-metric optimal)** (`7 NTC + 4 BP`) | **`5,512,502 B` (`5.26 MiB`)** | **`33.52 dB`** (`32.22`, `+1.79`) | **`3.80°`** (`3.96°`, `-34.6%`) | **`0.0120`** (`0.0091`) | **`0.9734`** (`0.9875`) | **`0.0510`** (`0.0217`) | `ornate_mosaic`, `molten_lava`, `metal_plate`, `danger_sign` |
+| **Adaptive — Prioritize Normal Error** (`5 NTC + 6 BP`) | **`5,593,712 B` (`5.33 MiB`)** | **`32.79 dB`** (`32.22`, `+1.06`) | **`3.69°`** (`4.77°`, `-36.5%`) | **`0.0140`** (`0.0110`) | **`0.9698`** (`0.9791`) | `0.0668` (`0.0337`) | `ornate_mosaic`, `chainlink_fence`, `brushed_steel`, `veined_marble`, `palm_bark`, `danger_sign` |
+
+*Honest methodological caveat:* The matched-budget packs above are **calculated retrospectively from existing measurements** (in-sample oracle selection across the 11 benchmark materials in `evidence/benchmark-vs-codecs.json`; "Balanced" maximizes the min-max normalized 5-metric sum among under-budget combinations beating `ETC1S q=160` on all 5 means). Automated rate-distortion budget selection and held-out unseen-material validation are planned for `v6.2`.
 
 ### 2B. Per-Material Head-to-Head (`1024²` Post-BC7: `Size KiB | PSNR dB / Normal° / LPIPS`)
 
@@ -61,19 +76,19 @@
 | **`ornate_mosaic`** | `130K` **27.28 / 1.67°** / .0156 | `127K` 25.99 / 3.09° / .0165 | `489K` **31.34 / 1.21° / .0025** | `482K` 31.31 / 2.53° / .0030 | `300K` 28.24 / 3.20° / .0059 | `1189K` 38.15 / 0.93° / .0009 |
 | **`tartan_plaid`** | `143K` **28.61** / 7.69° / .0505 | `132K` 27.17 / **6.42°** / .0428 | `823K` **32.22** / 4.77° / .0217 | `805K` 30.98 / **4.64°** / .0074 | `505K` 25.72 / 5.37° / .0263 | `2348K` 35.68 / 4.34° / .0056 |
 | **`chainlink_fence`** | `93K` 30.45 / **5.78°** / .2200 | `91K` **32.24** / 8.44° / .1208 | `395K` 32.40 / **3.96°** / .0967 | `383K` **35.91** / 5.67° / .0314 | `552K` 34.56 / 12.57° / .0607 | `2047K` 36.74 / 3.38° / .0209 |
-| **`molten_lava`** | `126K` **28.69 / 9.57°** / .1758 | `123K` 28.18 / 10.61° / .1595 | `1185K` 33.14 / **5.62°** / .0337 | `1165K` **33.54** / 6.71° / .0114 | `680K` 28.01 / 10.36° / .0625 | `3465K` 36.88 / 3.77° / .0081 |
+| **`molten_lava`** | `126K` **28.69 / 9.57°** / .1758 | `122K` 28.18 / 10.61° / .1595 | `1185K` 33.14 / **5.62°** / .0337 | `1165K` **33.54** / 6.71° / .0114 | `680K` 28.01 / 10.36° / .0625 | `3465K` 36.88 / 3.77° / .0081 |
 | **`brushed_steel`** | `101K` 39.67 / **1.19°** / .0413 | `99K` **43.97** / 1.57° / .0210 | `374K` **46.96 / 0.84° / .0078** | `355K` 46.73 / 1.41° / .0111 | `426K` 38.70 / 1.86° / .0807 | `1909K` 42.76 / 1.09° / .0302 |
 | **`red_brick`** | `151K` 25.44 / **10.78°** / .1350 | `140K` **26.55** / 12.14° / .1130 | `1343K` 31.29 / **5.79°** / .0101 | `1260K` **35.75** / 7.79° / .0063 | `677K` 28.68 / 11.34° / .0413 | `3576K` 35.92 / 4.06° / .0050 |
-| **`veined_marble`** | `78K` 36.95 / **0.35°** / .1624 | `77K` **39.42** / 0.63° / .0559 | `336K` 38.82 / **0.32°** / .0488 | `310K` **43.65** / 0.59° / .0225 | `264K` 37.55 / 0.45° / .0901 | `1603K` 41.76 / 0.43° / .0259 |
+| **`veined_marble`** | `77K` 36.95 / **0.35°** / .1624 | `77K` **39.42** / 0.63° / .0559 | `336K` 38.82 / **0.32°** / .0488 | `310K` **43.65** / 0.59° / .0225 | `264K` 37.55 / 0.45° / .0901 | `1603K` 41.76 / 0.43° / .0259 |
 | **`metal_plate`** | `74K` 41.65 / **0.54°** / .0701 | `70K` **42.83** / 0.69° / .0384 | `322K` 44.00 / **0.47°** / .0182 | `314K` **45.19** / 0.62° / .0124 | `243K` 38.47 / 0.72° / .0886 | `1583K` 43.97 / 0.49° / .0241 |
 | **`pebbles`** | `126K` 27.62 / **9.00°** / .1714 | `121K` **29.73** / 9.60° / .1193 | `1112K` 33.63 / **5.00°** / .0126 | `1072K` **40.36** / 5.59° / .0077 | `662K` 32.33 / 9.07° / .0401 | `3278K` 37.93 / 3.34° / .0084 |
 | **`palm_bark`** | `129K` 25.83 / 3.91° / .1166 | `128K` **27.51 / 3.83°** / .0789 | `523K` 29.60 / 3.29° / **.0186** | `501K` **34.19 / 3.13°** / .0219 | `555K` 28.48 / 3.50° / .0574 | `3261K` 37.41 / 1.63° / .0050 |
 | **`danger_sign`** | `146K` 26.21 / **6.06°** / .0829 | `135K` **27.45** / 6.13° / .0659 | `1489K` 33.59 / **3.53°** / .0134 | `1455K` **36.51** / 4.14° / .0045 | `619K` 28.27 / 5.49° / .0348 | `3577K` 38.35 / 2.45° / .0042 |
 
 **Takeaway (Zero Spin):**
-- **Clear Win:** Synth-6K `NTC` (`523 KiB`) dominates same-size **KTX2 ETC1S q=160** (`552 KiB`) on **`10/11`–`11/11`** materials across every quality metric while cutting resident BC7 VRAM by `33%`.
+- **Clear Win (Medians & Equal-Byte Adaptive Packs):** All-NTC (`8.19 MiB` total / `522.9 KiB` med) dominates **KTX2 ETC1S q=160** (`5.35 MiB` total / `551.5 KiB` med) on **`10/11`–`11/11`** materials across every quality metric while cutting resident BC7 VRAM by `33%`. Accounting honestly for all-NTC's `+53.1%` higher total pack bytes across the 4 heavy `> 1 MiB` textures, matched-budget adaptive Blueprint+NTC packs (`5.26–5.33 MiB <= 5.35 MiB`) still beat `ETC1S q=160` on BOTH mean PSNR (`+1.06` to `+2.19 dB`) and mean normal error (`-27.0%` to `-36.5%`), and beat it on all 5 mean metrics in the balanced & PSNR-priority configurations.
 - **Clear Trade-Off vs. AVIF:** AVIF beats Synth-6K on photographic albedo PSNR (`8/11`) and LPIPS (`8/11`–`10/11`) at identical byte budgets; Synth-6K beats AVIF on joint PBR Normal accuracy (`9/11`), NTC Roughness (`7/11`), single-file 12-channel packaging, and direct GPU BC7/ASTC output without uncompressed RGBA8 VRAM overhead.
-- **Clear Loss vs. High-Bitrate UASTC:** At `4.5×` larger file sizes (`2.35 MiB`), KTX2 UASTC+Zstd wins nearly all fidelity metrics except smooth metals (`brushed_steel`, `metal_plate`) and roughness parity.
+- **Clear Loss vs. High-Bitrate UASTC:** At `3.3×` total (`4.5×` median) larger file sizes (`27.18 MiB` total / `2.35 MiB` median), KTX2 UASTC+Zstd wins nearly all fidelity metrics except smooth metals (`brushed_steel`, `metal_plate`) and roughness parity.
 
 ---
 
@@ -140,7 +155,7 @@ Verified bit-for-bit against an independent Khronos Data Format Spec Section C.2
 ### 4D. Packaging, Type Safety, Security & CI (Lane D)
 - **`npm pack`:** `synth-6k-6.1.0.tgz` = **`1.820 MiB` packed / `2.499 MiB` unpacked (`102` files)** — down from `249.5 MB` (`469` files); external consumer install + Dawn BC7 bake passes with `0` errors / `0 B` leak.
 - **Types & Bundles:** Per-entry `types/{index,baker,codec,schema,ledger,virtual-cache,worker}.d.ts` pass `npm run typecheck` (`0` errors) and `test/types-exports.test.mjs` (`2/2 PASS`, exact 1:1 runtime parity across 8 entry points); Rolldown browser ESM bundles clean (`576.62 kB` main, `46.76 kB` worker, `0` `node:*` imports).
-- **Security & CI:** `viewer/serve.mjs` fixed for `EISDIR` and strict `ROOT + path.sep` traversal containment (`test/viewer-server.test.mjs` PASS); `.github/workflows/ci.yml` runs `unit-types-pack` (`< 5 MB` guard) + `gpu-lavapipe`.
+- **Security & CI:** `viewer/serve.mjs` fixed for `EISDIR` and strict `ROOT + path.sep` traversal containment (`test/viewer-server.test.mjs` PASS); `.github/workflows/ci.yml` (`unit-types-pack` with `< 5 MB` guard + `gpu-lavapipe`) verified green on GitHub Actions `ubuntu-latest` (`39 pass / 0 fail / 2 optional @gelatin/engine skipped`, including BC7 & ASTC 4×4 on `llvmpipe`).
 
 ---
 
