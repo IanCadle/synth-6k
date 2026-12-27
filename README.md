@@ -2,9 +2,11 @@
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
-[![Synth-6K vs Real 4K CC0 Textures — Click for Full 1080p 60 FPS Video](evidence/synth6k-vs-real-4k-zoom-preview.webp)](https://github.com/IanCadle/synth-6k/releases/download/v6.0.0/synth6k-vs-real-4k-zoom.mp4)
+**Live Zero-Install WebGPU Studio:** https://iancadle.github.io/synth-6k/
 
-> **Video preview ([1080p 60 FPS MP4](https://github.com/IanCadle/synth-6k/releases/download/v6.0.0/synth6k-vs-real-4k-zoom.mp4)):** Side-by-side zoom of 5 CC0 PBR scans (`danger_sign`, `ornate_mosaic`, `tartan_plaid`, `molten_lava`, `chainlink_fence`) comparing the source scan against Synth-6K hardware BC7 outputs (`395 KiB – 1.45 MiB` `.s6k` files). *All standard `presets/ntc/` scores below are measured at **`1024×1024`**; see [True-4K (`4096²`) Evaluation](#true-4k-4096²-evaluation--trade-offs) for `presets/ntc-4k/` and [Head-to-Head Codec Benchmark](#head-to-head-benchmark-synth-6k-vs-avif-vs-ktx2--basis-universal-1024²-post-bc7) for honest wins and losses vs. AVIF and KTX2.*
+[![Synth-6K v6.2 True-4K vs Original 4K CC0 Source — Click for Full 1080p 60 FPS Video](evidence/synth6k-vs-real-4k-zoom-preview.webp)](https://github.com/IanCadle/synth-6k/releases/download/v6.3.0/synth6k-vs-real-4k-zoom.mp4)
+
+> **Video preview ([1080p 60 FPS MP4](https://github.com/IanCadle/synth-6k/releases/download/v6.3.0/synth6k-vs-real-4k-zoom.mp4)):** Side-by-side zoom from full tile down to **1:1 native 4K pixels (`4.8×`)** comparing **Original 4K CC0 Source** (left) against **Synth-6K `v6.2` True-4K hardware BC7** (right) across `ornate_mosaic` (`2.43 MiB`), `pebbles` (`3.66 MiB`), `red_brick` (`3.88 MiB`), and `danger_sign` (`3.66 MiB`) — **`11.0×–17.6×` smaller** than `42.7 MiB` 4K mipped BC7. *See [Head-to-Head Codec Benchmark](#head-to-head-benchmark-synth-6k-vs-avif-vs-ktx2--basis-universal-1024²-post-bc7) and [True-4K (`4096²`) Evaluation](#true-4k-4096²-evaluation--trade-offs) for all measured wins and honest trade-offs vs. AVIF and KTX2.*
 
 ---
 
@@ -20,7 +22,7 @@ Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependen
    - **vs. KTX2 UASTC+Zstd (`27.18 MiB` total / `2,348.0 KiB` median, `3.3×` total / `4.5×` median larger than NTC):** UASTC wins image fidelity (`37.93 dB` med / `38.69 dB` mean, `2.45°` med / `2.36°` mean, `0.0081` med LPIPS; unseen `40.42 dB / 2.65°` at `27.48 MiB`) at `3.0×–3.3×` the total pack size; NTC matches roughness (`0.0088 vs. 0.0090` med; unseen `0.0069 vs. 0.0067` mean) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
 3. **`5–11 KiB` Stochastic Neural Texture Synthesis (Tier 1 `Classic` / `Ultra`):** Trains an 8-octave Neural Cellular Automaton (`5–11 KiB`) that synthesizes **new, non-repeating statistical lookalikes** from any seed directly on the GPU — an operating point where AVIF and KTX2 cannot represent a 3-map PBR material. It is **stochastic synthesis, not lossless or 1:1 image compression**: ideal for organic/granular surfaces (`17/34` rated `good`, `11/34` `usable`), unsuitable for crisp geometry or typography (`6/34` rated `unsuitable` in `datasets/pbr-bench/manifest.json`).
 4. **Production WebGPU Runtime, Studio & Tooling (`v6.3.0`):**
-   - **Zero-Install WebGPU Material Studio (`viewer/` + GitHub Pages):** Zero-dependency browser ESM studio supporting all 6 tiers (including `presets/ntc-4k/` True-4K presets), drag-and-drop `.s6k` files & source PBR maps (PNG/JPG/WebP), interactive A|B split comparison slider (tier-vs-tier, format-vs-format, or source-vs-`.s6k`), off-main-thread `decodeS6kAsync()` worker decode with live BC7/ASTC/RGBA8 decode/bake/VRAM/FPS telemetry, anti-repetition toggle, click-to-paint `32×32` spot edits, and a live interactive adaptive budget planner (`optimiseMaterials()`). Ready for static GitHub Pages deployment via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) at `https://iancadle.github.io/synth-6k/` once Pages is enabled in repository Settings.
+   - **Zero-Install WebGPU Material Studio ([Try Live](https://iancadle.github.io/synth-6k/)):** Zero-dependency browser ESM studio supporting all 6 tiers (including `presets/ntc-4k/` True-4K presets), drag-and-drop `.s6k` files & source PBR maps (PNG/JPG/WebP), interactive A|B split comparison slider (tier-vs-tier, format-vs-format, or source-vs-`.s6k`), off-main-thread `decodeS6kAsync()` worker decode with live BC7/ASTC/RGBA8 decode/bake/VRAM/FPS telemetry, anti-repetition toggle, click-to-paint `32×32` spot edits, and a live interactive adaptive budget planner (`optimiseMaterials()`), deployed automatically via [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
    - **Normal-Aware BC7 (`FLAG_NORMAL_WEIGHTED`) + RTX-NTC v6.2 Upgrades:** BC7 Mode 4/5 LS refinement weighted for `tex1` Normal XY slashes post-BC7 normal error on existing `.s6k` files (`red_brick` `5.79° -> 4.37°`, `pebbles` `5.00° -> 4.18°` at `0.00 dB` albedo cost), while asymmetric zero-aligned quantization + multi-scale HF loss lift True-4K `presets/ntc-4k/` by `+0.32` to `+1.59 dB` post-BC7 (`ornate_mosaic` `34.84 -> 36.43 dB`, LPIPS `-56.7%`; `pebbles 1280² Q3` `32.15 -> 33.26 dB`; [`evidence/v62-ablation.json`](evidence/v62-ablation.json)).
    - **Adaptive Compression Budget Optimizer (`synth-6k/planner` / `npm run optimize-pack`):** Exact browser-safe MCKP solver (`optimiseMaterials()`) selecting per-material Blueprint/NTC/NTC-4K tiers inside an exact byte budget (`colour`, `normals`, `balanced`, `size`) with typography protection and hard PSNR/normal constraints.
    - **1-Command Custom PBR Importer (`npm run import-material`):** Auto-detects Poly Haven, AmbientCG, Substance Painter, Quixel Megascans, and glTF folders, packs separate AO/Roughness/Metallic into ARM, flips DirectX normal Y (`--normal-dx`), routes `--tier auto` by `--budget-kb`, and outputs a ready-to-use `.s6k` + WebGPU snippet.
@@ -138,39 +140,21 @@ To test generalization with **zero overlap** against `datasets/pbr-bench/manifes
 
 ---
 
-## Visual Evidence
+## Visual Evidence (Original 4K Source vs. Synth-6K Latest)
 
-All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3060 (Dawn / Chrome WebGPU). Machine-readable audit JSONs live in [`evidence/`](evidence/): [`benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json), [`benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json), [`v62-ablation.json`](evidence/v62-ablation.json), [`verification-v6.json`](evidence/verification-v6.json), [`verification-v5-torture.json`](evidence/verification-v5-torture.json), [`verification-classic.json`](evidence/verification-classic.json), and [`verification-ultra.json`](evidence/verification-ultra.json).
+All showcase images below compare **Original 4K CC0 Source** directly against **Synth-6K's latest `v6.2` True-4K (`4096²` hardware BC7)** model decoded on an RTX 3060 (Dawn / Chrome WebGPU). All machine-readable audit JSONs live in [`evidence/`](evidence/): [`benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json), [`v62-ablation.json`](evidence/v62-ablation.json), [`benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json), [`verification-v6.json`](evidence/verification-v6.json), [`verification-v5-torture.json`](evidence/verification-v5-torture.json), [`verification-classic.json`](evidence/verification-classic.json), and [`verification-ultra.json`](evidence/verification-ultra.json).
 
-### 1. v6.2 Brand-New Unseen 10-Material 4K Crops & Controlled Before-vs-After Ablation
+### 1. Hero 4K Materials — Original 4K Source vs. Synth-6K `v6.2` True-4K (Albedo & Normal-Aware BC7)
 
-![Synth-6K v6.2 Unseen 10-Material 4K Crops](evidence/v62-unseen-10-4k-crops.png)
+![Original 4K Source vs Synth-6K v6.2 True-4K Hero Materials](evidence/source-vs-latest-hero-4k.png)
 
-![Synth-6K v6.2 Controlled Before-vs-After Ablation](evidence/v62-before-after-ablation.png)
+### 2. 10 Brand-New Unseen 4K CC0 Scans — Original 4K Source vs. Synth-6K `v6.2` True-4K
 
-### 2. v6.1 Visible Anti-Repetition Proof (`red_brick` Blueprint & `pebbles` NTC at 1:1 `4×4` Tile Scale)
+![Original 4K Source vs Synth-6K v6.2 True-4K on 10 Unseen Scans](evidence/source-vs-latest-unseen-10-4k.png)
 
-![Synth-6K v6.1 Anti-Repetition 4x4 Proof](evidence/b5-antirepeat-proof.png)
+### 3. Live Zero-Install WebGPU Studio (`v6.3.0`)
 
-### 2. v6.0 11-Material `1024²` Comparison (Source vs. Classic `5 KiB` vs. Blueprint `<=160 KiB` vs. NTC `<=1.5 MiB`)
-
-![Synth-6K v6.0 11-Material Comparison](evidence/v6-1to1-photographic-comparison.png)
-
-### 3. `2048×2048` Baked Crops & Signage Typography (`danger_sign`)
-
-![Synth-6K v6.0 2048px Crops and Signage](evidence/v6-zoom-2048-and-hero-signage.png)
-
-### 4. Physical PBR Channels: Castaño BC7 Cutout Mips, Dual-Exposure HDR Lava, Anisotropic Steel GGX & `detailSeed`
-
-![Synth-6K v6.0 Physical Channels and detailSeed](evidence/v6-physical-channels-and-detailseed.png)
-
-### 5. Tier 1 (`5–11 KiB`) Stochastic Synthesis Held-Out Gallery (`17 good / 11 usable / 6 unsuitable`)
-
-![Synth-6K 29-Material Classic Contact Sheet](evidence/contact-sheet-classic.png)
-
-![Synth-6K v5.0 Unseen 5-Material Torture Showcase](evidence/v5-torture-showcase.png)
-
-- Additional proofs: [`v5-fast-vs-quality-vs-ultra.png`](evidence/v5-fast-vs-quality-vs-ultra.png) · [`contact-sheet-ultra.png`](evidence/contact-sheet-ultra.png) · [`v4-l7-aux-gltf-proof.png`](evidence/v4-l7-aux-gltf-proof.png) · [`v5-castano-mips-and-aniso.png`](evidence/v5-castano-mips-and-aniso.png) · Living weathering ([`living-basalt_rock.png`](evidence/living-basalt_rock.png), [`living-cobblestone.png`](evidence/living-cobblestone.png), [`living-red_brick.png`](evidence/living-red_brick.png)) · Gelatin Ultra Water showcase ([`uw-v6-opening.png`](evidence/showcase/uw-v6-opening.png), [`uw-v6-zoom-sheet-1-coast-pier-flora.png`](evidence/showcase/uw-v6-zoom-sheet-1-coast-pier-flora.png), [`uw-v6-zoom-sheet-2-rock-coral-props-aerial.png`](evidence/showcase/uw-v6-zoom-sheet-2-rock-coral-props-aerial.png)).
+[![Synth-6K v6.3 Live WebGPU Studio — Click to Launch](evidence/studio-v63-preview.png)](https://iancadle.github.io/synth-6k/)
 
 ---
 
@@ -180,7 +164,7 @@ All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
-Try it locally with zero build step — or open **`https://iancadle.github.io/synth-6k/`** once GitHub Pages is enabled in repository Settings (*Settings → Pages → Source: GitHub Actions*, wired via [`.github/workflows/pages.yml`](.github/workflows/pages.yml)):
+Launch the live hosted Studio right in Chrome / Edge WebGPU at **https://iancadle.github.io/synth-6k/** — or run it locally with zero build step:
 
 ```bash
 git clone https://github.com/IanCadle/synth-6k.git
