@@ -49,6 +49,13 @@ import {
 } from './s6k-schema.js';
 import { S6kVirtualTileCache } from './s6k-virtual-cache.js';
 import {
+  S6kPlannerError,
+  candidatesFromBenchmarkJson,
+  estimateBudgetBounds,
+  optimiseMaterials,
+  optimizeMaterials,
+} from './s6k-pack-planner.js';
+import {
   S6kDecodeWorkerPool,
   createDecodeWorkerPool,
   decodeS6kAsync,
@@ -61,12 +68,17 @@ export {
   S6kSizeError,
   S6kDeviceLostError,
   S6kFormatError,
+  S6kPlannerError,
   S6K_CODEC_LIMITS,
   validateBakeSize,
   validateRectDimensions,
   bcnRowStrideVec4,
   GpuResourceLedger,
   S6kVirtualTileCache,
+  candidatesFromBenchmarkJson,
+  estimateBudgetBounds,
+  optimiseMaterials,
+  optimizeMaterials,
   S6kDecodeWorkerPool,
   createDecodeWorkerPool,
   decodeS6kAsync,
@@ -728,6 +740,9 @@ export function createGelatinSynth6k(deviceOrCtx, {
     packAuxChannel,
     copyAtlasLayer,
     createVirtualCache,
+    optimiseMaterials,
+    optimizeMaterials,
+    estimateBudgetBounds,
     packLiveUniform,
     releaseScratch,
     vramSnapshot,

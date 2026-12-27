@@ -285,7 +285,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
   }
 
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.1.1');
+  assert.equal(pkg.version, '6.2.0');
   assert.equal(pkg.types, './types/index.d.ts');
   assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json must declare a strict files whitelist');
   assert.equal(pkg.exports['.'].import, './src/gelatin-synth6k.js');
@@ -300,12 +300,14 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
   assert.equal(pkg.exports['./virtual-cache'].types, './types/virtual-cache.d.ts');
   assert.equal(pkg.exports['./worker'].import, './src/s6k-worker-decode.js');
   assert.equal(pkg.exports['./worker'].types, './types/worker.d.ts');
+  assert.equal(pkg.exports['./planner'].import, './src/s6k-pack-planner.js');
+  assert.equal(pkg.exports['./planner'].types, './types/planner.d.ts');
   assert.equal(pkg.exports['./presets/*'], './presets/*');
   assert.equal(pkg.peerDependencies['@gelatin/engine'], '>=1.7.0');
   assert.equal(pkg.peerDependenciesMeta['@gelatin/engine'].optional, true);
   assert.ok(pkg.peerDependencies['@webgpu/types'], 'package.json must declare @webgpu/types');
 
-  const dtsBundle = ['index.d.ts', 'baker.d.ts', 'codec.d.ts', 'schema.d.ts', 'ledger.d.ts', 'virtual-cache.d.ts', 'worker.d.ts']
+  const dtsBundle = ['index.d.ts', 'baker.d.ts', 'codec.d.ts', 'schema.d.ts', 'ledger.d.ts', 'virtual-cache.d.ts', 'worker.d.ts', 'planner.d.ts']
     .map((f) => {
       const p = path.join(ROOT, 'types', f);
       assert.ok(existsSync(p), `types/${f} missing`);
@@ -314,6 +316,9 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
     .join('\n');
   for (const sym of [
     'createGelatinSynth6k',
+    'optimiseMaterials',
+    'optimizeMaterials',
+    'estimateBudgetBounds',
     'bakeGelatinMaterial',
     'bakeAtlasArray',
     'encodeLayerPairToAtlas',

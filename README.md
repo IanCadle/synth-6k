@@ -1,4 +1,4 @@
-# Synth-6K v6.1.1
+# Synth-6K v6.2.0
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -14,12 +14,15 @@ Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependen
 
 1. **Beats KTX2 / Basis Universal ETC1S on Both Per-Material Medians & Matched Total Bytes (`1024²` Post-BC7):**
    - **All-NTC (`522.9 KiB` median, `8.19 MiB` total across 11 materials) vs. KTX2 ETC1S `q=160` (`551.5 KiB` median, `5.35 MiB` total):** All-NTC wins **every measured quality metric** — **`+4.46 dB`** higher median albedo PSNR (`33.14` vs. `28.68 dB`, mean `35.18` vs. `31.73 dB`, `10/11` wins), **`34%`** lower median normal angular error (`3.53°` vs. `5.37°`, mean `3.16°` vs. `5.81°`, `11/11` wins), **`2.1×`** lower median roughness MAE (`0.0088` vs. `0.0187`, `10/11`), **`0.9899` vs. `0.9688`** Wang MS-SSIM (`10/11`), and **`3.2×`** lower median VGG-19 LPIPS (`0.0182` vs. `0.0574`, `10/11`) — while using **`33%` less resident BC7 VRAM** (`2.67` vs. `4.00 MiB` glTF 3-map) and packing up to **12 aligned PBR channels** (including Height, Cutout SDF Opacity, HDR Emissive, and Double-Angle Anisotropy) into a single file.
-   - **Honest Total-Byte Caveat & Matched-Budget Proof:** Although NTC's *median* file size is `5.2%` smaller than `ETC1S q=160`, all-NTC uses **`53.1%` more total bytes** across the 11-material pack (`8.19` vs. `5.35 MiB`) due to 4 heavy `> 1 MiB` textures (`danger_sign`, `red_brick`, `molten_lava`, `pebbles`). Pairing Blueprint + NTC adaptively inside the **exact same `<= 5.35 MiB` total budget** (`5.26–5.33 MiB`) still beats `KTX2 ETC1S q=160` on **BOTH mean PSNR (`32.79–33.92` vs. `31.73 dB`) and mean normal error (`3.69°–4.24°` vs. `5.81°`)** — and beats `ETC1S q=160` on **all 5 mean metrics simultaneously** in the balanced & PSNR-priority packs (calculated from existing benchmark measurements; automated budget allocation & unseen-material validation planned for `v6.2`).
+   - **Honest Total-Byte Caveat & Matched-Budget Adaptive Optimizer (`v6.2.0`):** Although NTC's *median* file size is `5.2%` smaller than `ETC1S q=160`, all-NTC uses **`53.1%` more total bytes** across the 11-material pack (`8.19` vs. `5.35 MiB`) due to 4 heavy `> 1 MiB` textures (`danger_sign`, `red_brick`, `molten_lava`, `pebbles`). Our exact browser-safe adaptive budget optimizer (`optimiseMaterials()` / `synth-6k/planner` / `npm run optimize-pack`) selects Blueprint vs. NTC inside the **exact same `<= 5.35 MiB` total budget** (`5.26–5.33 MiB`) to beat `KTX2 ETC1S q=160` on **BOTH mean PSNR (`32.79–33.92` vs. `31.73 dB`) and mean normal error (`3.69°–4.24°` vs. `5.81°`)** — and on **all 5 mean metrics simultaneously** in the balanced & PSNR-priority packs. Validated on **10 brand-new unseen 4K CC0 scans** (`evidence/benchmark-v62-unseen-10.json`): at `ETC1S q=160`'s `5.15 MiB` unseen budget, `colour` (`4.94 MiB`, `-4.0%` bytes) beats ETC1S on PSNR (`32.71` vs. `32.35 dB`), Normals (`5.26°` vs. `6.45°`), and Roughness (`0.0085` vs. `0.0197`), while `balanced` (`4.99 MiB`) beats ETC1S on Normals (`4.46°`), Roughness (`0.0075`), MS-SSIM (`0.9576`), and LPIPS (`0.0830`) while trading `0.22 dB` PSNR (`32.13` vs. `32.35 dB`).
 2. **Honest Trade-Off vs. AVIF & KTX2 UASTC:**
-   - **vs. AVIF at the same total byte budget (`1.27 vs. 1.21 MiB` / `126.2 vs. 122.5 KiB` med Blueprint; `8.19 vs. 7.91 MiB` / `522.9 vs. 501.1 KiB` med NTC):** Plain AVIF images win **albedo PSNR (`8/11` materials, median `35.91` vs. `33.14 dB` NTC, mean `37.65` vs. `35.18 dB`)** and **albedo LPIPS (`8/11` NTC, `10/11` Blueprint)**. **Synth-6K wins PBR normal accuracy (`9/11` materials in both Blueprint `5.78° vs. 6.13°` med / `5.14° vs. 5.74°` mean and NTC `3.53° vs. 4.14°` med / `3.16° vs. 3.89°` mean) and NTC roughness MAE (`7/11`, `0.0088 vs. 0.0101` med)**, packs 12 channels in one file (without charging AVIF for Height), and bakes directly to hardware **`bc7-rgba-unorm`** or **`astc-4x4-unorm`** on the GPU instead of leaving `16.0 MiB` uncompressed RGBA8 textures or adding a CPU-decode + GPU-reencode pass.
-   - **vs. KTX2 UASTC+Zstd (`27.18 MiB` total / `2,348.0 KiB` median, `3.3×` total / `4.5×` median larger than NTC):** UASTC wins image fidelity (`37.93 dB` med / `38.69 dB` mean, `2.45°` med / `2.36°` mean, `0.0081` med LPIPS) at `3.3×` the total pack size; NTC matches roughness (`0.0088 vs. 0.0090` med) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
+   - **vs. AVIF at the same total byte budget (`1.27 vs. 1.21 MiB` / `126.2 vs. 122.5 KiB` med Blueprint; `8.19 vs. 7.91 MiB` / `522.9 vs. 501.1 KiB` med NTC):** Plain AVIF images win **albedo PSNR (`8/11` v6.0, `9/10` unseen)** and **albedo LPIPS (`8/11` NTC, `10/11` Blueprint; `8/10` unseen NTC)**. **Synth-6K wins PBR normal accuracy (`9/11` v6.0, `10/10` unseen in both Blueprint `6.65° vs. 7.13°` & NTC `3.52° vs. 4.45°`) and roughness MAE (`7/11` v6.0 NTC; `7/10` unseen NTC & `9/10` unseen BP)**, packs 12 channels in one file (without charging AVIF for Height), and bakes directly to hardware **`bc7-rgba-unorm`** or **`astc-4x4-unorm`** on the GPU instead of leaving `16.0 MiB` uncompressed RGBA8 textures or adding a CPU-decode + GPU-reencode pass.
+   - **vs. KTX2 UASTC+Zstd (`27.18 MiB` total / `2,348.0 KiB` median, `3.3×` total / `4.5×` median larger than NTC):** UASTC wins image fidelity (`37.93 dB` med / `38.69 dB` mean, `2.45°` med / `2.36°` mean, `0.0081` med LPIPS; unseen `40.42 dB / 2.65°` at `27.48 MiB`) at `3.0×–3.3×` the total pack size; NTC matches roughness (`0.0088 vs. 0.0090` med; unseen `0.0069 vs. 0.0067` mean) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
 3. **`5–11 KiB` Stochastic Neural Texture Synthesis (Tier 1 `Classic` / `Ultra`):** Trains an 8-octave Neural Cellular Automaton (`5–11 KiB`) that synthesizes **new, non-repeating statistical lookalikes** from any seed directly on the GPU — an operating point where AVIF and KTX2 cannot represent a 3-map PBR material. It is **stochastic synthesis, not lossless or 1:1 image compression**: ideal for organic/granular surfaces (`17/34` rated `good`, `11/34` `usable`), unsuitable for crisp geometry or typography (`6/34` rated `unsuitable` in `datasets/pbr-bench/manifest.json`).
-4. **Production WebGPU Runtime Features (`v6.1.1`):**
+4. **Production WebGPU Runtime & Tooling (`v6.2.0`):**
+   - **Normal-Aware BC7 (`FLAG_NORMAL_WEIGHTED`) + RTX-NTC v6.2 Upgrades:** BC7 Mode 4/5 LS refinement weighted for `tex1` Normal XY slashes post-BC7 normal error on existing `.s6k` files (`red_brick` `5.79° -> 4.37°`, `pebbles` `5.00° -> 4.18°` at `0.00 dB` albedo cost), while asymmetric zero-aligned quantization + multi-scale HF loss lift True-4K `presets/ntc-4k/` by `+0.32` to `+1.59 dB` post-BC7 (`ornate_mosaic` `34.84 -> 36.43 dB`, LPIPS `-56.7%`; `pebbles 1280² Q3` `32.15 -> 33.26 dB`; [`evidence/v62-ablation.json`](evidence/v62-ablation.json)).
+   - **Adaptive Compression Budget Optimizer (`synth-6k/planner` / `npm run optimize-pack`):** Exact browser-safe MCKP solver (`optimiseMaterials()`) selecting per-material Blueprint/NTC/NTC-4K tiers inside an exact byte budget (`colour`, `normals`, `balanced`, `size`) with typography protection and hard PSNR/normal constraints.
+   - **1-Command Custom PBR Importer (`npm run import-material`):** Auto-detects Poly Haven, AmbientCG, Substance Painter, Quixel Megascans, and glTF folders, packs separate AO/Roughness/Metallic into ARM, flips DirectX normal Y (`--normal-dx`), routes `--tier auto` by `--budget-kb`, and outputs a ready-to-use `.s6k` + WebGPU snippet.
    - **Portable GPU ASTC 4×4 LDR (`astc-4x4-unorm`)** with automatic `bc7 -> astc -> rgba8` fallback (`131,072/131,072` valid Khronos Data Format Spec Section C.2 blocks on `1024²` `red_brick`: `40.39 dB` `tex0` / **`28.80 dB` `tex1` beating BC7 `28.72 dB`**; *not yet hardware-sampled on a physical phone*).
    - **Fuzz-Hardened Binary Decoder (`docs/FORMAT.md`):** `S6kFormatError` + `S6K_CODEC_LIMITS` verified across **4,000** seeded valid-CRC32C fuzz cases spanning all 4 tiers (`0` raw exceptions, `0` slow decodes `> 10×`, `132/132` real presets pass).
    - **Zero-Dependency Off-Main-Thread Worker Decode (`synth-6k/worker`):** `decodeS6kAsync()` runs across Browser Web Workers and Node `worker_threads` with bit-exact parity.
@@ -35,7 +38,7 @@ Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependen
 | **Tier 1 `Classic` / `Ultra`** | `5.2 KiB` / `11.2 KiB` | Stochastic synthesis (non-aligned) | Infinite seed-varied organic/granular lookalikes (`17/34 good`, `11/34 usable`) | Not 1:1 compression; `6/34` geometric/structured materials rated `unsuitable` (trainer warns automatically) |
 | **Tier 2 `Blueprint`** | `74–151 KiB` (med `126.2 KiB`, `<= 160 KiB`) | Compact 1K 12-channel PBR | `21.6×` smaller than 1K 2-tex BC7 (`43.2×` vs 4-map glTF); beats `2.75×`-larger KTX2 ETC1S q=24 on PSNR/normals/roughness; beats AVIF normals (`9/11`) | Lower 1K albedo PSNR & LPIPS than same-size AVIF; 1K-targeted (does not preserve 4K grain) |
 | **Tier 3 `NTC` (1K)** | `322–1,489 KiB` (med `522.9 KiB`, `<= 1.5 MiB`) | High-fidelity 1K 12-channel PBR | `5.2×` smaller than 1K 2-tex BC7 (`10.4×` vs 4-map); **sweeps KTX2 ETC1S q=160 (`10/11–11/11`)** at same size; beats AVIF normals (`9/11`) & roughness (`7/11`); handles typography (`danger_sign`) | Standard `presets/ntc/` (`G1=304²..624²`) targets `1024²` and scores below 1K-bicubic at `4096²`; lower 1K albedo PSNR than same-size AVIF (`8/11`) |
-| **Tier 3 `NTC-4K` (`--train-4k`)** | `2.26–3.75 MiB` (`presets/ntc-4k/`, `G1=1024² Q4`) | True `4096²` PBR preservation | **`8.5×–14.2×` smaller** than 4K 2-tex BC7 mip0 (`11.4×–18.9×` vs `42.67 MiB` mipped); **beats 1K-bicubic on 4/4 materials at `4096²`** (`+0.86` to `+8.92 dB`) | Larger files (`2.3–3.8 MiB`) and heavier JS decode (`~114–146 ms` — use `decodeS6kAsync()` worker) |
+| **Tier 3 `NTC-4K` (`--train-4k`)** | `2.43–3.88 MiB` (`presets/ntc-4k/`, `G1=1024² Q4` / `1280² Q3`) | True `4096²` PBR preservation | **`8.2×–13.2×` smaller** than 4K 2-tex BC7 mip0 (`11.0×–17.6×` vs `42.67 MiB` mipped); **beats 1K-bicubic on 4/4 v6.0 (`+1.89` to `+10.35 dB` BC7) and 9/10 unseen 4K scans (`+1.37 dB` med)** | Larger files (`2.4–3.9 MiB`) and heavier JS decode (`~114–146 ms` — use `decodeS6kAsync()` worker) |
 
 ---
 
@@ -65,7 +68,7 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 | **Synth-6K Adaptive — Balanced (5-metric optimal)** | **`5.26 MiB`** | **`33.52 dB`** (`+1.79`) | **`3.80°`** (`-34.6%`) | **`0.0120`** | **`0.9734`** | **`0.0510`** | `7 NTC + 4 BP` *(BP: `ornate_mosaic`, `molten_lava`, `metal_plate`, `danger_sign`)* |
 | **Synth-6K Adaptive — Prioritize Normal Error** | **`5.33 MiB`** | **`32.79 dB`** (`+1.06`) | **`3.69°`** (`-36.5%`) | **`0.0140`** | **`0.9698`** | `0.0668` | `5 NTC + 6 BP` *(NTC: `tartan_plaid`, `molten_lava`, `red_brick`, `metal_plate`, `pebbles`)* |
 
-> *Honest methodological note:* These adaptive Blueprint+NTC packs are calculated retrospectively from existing per-material measurements in [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json) (oracle 2,048-combination selection on the 11 benchmark materials). Automatic rate-distortion tier selection and validation on held-out unseen materials are planned for `v6.2`.
+> *Reproduced automatically in `v6.2.0`:* `optimiseMaterials()` (`synth-6k/planner`) reproduces these exact 3 packs via exact LP-bounded Branch-and-Bound; see the **10-Material Unseen 4K Holdout Suite** below for held-out validation on 10 brand-new Poly Haven CC0 scans.
 
 **Head-to-Head Win Tallies (11 Materials, Post-BC7):**
 - **All-NTC (`8.19 MiB` total / `522.9 KiB` med) vs. KTX2 ETC1S q=160 (`5.35 MiB` total / `551.5 KiB` med):** NTC wins **`10/11`** PSNR, **`11/11`** Normal°, **`10/11`** Roughness, **`10/11`** MS-SSIM, **`10/11`** LPIPS *(note `+53.1%` total bytes; see matched-budget `5.26–5.33 MiB` adaptive table above)*.
@@ -80,14 +83,37 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 Multi-resolution verification (`tools/verify-s6k-v6.mjs` -> [`evidence/verification-v6.json`](evidence/verification-v6.json)) and Lane F2 True-4K R&D ([`evidence/f2-4k-grid-sweep.json`](evidence/f2-4k-grid-sweep.json)) evaluated every tier at **`1024²`, `2048²`, and `4096²`** directly against the 4K scan and against a `1024²` copy of the scan upscaled to `4096²`:
 
 1. **Standard `presets/ntc/` (`~523 KiB`, `G1=304²..624²`, trained at `1024²`) is a 1K-targeted tier:** At `4096²` (RGBA8), median PSNR is `29.08 dB` vs. `29.21 dB` 1K-bilinear (`3/11` beat 1K-bilinear, `0/11` beat 1K-bicubic).
-2. **True-4K (`--train-4k` + `G1=1024² Q4` in `presets/ntc-4k/*.s6k`) beats 1K-bicubic on 4/4 audited materials at `4096²` (Dawn WebGPU live-verified, `0 px` shift, `0 B` leak):**
+2. **True-4K (`--train-4k` in `presets/ntc-4k/*.s6k`, updated in `v6.2.0` with asymmetric quant + HF loss + normal-aware BC7) beats 1K-bicubic on 4/4 audited materials at `4096²` (`0 px` shift, `0 B` leak; [`evidence/v62-ablation.json`](evidence/v62-ablation.json)):**
 
-| Material (`4096²` RGBA8) | 1K-Upscaled Bicubic | Standard `presets/ntc/` (1K-trained) | `--train-4k` `<=1.5 MiB` (`G1=688²–832²`) | **`presets/ntc-4k/` (`G1=1024² Q4`)** | `G1=1536² Q4` (RD ceiling) |
+| Material (`4096²` Post-BC7 / RGBA8) | 1K-Upscaled Bicubic | Standard `presets/ntc/` (1K) | `v6.1.0` `ntc-4k` (BC7) | **`v6.2.0` `presets/ntc-4k/` (BC7 / RGBA8)** | `v6.2` Lift (BC7) |
 |---|---:|---:|---:|---:|---:|
-| **`ornate_mosaic`** | `26.08 dB` | `25.58 dB` (`489 KiB`) | **`32.88 dB`** (`1.13 MiB`, **`+6.80 dB`**) | **`35.00 dB`** (`2.26 MiB`, **`+8.92 dB`**, `14.2×` vs 4K BC7 mip0) | **`37.13 dB`** (`4.20 MiB`, `+11.05 dB`) |
-| **`danger_sign`** | `25.79 dB` | `25.50 dB` (`1.45 MiB`) | **`27.15 dB`** (`1.48 MiB`, **`+1.36 dB`**) | **`28.18 dB`** (`3.26 MiB`, **`+2.39 dB`**, `9.8×` vs 4K BC7 mip0) | **`30.42 dB`** (`7.23 MiB`, `+4.64 dB`) |
-| **`red_brick`** | `27.16 dB` | `24.67 dB` (`1.31 MiB`) | `26.87 dB` (`1.35 MiB`, beats 1K-bil) | **`28.62 dB`** (`3.75 MiB`, **`+1.46 dB`**, `8.5×` vs 4K BC7 mip0) | **`31.73 dB`** (`7.58 MiB`, `+4.57 dB`) |
-| **`pebbles`** | `31.32 dB` | `29.08 dB` (`1.09 MiB`) | `31.25 dB` (`1.44 MiB`, beats 1K-bil) | **`32.18 dB`** (`3.09 MiB`, **`+0.86 dB`**, `10.3×` vs 4K BC7 mip0) | **`34.30 dB`** (`5.91 MiB`, `+2.98 dB`) |
+| **`ornate_mosaic`** | `26.08 dB` | `25.58 dB` (`489 KiB`) | `34.84 dB` (`2.26 MiB`, `1.53°`) | **`36.43` / `36.65 dB`** (`2.43 MiB`, **`1.37°`**, LPIPS `0.0247`) | **`+1.59 dB`**, `-56.7%` LPIPS |
+| **`pebbles`** *(1280² Q3)* | `31.32 dB` | `29.08 dB` (`1.09 MiB`) | `32.15 dB` (`3.09 MiB`, `4.99°`) | **`33.26` / `33.32 dB`** (`3.66 MiB`, **`4.55°`**, LPIPS `0.2490`) | **`+1.11 dB`**, `-0.44°` |
+| **`red_brick`** | `27.16 dB` | `24.67 dB` (`1.31 MiB`) | `28.59 dB` (`3.75 MiB`, `7.62°`) | **`29.05` / `29.10 dB`** (`3.88 MiB`, **`7.21°`**, LPIPS `0.2305`) | **`+0.46 dB`**, `-0.41°` |
+| **`danger_sign`** | `25.79 dB` | `25.50 dB` (`1.45 MiB`) | `28.16 dB` (`3.26 MiB`, `10.74°`) | **`28.48` / `28.50 dB`** (`3.66 MiB`, **`10.44°`**, LPIPS `0.1863`) | **`+0.32 dB`**, `-0.30°` |
+
+---
+
+## `v6.2.0` Unseen 10-Material 4K CC0 Holdout Benchmark
+
+To test generalization with **zero overlap** against `datasets/pbr-bench/manifest.json`, `v6.2.0` evaluated **10 brand-new 4K Poly Haven CC0-1.0 scans** ([`datasets/pbr-unseen-4k/manifest.json`](datasets/pbr-unseen-4k/manifest.json): `patterned_tile`, `weathered_wood`, `pine_bark`, `woven_carpet`, `rusted_metal`, `cracked_asphalt`, `grained_leather`, `forest_floor`, `rough_stucco`, `fine_gravel`) on Dawn WebGPU (`0 B` leak; [`evidence/benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json), using identical `v6.2` normal-aware BC7 on AVIF too):
+
+| Codec (`1024²` Post-BC7, 10 Unseen Scans) | Total (10 Mats) | Med / Mean Size | Albedo PSNR ↑ *(Med / Mean)* | Normal Err ↓ *(Med / Mean)* | Roughness MAE ↓ *(Med / Mean)* | MS-SSIM ↑ *(Med / Mean)* | VGG LPIPS ↓ *(Med / Mean)* |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Synth-6K `Blueprint`** | `1.35 MiB` | `138.2` / `138.4 KiB` | `29.93` / `30.55 dB` | **`4.89°`** / **`6.65°`** | **`0.0083`** / **`0.0092`** | `0.9238` / `0.9172` | `0.1697` / `0.1585` |
+| **AVIF** *(BP bytes, post-BC7)* | `1.27 MiB` | `130.2` / `130.5 KiB` | `31.64` / `31.81 dB` | `5.17°` / `7.13°` | `0.0099` / `0.0108` | `0.9481` / `0.9524` | `0.1098` / `0.1069` |
+| **KTX2 ETC1S `q=160`** | `5.15 MiB` | `534.1` / `526.9 KiB` | `31.92` / `32.35 dB` | `4.87°` / `6.45°` | `0.0184` / `0.0197` | `0.9564` / `0.9542` | `0.0820` / `0.0943` |
+| **Synth-6K `NTC` (`1K`)** | `9.17 MiB` | `1,112.4` / `938.8 KiB` | `34.69` / `34.41 dB` | **`2.73°`** / **`3.52°`** | **`0.0066`** / **`0.0069`** | `0.9827` / `0.9836` | `0.0303` / `0.0281` |
+| **AVIF** *(NTC bytes, post-BC7)* | `8.96 MiB` | `1,066.1` / `917.6 KiB` | **`39.86`** / **`39.53 dB`** | `3.37°` / `4.45°` | `0.0073` / `0.0083` | **`0.9942`** / **`0.9934`** | **`0.0157`** / **`0.0159`** |
+| **AVIF** *(fixed `q=80`, post-BC7)* | `7.49 MiB` | `718.0` / `767.5 KiB` | `38.48` / `38.37 dB` | `3.68°` / `4.56°` | `0.0075` / `0.0086` | `0.9924` / `0.9922` | `0.0163` / `0.0191` |
+| **KTX2 UASTC+Zstd** | `27.48 MiB` | `2,832.6` / `2,813.6 KiB` | **`40.03`** / **`40.42 dB`** | **`1.90°`** / **`2.65°`** | `0.0072` / **`0.0067`** | **`0.9948`** / **`0.9945`** | **`0.0091`** / **`0.0141`** |
+
+- **True-4K (`ntc-4k`, `32.15 MiB` total / `3.10 MiB` med):** **`9/10`** unseen materials beat BOTH 1K-bilinear and 1K-bicubic on BOTH RGBA8 (`30.99` vs. `28.06 dB` med, `+1.37 dB` med, up to `+3.49 dB` on `woven_carpet`) and BC7 (`30.96 dB` med, `4.11°` med); only ultra-smooth `rough_stucco` (`42.51` RGBA8 / `42.36` BC7 vs. `42.92 dB`, `-0.41 dB`) trailed 1K-bicubic.
+- **Unseen `optimiseMaterials()` Validation @ `ETC1S q=160` `5.15 MiB` (`5,395,505 B`) Budget:**
+  - `colour` (`4.94 MiB`, `5 NTC + 5 BP`): **`32.71 dB`** (`+0.36 dB`), **`5.26°`** (`-1.19°`), **`0.0085`** Rgh (`2.31×` better), `0.1015` LPIPS — beats ETC1S on PSNR, Normals & Roughness at `-4.0%` bytes.
+  - `balanced` (`4.99 MiB`, `4 NTC + 6 BP`): `32.13 dB` (`-0.22 dB`), **`4.46°`** (`-1.99°`), **`0.0075`** Rgh (`2.61×` better), **`0.9576`** SSIM, **`0.0830`** LPIPS — beats ETC1S on 4/5 means at `-3.1%` bytes.
+  - `normals` (`4.96 MiB`, `4 NTC + 6 BP`): `31.98 dB` (`-0.37 dB`), **`4.29°`** (`-2.16°`), **`0.0081`** Rgh.
+- **Honest Unseen Takeaway:** NTC beats AVIF matched-bytes on Normals (`10/10`, `3.52° vs. 4.45°`) and Roughness (`7/10`, `0.0069 vs. 0.0083`) and sweeps ETC1S `q=160` (`10/10` on all 5 metrics); AVIF still beats NTC on 1K albedo PSNR (`9/10`, `39.53 vs. 34.41 dB`) and LPIPS (`8/10`, `0.0159 vs. 0.0281`), and UASTC beats NTC on 1K PSNR (`40.42 dB`) and Normals (`2.65°`) at `3.0×` the total bytes.
 
 ---
 
@@ -113,9 +139,15 @@ Multi-resolution verification (`tools/verify-s6k-v6.mjs` -> [`evidence/verificat
 
 ## Visual Evidence
 
-All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3060 (Dawn / Chrome WebGPU). Machine-readable audit JSONs live in [`evidence/`](evidence/): [`benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json), [`verification-v6.json`](evidence/verification-v6.json), [`verification-v5-torture.json`](evidence/verification-v5-torture.json), [`verification-classic.json`](evidence/verification-classic.json), and [`verification-ultra.json`](evidence/verification-ultra.json).
+All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3060 (Dawn / Chrome WebGPU). Machine-readable audit JSONs live in [`evidence/`](evidence/): [`benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json), [`benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json), [`v62-ablation.json`](evidence/v62-ablation.json), [`verification-v6.json`](evidence/verification-v6.json), [`verification-v5-torture.json`](evidence/verification-v5-torture.json), [`verification-classic.json`](evidence/verification-classic.json), and [`verification-ultra.json`](evidence/verification-ultra.json).
 
-### 1. v6.1 Visible Anti-Repetition Proof (`red_brick` Blueprint & `pebbles` NTC at 1:1 `4×4` Tile Scale)
+### 1. v6.2 Brand-New Unseen 10-Material 4K Crops & Controlled Before-vs-After Ablation
+
+![Synth-6K v6.2 Unseen 10-Material 4K Crops](evidence/v62-unseen-10-4k-crops.png)
+
+![Synth-6K v6.2 Controlled Before-vs-After Ablation](evidence/v62-before-after-ablation.png)
+
+### 2. v6.1 Visible Anti-Repetition Proof (`red_brick` Blueprint & `pebbles` NTC at 1:1 `4×4` Tile Scale)
 
 ![Synth-6K v6.1 Anti-Repetition 4x4 Proof](evidence/b5-antirepeat-proof.png)
 
@@ -143,7 +175,7 @@ All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.1.1`, clean **`1.82 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.1.1.tgz`).
+> **Package availability:** `synth-6k` (`v6.2.0`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.2.0.tgz`).
 
 ### 1. Zero-Dependency Browser Studio (Chrome / Edge WebGPU)
 
@@ -158,12 +190,23 @@ npm run viewer
 
 ```bash
 npm ci                 # Installs webgpu, @webgpu/types, typescript from package-lock.json
-npm run test:unit      # Runs pure-CPU unit, fuzz (4,000 cases), security, types & provenance tests
-npm run typecheck      # Strict tsc --noEmit across all 8 typed entry points
+npm run test:unit      # Runs pure-CPU unit, race, schedule, planner, importer, fuzz (4,000 cases), security, types & provenance tests
+npm run typecheck      # Strict tsc --noEmit across all 9 typed entry points
 npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn WebGPU)
 ```
 
-### 3. Train Your Own Material (Optional Python + CUDA)
+### 3. 1-Command Custom PBR Import & Adaptive Pack Optimizer (`v6.2.0`)
+
+```bash
+# Import any folder of Poly Haven / AmbientCG / Substance / Megascans PBR images straight to .s6k
+npm run import-material -- --input ./my_brick --tier auto --budget-kb 150 --dry-run
+npm run import-material -- --input ./my_brick --tier auto --out ./presets/my_brick.s6k
+
+# Select the mathematically optimal Blueprint/NTC tier mix for a scene byte budget
+npm run optimize-pack -- --budget-mb 5.35 --priority balanced --out ./scene-pack.json
+```
+
+### 4. Train Benchmark Materials (Optional Python + CUDA)
 
 ```bash
 pip install -r requirements.txt
@@ -173,8 +216,8 @@ npm run fetch-bench    # 100% public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-2
 python tools/s6k-train-ntc.py --profile blueprint --only ornate_mosaic --pack-dir presets/blueprint
 python tools/s6k-train-ntc.py --profile ntc --only danger_sign --hero-4k --pack-dir presets/ntc
 
-# Encode True-4K (4096²-supervised) NTC preset beating 1K-bicubic at 4096²
-python tools/s6k-train-ntc.py --profile ntc --only ornate_mosaic --train-4k --eval-4k --pack-dir presets/ntc-4k
+# Encode True-4K (4096²-supervised) NTC preset with adaptive grid allocation
+python tools/s6k-train-ntc.py --profile ntc-4k --only ornate_mosaic --adaptive-grid --eval-4k --pack-dir presets/ntc-4k
 ```
 
 ---
@@ -237,6 +280,21 @@ await vcache.registerMaterial(0, redBrickBlueprintBytes);
 await vcache.ensureQuadrant(0, 1, 2);
 ```
 
+### 4. Adaptive Compression Budget Optimizer (`synth-6k/planner`)
+
+```js
+import { optimiseMaterials, candidatesFromBenchmarkJson } from 'synth-6k/planner';
+
+const plan = optimiseMaterials(materials, {
+  budgetMiB: 5.35,
+  priority: 'balanced',     // 'balanced' | 'colour' | 'normals' | 'size'
+  minAlbedoPSNR: 28,
+  maxNormalError: 6,
+  preserveTypography: true, // excludes stochastic Classic/Ultra on typography/clamp materials
+});
+console.log(plan.totalMiB, plan.summary, plan.selections);
+```
+
 ---
 
 ## Single-Source Slang Shaders (`shaders/s6k/*.slang`)
@@ -257,11 +315,11 @@ All **41** compute kernels across 13 modules (including `cs_encode_astc_pair`, `
 - **[`docs/FORMAT.md`](docs/FORMAT.md)** — Complete third-party-implementable `"S6K2"` binary format specification (64-byte header, Castagnoli CRC32C check vector, FourCC directory, Codecs `0..4`, `CORE`/`NCAP`/`NTCB` layouts, quantization math, `S6K_CODEC_LIMITS`)
 - **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** — Full 11-material `1K/2K/4K` multi-resolution audit, head-to-head AVIF & KTX2/Basis tables (wins + losses), F2 True-4K Pareto sweep, ASTC 4×4 verification, and 34-material Tier 1 suitability & provenance tables
 - **[`CHANGELOG.md`](CHANGELOG.md)** · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** · **[`SECURITY.md`](SECURITY.md)**
-- `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-worker-decode.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
+- `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-worker-decode.js`, `s6k-pack-planner.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
 - `shaders/s6k/*.slang` & `build/shaders/` — 41 single-source Slang kernels compiled to WGSL, SPIR-V, GLSL 450, and HLSL
-- `datasets/pbr-bench/manifest.json` — 100% public CC0-1.0 provenance (`41/41` materials, `125/125` files with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
+- `datasets/pbr-bench/manifest.json` & `datasets/pbr-unseen-4k/manifest.json` — 100% public CC0-1.0 provenance (`41` bench + `10` unseen 4K materials with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
 - `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `uw-v6/`)
-- `tools/` — Fetcher (`fetch-pbr-bench.py`), trainers (`s6k-train-ntc.py`, `s6k-train-nca.py`), multi-res verifier (`verify-s6k-v6.mjs`), head-to-head codec benchmark (`bench-vs-codecs.mjs`), Slang compiler (`compile-portable-shaders.mjs`)
+- `tools/` — Custom PBR importer (`s6k-import-material.mjs`), adaptive pack optimizer (`s6k-optimize-pack.mjs`), fetcher (`fetch-pbr-bench.py`), trainers (`s6k-train-ntc.py`, `s6k-train-nca.py`), multi-res & unseen verifiers (`verify-s6k-v6.mjs`, `bench-vs-codecs.mjs`, `bench-v62-unseen.mjs`), Slang compiler (`compile-portable-shaders.mjs`)
 
 ---
 

@@ -17,6 +17,9 @@ datasets/pbr-bench/v6-hero/*
 !datasets/pbr-bench/uw-v6/
 datasets/pbr-bench/uw-v6/*
 !datasets/pbr-bench/uw-v6/manifest.json
+!datasets/pbr-unseen-4k/
+datasets/pbr-unseen-4k/*
+!datasets/pbr-unseen-4k/manifest.json
 
 # Large uncompressed intermediate training checkpoints & raw tensor dumps
 presets/nca-classic/

@@ -1603,6 +1603,7 @@ export class Synth6kBaker {
     tex0Mode5Alpha = false,
     anisoSignAlign = false,
     anisoSignAlignTex0 = false,
+    normalWeighted = false,
   }) {
     const write0 = Boolean(dstBc0 && dstLayer0 !== null && dstLayer0 !== undefined);
     const write1 = Boolean(dstBc1 && dstLayer1 !== null && dstLayer1 !== undefined);
@@ -1616,6 +1617,7 @@ export class Synth6kBaker {
     const neededBytes = bytesPerRow * blocksY;
     this._ensureBcStage(neededBytes);
 
+    const useNormalWeighted = Boolean(normalWeighted && !bc5Normals && !uniformWeights && !anisoSignAlign);
     const flags = (enableMode5 ? 1 : 0)
       | (bc5Normals ? 2 : 0)
       | (write0 ? 0 : 4)
@@ -1623,7 +1625,8 @@ export class Synth6kBaker {
       | (uniformWeights ? 16 : 0)
       | (tex0Mode5Alpha ? 32 : 0)
       | (anisoSignAlign ? 64 : 0)
-      | (anisoSignAlignTex0 ? 128 : 0);
+      | (anisoSignAlignTex0 ? 128 : 0)
+      | (useNormalWeighted ? 256 : 0);
     const uOff = this._mkBcnOff(srcW, srcH, strideVec4, flags);
     const d1A = this._dummyTex1x1A.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
     const d1B = this._dummyTex1x1B.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
@@ -2480,7 +2483,7 @@ export class Synth6kBaker {
             const sv0 = writeTex0 ? work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             const sv1 = writeTex1 ? work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             this._encodeBcnUpload(enc, sv0, sv1, dstBc0, dstBc1, {
-              srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals,
+              srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
             });
           }
 
@@ -2508,7 +2511,7 @@ export class Synth6kBaker {
           const sv0 = writeTex0 ? coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
           const sv1 = writeTex1 ? coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
           this._encodeBcnUpload(encC, sv0, sv1, dstBc0, dstBc1, {
-            srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals,
+            srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
           });
         }
         this._flushURing();
@@ -2613,7 +2616,7 @@ export class Synth6kBaker {
           work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
           work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
           dstBc0, dstBc1,
-          { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals },
+          { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals, normalWeighted: !bc5Normals },
         );
       }
     } else {
@@ -3078,7 +3081,7 @@ export class Synth6kBaker {
               const sv0 = writeTex0 ? work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
               const sv1 = writeTex1 ? work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
               this._encodeBcnUpload(enc, sv0, sv1, dstBc0, dstBc1, {
-                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals,
+                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
               });
             }
 
@@ -3106,7 +3109,7 @@ export class Synth6kBaker {
             const sv0 = writeTex0 ? coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
             const sv1 = writeTex1 ? coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
             this._encodeBcnUpload(encC, sv0, sv1, dstBc0, dstBc1, {
-              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals,
+              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
             });
           }
           this._flushURing();
@@ -3233,7 +3236,7 @@ export class Synth6kBaker {
             work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
             work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
             dstBc0, dstBc1,
-            { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals },
+            { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals, normalWeighted: !bc5Normals },
           );
         }
       } else {
@@ -3664,10 +3667,10 @@ export class Synth6kBaker {
       this._encodePackGltfPbr(enc, sAlb, sNrm, sExt, g0, g1, g2, {
         dstW: mw, dstH: mw, auxType, slots: packSlots, packMode: 0, auxCh: 0, fallbackMetallic, fallbackThickness,
       });
-      // Encode baseColor (Mode 6 or Adaptive Mode 5 alpha when cutout!) + normal (Adaptive Mode 5+6) in ONE dispatch!
+      // Encode baseColor (Mode 6 or Adaptive Mode 5 alpha when cutout!) + normal (Normal-weighted Mode 4+5+6) in ONE dispatch!
       this._encodeBcnUpload(enc, g0, g1, baseColorTexture, normalTexture, {
         srcW: mw, dstX, dstY, dstLayer0: 0, dstLayer1: 0, dstMip,
-        bc5Normals: false, enableMode5: true, uniformWeights: false, tex0Mode5Alpha: hasOpacity,
+        bc5Normals: false, enableMode5: true, uniformWeights: false, tex0Mode5Alpha: hasOpacity, normalWeighted: true,
       });
 
       // Encode ORM (uniformWeights + Mode 5/6) — pair with Emissive (Mode 6 perceptual) in ONE dispatch when emissive is active!
@@ -4141,7 +4144,7 @@ export class Synth6kBaker {
             const sv0 = writeTex0 ? dst0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             const sv1 = writeTex1 ? dst1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             this._encodeBcnUpload(enc, sv0, sv1, writeTex0 ? tex0 : null, writeTex1 ? tex1 : null, {
-              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals: fmt.bc5Normals,
+              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals: fmt.bc5Normals, normalWeighted: !fmt.bc5Normals,
             });
           }
         } else if (needsWork) {
@@ -4407,7 +4410,7 @@ export class Synth6kBaker {
               const sv0 = work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 });
               const sv1 = work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 });
               this._encodeBcnUpload(enc, sv0, sv1, dstBc0, dstBc1, {
-                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals,
+                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
               });
             }
 
@@ -4445,7 +4448,7 @@ export class Synth6kBaker {
             const sv0 = coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 });
             const sv1 = coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 });
             this._encodeBcnUpload(encC, sv0, sv1, dstBc0, dstBc1, {
-              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals,
+              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
             });
           }
           this._flushURing();
@@ -4739,6 +4742,7 @@ export class Synth6kBaker {
               bc5Normals: bc5,
               enableMode5: true,
               uniformWeights: useUniformW,
+              normalWeighted: bcMode === 'normal' && !bc5 && !useUniformW,
             },
           );
         } else {
@@ -4865,6 +4869,7 @@ export class Synth6kBaker {
               bc5Normals: bc5,
               enableMode5: Boolean(enableMode5 && (aWantsM5 || bWantsM5)),
               uniformWeights: useUniformW,
+              normalWeighted: (swap ? bcModeA === 'normal' : bcModeB === 'normal') && !bc5 && !useUniformW,
             },
           );
         } else {
@@ -4983,7 +4988,7 @@ export class Synth6kBaker {
               work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
               work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
               dstBc0, dstBc1,
-              { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals },
+              { srcW: mw, dstX: 0, dstY: 0, dstLayer: slotLayer, dstMip: m, bc5Normals, normalWeighted: !bc5Normals },
             );
           }
         } else {
@@ -5331,6 +5336,7 @@ export class Synth6kBaker {
             dstLayer1: isComp1 ? layer : null,
             dstMip: 0,
             bc5Normals: fmt1 === 'bc5-rg-unorm',
+            normalWeighted: fmt1 !== 'bc5-rg-unorm',
           });
         }
         if (!isComp0) {

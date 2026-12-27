@@ -7,7 +7,7 @@
 
 struct BcnCfg {
     uint4 dims; // cs_mip_joint: (dstW, dstH, srcW, srcH)
-                // cs_encode_bcn_pair: (srcW, srcH, rowStrideVec4, flags: bit0=enableMode5ForTex1, bit1=bc5Mode, bit2=skipTex0, bit3=skipTex1, bit4=uniformWeights)
+                // cs_encode_bcn_pair: (srcW, srcH, rowStrideVec4, flags: bit0=enableMode5ForTex1, bit1=bc5Mode, bit2=skipTex0, bit3=skipTex1, bit4=uniformWeights, bit8=FLAG_NORMAL_WEIGHTED)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<BcnCfg> u_bcn;
@@ -111,12 +111,24 @@ void cs_encode_bcn_pair(uint3 gid : SV_DispatchThreadID) {
             uint2 gBlk = encode_bc4_channel(ny);
             bcOut1[outIdx] = uint4(rBlk.x, rBlk.y, gBlk.x, gBlk.y);
         } else {
-            float4 wN = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.45, 1.45, 1.0, 0.85);
+            bool normalW = ((flags & 256u) != 0u) && !uniW;
+            // Normal-aware channel weighting (bit8=FLAG_NORMAL_WEIGHTED): prioritizes (R=Nx, G=Ny)
+            // strongly over (B=AO, A=Height) and unlocks BC7 Mode 4 (2-bit + 3-bit independent planes)
+            // so uncorrelated high-relief normal slopes avoid Mode 6 / Mode 5 quantization artifacts!
+            float4 wN = uniW
+                ? float4(1.0, 1.0, 1.0, 1.0)
+                : (normalW ? float4(2.8, 2.8, 0.75, 0.90) : float4(1.45, 1.45, 1.0, 0.85));
             Bc7Cand best1 = encode_bc7_mode6(px1, wN);
             if ((flags & 1u) != 0u) {
                 for (uint rot = 1u; rot <= 2u; rot++) {
                     Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
                     if (m5.err < best1.err) best1 = m5;
+                    if (normalW) {
+                        Bc7Cand m4a = encode_bc7_mode4(px1, rot, 0u, wN);
+                        if (m4a.err < best1.err) best1 = m4a;
+                        Bc7Cand m4b = encode_bc7_mode4(px1, rot, 1u, wN);
+                        if (m4b.err < best1.err) best1 = m4b;
+                    }
                 }
             }
             bcOut1[outIdx] = best1.bits;

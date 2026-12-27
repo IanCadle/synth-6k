@@ -1,0 +1,2313 @@
+{
+  "timestamp": "2026-12-27T19:56:46.022Z",
+  "dataset": "Synth-6K v6.2 Brand-New Unseen 4K Photorealistic CC0-1.0 PBR Holdout Suite (10 Materials)",
+  "count": 10,
+  "overlapWithPbrBench": 0,
+  "size1k": 1024,
+  "supportsBC": true,
+  "vggDevice": "cuda",
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 570532460,
+    "steadyMiB": 0,
+    "peakMiB": 544.102,
+    "activeHandles": 0,
+    "allocCount": 486,
+    "destroyCount": 486,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "verify-tmp": 0,
+      "materials-staging": 0
+    }
+  },
+  "summary1k": {
+    "s6k_blueprint": {
+      "totalBytes": 1417646,
+      "totalMiB": 1.35,
+      "medianKiB": 138.2,
+      "meanKiB": 138.4,
+      "medianPsnrDb": 29.93,
+      "meanPsnrDb": 30.55,
+      "medianNormalDeg": 4.89,
+      "meanNormalDeg": 6.65,
+      "medianRoughnessMae": 0.0083,
+      "meanRoughnessMae": 0.0092,
+      "medianMsSsim": 0.9238,
+      "meanMsSsim": 0.9172,
+      "medianLpips": 0.1697,
+      "meanLpips": 0.1585
+    },
+    "s6k_ntc": {
+      "totalBytes": 9613556,
+      "totalMiB": 9.17,
+      "medianKiB": 1112.4,
+      "meanKiB": 938.8,
+      "medianPsnrDb": 34.69,
+      "meanPsnrDb": 34.41,
+      "medianNormalDeg": 2.73,
+      "meanNormalDeg": 3.52,
+      "medianRoughnessMae": 0.0066,
+      "meanRoughnessMae": 0.0069,
+      "medianMsSsim": 0.9827,
+      "meanMsSsim": 0.9836,
+      "medianLpips": 0.0303,
+      "meanLpips": 0.0281
+    },
+    "avif_bp_budget": {
+      "totalBytes": 1336294,
+      "totalMiB": 1.27,
+      "medianKiB": 130.2,
+      "meanKiB": 130.5,
+      "medianPsnrDb": 31.64,
+      "meanPsnrDb": 31.81,
+      "medianNormalDeg": 5.17,
+      "meanNormalDeg": 7.13,
+      "medianRoughnessMae": 0.0099,
+      "meanRoughnessMae": 0.0108,
+      "medianMsSsim": 0.9481,
+      "meanMsSsim": 0.9524,
+      "medianLpips": 0.1098,
+      "meanLpips": 0.1069
+    },
+    "avif_ntc_budget": {
+      "totalBytes": 9395803,
+      "totalMiB": 8.96,
+      "medianKiB": 1066.1,
+      "meanKiB": 917.6,
+      "medianPsnrDb": 39.86,
+      "meanPsnrDb": 39.53,
+      "medianNormalDeg": 3.37,
+      "meanNormalDeg": 4.45,
+      "medianRoughnessMae": 0.0073,
+      "meanRoughnessMae": 0.0083,
+      "medianMsSsim": 0.9942,
+      "meanMsSsim": 0.9934,
+      "medianLpips": 0.0157,
+      "meanLpips": 0.0159
+    },
+    "avif_hq_q80": {
+      "totalBytes": 7858775,
+      "totalMiB": 7.49,
+      "medianKiB": 718,
+      "meanKiB": 767.5,
+      "medianPsnrDb": 38.48,
+      "meanPsnrDb": 38.37,
+      "medianNormalDeg": 3.68,
+      "meanNormalDeg": 4.56,
+      "medianRoughnessMae": 0.0075,
+      "meanRoughnessMae": 0.0086,
+      "medianMsSsim": 0.9924,
+      "meanMsSsim": 0.9922,
+      "medianLpips": 0.0163,
+      "meanLpips": 0.0191
+    },
+    "ktx2_etc1s_q160": {
+      "totalBytes": 5395505,
+      "totalMiB": 5.15,
+      "medianKiB": 534.1,
+      "meanKiB": 526.9,
+      "medianPsnrDb": 31.92,
+      "meanPsnrDb": 32.35,
+      "medianNormalDeg": 4.87,
+      "meanNormalDeg": 6.45,
+      "medianRoughnessMae": 0.0184,
+      "meanRoughnessMae": 0.0197,
+      "medianMsSsim": 0.9564,
+      "meanMsSsim": 0.9542,
+      "medianLpips": 0.082,
+      "meanLpips": 0.0943
+    },
+    "ktx2_uastc_zstd": {
+      "totalBytes": 28811329,
+      "totalMiB": 27.48,
+      "medianKiB": 2832.6,
+      "meanKiB": 2813.6,
+      "medianPsnrDb": 40.03,
+      "meanPsnrDb": 40.42,
+      "medianNormalDeg": 1.9,
+      "meanNormalDeg": 2.65,
+      "medianRoughnessMae": 0.0072,
+      "meanRoughnessMae": 0.0067,
+      "medianMsSsim": 0.9948,
+      "meanMsSsim": 0.9945,
+      "medianLpips": 0.0091,
+      "meanLpips": 0.0141
+    }
+  },
+  "summary4k": {
+    "totalBytes": 33708289,
+    "totalMiB": 32.15,
+    "medianMiB": 3.1,
+    "meanMiB": 3.21,
+    "beats1kBilinearRgba8": 9,
+    "beats1kBicubicRgba8": 9,
+    "beats1kBilinearBc7": 9,
+    "beats1kBicubicBc7": 9,
+    "medianPsnr4kRgba8Db": 30.99,
+    "medianPsnr4kBc7Db": 30.96,
+    "median1kBicubic4kDb": 28.06,
+    "medianDeltaVs1kBicubicRgba8Db": 1.37,
+    "medianNormal4kRgba8Deg": 3.98,
+    "medianNormal4kBc7Deg": 4.11,
+    "medianFineContrastRatio4k": 0.248
+  },
+  "adaptiveBudgetValidation": {
+    "matchedBudgetReference": "ktx2_etc1s_q160",
+    "budgetBytes": 5395505,
+    "budgetMiB": 5.15,
+    "ktx2Etc1sQ160Baseline": {
+      "totalBytes": 5395505,
+      "totalMiB": 5.15,
+      "medianKiB": 534.1,
+      "meanKiB": 526.9,
+      "medianPsnrDb": 31.92,
+      "meanPsnrDb": 32.35,
+      "medianNormalDeg": 4.87,
+      "meanNormalDeg": 6.45,
+      "medianRoughnessMae": 0.0184,
+      "meanRoughnessMae": 0.0197,
+      "medianMsSsim": 0.9564,
+      "meanMsSsim": 0.9542,
+      "medianLpips": 0.082,
+      "meanLpips": 0.0943
+    },
+    "plans": {
+      "balanced": {
+        "solver": "exact-bnb",
+        "totalBytes": 5227357,
+        "totalMiB": 4.9852,
+        "utilization": 0.968836,
+        "tierCounts": {
+          "blueprint": 6,
+          "ntc": 4
+        },
+        "meanPsnrDb": 32.13,
+        "meanNormalDeg": 4.463,
+        "meanRoughnessMae": 0.00754,
+        "meanMsSsim": 0.95762,
+        "meanLpips": 0.08295,
+        "deltaPsnrVsEtc1s": -0.22,
+        "deltaNormalVsEtc1s": -1.99,
+        "selections": [
+          {
+            "id": "patterned_tile",
+            "tier": "blueprint",
+            "bytes": 135967
+          },
+          {
+            "id": "weathered_wood",
+            "tier": "blueprint",
+            "bytes": 138684
+          },
+          {
+            "id": "pine_bark",
+            "tier": "ntc",
+            "bytes": 1157370
+          },
+          {
+            "id": "woven_carpet",
+            "tier": "blueprint",
+            "bytes": 142040
+          },
+          {
+            "id": "rusted_metal",
+            "tier": "blueprint",
+            "bytes": 149934
+          },
+          {
+            "id": "cracked_asphalt",
+            "tier": "blueprint",
+            "bytes": 137103
+          },
+          {
+            "id": "grained_leather",
+            "tier": "ntc",
+            "bytes": 809922
+          },
+          {
+            "id": "forest_floor",
+            "tier": "ntc",
+            "bytes": 1202616
+          },
+          {
+            "id": "rough_stucco",
+            "tier": "blueprint",
+            "bytes": 144057
+          },
+          {
+            "id": "fine_gravel",
+            "tier": "ntc",
+            "bytes": 1209664
+          }
+        ]
+      },
+      "colour": {
+        "solver": "exact-bnb",
+        "totalBytes": 5179537,
+        "totalMiB": 4.9396,
+        "utilization": 0.959973,
+        "tierCounts": {
+          "ntc": 5,
+          "blueprint": 5
+        },
+        "meanPsnrDb": 32.708,
+        "meanNormalDeg": 5.261,
+        "meanRoughnessMae": 0.00852,
+        "meanMsSsim": 0.94712,
+        "meanLpips": 0.10148,
+        "deltaPsnrVsEtc1s": 0.36,
+        "deltaNormalVsEtc1s": -1.19,
+        "selections": [
+          {
+            "id": "patterned_tile",
+            "tier": "ntc",
+            "bytes": 420131
+          },
+          {
+            "id": "weathered_wood",
+            "tier": "ntc",
+            "bytes": 1120875
+          },
+          {
+            "id": "pine_bark",
+            "tier": "blueprint",
+            "bytes": 141045
+          },
+          {
+            "id": "woven_carpet",
+            "tier": "ntc",
+            "bytes": 1180574
+          },
+          {
+            "id": "rusted_metal",
+            "tier": "ntc",
+            "bytes": 548866
+          },
+          {
+            "id": "cracked_asphalt",
+            "tier": "blueprint",
+            "bytes": 137103
+          },
+          {
+            "id": "grained_leather",
+            "tier": "blueprint",
+            "bytes": 124886
+          },
+          {
+            "id": "forest_floor",
+            "tier": "blueprint",
+            "bytes": 152336
+          },
+          {
+            "id": "rough_stucco",
+            "tier": "blueprint",
+            "bytes": 144057
+          },
+          {
+            "id": "fine_gravel",
+            "tier": "ntc",
+            "bytes": 1209664
+          }
+        ]
+      },
+      "normals": {
+        "solver": "exact-bnb",
+        "totalBytes": 5202079,
+        "totalMiB": 4.9611,
+        "utilization": 0.964151,
+        "tierCounts": {
+          "blueprint": 6,
+          "ntc": 4
+        },
+        "meanPsnrDb": 31.98,
+        "meanNormalDeg": 4.294,
+        "meanRoughnessMae": 0.00807,
+        "meanMsSsim": 0.95292,
+        "meanLpips": 0.09682,
+        "deltaPsnrVsEtc1s": -0.37,
+        "deltaNormalVsEtc1s": -2.16,
+        "selections": [
+          {
+            "id": "patterned_tile",
+            "tier": "blueprint",
+            "bytes": 135967
+          },
+          {
+            "id": "weathered_wood",
+            "tier": "blueprint",
+            "bytes": 138684
+          },
+          {
+            "id": "pine_bark",
+            "tier": "ntc",
+            "bytes": 1157370
+          },
+          {
+            "id": "woven_carpet",
+            "tier": "blueprint",
+            "bytes": 142040
+          },
+          {
+            "id": "rusted_metal",
+            "tier": "blueprint",
+            "bytes": 149934
+          },
+          {
+            "id": "cracked_asphalt",
+            "tier": "blueprint",
+            "bytes": 137103
+          },
+          {
+            "id": "grained_leather",
+            "tier": "blueprint",
+            "bytes": 124886
+          },
+          {
+            "id": "forest_floor",
+            "tier": "ntc",
+            "bytes": 1202616
+          },
+          {
+            "id": "rough_stucco",
+            "tier": "ntc",
+            "bytes": 803815
+          },
+          {
+            "id": "fine_gravel",
+            "tier": "ntc",
+            "bytes": 1209664
+          }
+        ]
+      }
+    }
+  },
+  "materials": [
+    {
+      "id": "patterned_tile",
+      "source": "polyhaven:floor_tiles_06",
+      "category": "tile",
+      "label": "Patterned Ceramic Floor Tiles",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 135967,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            192,
+            192,
+            8,
+            4
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.56,
+            "normalAngMeanDeg": 1.09,
+            "roughnessMae": 0.0043,
+            "msSsim": 0.9749,
+            "vggLpips": 0.0803,
+            "deltaEMean": 1.01
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 420131,
+          "G0": [
+            96,
+            96,
+            16,
+            6
+          ],
+          "G1": [
+            320,
+            320,
+            8,
+            6
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.83,
+            "normalAngMeanDeg": 1.08,
+            "roughnessMae": 0.0038,
+            "msSsim": 0.9903,
+            "vggLpips": 0.0185,
+            "deltaEMean": 0.77
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 128217,
+          "quality": 67,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.93,
+            "normalAngMeanDeg": 1.15,
+            "roughnessMae": 0.0046,
+            "msSsim": 0.9858,
+            "vggLpips": 0.045,
+            "deltaEMean": 0.84
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.97,
+            "normalAngMeanDeg": 1.15,
+            "roughnessMae": 0.0046,
+            "msSsim": 0.9861,
+            "vggLpips": 0.0445,
+            "deltaEMean": 0.83
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 419599,
+          "quality": 89,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.42,
+            "normalAngMeanDeg": 1.09,
+            "roughnessMae": 0.0039,
+            "msSsim": 0.9937,
+            "vggLpips": 0.0189,
+            "deltaEMean": 0.57
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 42.62,
+            "normalAngMeanDeg": 1.08,
+            "roughnessMae": 0.0041,
+            "msSsim": 0.9941,
+            "vggLpips": 0.0175,
+            "deltaEMean": 0.56
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 232624,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 40.61,
+            "normalAngMeanDeg": 1.13,
+            "roughnessMae": 0.0042,
+            "msSsim": 0.9911,
+            "vggLpips": 0.0255,
+            "deltaEMean": 0.7
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 40.72,
+            "normalAngMeanDeg": 1.13,
+            "roughnessMae": 0.0043,
+            "msSsim": 0.9915,
+            "vggLpips": 0.0243,
+            "deltaEMean": 0.69
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 290874,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 14.49,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.25,
+            "normalAngMeanDeg": 1.14,
+            "roughnessMae": 0.0081,
+            "msSsim": 0.9702,
+            "vggLpips": 0.0734,
+            "deltaEMean": 1
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 1771377,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 71,
+          "bc7Metrics": {
+            "albedoPsnrDb": 40.19,
+            "normalAngMeanDeg": 1.19,
+            "roughnessMae": 0.0048,
+            "msSsim": 0.9905,
+            "vggLpips": 0.0217,
+            "deltaEMean": 0.67
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 2639559,
+        "G0": [
+          112,
+          112,
+          16,
+          6
+        ],
+        "G1": [
+          896,
+          896,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 12.71,
+        "vs4kTwoTexBc7MippedRatio": 16.95,
+        "baseline1kBilinear4kDb": 35.8,
+        "baseline1kBicubic4kDb": 36.21,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 37.39,
+          "deltaVs1kBilinearDb": 1.59,
+          "deltaVs1kBicubicDb": 1.18,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.77,
+          "roughnessMae4k": 0.0055,
+          "fineContrastRatio4k": 0.223,
+          "center512MsSsim": 0.9731,
+          "center512VggLpips": 0.266
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 37.32,
+          "deltaVs1kBilinearDb": 1.52,
+          "deltaVs1kBicubicDb": 1.11,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.79,
+          "roughnessMae4k": 0.0055,
+          "fineContrastRatio4k": 0.244,
+          "center512MsSsim": 0.9725,
+          "center512VggLpips": 0.2653
+        }
+      }
+    },
+    {
+      "id": "weathered_wood",
+      "source": "polyhaven:rough_wood",
+      "category": "wood",
+      "label": "Weathered Rough Wood Planks",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 138684,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            208,
+            208,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 29.73,
+            "normalAngMeanDeg": 4.3,
+            "roughnessMae": 0.0091,
+            "msSsim": 0.9426,
+            "vggLpips": 0.1255,
+            "deltaEMean": 2.32
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1120875,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.69,
+            "normalAngMeanDeg": 2.28,
+            "roughnessMae": 0.0065,
+            "msSsim": 0.9929,
+            "vggLpips": 0.0104,
+            "deltaEMean": 1.12
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 132974,
+          "quality": 44,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.61,
+            "normalAngMeanDeg": 4.7,
+            "roughnessMae": 0.01,
+            "msSsim": 0.9667,
+            "vggLpips": 0.0872,
+            "deltaEMean": 1.98
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 31.64,
+            "normalAngMeanDeg": 4.67,
+            "roughnessMae": 0.0106,
+            "msSsim": 0.9669,
+            "vggLpips": 0.0879,
+            "deltaEMean": 1.97
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1117464,
+          "quality": 91,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 41.25,
+            "normalAngMeanDeg": 3.14,
+            "roughnessMae": 0.0064,
+            "msSsim": 0.9963,
+            "vggLpips": 0.0089,
+            "deltaEMean": 0.69
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 41.78,
+            "normalAngMeanDeg": 2.99,
+            "roughnessMae": 0.0075,
+            "msSsim": 0.9969,
+            "vggLpips": 0.0078,
+            "deltaEMean": 0.65
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 700789,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.73,
+            "normalAngMeanDeg": 3.38,
+            "roughnessMae": 0.0069,
+            "msSsim": 0.9943,
+            "vggLpips": 0.0133,
+            "deltaEMean": 0.92
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.98,
+            "normalAngMeanDeg": 3.26,
+            "roughnessMae": 0.0084,
+            "msSsim": 0.9948,
+            "vggLpips": 0.0123,
+            "deltaEMean": 0.9
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 561414,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 18.62,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.76,
+            "normalAngMeanDeg": 4.64,
+            "roughnessMae": 0.0161,
+            "msSsim": 0.969,
+            "vggLpips": 0.0635,
+            "deltaEMean": 1.7
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 3204307,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 67.72,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.36,
+            "normalAngMeanDeg": 1.92,
+            "roughnessMae": 0.0069,
+            "msSsim": 0.9943,
+            "vggLpips": 0.0107,
+            "deltaEMean": 0.74
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3804220,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 8.82,
+        "vs4kTwoTexBc7MippedRatio": 11.76,
+        "baseline1kBilinear4kDb": 28.6,
+        "baseline1kBicubic4kDb": 29.04,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 31.41,
+          "deltaVs1kBilinearDb": 2.81,
+          "deltaVs1kBicubicDb": 2.37,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.73,
+          "roughnessMae4k": 0.0089,
+          "fineContrastRatio4k": 0.327,
+          "center512MsSsim": 0.967,
+          "center512VggLpips": 0.2169
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 31.39,
+          "deltaVs1kBilinearDb": 2.79,
+          "deltaVs1kBicubicDb": 2.35,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 1.84,
+          "roughnessMae4k": 0.009,
+          "fineContrastRatio4k": 0.342,
+          "center512MsSsim": 0.9667,
+          "center512VggLpips": 0.2161
+        }
+      }
+    },
+    {
+      "id": "pine_bark",
+      "source": "polyhaven:pine_bark",
+      "category": "organic",
+      "label": "Rough Pine Tree Bark",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 141045,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            184,
+            184,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.13,
+            "normalAngMeanDeg": 8.12,
+            "roughnessMae": 0.01,
+            "msSsim": 0.8979,
+            "vggLpips": 0.2065,
+            "deltaEMean": 2.17
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1157370,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.06,
+            "normalAngMeanDeg": 3.91,
+            "roughnessMae": 0.0067,
+            "msSsim": 0.9788,
+            "vggLpips": 0.0299,
+            "deltaEMean": 1.35
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 132336,
+          "quality": 36,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.68,
+            "normalAngMeanDeg": 8.57,
+            "roughnessMae": 0.0117,
+            "msSsim": 0.9343,
+            "vggLpips": 0.1438,
+            "deltaEMean": 1.9
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 31.71,
+            "normalAngMeanDeg": 8.52,
+            "roughnessMae": 0.0123,
+            "msSsim": 0.9349,
+            "vggLpips": 0.1443,
+            "deltaEMean": 1.9
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1065831,
+          "quality": 86,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.75,
+            "normalAngMeanDeg": 4.81,
+            "roughnessMae": 0.0069,
+            "msSsim": 0.9901,
+            "vggLpips": 0.0124,
+            "deltaEMean": 0.83
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 39.66,
+            "normalAngMeanDeg": 4.48,
+            "roughnessMae": 0.0096,
+            "msSsim": 0.9923,
+            "vggLpips": 0.0097,
+            "deltaEMean": 0.77
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 898656,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.95,
+            "normalAngMeanDeg": 4.97,
+            "roughnessMae": 0.0073,
+            "msSsim": 0.9884,
+            "vggLpips": 0.0155,
+            "deltaEMean": 0.92
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.61,
+            "normalAngMeanDeg": 4.67,
+            "roughnessMae": 0.01,
+            "msSsim": 0.9904,
+            "vggLpips": 0.0129,
+            "deltaEMean": 0.87
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 624937,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 19.51,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.12,
+            "normalAngMeanDeg": 7.47,
+            "roughnessMae": 0.0207,
+            "msSsim": 0.9279,
+            "vggLpips": 0.096,
+            "deltaEMean": 1.77
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 3359435,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 71.65,
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.87,
+            "normalAngMeanDeg": 3.07,
+            "roughnessMae": 0.0074,
+            "msSsim": 0.9933,
+            "vggLpips": 0.0099,
+            "deltaEMean": 0.69
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3889788,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 8.63,
+        "vs4kTwoTexBc7MippedRatio": 11.5,
+        "baseline1kBilinear4kDb": 31.43,
+        "baseline1kBicubic4kDb": 31.83,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 32.18,
+          "deltaVs1kBilinearDb": 0.75,
+          "deltaVs1kBicubicDb": 0.35,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.61,
+          "roughnessMae4k": 0.0102,
+          "fineContrastRatio4k": 0.174,
+          "center512MsSsim": 0.9481,
+          "center512VggLpips": 0.3023
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 32.16,
+          "deltaVs1kBilinearDb": 0.73,
+          "deltaVs1kBicubicDb": 0.33,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.74,
+          "roughnessMae4k": 0.0103,
+          "fineContrastRatio4k": 0.188,
+          "center512MsSsim": 0.9475,
+          "center512VggLpips": 0.302
+        }
+      }
+    },
+    {
+      "id": "woven_carpet",
+      "source": "polyhaven:dirty_carpet",
+      "category": "fabric",
+      "label": "Woven Textured Carpet Fabric",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 142040,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            184,
+            184,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.6,
+            "normalAngMeanDeg": 6.35,
+            "roughnessMae": 0.0038,
+            "msSsim": 0.9191,
+            "vggLpips": 0.1329,
+            "deltaEMean": 3.52
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1180574,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.15,
+            "normalAngMeanDeg": 3.81,
+            "roughnessMae": 0.0037,
+            "msSsim": 0.9915,
+            "vggLpips": 0.0099,
+            "deltaEMean": 1.59
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 141614,
+          "quality": 38,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.3,
+            "normalAngMeanDeg": 7.2,
+            "roughnessMae": 0.0098,
+            "msSsim": 0.9345,
+            "vggLpips": 0.1308,
+            "deltaEMean": 3.27
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 28.31,
+            "normalAngMeanDeg": 7.12,
+            "roughnessMae": 0.0114,
+            "msSsim": 0.9348,
+            "vggLpips": 0.1319,
+            "deltaEMean": 3.27
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1148642,
+          "quality": 85,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.16,
+            "normalAngMeanDeg": 4.04,
+            "roughnessMae": 0.0171,
+            "msSsim": 0.9949,
+            "vggLpips": 0.0123,
+            "deltaEMean": 0.97
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 39.48,
+            "normalAngMeanDeg": 3.75,
+            "roughnessMae": 0.0191,
+            "msSsim": 0.9957,
+            "vggLpips": 0.0104,
+            "deltaEMean": 0.95
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 1022044,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.24,
+            "normalAngMeanDeg": 4.16,
+            "roughnessMae": 0.0169,
+            "msSsim": 0.994,
+            "vggLpips": 0.0143,
+            "deltaEMean": 1.08
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.43,
+            "normalAngMeanDeg": 3.89,
+            "roughnessMae": 0.0192,
+            "msSsim": 0.9948,
+            "vggLpips": 0.0125,
+            "deltaEMean": 1.06
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 618757,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 18.8,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.53,
+            "normalAngMeanDeg": 6.4,
+            "roughnessMae": 0.0348,
+            "msSsim": 0.9545,
+            "vggLpips": 0.0906,
+            "deltaEMean": 2.5
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 2418834,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 67.88,
+          "bc7Metrics": {
+            "albedoPsnrDb": 40.94,
+            "normalAngMeanDeg": 2.92,
+            "roughnessMae": 0.004,
+            "msSsim": 0.997,
+            "vggLpips": 0.0045,
+            "deltaEMean": 0.62
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3215709,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          3
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 10.43,
+        "vs4kTwoTexBc7MippedRatio": 13.91,
+        "baseline1kBilinear4kDb": 26.62,
+        "baseline1kBicubic4kDb": 27.09,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 30.58,
+          "deltaVs1kBilinearDb": 3.96,
+          "deltaVs1kBicubicDb": 3.49,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 4.96,
+          "roughnessMae4k": 0.0197,
+          "fineContrastRatio4k": 0.445,
+          "center512MsSsim": 0.9688,
+          "center512VggLpips": 0.1951
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 30.54,
+          "deltaVs1kBilinearDb": 3.92,
+          "deltaVs1kBicubicDb": 3.45,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.08,
+          "roughnessMae4k": 0.0199,
+          "fineContrastRatio4k": 0.458,
+          "center512MsSsim": 0.9685,
+          "center512VggLpips": 0.1965
+        }
+      }
+    },
+    {
+      "id": "rusted_metal",
+      "source": "polyhaven:rusty_metal_02",
+      "category": "metal",
+      "label": "Rusted Industrial Metal",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 149934,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            192,
+            192,
+            8,
+            4
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.09,
+            "normalAngMeanDeg": 1.94,
+            "roughnessMae": 0.0075,
+            "msSsim": 0.9718,
+            "vggLpips": 0.042,
+            "deltaEMean": 1.23
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 548866,
+          "G0": [
+            96,
+            96,
+            16,
+            6
+          ],
+          "G1": [
+            320,
+            320,
+            8,
+            6
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.23,
+            "normalAngMeanDeg": 1.44,
+            "roughnessMae": 0.007,
+            "msSsim": 0.9855,
+            "vggLpips": 0.0164,
+            "deltaEMean": 0.96
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 146765,
+          "quality": 51,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.14,
+            "normalAngMeanDeg": 2.11,
+            "roughnessMae": 0.0088,
+            "msSsim": 0.9767,
+            "vggLpips": 0.0289,
+            "deltaEMean": 1.15
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 34.22,
+            "normalAngMeanDeg": 2.09,
+            "roughnessMae": 0.0092,
+            "msSsim": 0.9772,
+            "vggLpips": 0.0288,
+            "deltaEMean": 1.15
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 528515,
+          "quality": 81,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.99,
+            "normalAngMeanDeg": 1.59,
+            "roughnessMae": 0.0077,
+            "msSsim": 0.991,
+            "vggLpips": 0.008,
+            "deltaEMean": 0.73
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.64,
+            "normalAngMeanDeg": 1.53,
+            "roughnessMae": 0.0087,
+            "msSsim": 0.9925,
+            "vggLpips": 0.0065,
+            "deltaEMean": 0.7
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 528515,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.99,
+            "normalAngMeanDeg": 1.59,
+            "roughnessMae": 0.0077,
+            "msSsim": 0.991,
+            "vggLpips": 0.008,
+            "deltaEMean": 0.73
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 38.64,
+            "normalAngMeanDeg": 1.53,
+            "roughnessMae": 0.0087,
+            "msSsim": 0.9925,
+            "vggLpips": 0.0065,
+            "deltaEMean": 0.7
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 532376,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 17.97,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.73,
+            "normalAngMeanDeg": 1.88,
+            "roughnessMae": 0.0151,
+            "msSsim": 0.9582,
+            "vggLpips": 0.0357,
+            "deltaEMean": 1.44
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 2648846,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 69.03,
+          "bc7Metrics": {
+            "albedoPsnrDb": 37.79,
+            "normalAngMeanDeg": 1.61,
+            "roughnessMae": 0.0057,
+            "msSsim": 0.9934,
+            "vggLpips": 0.0069,
+            "deltaEMean": 0.68
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 2622401,
+        "G0": [
+          112,
+          112,
+          16,
+          6
+        ],
+        "G1": [
+          896,
+          896,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 12.8,
+        "vs4kTwoTexBc7MippedRatio": 17.06,
+        "baseline1kBilinear4kDb": 32.59,
+        "baseline1kBicubic4kDb": 32.91,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 33.35,
+          "deltaVs1kBilinearDb": 0.76,
+          "deltaVs1kBicubicDb": 0.44,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 0.56,
+          "roughnessMae4k": 0.0154,
+          "fineContrastRatio4k": 0.168,
+          "center512MsSsim": 0.9707,
+          "center512VggLpips": 0.2055
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 33.32,
+          "deltaVs1kBilinearDb": 0.73,
+          "deltaVs1kBicubicDb": 0.41,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 0.65,
+          "roughnessMae4k": 0.0155,
+          "fineContrastRatio4k": 0.19,
+          "center512MsSsim": 0.97,
+          "center512VggLpips": 0.2036
+        }
+      }
+    },
+    {
+      "id": "cracked_asphalt",
+      "source": "polyhaven:asphalt_04",
+      "category": "road",
+      "label": "Cracked Weathered Asphalt Road",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 137103,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            208,
+            208,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.43,
+            "normalAngMeanDeg": 5.38,
+            "roughnessMae": 0.0069,
+            "msSsim": 0.8748,
+            "vggLpips": 0.2304,
+            "deltaEMean": 2.8
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1159723,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.65,
+            "normalAngMeanDeg": 3.18,
+            "roughnessMae": 0.0046,
+            "msSsim": 0.9799,
+            "vggLpips": 0.0307,
+            "deltaEMean": 1.7
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 109253,
+          "quality": 44,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 28.85,
+            "normalAngMeanDeg": 5.63,
+            "roughnessMae": 0.0077,
+            "msSsim": 0.9387,
+            "vggLpips": 0.1119,
+            "deltaEMean": 2.47
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 28.87,
+            "normalAngMeanDeg": 5.63,
+            "roughnessMae": 0.0078,
+            "msSsim": 0.9392,
+            "vggLpips": 0.1103,
+            "deltaEMean": 2.46
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1135061,
+          "quality": 90,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.67,
+            "normalAngMeanDeg": 3.49,
+            "roughnessMae": 0.0043,
+            "msSsim": 0.9968,
+            "vggLpips": 0.019,
+            "deltaEMean": 0.59
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 43.64,
+            "normalAngMeanDeg": 3.32,
+            "roughnessMae": 0.0054,
+            "msSsim": 0.9976,
+            "vggLpips": 0.0152,
+            "deltaEMean": 0.54
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 769612,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.02,
+            "normalAngMeanDeg": 3.81,
+            "roughnessMae": 0.0053,
+            "msSsim": 0.9949,
+            "vggLpips": 0.0252,
+            "deltaEMean": 0.84
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 39.39,
+            "normalAngMeanDeg": 3.67,
+            "roughnessMae": 0.0065,
+            "msSsim": 0.9956,
+            "vggLpips": 0.0219,
+            "deltaEMean": 0.81
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 512104,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 18.12,
+          "bc7Metrics": {
+            "albedoPsnrDb": 30.28,
+            "normalAngMeanDeg": 4.92,
+            "roughnessMae": 0.0079,
+            "msSsim": 0.9307,
+            "vggLpips": 0.1939,
+            "deltaEMean": 2.18
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 2921880,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 70.98,
+          "bc7Metrics": {
+            "albedoPsnrDb": 46.74,
+            "normalAngMeanDeg": 1.88,
+            "roughnessMae": 0.0078,
+            "msSsim": 0.9984,
+            "vggLpips": 0.0083,
+            "deltaEMean": 0.33
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3221184,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          3
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 10.42,
+        "vs4kTwoTexBc7MippedRatio": 13.89,
+        "baseline1kBilinear4kDb": 22.41,
+        "baseline1kBicubic4kDb": 22.58,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 24.14,
+          "deltaVs1kBilinearDb": 1.73,
+          "deltaVs1kBicubicDb": 1.56,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.78,
+          "roughnessMae4k": 0.0109,
+          "fineContrastRatio4k": 0.245,
+          "center512MsSsim": 0.9102,
+          "center512VggLpips": 0.4023
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 24.13,
+          "deltaVs1kBilinearDb": 1.72,
+          "deltaVs1kBicubicDb": 1.55,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 5.89,
+          "roughnessMae4k": 0.0109,
+          "fineContrastRatio4k": 0.249,
+          "center512MsSsim": 0.9099,
+          "center512VggLpips": 0.4027
+        }
+      }
+    },
+    {
+      "id": "grained_leather",
+      "source": "polyhaven:leather_white",
+      "category": "leather",
+      "label": "Fine-Grained White Leather",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 124886,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            208,
+            208,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.4,
+            "normalAngMeanDeg": 2.36,
+            "roughnessMae": 0.0175,
+            "msSsim": 0.9284,
+            "vggLpips": 0.2082,
+            "deltaEMean": 1.58
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 809922,
+          "G0": [
+            96,
+            96,
+            16,
+            6
+          ],
+          "G1": [
+            400,
+            400,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.57,
+            "normalAngMeanDeg": 1.93,
+            "roughnessMae": 0.0121,
+            "msSsim": 0.9788,
+            "vggLpips": 0.0459,
+            "deltaEMean": 1.12
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 120526,
+          "quality": 49,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.48,
+            "normalAngMeanDeg": 2.6,
+            "roughnessMae": 0.0169,
+            "msSsim": 0.9575,
+            "vggLpips": 0.1077,
+            "deltaEMean": 1.46
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 33.48,
+            "normalAngMeanDeg": 2.59,
+            "roughnessMae": 0.0178,
+            "msSsim": 0.9581,
+            "vggLpips": 0.1074,
+            "deltaEMean": 1.46
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 789967,
+          "quality": 85,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 40.56,
+            "normalAngMeanDeg": 2.07,
+            "roughnessMae": 0.0083,
+            "msSsim": 0.9921,
+            "vggLpips": 0.0274,
+            "deltaEMean": 0.7
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 40.86,
+            "normalAngMeanDeg": 2,
+            "roughnessMae": 0.0121,
+            "msSsim": 0.9932,
+            "vggLpips": 0.0253,
+            "deltaEMean": 0.67
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 671941,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 39.57,
+            "normalAngMeanDeg": 2.17,
+            "roughnessMae": 0.0092,
+            "msSsim": 0.9906,
+            "vggLpips": 0.0311,
+            "deltaEMean": 0.77
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 39.7,
+            "normalAngMeanDeg": 2.11,
+            "roughnessMae": 0.0127,
+            "msSsim": 0.9916,
+            "vggLpips": 0.0294,
+            "deltaEMean": 0.76
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 436116,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 16.47,
+          "bc7Metrics": {
+            "albedoPsnrDb": 33.99,
+            "normalAngMeanDeg": 2.45,
+            "roughnessMae": 0.0211,
+            "msSsim": 0.9315,
+            "vggLpips": 0.1797,
+            "deltaEMean": 1.44
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 2879282,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 67.82,
+          "bc7Metrics": {
+            "albedoPsnrDb": 44.27,
+            "normalAngMeanDeg": 1.57,
+            "roughnessMae": 0.0076,
+            "msSsim": 0.9954,
+            "vggLpips": 0.014,
+            "deltaEMean": 0.39
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 4180660,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 8.03,
+        "vs4kTwoTexBc7MippedRatio": 10.7,
+        "baseline1kBilinear4kDb": 26.6,
+        "baseline1kBicubic4kDb": 26.73,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 27.84,
+          "deltaVs1kBilinearDb": 1.24,
+          "deltaVs1kBicubicDb": 1.11,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 2.06,
+          "roughnessMae4k": 0.0237,
+          "fineContrastRatio4k": 0.2,
+          "center512MsSsim": 0.8998,
+          "center512VggLpips": 0.3951
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 27.82,
+          "deltaVs1kBilinearDb": 1.22,
+          "deltaVs1kBicubicDb": 1.09,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 2.25,
+          "roughnessMae4k": 0.0238,
+          "fineContrastRatio4k": 0.204,
+          "center512MsSsim": 0.899,
+          "center512VggLpips": 0.3969
+        }
+      }
+    },
+    {
+      "id": "forest_floor",
+      "source": "polyhaven:forest_leaves_02",
+      "category": "organic",
+      "label": "Fallen Leaves & Forest Floor",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 152336,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            184,
+            184,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 22.07,
+            "normalAngMeanDeg": 16.74,
+            "roughnessMae": 0.0211,
+            "msSsim": 0.8423,
+            "vggLpips": 0.2077,
+            "deltaEMean": 5.38
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1202616,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 26.11,
+            "normalAngMeanDeg": 8.33,
+            "roughnessMae": 0.0163,
+            "msSsim": 0.9678,
+            "vggLpips": 0.0358,
+            "deltaEMean": 3.4
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 151385,
+          "quality": 29,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 23.68,
+            "normalAngMeanDeg": 17.76,
+            "roughnessMae": 0.0222,
+            "msSsim": 0.9079,
+            "vggLpips": 0.1589,
+            "deltaEMean": 4.52
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 23.69,
+            "normalAngMeanDeg": 17.68,
+            "roughnessMae": 0.0227,
+            "msSsim": 0.9081,
+            "vggLpips": 0.1591,
+            "deltaEMean": 4.51
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1191228,
+          "quality": 77,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 31.75,
+            "normalAngMeanDeg": 10.63,
+            "roughnessMae": 0.0168,
+            "msSsim": 0.9885,
+            "vggLpips": 0.0112,
+            "deltaEMean": 1.65
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 32.53,
+            "normalAngMeanDeg": 10.16,
+            "roughnessMae": 0.0173,
+            "msSsim": 0.9909,
+            "vggLpips": 0.0084,
+            "deltaEMean": 1.52
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 1326821,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 32.18,
+            "normalAngMeanDeg": 10.48,
+            "roughnessMae": 0.0167,
+            "msSsim": 0.9897,
+            "vggLpips": 0.0093,
+            "deltaEMean": 1.54
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 33.2,
+            "normalAngMeanDeg": 9.98,
+            "roughnessMae": 0.017,
+            "msSsim": 0.9924,
+            "vggLpips": 0.0063,
+            "deltaEMean": 1.38
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 729840,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 20.52,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.66,
+            "normalAngMeanDeg": 15.99,
+            "roughnessMae": 0.0343,
+            "msSsim": 0.9494,
+            "vggLpips": 0.0636,
+            "deltaEMean": 3.42
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 3849945,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 70.3,
+          "bc7Metrics": {
+            "albedoPsnrDb": 34.59,
+            "normalAngMeanDeg": 5.43,
+            "roughnessMae": 0.012,
+            "msSsim": 0.9952,
+            "vggLpips": 0.0043,
+            "deltaEMean": 1.22
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3226352,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          3
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 10.4,
+        "vs4kTwoTexBc7MippedRatio": 13.87,
+        "baseline1kBilinear4kDb": 23.56,
+        "baseline1kBicubic4kDb": 24.14,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 25.81,
+          "deltaVs1kBilinearDb": 2.25,
+          "deltaVs1kBicubicDb": 1.67,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 11.47,
+          "roughnessMae4k": 0.0164,
+          "fineContrastRatio4k": 0.299,
+          "center512MsSsim": 0.9366,
+          "center512VggLpips": 0.262
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 25.75,
+          "deltaVs1kBilinearDb": 2.19,
+          "deltaVs1kBicubicDb": 1.61,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 11.68,
+          "roughnessMae4k": 0.0161,
+          "fineContrastRatio4k": 0.313,
+          "center512MsSsim": 0.9357,
+          "center512VggLpips": 0.2639
+        }
+      }
+    },
+    {
+      "id": "rough_stucco",
+      "source": "polyhaven:plastered_wall_02",
+      "category": "plaster",
+      "label": "Rough Plastered Stucco Wall",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 144057,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            208,
+            208,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.28,
+            "normalAngMeanDeg": 4.4,
+            "roughnessMae": 0.0021,
+            "msSsim": 0.9907,
+            "vggLpips": 0.0644,
+            "deltaEMean": 0.48
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 803815,
+          "G0": [
+            96,
+            96,
+            16,
+            6
+          ],
+          "G1": [
+            400,
+            400,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 44.95,
+            "normalAngMeanDeg": 2.28,
+            "roughnessMae": 0.002,
+            "msSsim": 0.9941,
+            "vggLpips": 0.0408,
+            "deltaEMean": 0.4
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 133733,
+          "quality": 54,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.13,
+            "normalAngMeanDeg": 4.69,
+            "roughnessMae": 0.0034,
+            "msSsim": 0.9878,
+            "vggLpips": 0.1073,
+            "deltaEMean": 0.56
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 42.18,
+            "normalAngMeanDeg": 4.62,
+            "roughnessMae": 0.0037,
+            "msSsim": 0.9882,
+            "vggLpips": 0.1033,
+            "deltaEMean": 0.55
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 790672,
+          "quality": 91,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 44.9,
+            "normalAngMeanDeg": 3.25,
+            "roughnessMae": 0.0032,
+            "msSsim": 0.9959,
+            "vggLpips": 0.0219,
+            "deltaEMean": 0.43
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 45.15,
+            "normalAngMeanDeg": 3.05,
+            "roughnessMae": 0.0045,
+            "msSsim": 0.9963,
+            "vggLpips": 0.0193,
+            "deltaEMean": 0.41
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 448883,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 43.25,
+            "normalAngMeanDeg": 3.55,
+            "roughnessMae": 0.0033,
+            "msSsim": 0.9936,
+            "vggLpips": 0.0317,
+            "deltaEMean": 0.51
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 43.33,
+            "normalAngMeanDeg": 3.38,
+            "roughnessMae": 0.0044,
+            "msSsim": 0.994,
+            "vggLpips": 0.0306,
+            "deltaEMean": 0.5
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 462105,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 17.69,
+          "bc7Metrics": {
+            "albedoPsnrDb": 41.71,
+            "normalAngMeanDeg": 4.82,
+            "roughnessMae": 0.0141,
+            "msSsim": 0.9899,
+            "vggLpips": 0.0529,
+            "deltaEMean": 0.61
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 2093810,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 67.21,
+          "bc7Metrics": {
+            "albedoPsnrDb": 42.67,
+            "normalAngMeanDeg": 1.8,
+            "roughnessMae": 0.0022,
+            "msSsim": 0.9898,
+            "vggLpips": 0.056,
+            "deltaEMean": 0.53
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3626102,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          4
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 9.25,
+        "vs4kTwoTexBc7MippedRatio": 12.34,
+        "baseline1kBilinear4kDb": 42.53,
+        "baseline1kBicubic4kDb": 42.92,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 42.51,
+          "deltaVs1kBilinearDb": -0.02,
+          "deltaVs1kBicubicDb": -0.41,
+          "beats1kBilinear": false,
+          "beats1kBicubic": false,
+          "normalAng4kDeg": 3.01,
+          "roughnessMae4k": 0.0047,
+          "fineContrastRatio4k": 0.291,
+          "center512MsSsim": 0.9838,
+          "center512VggLpips": 0.199
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 42.36,
+          "deltaVs1kBilinearDb": -0.17,
+          "deltaVs1kBicubicDb": -0.56,
+          "beats1kBilinear": false,
+          "beats1kBicubic": false,
+          "normalAng4kDeg": 3.13,
+          "roughnessMae4k": 0.0048,
+          "fineContrastRatio4k": 0.342,
+          "center512MsSsim": 0.9828,
+          "center512VggLpips": 0.1981
+        }
+      }
+    },
+    {
+      "id": "fine_gravel",
+      "source": "polyhaven:gravel_embedded_concrete",
+      "category": "granular",
+      "label": "Gravel-Embedded Aggregate Concrete",
+      "mapCount": 3,
+      "codecs": {
+        "s6k_blueprint": {
+          "totalBytes": 151594,
+          "G0": [
+            64,
+            64,
+            16,
+            5
+          ],
+          "G1": [
+            184,
+            184,
+            8,
+            3
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 23.25,
+            "normalAngMeanDeg": 15.84,
+            "roughnessMae": 0.01,
+            "msSsim": 0.8296,
+            "vggLpips": 0.2875,
+            "deltaEMean": 4.61
+          }
+        },
+        "s6k_ntc": {
+          "totalBytes": 1209664,
+          "G0": [
+            112,
+            112,
+            16,
+            6
+          ],
+          "G1": [
+            464,
+            464,
+            8,
+            5
+          ],
+          "vramMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.87,
+            "normalAngMeanDeg": 7,
+            "roughnessMae": 0.0066,
+            "msSsim": 0.9769,
+            "vggLpips": 0.0424,
+            "deltaEMean": 2.7
+          }
+        },
+        "avif_bp_budget": {
+          "totalBytes": 139491,
+          "quality": 33,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 25.34,
+            "normalAngMeanDeg": 16.84,
+            "roughnessMae": 0.0126,
+            "msSsim": 0.934,
+            "vggLpips": 0.1471,
+            "deltaEMean": 3.68
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 25.35,
+            "normalAngMeanDeg": 16.79,
+            "roughnessMae": 0.0137,
+            "msSsim": 0.9342,
+            "vggLpips": 0.1493,
+            "deltaEMean": 3.67
+          }
+        },
+        "avif_ntc_budget": {
+          "totalBytes": 1208824,
+          "quality": 79,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 35.84,
+            "normalAngMeanDeg": 10.37,
+            "roughnessMae": 0.0084,
+            "msSsim": 0.9946,
+            "vggLpips": 0.0191,
+            "deltaEMean": 1.1
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 36.27,
+            "normalAngMeanDeg": 9.88,
+            "roughnessMae": 0.0148,
+            "msSsim": 0.9951,
+            "vggLpips": 0.0171,
+            "deltaEMean": 1.05
+          }
+        },
+        "avif_hq_q80": {
+          "totalBytes": 1258890,
+          "quality": 80,
+          "vramRgba8GltfMiB": 16,
+          "vramBc7PackedMiB": 2.67,
+          "bc7Metrics": {
+            "albedoPsnrDb": 36.12,
+            "normalAngMeanDeg": 10.33,
+            "roughnessMae": 0.0083,
+            "msSsim": 0.9949,
+            "vggLpips": 0.017,
+            "deltaEMean": 1.07
+          },
+          "rgba8Metrics": {
+            "albedoPsnrDb": 36.59,
+            "normalAngMeanDeg": 9.83,
+            "roughnessMae": 0.0148,
+            "msSsim": 0.9955,
+            "vggLpips": 0.015,
+            "deltaEMean": 1.02
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "totalBytes": 626982,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 19.76,
+          "bc7Metrics": {
+            "albedoPsnrDb": 27.44,
+            "normalAngMeanDeg": 14.78,
+            "roughnessMae": 0.0249,
+            "msSsim": 0.9609,
+            "vggLpips": 0.0933,
+            "deltaEMean": 2.87
+          }
+        },
+        "ktx2_uastc_zstd": {
+          "totalBytes": 3663613,
+          "vramBc7GltfMiB": 4,
+          "wasmTranscodeMs": 69.22,
+          "bc7Metrics": {
+            "albedoPsnrDb": 38.79,
+            "normalAngMeanDeg": 5.12,
+            "roughnessMae": 0.0089,
+            "msSsim": 0.9975,
+            "vggLpips": 0.0047,
+            "deltaEMean": 0.66
+          }
+        }
+      },
+      "ntc4k": {
+        "totalBytes": 3282314,
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          1024,
+          1024,
+          8,
+          3
+        ],
+        "vs4kTwoTexBc7Mip0Ratio": 10.22,
+        "vs4kTwoTexBc7MippedRatio": 13.63,
+        "baseline1kBilinear4kDb": 23.48,
+        "baseline1kBicubic4kDb": 23.92,
+        "rgba8Metrics4k": {
+          "albedoPsnr4kDb": 25.62,
+          "deltaVs1kBilinearDb": 2.14,
+          "deltaVs1kBicubicDb": 1.7,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.63,
+          "roughnessMae4k": 0.0122,
+          "fineContrastRatio4k": 0.252,
+          "center512MsSsim": 0.9498,
+          "center512VggLpips": 0.3181
+        },
+        "bc7Metrics4k": {
+          "albedoPsnr4kDb": 25.6,
+          "deltaVs1kBilinearDb": 2.12,
+          "deltaVs1kBicubicDb": 1.68,
+          "beats1kBilinear": true,
+          "beats1kBicubic": true,
+          "normalAng4kDeg": 7.95,
+          "roughnessMae4k": 0.0124,
+          "fineContrastRatio4k": 0.262,
+          "center512MsSsim": 0.9496,
+          "center512VggLpips": 0.319
+        }
+      }
+    }
+  ]
+}

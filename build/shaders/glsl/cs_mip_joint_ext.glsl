@@ -12,7 +12,7 @@ struct BcnExtCfg_0
 };
 
 
-#line 26
+#line 27
 layout(binding = 0)
 layout(std140) uniform block_BcnExtCfg_0
 {
@@ -20,12 +20,12 @@ layout(std140) uniform block_BcnExtCfg_0
     vec4 meta_0;
 }u_bcn_0;
 
-#line 27
+#line 28
 layout(binding = 1)
 uniform texture2D src0_0;
 
 
-#line 28
+#line 29
 layout(binding = 2)
 uniform texture2D src1_0;
 
@@ -35,56 +35,56 @@ layout(binding = 7)
 uniform texture2D srcExt_0;
 
 
-#line 29
+#line 30
 layout(rgba8)
 writeonly
 layout(binding = 3)
 uniform image2D dst0_0;
 
 
-#line 30
+#line 31
 layout(rgba8)
 writeonly
 layout(binding = 4)
 uniform image2D dst1_0;
 
 
-#line 34
+#line 35
 layout(rgba8)
 writeonly
 layout(binding = 8)
 uniform image2D dstExt_0;
 
 
-#line 38
+#line 39
 float pick_ch4_0(vec4 v_0, uint ch_0)
 {
 
-#line 39
+#line 40
     if(ch_0 == 1U)
     {
 
-#line 39
+#line 40
         return v_0.y;
     }
 
-#line 40
+#line 41
     if(ch_0 == 2U)
     {
 
-#line 40
+#line 41
         return v_0.z;
     }
 
-#line 41
+#line 42
     if(ch_0 == 3U)
     {
 
-#line 41
+#line 42
         return v_0.w;
     }
 
-#line 42
+#line 43
     return v_0.x;
 }
 
@@ -204,35 +204,35 @@ vec2 disk_clamp_0(vec2 xy_1)
 }
 
 
-#line 45 0
+#line 46 0
 vec4 set_ch4_0(vec4 v_1, uint ch_1, float val_0)
 {
 
-#line 46
+#line 47
     if(ch_1 == 0U)
     {
 
-#line 46
+#line 47
         return vec4(val_0, v_1.y, v_1.z, v_1.w);
     }
 
-#line 47
+#line 48
     if(ch_1 == 1U)
     {
 
-#line 47
+#line 48
         return vec4(v_1.x, val_0, v_1.z, v_1.w);
     }
 
-#line 48
+#line 49
     if(ch_1 == 2U)
     {
 
-#line 48
+#line 49
         return vec4(v_1.x, v_1.y, val_0, v_1.w);
     }
 
-#line 49
+#line 50
     return vec4(v_1.x, v_1.y, v_1.z, val_0);
 }
 
@@ -312,61 +312,61 @@ vec3 l2s_0(vec3 c_in_0)
 }
 
 
-#line 57 0
+#line 58 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 59
+#line 60
     uint dstH_0 = u_bcn_0.dims_0.y;
 
-#line 59
+#line 60
     bool _S8;
     if((gl_GlobalInvocationID.x) >= (u_bcn_0.dims_0.x))
     {
 
-#line 60
+#line 61
         _S8 = true;
 
-#line 60
+#line 61
     }
     else
     {
 
-#line 60
+#line 61
         _S8 = (gl_GlobalInvocationID.y) >= dstH_0;
 
-#line 60
-    }
-
-#line 60
-    if(_S8)
-    {
-
-#line 60
-        return;
+#line 61
     }
 
 #line 61
+    if(_S8)
+    {
+
+#line 61
+        return;
+    }
+
+#line 62
     ivec2 m_0 = ivec2(int(u_bcn_0.dims_0.z) - 1, int(u_bcn_0.dims_0.w) - 1);
     ivec2 _S9 = ivec2(gl_GlobalInvocationID.xy * 2U);
 
-#line 69
+#line 70
     ivec3 _S10 = ivec3(min(_S9, m_0), 0);
 
-#line 69
+#line 70
     vec4 a00_0 = (texelFetch((src0_0), ((_S10)).xy, ((_S10)).z));
     ivec3 _S11 = ivec3(min(_S9 + ivec2(1, 0), m_0), 0);
 
-#line 70
+#line 71
     vec4 a10_0 = (texelFetch((src0_0), ((_S11)).xy, ((_S11)).z));
     ivec3 _S12 = ivec3(min(_S9 + ivec2(0, 1), m_0), 0);
 
-#line 71
+#line 72
     vec4 a01_0 = (texelFetch((src0_0), ((_S12)).xy, ((_S12)).z));
     ivec3 _S13 = ivec3(min(_S9 + ivec2(1, 1), m_0), 0);
 
-#line 72
+#line 73
     vec4 a11_0 = (texelFetch((src0_0), ((_S13)).xy, ((_S13)).z));
 
     vec4 n00_0 = (texelFetch((src1_0), ((_S10)).xy, ((_S10)).z));
@@ -381,47 +381,47 @@ void main()
 
     int alphaSlot_0 = int(round(u_bcn_0.meta_0.x));
 
-#line 91
+#line 92
     bool _S14 = alphaSlot_0 >= 0;
 
-#line 91
+#line 92
     if(_S14)
     {
 
-#line 91
+#line 92
         _S8 = alphaSlot_0 < 4;
 
-#line 91
+#line 92
     }
     else
     {
 
-#line 91
+#line 92
         _S8 = false;
 
-#line 91
+#line 92
     }
 
-#line 91
+#line 92
     float w00_0;
 
-#line 91
+#line 92
     float w10_0;
 
-#line 91
+#line 92
     float w01_0;
 
-#line 91
+#line 92
     float w11_0;
 
-#line 91
+#line 92
     float alphaBox_0;
 
-#line 91
+#line 92
     if(_S8)
     {
 
-#line 92
+#line 93
         uint as_0 = uint(alphaSlot_0);
         float c00_0 = pick_ch4_0(e00_0, as_0);
         float c10_0 = pick_ch4_0(e10_0, as_0);
@@ -432,72 +432,72 @@ void main()
         if(wSum_0 > 0.00009999999747379)
         {
 
-#line 100
+#line 101
             float invW_0 = 1.0 / wSum_0;
 
             float _S16 = c10_0 * invW_0;
             float _S17 = c01_0 * invW_0;
             float _S18 = c11_0 * invW_0;
 
-#line 104
+#line 105
             w00_0 = c00_0 * invW_0;
 
-#line 104
+#line 105
             w10_0 = _S16;
 
-#line 104
+#line 105
             w01_0 = _S17;
 
-#line 104
+#line 105
             w11_0 = _S18;
 
-#line 99
+#line 100
         }
         else
         {
 
-#line 99
+#line 100
             w00_0 = 0.25;
 
-#line 99
+#line 100
             w10_0 = 0.25;
 
-#line 99
+#line 100
             w01_0 = 0.25;
 
-#line 99
+#line 100
             w11_0 = 0.25;
 
-#line 99
+#line 100
         }
 
-#line 99
+#line 100
         alphaBox_0 = _S15;
 
-#line 91
+#line 92
     }
     else
     {
 
-#line 91
+#line 92
         w00_0 = 0.25;
 
-#line 91
+#line 92
         w10_0 = 0.25;
 
-#line 91
+#line 92
         w01_0 = 0.25;
 
-#line 91
+#line 92
         w11_0 = 0.25;
 
-#line 91
+#line 92
         alphaBox_0 = 1.0;
 
-#line 91
+#line 92
     }
 
-#line 108
+#line 109
     vec3 lin_avg_0 = w00_0 * s2l_0(a00_0.xyz) + w10_0 * s2l_0(a10_0.xyz) + w01_0 * s2l_0(a01_0.xyz) + w11_0 * s2l_0(a11_0.xyz);
     vec3 avg_N_0 = w00_0 * unpack_n_0(n00_0.xy) + w10_0 * unpack_n_0(n10_0.xy) + w01_0 * unpack_n_0(n01_0.xy) + w11_0 * unpack_n_0(n11_0.xy);
     float len_N_0 = clamp(length(avg_N_0), 0.15000000596046448, 1.0);
@@ -516,39 +516,39 @@ void main()
     if(_S14)
     {
 
-#line 123
+#line 124
         _S8 = alphaSlot_0 < 4;
 
-#line 123
+#line 124
     }
     else
     {
 
-#line 123
+#line 124
         _S8 = false;
 
-#line 123
+#line 124
     }
 
-#line 123
+#line 124
     vec4 ext_avg_1;
 
-#line 123
+#line 124
     if(_S8)
     {
 
-#line 123
+#line 124
         ext_avg_1 = set_ch4_0(ext_avg_0, uint(alphaSlot_0), clamp(alphaBox_0, 0.0, 1.0));
 
-#line 123
+#line 124
     }
     else
     {
 
-#line 123
+#line 124
         ext_avg_1 = ext_avg_0;
 
-#line 123
+#line 124
     }
 
 
