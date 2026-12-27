@@ -2,6 +2,19 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.3.0] - 2026-12-27
+
+### Added
+- **Synth-6K v6.3 WebGPU Material Studio (`viewer/index.html`, `viewer/presets-manifest.json`, `viewer/serve.mjs`):**
+  - Zero-dependency browser ESM studio powered by a static `viewer/presets-manifest.json` catalog covering all 6 tiers (`ntc-4k` True-4K `4096²`, `ntc`, `blueprint`, `uw-v6`, `classic`, `ultra`) with no backend API required.
+  - Off-main-thread `.s6k` decoding via `decodeS6kAsync()` (`src/s6k-worker-decode.js`) with live worker decode ms, GPU bake ms, resident VRAM MiB, `.s6k` KiB, and FPS telemetry.
+  - Drag-and-drop loader for custom `.s6k` binaries and source PBR image maps (PNG/JPG/WebP) for direct side-by-side evaluation.
+  - Interactive draggable A|B split comparison slider inside the PBR shader (tier-vs-tier, `BC7`/`ASTC`/`RGBA8` format comparisons, and dropped source-vs-baked `.s6k`).
+  - Live format selection (`auto`, `bc7`, `astc`, `rgba8`) with hardware capability indicators and on-GPU `encodeAstc4x4Blocks()` preview when native ASTC sampling is unavailable.
+  - Interactive stochastic anti-repetition (`applyAntiRepeat`) with UV repeat control, click-to-paint `32×32` dirty-tile surface edits (`applySurfaceEdit`: Wet Puddle, Impact Dent, Moss/Patina, Scorch + Reset Surface), and a live Adaptive Budget Planner drawer powered by `optimiseMaterials()` (`src/s6k-pack-planner.js`) over `evidence/benchmark-vs-codecs.json` and `evidence/benchmark-v62-unseen-10.json`.
+- **Automated GitHub Pages Deployment (`.github/workflows/pages.yml`):**
+  - Stages a lean `_site/` artifact (`index.html` redirect to `./viewer/index.html`, `.nojekyll`, `viewer/`, `src/`, `.s6k` binaries across the 6 showcase tiers, and the 2 planner benchmark JSONs) via official `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` on pushes to `main` and `workflow_dispatch` without affecting PR CI.
+
 ## [6.2.0] - 2026-12-27
 
 ### Added

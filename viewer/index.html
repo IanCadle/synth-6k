@@ -3,96 +3,437 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v6.0 — 3-Tier 12-Channel WebGPU Material Studio</title>
+  <title>Synth-6K v6.3 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
-      --bg: #0b0e14; --panel: #131822; --border: #232c3d;
-      --text: #e6edf6; --muted: #8b9bb4; --accent: #38d9a9; --accent2: #4dabf7;
+      --bg: #090c12;
+      --panel: #111622;
+      --card: #161d2c;
+      --input: #1c2537;
+      --border: #253147;
+      --text: #e7eef8;
+      --muted: #8a9bb5;
+      --accent: #38d9a9;
+      --accent2: #4dabf7;
+      --warn: #ffd43b;
+      --coral: #ff7a7a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
     }
     #sidebar {
-      width: 356px; background: var(--panel); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; overflow-y: auto; padding: 14px; gap: 12px;
+      width: 392px;
+      min-width: 340px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
     }
-    h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand-bar {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    h1 { font-size: 16.5px; font-weight: 700; letter-spacing: 0.4px; }
     h1 span { color: var(--accent); font-weight: 800; }
-    .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+    .cap-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cap-pill {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
+    }
+    .cap-pill.on { border-color: rgba(56,217,169,0.55); color: var(--accent); background: rgba(56,217,169,0.12); }
+    .cap-pill.warn { border-color: rgba(255,212,59,0.5); color: var(--warn); background: rgba(255,212,59,0.1); }
+
+    .preset-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.015);
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      background: #0d121c;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 9px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56,217,169,0.06);
+    }
+    .tab-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
     .card {
-      background: rgba(255,255,255,0.025); border: 1px solid var(--border);
-      border-radius: 10px; padding: 11px; display: flex; flex-direction: column; gap: 9px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .card h2 {
-      font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--accent2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     select, button {
-      background: #1c2333; color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 6px 8px; font-size: 12px; cursor: pointer;
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
     }
     select:focus, button:hover { border-color: var(--accent); outline: none; }
+    button.primary {
+      background: rgba(56,217,169,0.16);
+      border-color: rgba(56,217,169,0.6);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    button.danger {
+      background: rgba(255,122,122,0.12);
+      border-color: rgba(255,122,122,0.45);
+      color: var(--coral);
+    }
     .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .btn-row button.active { background: rgba(56, 217, 169, 0.18); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    .btn-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .btn-row-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .btn-row button.active, .btn-row-4 button.active, .btn-row-2 button.active {
+      background: rgba(56, 217, 169, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
     input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
-    .val { color: var(--text); font-family: ui-monospace, monospace; font-size: 11px; }
+    .val { color: var(--text); font-family: var(--mono); font-size: 11px; }
+
     .metrics {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
-      font-family: ui-monospace, monospace; font-size: 11px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      font-family: var(--mono);
     }
-    .metric { background: #0e121a; border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; }
-    .metric .k { color: var(--muted); font-size: 10px; }
-    .metric .v { color: var(--accent); font-size: 13px; font-weight: 700; margin-top: 2px; }
-    .pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .metric {
+      background: #0c1018;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 6px;
+    }
+    .metric .k { color: var(--muted); font-size: 9px; white-space: nowrap; }
+    .metric .v { color: var(--accent); font-size: 11.5px; font-weight: 700; margin-top: 2px; white-space: nowrap; }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 4px; }
     .pill {
-      font-family: ui-monospace, monospace; font-size: 10px; padding: 2px 6px; border-radius: 99px;
-      background: rgba(56, 217, 169, 0.14); border: 1px solid rgba(56, 217, 169, 0.45); color: var(--accent);
+      font-family: var(--mono);
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 99px;
+      background: rgba(56, 217, 169, 0.14);
+      border: 1px solid rgba(56, 217, 169, 0.45);
+      color: var(--accent);
     }
-    .pill.off { background: rgba(255,255,255,0.03); border-color: var(--border); color: #56647a; }
-    #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; }
-    canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    .pill.off { background: rgba(255,255,255,0.02); border-color: var(--border); color: #55637a; }
+
+    .dropzone {
+      border: 1.5px dashed #344563;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(77,171,247,0.04);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56,217,169,0.1);
+      color: var(--text);
+    }
+    .dropzone strong { color: var(--accent2); }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text);
+      gap: 8px;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .telemetry-line {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      background: #0c1018;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      line-height: 1.4;
+    }
+    .telemetry-line strong { color: var(--accent); }
+
+    /* Budget planner chips */
+    .planner-kpis {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-family: var(--mono);
+    }
+    .planner-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .planner-chip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d121c;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+    .planner-chip:hover { border-color: var(--accent); background: #141d2e; }
+    .planner-chip.readonly { cursor: default; opacity: 0.85; }
+    .planner-chip.readonly:hover { border-color: var(--border); background: #0d121c; }
+    .tier-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .tier-tag.ntc { background: rgba(56,217,169,0.18); color: var(--accent); border: 1px solid rgba(56,217,169,0.45); }
+    .tier-tag.bp { background: rgba(77,171,247,0.16); color: var(--accent2); border: 1px solid rgba(77,171,247,0.45); }
+
+    /* Stage & Split Comparison Overlay */
+    #stage {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    #stage.dragover::after {
+      content: "Drop .s6k preset or source PBR image(s) (PNG / JPG / WebP)";
+      position: absolute;
+      inset: 16px;
+      border: 2px dashed var(--accent);
+      border-radius: 14px;
+      background: rgba(9,12,18,0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--accent);
+      z-index: 30;
+      pointer-events: none;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
     canvas:active { cursor: grabbing; }
+    canvas.paint-cursor { cursor: crosshair; }
     #status {
-      position: absolute; top: 14px; left: 16px; background: rgba(11, 14, 20, 0.86);
-      border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
-      font-size: 12px; font-family: ui-monospace, monospace; color: var(--accent);
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      max-width: calc(100% - 28px);
+      width: fit-content;
+      background: rgba(11, 14, 20, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: var(--accent);
       backdrop-filter: blur(8px);
+      z-index: 15;
+      pointer-events: none;
     }
+    #status.warn { color: var(--warn); border-color: rgba(255,212,59,0.45); }
+    #status.err { color: var(--coral); border-color: rgba(255,122,122,0.55); }
     #hint {
-      position: absolute; bottom: 14px; left: 16px; font-size: 11px; color: var(--muted);
-      background: rgba(11, 14, 20, 0.78); padding: 6px 10px; border-radius: 6px;
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(11, 14, 20, 0.8);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    /* Split Divider Handle + A/B Badges */
+    #splitOverlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 20;
+    }
+    #splitOverlay.active { display: block; }
+    #splitLine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: rgba(255,255,255,0.85);
+      box-shadow: 0 0 12px rgba(0,0,0,0.85);
+      transform: translateX(-1px);
+    }
+    #splitHandle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #111622;
+      border: 2px solid var(--accent);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      cursor: ew-resize;
+      pointer-events: auto;
+      user-select: none;
+      touch-action: none;
+    }
+    .split-badge {
+      position: absolute;
+      top: 54px;
+      background: rgba(11, 14, 20, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.35;
+      backdrop-filter: blur(8px);
+      max-width: 44%;
+    }
+    #badgeA { left: 14px; border-left: 3px solid var(--accent); }
+    #badgeB { right: 14px; border-right: 3px solid var(--coral); text-align: right; }
+    .split-badge .title { font-weight: 700; color: var(--text); }
+    .split-badge .meta { color: var(--muted); font-size: 10px; }
+
+    @media (max-width: 900px) {
+      body { flex-direction: column; overflow-y: auto; height: auto; }
+      #sidebar { width: 100%; min-width: 0; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      #stage { height: 62vh; min-height: 360px; }
     }
   </style>
 </head>
 <body>
   <aside id="sidebar">
-    <div>
-      <h1>SYNTH-6K <span>v6.0</span></h1>
-      <div class="sub">Unified 3-Tier 12-Ch Neural PBR Studio (Classic 5 KiB · Blueprint 126 KiB · NTC 523 KiB)</div>
+    <div class="brand-bar">
+      <div class="brand-top">
+        <h1>SYNTH-6K <span>v6.3</span></h1>
+        <div class="cap-pills" id="capPills">
+          <span class="cap-pill" id="capGpu">WebGPU</span>
+          <span class="cap-pill" id="capBc7">BC7</span>
+          <span class="cap-pill" id="capAstc">ASTC</span>
+          <span class="cap-pill" id="capWorker">Worker</span>
+        </div>
+      </div>
+      <div class="sub">Zero-Install WebGPU Neural PBR Studio &bull; True-4K &bull; Split A|B &bull; Anti-Repeat &bull; 32&sup2; Spot Edits &bull; Budget Planner</div>
     </div>
 
-    <div class="card">
-      <h2>Tier &amp; Material Preset</h2>
-      <label>
-        Compression Tier
-        <select id="tierSelect">
-          <option value="ntc" selected>Tier 3 — NTC (&le; 1.5 MiB, 1:1 Hero PBR)</option>
-          <option value="blueprint">Tier 2 — Blueprint (&le; 160 KiB, Hybrid + NCA)</option>
-          <option value="uw-v6">Ultra Water v6.0 Showcase Pack (18 Mats)</option>
-          <option value="classic">Tier 1 — Classic (&le; 6 KiB, Infinite NCA)</option>
-          <option value="ultra">Tier 1 — Ultra (&le; 16 KiB, Infinite H=128)</option>
-        </select>
-      </label>
-      <label>
-        Material Preset
-        <select id="matSelect"></select>
-      </label>
+    <div class="preset-header">
+      <div class="row">
+        <label style="flex:1">Tier
+          <select id="tierSelect"></select>
+        </label>
+        <label style="flex:1.15">Material Preset
+          <select id="matSelect"></select>
+        </label>
+      </div>
       <div class="row">
         <label style="flex:1">Bake Size
           <select id="sizeSelect">
+            <option value="512">512&sup2;</option>
             <option value="1024" selected>1024&sup2;</option>
             <option value="2048">2048&sup2; (2K)</option>
             <option value="4096">4096&sup2; (4K Mode-Q)</option>
@@ -100,119 +441,292 @@
         </label>
         <label style="flex:1">GPU Format
           <select id="fmtSelect">
+            <option value="auto" selected>Auto (BC7 &rarr; ASTC &rarr; RGBA8)</option>
             <option value="bc7">BC7 (4&times; VRAM cut)</option>
-            <option value="rgba8">RGBA8</option>
+            <option value="astc">ASTC 4&times;4 (Khronos C.2)</option>
+            <option value="rgba8">RGBA8 (Uncompressed)</option>
           </select>
         </label>
       </div>
-      <div class="row" id="seedRow" style="display:none">
-        <span style="font-size:12px;color:var(--muted)">Tier 2 <code>detailSeed</code>: <strong id="vSeed" style="color:var(--text)">101</strong></span>
-        <button id="btnSeed" type="button">New Micro-Seed</button>
-      </div>
-      <div class="btn-row" id="geoBtns">
-        <button data-geo="1" class="active">Flat Wall</button>
-        <button data-geo="0">3D Sphere</button>
-        <button data-geo="2">Cylinder</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Live Physical Optics (0.00 ms Rebake)</h2>
-      <label>
-        <div class="row"><span>Zoom / UV Scale</span><span class="val" id="vUv">1.00&times;</span></div>
-        <input type="range" id="sUv" min="0.25" max="4.0" step="0.05" value="1.0" />
-      </label>
-      <label>
-        <div class="row"><span>Rain &amp; Puddles (Lekner-Dorf)</span><span class="val" id="vWet">0.00</span></div>
-        <input type="range" id="sWet" min="0" max="1" step="0.01" value="0" />
-      </label>
-      <label>
-        <div class="row"><span>Moss / Patina (Kubelka-Munk)</span><span class="val" id="vPat">0.00</span></div>
-        <input type="range" id="sPat" min="0" max="1" step="0.01" value="0" />
-      </label>
-      <label>
-        <div class="row"><span>Edge Wear (Convexity)</span><span class="val" id="vWear">0.00</span></div>
-        <input type="range" id="sWear" min="0" max="1" step="0.01" value="0" />
-      </label>
-      <label>
-        <div class="row"><span>Roughness Bias</span><span class="val" id="vRgh">0.00</span></div>
-        <input type="range" id="sRgh" min="-0.45" max="0.45" step="0.01" value="0" />
-      </label>
-    </div>
-
-    <div class="card">
-      <h2>Lighting &amp; 12-Channel Inspector</h2>
-      <label>
-        <div class="row"><span>Sun Azimuth</span><span class="val" id="vAz">35&deg;</span></div>
-        <input type="range" id="sAz" min="0" max="360" step="1" value="35" />
-      </label>
-      <label>
-        <div class="row"><span>Sun Elevation</span><span class="val" id="vEl">48&deg;</span></div>
-        <input type="range" id="sEl" min="5" max="88" step="1" value="48" />
-      </label>
-      <label>
-        Inspect Channel
-        <select id="viewSelect">
-          <option value="0">12-Ch PBR Relit (GGX + Emissive + Aniso)</option>
-          <option value="1">BaseColor Albedo (sRGB)</option>
-          <option value="2">Normal XYZ (Tangent Space)</option>
-          <option value="3">Roughness (ORM.G)</option>
-          <option value="4">Horizon AO (ORM.R)</option>
-          <option value="5">Metallic (ORM.B)</option>
-          <option value="6">Height</option>
-          <option value="7">HDR Emissive</option>
-          <option value="8">Cutout Alpha (Casta&ntilde;o Mips)</option>
-          <option value="9">Anisotropy (cos&theta;, sin&theta;, s)</option>
-        </select>
-      </label>
-    </div>
-
-    <div class="card">
-      <h2>GPU Load Telemetry (0.00 ms / Frame Runtime)</h2>
       <div class="metrics">
-        <div class="metric"><div class="k">.s6k File Size</div><div class="v" id="mBytes">--</div></div>
-        <div class="metric"><div class="k">vs 4K Scan</div><div class="v" id="mRatio">--</div></div>
-        <div class="metric"><div class="k">JS Dec + GPU Bake</div><div class="v" id="mMs">--</div></div>
-        <div class="metric"><div class="k">Resident VRAM</div><div class="v" id="mVram">--</div></div>
+        <div class="metric"><div class="k">.s6k Size</div><div class="v" id="mBytes">--</div></div>
+        <div class="metric"><div class="k">Dec + Bake</div><div class="v" id="mMs">--</div></div>
+        <div class="metric"><div class="k">VRAM</div><div class="v" id="mVram">--</div></div>
+        <div class="metric"><div class="k">Live FPS</div><div class="v" id="mFps">--</div></div>
       </div>
       <div class="pills" id="chanPills"></div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="inspect" role="tab">Inspect &amp; A|B</button>
+      <button class="tab-btn" data-tab="surface" role="tab">Surface Lab</button>
+      <button class="tab-btn" data-tab="planner" role="tab">Budget Planner</button>
+    </nav>
+
+    <div class="tab-body">
+      <!-- TAB 1: INSPECT & SPLIT COMPARE -->
+      <section class="tab-pane active" id="tab-inspect">
+        <div class="card">
+          <h2>Split Comparison (A | B)</h2>
+          <label>Comparison Mode
+            <select id="splitModeSelect">
+              <option value="off" selected>Single View (Off)</option>
+              <option value="tier">Compare Tier A vs Tier B</option>
+              <option value="format">Compare Format (A vs B)</option>
+              <option value="source">Dropped Source PBR vs Baked .s6k</option>
+            </select>
+          </label>
+          <div id="splitTierRow" style="display:none">
+            <label>Side B Tier (same material)
+              <select id="splitTierBSelect"></select>
+            </label>
+          </div>
+          <div id="splitFmtRow" style="display:none">
+            <label>Side B Format
+              <select id="splitFmtBSelect">
+                <option value="rgba8" selected>RGBA8 (Uncompressed)</option>
+                <option value="bc7">BC7</option>
+                <option value="astc">ASTC 4&times;4</option>
+              </select>
+            </label>
+          </div>
+          <div id="splitSourceInfo" class="telemetry-line" style="display:none">
+            Drop source PNG/JPG/WebP image(s) below to compare directly against Side A.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Drag-and-Drop .s6k or Source PBR Maps</h2>
+          <div class="dropzone" id="dropzone">
+            <strong>Drop .s6k binary</strong> to decode &amp; bake live, or drop <strong>PNG / JPG / WebP</strong> source PBR maps to compare via A|B split (click to browse)
+          </div>
+          <input type="file" id="fileInput" multiple accept=".s6k,image/png,image/jpeg,image/webp" style="display:none" />
+          <div class="row" id="dropStatusRow" style="display:none">
+            <span class="val" id="dropStatusText" style="color:var(--accent2)"></span>
+            <button id="btnClearDrop" type="button" class="danger">Clear Source</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Geometry &amp; 12-Channel Inspector</h2>
+          <div class="btn-row" id="geoBtns">
+            <button data-geo="1" class="active" type="button">Flat Wall</button>
+            <button data-geo="0" type="button">3D Sphere</button>
+            <button data-geo="2" type="button">Cylinder</button>
+          </div>
+          <label>Inspect Channel
+            <select id="viewSelect">
+              <option value="0">12-Ch PBR Relit (GGX + Emissive + Aniso)</option>
+              <option value="1">BaseColor Albedo (sRGB)</option>
+              <option value="2">Normal XYZ (Tangent Space)</option>
+              <option value="3">Roughness</option>
+              <option value="4">Horizon AO</option>
+              <option value="5">Metallic</option>
+              <option value="6">Height</option>
+              <option value="7">HDR Emissive</option>
+              <option value="8">Cutout Alpha (Casta&ntilde;o Mips)</option>
+              <option value="9">Anisotropy (cos&theta;, sin&theta;, s)</option>
+            </select>
+          </label>
+          <label>
+            <div class="row"><span>Zoom / UV Scale</span><span class="val" id="vUv">1.00&times;</span></div>
+            <input type="range" id="sUv" min="0.25" max="4.0" step="0.05" value="1.0" />
+          </label>
+          <div class="row">
+            <label style="flex:1">
+              <div class="row"><span>Sun Azimuth</span><span class="val" id="vAz">35&deg;</span></div>
+              <input type="range" id="sAz" min="0" max="360" step="1" value="35" />
+            </label>
+            <label style="flex:1">
+              <div class="row"><span>Elevation</span><span class="val" id="vEl">48&deg;</span></div>
+              <input type="range" id="sEl" min="5" max="88" step="1" value="48" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Live Physical Weathering (0.00 ms Rebake)</h2>
+          <label>
+            <div class="row"><span>Rain &amp; Puddles (Lekner-Dorf)</span><span class="val" id="vWet">0.00</span></div>
+            <input type="range" id="sWet" min="0" max="1" step="0.01" value="0" />
+          </label>
+          <label>
+            <div class="row"><span>Moss / Patina (Kubelka-Munk)</span><span class="val" id="vPat">0.00</span></div>
+            <input type="range" id="sPat" min="0" max="1" step="0.01" value="0" />
+          </label>
+          <label>
+            <div class="row"><span>Edge Wear (Convexity)</span><span class="val" id="vWear">0.00</span></div>
+            <input type="range" id="sWear" min="0" max="1" step="0.01" value="0" />
+          </label>
+          <label>
+            <div class="row"><span>Roughness Bias</span><span class="val" id="vRgh">0.00</span></div>
+            <input type="range" id="sRgh" min="-0.45" max="0.45" step="0.01" value="0" />
+          </label>
+        </div>
+      </section>
+
+      <!-- TAB 2: SURFACE LAB (ANTI-REPEAT & CLICK-TO-PAINT SPOT EDITS) -->
+      <section class="tab-pane" id="tab-surface">
+        <div class="card">
+          <h2>Stochastic Anti-Repetition (applyAntiRepeat)</h2>
+          <label class="toggle-row">
+            <span>Enable Hex/Tri Anti-Repetition</span>
+            <input type="checkbox" id="chkAntiRepeat" />
+          </label>
+          <label>
+            <div class="row"><span>UV Tile Repeat</span><span class="val" id="vArRepeat">4.0&times;</span></div>
+            <input type="range" id="sArRepeat" min="1" max="6" step="0.5" value="4" />
+          </label>
+          <div class="row">
+            <span style="font-size:11.5px;color:var(--muted)">Seed: <strong id="vSeed" style="color:var(--text)">101</strong></span>
+            <button id="btnSeed" type="button">Randomize Seed</button>
+          </div>
+          <div class="telemetry-line" id="arTelemetry">
+            Breaks up periodic wall/terrain tiling on GPU via height-modulated hex/tri stochastic blending.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Click-to-Paint 32&times;32 Surface Edits</h2>
+          <label class="toggle-row">
+            <span>Enable Paint Mode (Flat Wall)</span>
+            <input type="checkbox" id="chkPaintMode" />
+          </label>
+          <div class="btn-row-2" id="brushBtns">
+            <button data-brush="puddle" class="active" type="button">Wet Puddle</button>
+            <button data-brush="dent" type="button">Impact Dent</button>
+            <button data-brush="moss" type="button">Moss / Patina</button>
+            <button data-brush="scorch" type="button">Scorch Mark</button>
+          </div>
+          <label>
+            <div class="row"><span>Brush Radius</span><span class="val" id="vBrushR">0.06</span></div>
+            <input type="range" id="sBrushR" min="0.02" max="0.18" step="0.005" value="0.06" />
+          </label>
+          <div class="row">
+            <button id="btnResetSurface" type="button" class="danger" style="flex:1">Reset Surface</button>
+          </div>
+          <div class="telemetry-line" id="paintTelemetry">
+            Enable Paint Mode, then click or drag on the Flat Wall to stamp localized <strong>32&times;32</strong> tiles directly into resident BC7/RGBA8 GPU textures.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: LIVE ADAPTIVE BUDGET PLANNER -->
+      <section class="tab-pane" id="tab-planner">
+        <div class="card">
+          <h2>Adaptive Budget Planner (optimiseMaterials)</h2>
+          <label>Benchmark Dataset
+            <select id="plannerDatasetSelect">
+              <option value="v60" selected>v6.0 11-Material Benchmark (clickable)</option>
+              <option value="v62">v6.2 Unseen 10-Material 4K Holdout</option>
+            </select>
+          </label>
+          <label>
+            <div class="row">
+              <span>Scene Download Budget</span>
+              <span class="val" id="vPlanBudget">5.35 MiB</span>
+            </div>
+            <input type="range" id="sPlanBudget" min="1.27" max="8.20" step="0.01" value="5.35" />
+          </label>
+          <div class="btn-row-4" id="prioBtns">
+            <button data-prio="balanced" class="active" type="button">Balanced</button>
+            <button data-prio="colour" type="button">Colour</button>
+            <button data-prio="normals" type="button">Normals</button>
+            <button data-prio="size" type="button">Size</button>
+          </div>
+          <div class="row">
+            <button id="btnMatchEtc1s" type="button" class="primary" style="flex:1">Match KTX2 ETC1S q=160 Budget</button>
+          </div>
+          <div class="planner-kpis">
+            <div class="metric"><div class="k">Planned / Budget</div><div class="v" id="pTotal">--</div></div>
+            <div class="metric"><div class="k">Saved vs All-NTC</div><div class="v" id="pSaved">--</div></div>
+            <div class="metric"><div class="k">Mean PSNR (vs ETC1S)</div><div class="v" id="pPsnr">--</div></div>
+            <div class="metric"><div class="k">Mean Normal&deg; (vs ETC1S)</div><div class="v" id="pNrm">--</div></div>
+          </div>
+          <div class="telemetry-line" id="plannerNote">Loading benchmark JSON...</div>
+        </div>
+
+        <div class="card">
+          <h2>Material Tier Assignments <span id="pTierSplit" style="color:var(--accent);font-family:var(--mono)"></span></h2>
+          <div class="planner-list" id="plannerList"></div>
+        </div>
+      </section>
     </div>
   </aside>
 
   <main id="stage">
     <canvas id="gpuCanvas"></canvas>
-    <div id="status">Initializing WebGPU...</div>
-    <div id="hint">Drag to pan/orbit &bull; Scroll wheel to zoom in/out &bull; Baked once to hardware BC7 (0.00 ms/frame runtime overhead)</div>
+    <div id="status">Initializing WebGPU Studio v6.3...</div>
+    <div id="splitOverlay">
+      <div id="splitLine"></div>
+      <div id="splitHandle" title="Drag to compare A | B">&#8596;</div>
+      <div class="split-badge" id="badgeA">
+        <div class="title" id="badgeATitle">A</div>
+        <div class="meta" id="badgeAMeta"></div>
+      </div>
+      <div class="split-badge" id="badgeB">
+        <div class="title" id="badgeBTitle">B</div>
+        <div class="meta" id="badgeBMeta"></div>
+      </div>
+    </div>
+    <div id="hint">Drag to pan/orbit &bull; Scroll to zoom &bull; Drop .s6k or PNG/JPG PBR maps anywhere &bull; Baked once to GPU (0.00 ms/frame)</div>
   </main>
 
   <script type="module">
     import { createGelatinSynth6k } from '../src/gelatin-synth6k.js';
     import { decodeS6k } from '../src/s6k-codec.js';
+    import { decodeS6kAsync, terminateDefaultDecodePool } from '../src/s6k-worker-decode.js';
+    import {
+      candidatesFromBenchmarkJson,
+      estimateBudgetBounds,
+      optimiseMaterials,
+    } from '../src/s6k-pack-planner.js';
 
     const statusEl = document.getElementById('status');
+    const stageEl = document.getElementById('stage');
     const canvas = document.getElementById('gpuCanvas');
+    const splitOverlay = document.getElementById('splitOverlay');
+    const splitLine = document.getElementById('splitLine');
+    const splitHandle = document.getElementById('splitHandle');
 
-    const V6_BENCH_SLUGS = [
-      'danger_sign', 'ornate_mosaic', 'tartan_plaid', 'molten_lava', 'chainlink_fence',
-      'brushed_steel', 'red_brick', 'veined_marble', 'metal_plate', 'pebbles', 'palm_bark',
-    ];
+    function setStatus(msg, level = 'ok') {
+      statusEl.textContent = msg;
+      statusEl.className = level === 'warn' ? 'warn' : (level === 'err' ? 'err' : '');
+    }
 
+    function fmtBytes(b) {
+      if (!Number.isFinite(b) || b <= 0) return '--';
+      if (b >= 1048576) return `${(b / 1048576).toFixed(2)} MiB`;
+      return `${(b / 1024).toFixed(1)} KiB`;
+    }
+
+    // Unified A | B Split WebGPU PBR Fragment Shader (12 sampled textures <= 16 WebGPU min limit,
+    // 100% uniform control flow around every textureSample call, supports BOTH glTF 6-tex AND packed 2-tex!).
     const RENDER_WGSL = /* wgsl */ `
 struct FrameU {
   viewPos: vec4f,
   lightDir: vec4f,
   live: vec4f,      // wet, patina, wear, roughBias
   opts: vec4f,      // uvScale, viewMode, geoMode, aspect
-  rot: vec4f,       // yaw/panX, pitch/panY, emissiveIntensity, flags (bit0=hasOpa, bit1=hasEmi, bit2=hasAniso, bit3=borderClamp)
+  rot: vec4f,       // yaw/panX, pitch/panY, splitX, splitActive
+  metaA: vec4f,     // emIntensityA, flagsA (bit0=opa,bit1=emi,bit2=aniso,bit3=clamp,bit4=packed2Tex), 0, 0
+  metaB: vec4f,     // emIntensityB, flagsB (bit0=opa,bit1=emi,bit2=aniso,bit3=clamp,bit4=packed2Tex), 0, 0
 };
-@group(0) @binding(0) var<uniform> u: FrameU;
-@group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var texBase: texture_2d<f32>;
-@group(0) @binding(3) var texNorm: texture_2d<f32>;
-@group(0) @binding(4) var texOrm: texture_2d<f32>;
-@group(0) @binding(5) var texHeight: texture_2d<f32>;
-@group(0) @binding(6) var texEmissive: texture_2d<f32>;
-@group(0) @binding(7) var texAniso: texture_2d<f32>;
+@group(0) @binding(0)  var<uniform> u: FrameU;
+@group(0) @binding(1)  var sampA: sampler;
+@group(0) @binding(2)  var texA0: texture_2d<f32>;
+@group(0) @binding(3)  var texA1: texture_2d<f32>;
+@group(0) @binding(4)  var texA2: texture_2d<f32>;
+@group(0) @binding(5)  var texA3: texture_2d<f32>;
+@group(0) @binding(6)  var texA4: texture_2d<f32>;
+@group(0) @binding(7)  var texA5: texture_2d<f32>;
+@group(0) @binding(8)  var sampB: sampler;
+@group(0) @binding(9)  var texB0: texture_2d<f32>;
+@group(0) @binding(10) var texB1: texture_2d<f32>;
+@group(0) @binding(11) var texB2: texture_2d<f32>;
+@group(0) @binding(12) var texB3: texture_2d<f32>;
+@group(0) @binding(13) var texB4: texture_2d<f32>;
+@group(0) @binding(14) var texB5: texture_2d<f32>;
 
 struct VSOut {
   @builtin(position) pos: vec4f,
@@ -250,17 +764,131 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
   return clamp(mix(rho, sat, W), vec3f(0.0), vec3f(1.0));
 }
 
+fn shade_pbr(
+  s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, s4: vec4f, s5: vec4f,
+  slotMeta: vec4f, N: vec3f, T: vec3f, B: vec3f, V: vec3f, geo: i32, mode: i32, fragPos: vec2f
+) -> vec4f {
+  let fbits = u32(round(slotMeta.y));
+  let hasOpa   = (fbits & 1u) != 0u;
+  let hasEmi   = (fbits & 2u) != 0u;
+  let hasAniso = (fbits & 4u) != 0u;
+  let packed2  = (fbits & 16u) != 0u;
+
+  var baseRgb = s0.rgb;
+  var alpha   = select(s0.a, 1.0, packed2);
+  var ao      = select(clamp(s2.r, 0.0, 1.0), clamp(s1.b, 0.0, 1.0), packed2);
+  var rgh     = select(clamp(s2.g, 0.045, 0.98), clamp(s0.a, 0.045, 0.98), packed2);
+  var metal   = select(clamp(s2.b, 0.0, 1.0), 0.0, packed2);
+  var h       = select(clamp(s3.r, 0.0, 1.0), clamp(s1.a, 0.0, 1.0), packed2);
+
+  var n_ts: vec3f;
+  if (packed2) {
+    let nxy = s1.rg * 2.0 - 1.0;
+    let nz = sqrt(max(1.0 - dot(nxy, nxy), 0.01));
+    n_ts = normalize(vec3f(nxy, nz));
+  } else {
+    n_ts = normalize(s1.rgb * 2.0 - 1.0);
+  }
+
+  if (hasOpa && mode == 0 && alpha < 0.5) {
+    let chk = f32((i32(floor(fragPos.x / 18.0)) + i32(floor(fragPos.y / 18.0))) & 1);
+    let cbg = mix(vec3f(0.06, 0.07, 0.095), vec3f(0.11, 0.13, 0.17), chk);
+    return vec4f(lin_to_srgb(cbg), 1.0);
+  }
+
+  var alb = srgb_to_lin(baseRgb);
+  let wet = u.live.x; let pat = u.live.y; let wear = u.live.z;
+  if (wear > 1e-4) {
+    let wm = wear * smoothstep(0.55, 0.90, h) * smoothstep(0.60, 0.92, ao);
+    alb = clamp(alb * (1.0 + 0.25 * wm), vec3f(0.0), vec3f(1.0));
+    rgh = clamp(rgh - 0.24 * wm, 0.045, 0.98);
+  }
+  if (pat > 1e-4) {
+    let upDot = select(max(N.y, 0.0), 0.85, geo == 1);
+    let crev = smoothstep(0.56, 0.16, h) * 0.65 + smoothstep(0.86, 0.30, ao) * 0.85;
+    let concav = smoothstep(0.22, 0.85, crev * (0.50 + 0.50 * upDot));
+    let dCoat = pat * 1.65 * concav;
+    alb = km_coat(alb, vec3f(0.65, 0.32, 0.78), vec3f(0.12, 0.28, 0.08), dCoat);
+    rgh = clamp(mix(rgh, 0.88, clamp(dCoat * 0.75, 0.0, 0.85)), 0.045, 0.98);
+  }
+  if (wet > 1e-4) {
+    let wp = clamp(wet * (1.35 - 0.50 * h), 0.0, 1.0);
+    alb = mix(alb, lekner_wet(alb, wp), smoothstep(0.0, 0.35, wp));
+    let pud = smoothstep(h - 0.04, h + 0.04, 0.85 * wet * wet);
+    let flatAmt = max(smoothstep(0.18, 0.92, wp) * 0.55, pud);
+    rgh = clamp(mix(rgh, 0.028, flatAmt), 0.025, 0.98);
+    let nf = mix(n_ts.xy, vec2f(0.0), flatAmt);
+    n_ts = normalize(vec3f(nf, sqrt(max(1.0 - dot(nf, nf), 0.0025))));
+    ao = mix(ao, 1.0 - (1.0 - ao) * 0.65, flatAmt);
+  }
+  rgh = clamp(rgh + u.live.w, 0.025, 0.98);
+
+  if (mode == 1) { return vec4f(lin_to_srgb(alb), 1.0); }
+  if (mode == 2) { return vec4f(n_ts * 0.5 + 0.5, 1.0); }
+  if (mode == 3) { return vec4f(vec3f(rgh), 1.0); }
+  if (mode == 4) { return vec4f(vec3f(ao), 1.0); }
+  if (mode == 5) { return vec4f(vec3f(metal), 1.0); }
+  if (mode == 6) { return vec4f(vec3f(h), 1.0); }
+  if (mode == 7) { return vec4f(s4.rgb, 1.0); }
+  if (mode == 8) { return vec4f(vec3f(alpha), 1.0); }
+  if (mode == 9) { return vec4f(s5.rgb, 1.0); }
+
+  let Nw = normalize(T * n_ts.x + B * n_ts.y + N * n_ts.z);
+  let L = normalize(u.lightDir.xyz);
+  let H = normalize(L + V);
+  let ndl = max(dot(Nw, L), 0.0);
+  let ndv = max(dot(Nw, V), 1e-3);
+  let ndh = max(dot(Nw, H), 0.0);
+  let vdh = max(dot(V, H), 1e-3);
+  let F0 = mix(vec3f(0.04), alb, metal);
+  let a = rgh * rgh;
+
+  var D = 0.0;
+  if (hasAniso && !packed2) {
+    let dir2 = normalize(s5.rg * 2.0 - 1.0);
+    let s = clamp(s5.b, 0.0, 0.95);
+    let Tw = normalize(T * dir2.x + B * dir2.y);
+    let Bw = normalize(cross(Nw, Tw));
+    let at = max(a * (1.0 + s), 0.02);
+    let ab = max(a * (1.0 - s), 0.02);
+    let toh = dot(Tw, H);
+    let boh = dot(Bw, H);
+    let d_a = (toh * toh) / (at * at) + (boh * boh) / (ab * ab) + ndh * ndh;
+    D = 1.0 / max(3.14159265 * at * ab * d_a * d_a, 1e-5);
+  } else {
+    let a2 = a * a;
+    let den = ndh * ndh * (a2 - 1.0) + 1.0;
+    D = a2 / max(3.14159265 * den * den, 1e-5);
+  }
+
+  let k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
+  let G = (ndl / (ndl * (1.0 - k) + k + 1e-4)) * (ndv / (ndv * (1.0 - k) + k + 1e-4));
+  let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+  let spec = min((D * G * F) / max(4.0 * ndl * ndv, 1e-3), vec3f(5.0));
+  let kD = (1.0 - F) * (1.0 - metal);
+
+  let sky = mix(vec3f(0.15, 0.17, 0.22), vec3f(0.36, 0.44, 0.58), Nw.y * 0.5 + 0.5);
+  let refDir = reflect(-V, Nw);
+  let envSpec = mix(vec3f(0.10, 0.12, 0.16), vec3f(0.58, 0.68, 0.86), clamp(refDir.y * 0.5 + 0.5, 0.0, 1.0)) * F * (1.0 - rgh * 0.72);
+  var col = (kD * alb / 3.14159265 + spec) * ndl * 2.9 + alb * sky * (0.48 * ao) + envSpec * (0.45 * ao);
+  if (hasEmi && !packed2) {
+    col += srgb_to_lin(s4.rgb) * max(slotMeta.x, 1.0);
+  }
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  return vec4f(lin_to_srgb(col), 1.0);
+}
+
 @fragment fn fs_main(in: VSOut) -> @location(0) vec4f {
   let aspect = u.opts.w;
   let ndc = vec2f((in.uv.x * 2.0 - 1.0) * aspect, (in.uv.y * 2.0 - 1.0));
   let geo = i32(round(u.opts.z));
   let yaw = u.rot.x;
   let pitch = u.rot.y;
-  let fbits = u32(round(u.rot.w));
-  let hasOpa = (fbits & 1u) != 0u;
-  let hasEmi = (fbits & 2u) != 0u;
-  let hasAniso = (fbits & 4u) != 0u;
-  let isClamp = (fbits & 8u) != 0u;
+  let splitX = u.rot.z;
+  let splitOn = u.rot.w > 0.5;
+  let useB = splitOn && (in.uv.x >= splitX);
+  let fbitsActive = u32(round(select(u.metaA.y, u.metaB.y, useB)));
+  let isClamp = (fbitsActive & 8u) != 0u;
 
   var uv = vec2f(0.0);
   var N = vec3f(0.0, 0.0, 1.0);
@@ -324,181 +952,166 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
     }
   }
 
-  // Always sample unconditionally (uniform control flow for textureSample)
-  let baseS = textureSample(texBase, samp, uv);
-  let normS = textureSample(texNorm, samp, uv);
-  let ormS  = textureSample(texOrm, samp, uv);
-  let hS    = textureSample(texHeight, samp, uv);
-  let emS   = textureSample(texEmissive, samp, uv);
-  let anS   = textureSample(texAniso, samp, uv);
+  // Unconditional sampling for 100% uniform WGSL control flow
+  let a0 = textureSample(texA0, sampA, uv);
+  let a1 = textureSample(texA1, sampA, uv);
+  let a2 = textureSample(texA2, sampA, uv);
+  let a3 = textureSample(texA3, sampA, uv);
+  let a4 = textureSample(texA4, sampA, uv);
+  let a5 = textureSample(texA5, sampA, uv);
 
-  let bg = mix(vec3f(0.035, 0.045, 0.065), vec3f(0.075, 0.095, 0.13), in.uv.y);
+  let b0 = textureSample(texB0, sampB, uv);
+  let b1 = textureSample(texB1, sampB, uv);
+  let b2 = textureSample(texB2, sampB, uv);
+  let b3 = textureSample(texB3, sampB, uv);
+  let b4 = textureSample(texB4, sampB, uv);
+  let b5 = textureSample(texB5, sampB, uv);
+
+  let bg = mix(vec3f(0.032, 0.042, 0.062), vec3f(0.070, 0.090, 0.125), in.uv.y);
   if (!hit) { return vec4f(lin_to_srgb(bg), 1.0); }
 
   let mode = i32(round(u.opts.y));
-  let alpha = baseS.a;
-  if (hasOpa && mode == 0 && alpha < 0.5) {
-    let chk = f32((i32(floor(in.pos.x / 18.0)) + i32(floor(in.pos.y / 18.0))) & 1);
-    let cbg = mix(vec3f(0.06, 0.07, 0.095), vec3f(0.11, 0.13, 0.17), chk);
-    return vec4f(lin_to_srgb(cbg), 1.0);
+  if (useB) {
+    return shade_pbr(b0, b1, b2, b3, b4, b5, u.metaB, N, T, B, V, geo, mode, in.pos.xy);
   }
-
-  var alb = srgb_to_lin(baseS.rgb);
-  var ao = clamp(ormS.r, 0.0, 1.0);
-  var rgh = clamp(ormS.g, 0.045, 0.98);
-  var metal = clamp(ormS.b, 0.0, 1.0);
-  let h = clamp(hS.r, 0.0, 1.0);
-  var n_ts = normalize(normS.rgb * 2.0 - 1.0);
-
-  // Zero-rebake physical controls
-  let wet = u.live.x; let pat = u.live.y; let wear = u.live.z;
-  if (wear > 1e-4) {
-    let wm = wear * smoothstep(0.55, 0.90, h) * smoothstep(0.60, 0.92, ao);
-    alb = clamp(alb * (1.0 + 0.25 * wm), vec3f(0.0), vec3f(1.0));
-    rgh = clamp(rgh - 0.24 * wm, 0.045, 0.98);
-  }
-  if (pat > 1e-4) {
-    let upDot = select(max(N.y, 0.0), 0.85, geo == 1);
-    let crev = smoothstep(0.56, 0.16, h) * 0.65 + smoothstep(0.86, 0.30, ao) * 0.85;
-    let concav = smoothstep(0.22, 0.85, crev * (0.50 + 0.50 * upDot));
-    let dCoat = pat * 1.65 * concav;
-    alb = km_coat(alb, vec3f(0.65, 0.32, 0.78), vec3f(0.12, 0.28, 0.08), dCoat);
-    rgh = clamp(mix(rgh, 0.88, clamp(dCoat * 0.75, 0.0, 0.85)), 0.045, 0.98);
-  }
-  if (wet > 1e-4) {
-    let wp = clamp(wet * (1.35 - 0.50 * h), 0.0, 1.0);
-    alb = mix(alb, lekner_wet(alb, wp), smoothstep(0.0, 0.35, wp));
-    let pud = smoothstep(h - 0.04, h + 0.04, 0.85 * wet * wet);
-    let flatAmt = max(smoothstep(0.18, 0.92, wp) * 0.55, pud);
-    rgh = clamp(mix(rgh, 0.028, flatAmt), 0.025, 0.98);
-    let nf = mix(n_ts.xy, vec2f(0.0), flatAmt);
-    n_ts = normalize(vec3f(nf, sqrt(max(1.0 - dot(nf, nf), 0.0025))));
-    ao = mix(ao, 1.0 - (1.0 - ao) * 0.65, flatAmt);
-  }
-  rgh = clamp(rgh + u.live.w, 0.025, 0.98);
-
-  if (mode == 1) { return vec4f(lin_to_srgb(alb), 1.0); }
-  if (mode == 2) { return vec4f(n_ts * 0.5 + 0.5, 1.0); }
-  if (mode == 3) { return vec4f(vec3f(rgh), 1.0); }
-  if (mode == 4) { return vec4f(vec3f(ao), 1.0); }
-  if (mode == 5) { return vec4f(vec3f(metal), 1.0); }
-  if (mode == 6) { return vec4f(vec3f(h), 1.0); }
-  if (mode == 7) { return vec4f(emS.rgb, 1.0); }
-  if (mode == 8) { return vec4f(vec3f(alpha), 1.0); }
-  if (mode == 9) { return vec4f(anS.rgb, 1.0); }
-
-  let Nw = normalize(T * n_ts.x + B * n_ts.y + N * n_ts.z);
-  let L = normalize(u.lightDir.xyz);
-  let H = normalize(L + V);
-  let ndl = max(dot(Nw, L), 0.0);
-  let ndv = max(dot(Nw, V), 1e-3);
-  let ndh = max(dot(Nw, H), 0.0);
-  let vdh = max(dot(V, H), 1e-3);
-  let F0 = mix(vec3f(0.04), alb, metal);
-  let a = rgh * rgh;
-
-  var D = 0.0;
-  if (hasAniso) {
-    let dir2 = normalize(anS.rg * 2.0 - 1.0);
-    let s = clamp(anS.b, 0.0, 0.95);
-    let Tw = normalize(T * dir2.x + B * dir2.y);
-    let Bw = normalize(cross(Nw, Tw));
-    let at = max(a * (1.0 + s), 0.02);
-    let ab = max(a * (1.0 - s), 0.02);
-    let toh = dot(Tw, H);
-    let boh = dot(Bw, H);
-    let d_a = (toh * toh) / (at * at) + (boh * boh) / (ab * ab) + ndh * ndh;
-    D = 1.0 / max(3.14159265 * at * ab * d_a * d_a, 1e-5);
-  } else {
-    let a2 = a * a;
-    let den = ndh * ndh * (a2 - 1.0) + 1.0;
-    D = a2 / max(3.14159265 * den * den, 1e-5);
-  }
-
-  let k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
-  let G = (ndl / (ndl * (1.0 - k) + k + 1e-4)) * (ndv / (ndv * (1.0 - k) + k + 1e-4));
-  let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
-  let spec = min((D * G * F) / max(4.0 * ndl * ndv, 1e-3), vec3f(5.0));
-  let kD = (1.0 - F) * (1.0 - metal);
-
-  let sky = mix(vec3f(0.15, 0.17, 0.22), vec3f(0.36, 0.44, 0.58), Nw.y * 0.5 + 0.5);
-  let refDir = reflect(-V, Nw);
-  let envSpec = mix(vec3f(0.10, 0.12, 0.16), vec3f(0.58, 0.68, 0.86), clamp(refDir.y * 0.5 + 0.5, 0.0, 1.0)) * F * (1.0 - rgh * 0.72);
-  var col = (kD * alb / 3.14159265 + spec) * ndl * 2.9 + alb * sky * (0.48 * ao) + envSpec * (0.45 * ao);
-  if (hasEmi) {
-    col += srgb_to_lin(emS.rgb) * max(u.rot.z, 1.0);
-  }
-  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
-  return vec4f(lin_to_srgb(col), 1.0);
+  return shade_pbr(a0, a1, a2, a3, a4, a5, u.metaA, N, T, B, V, geo, mode, in.pos.xy);
 }`;
 
     function mkDummyTex(device, r, g, b, a) {
-      const t = device.createTexture({ size: [1, 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      const t = device.createTexture({
+        size: [1, 1, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
       device.queue.writeTexture({ texture: t }, new Uint8Array([r, g, b, a]), { bytesPerRow: 4 }, [1, 1, 1]);
       return t;
     }
 
+    // Browser-side PBR filename classifier for drag-and-drop source images
+    function classifyDroppedImage(name) {
+      const stem = name.replace(/\.[^.]+$/, '')
+        .replace(/OpenGL/gi, '_opengl_').replace(/DirectX/gi, '_directx_')
+        .replace(/([a-z])([A-Z])/g, '$1_$2')
+        .replace(/(normal|nor|nrm)(gl|dx)\b/gi, '$1_$2')
+        .toLowerCase();
+      const toks = stem.split(/[^a-z0-9]+/).filter(Boolean);
+      const has = (...xs) => xs.some((x) => toks.includes(x));
+      if (has('arm', 'orm') || (has('occlusion', 'ao') && has('roughness', 'rough') && has('metallic', 'metalness', 'metal'))) return { slot: 'arm' };
+      if (has('emissive', 'emission', 'emit')) return { slot: 'emissive' };
+      if (has('opacity', 'alpha', 'cutout')) return { slot: 'opacity' };
+      if (has('normal', 'nor', 'nrm', 'norm')) {
+        return { slot: 'normal', isDx: has('dx', 'directx') && !has('gl', 'opengl') };
+      }
+      if (has('height', 'displacement', 'disp', 'bump')) return { slot: 'height' };
+      if (has('roughness', 'rough', 'rgh')) return { slot: 'roughness' };
+      if (has('ao', 'occlusion', 'ambientocclusion')) return { slot: 'ao' };
+      if (has('metallic', 'metalness', 'metal')) return { slot: 'metallic' };
+      if (has('albedo', 'basecolor', 'diffuse', 'diff', 'color', 'col')) return { slot: 'albedo' };
+      return { slot: 'unknown' };
+    }
+
+    async function fetchJsonWithFallback(urls) {
+      for (const u of urls) {
+        try {
+          const r = await fetch(u);
+          if (r.ok) return await r.json();
+        } catch { /* try next */ }
+      }
+      throw new Error(`Failed to fetch JSON from: ${urls.join(', ')}`);
+    }
+
+    async function decodePresetFast(bytes) {
+      const t0 = performance.now();
+      try {
+        const dec = await decodeS6kAsync(bytes, { fallbackMainThread: true });
+        return { dec, ms: performance.now() - t0, usedWorker: true };
+      } catch (err) {
+        if (err && err.name === 'S6kFormatError') throw err;
+        const dec = decodeS6k(bytes);
+        return { dec, ms: performance.now() - t0, usedWorker: false };
+      }
+    }
+
+    const BRUSH_PRESETS = {
+      puddle: { heightDelta: -0.06, wetness: 0.92, patina: 0.0, wear: 0.0, rimStrength: 0.10, normalStrength: 0.70, roughBias: -0.45 },
+      dent:   { heightDelta: -0.38, wetness: 0.0,  patina: 0.0, wear: 0.45, rimStrength: 0.42, normalStrength: 1.35, roughBias: 0.05 },
+      moss:   { heightDelta: 0.08,  wetness: 0.0,  patina: 0.95, wear: 0.0, rimStrength: 0.15, normalStrength: 0.80, roughBias: 0.25 },
+      scorch: { heightDelta: -0.10, wetness: 0.0,  patina: 0.88, wear: 0.0, rimStrength: 0.18, normalStrength: 0.95, roughBias: 0.35, coatKc: [4.5, 4.5, 4.5], coatSc: [0.04, 0.04, 0.04], coatDepth: 1.8 },
+    };
+
     async function boot() {
-      if (!navigator.gpu) { statusEl.textContent = 'WebGPU not supported in this browser (use Chrome / Edge 113+)'; return; }
+      const capGpu = document.getElementById('capGpu');
+      const capBc7 = document.getElementById('capBc7');
+      const capAstc = document.getElementById('capAstc');
+      const capWorker = document.getElementById('capWorker');
+
+      if (!navigator.gpu) {
+        setStatus('WebGPU not supported in this browser (use Chrome / Edge 113+)', 'err');
+        return;
+      }
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-      if (!adapter) { statusEl.textContent = 'No WebGPU GPU adapter available'; return; }
+      if (!adapter) {
+        setStatus('No WebGPU GPU adapter available', 'err');
+        return;
+      }
       const requiredFeatures = [];
       if (adapter.features.has('texture-compression-bc')) requiredFeatures.push('texture-compression-bc');
+      if (adapter.features.has('texture-compression-astc')) requiredFeatures.push('texture-compression-astc');
       const device = await adapter.requestDevice({ requiredFeatures });
+
+      let uncapturedErrors = 0;
+      device.addEventListener('uncapturederror', (e) => {
+        uncapturedErrors++;
+        console.error('[WebGPU uncapturederror]', e.error);
+        setStatus(`WebGPU error: ${e.error?.message || e.error}`, 'err');
+      });
+
       const ctx = canvas.getContext('webgpu');
       const prefFmt = navigator.gpu.getPreferredCanvasFormat();
       ctx.configure({ device, format: prefFmt, alphaMode: 'opaque' });
 
-      statusEl.textContent = 'Compiling WebGPU shaders (one-time)...';
-      const s6k = createGelatinSynth6k(device, { label: 'studio-v6' });
-      await s6k.ensureReady({ nca: true, v6Ntc: true });
-      await s6k.baker._ensureV5ExtReady?.();
-
-      const [benchMan, uwMan] = await Promise.all([
-        fetch('../datasets/pbr-bench/manifest.json').then((r) => r.json()),
-        fetch('../presets/uw-v6/uw-v6-manifest.json').then((r) => r.json()).catch(() => ({ materials: [] })),
-      ]);
-      const srcBytesById = new Map();
-      const labelById = new Map();
-      for (const m of [...(benchMan.materials || []), ...(benchMan.v6HeroMaterials || [])]) {
-        srcBytesById.set(m.id, m.totalBytes);
-        labelById.set(m.id, `${m.label || m.id} (${m.category || 'hero'})`);
+      const s6k = createGelatinSynth6k(device, { label: 'studio-v63' });
+      capGpu.classList.add('on');
+      if (s6k.supportsBC) capBc7.classList.add('on');
+      if (s6k.supportsASTC) {
+        capAstc.classList.add('on');
+      } else {
+        capAstc.classList.add('warn');
+        capAstc.title = 'Desktop GPU lacks native ASTC sampling; Studio validates ASTC 4x4 via GPU compute shader';
       }
+      if (typeof Worker !== 'undefined') capWorker.classList.add('on');
 
+      setStatus('Loading preset catalog & compiling WebGPU compute pipelines...');
+      const [manifest] = await Promise.all([
+        fetchJsonWithFallback(['./presets-manifest.json', './viewer/presets-manifest.json']),
+        s6k.ensureReady({ nca: true, v6Ntc: true, living: true, v5Ext: true }),
+      ]);
+
+      // Populate tier dropdown from static presets-manifest.json (works identically on GitHub Pages!)
       const tierSel = document.getElementById('tierSelect');
       const matSel = document.getElementById('matSelect');
-      const seedRow = document.getElementById('seedRow');
+      const sizeSel = document.getElementById('sizeSelect');
+      const fmtSel = document.getElementById('fmtSelect');
+      const splitModeSel = document.getElementById('splitModeSelect');
+      const splitTierBSel = document.getElementById('splitTierBSelect');
+      const splitFmtBSel = document.getElementById('splitFmtBSelect');
 
-      function populateMaterials(preferredId = null) {
-        const tier = tierSel.value;
-        matSel.innerHTML = '';
-        let list = [];
-        if (tier === 'ntc' || tier === 'blueprint') {
-          list = V6_BENCH_SLUGS.map((id) => ({ id, label: labelById.get(id) || id, url: `../presets/${tier}/${id}.s6k` }));
-        } else if (tier === 'uw-v6') {
-          list = (uwMan.materials || []).map((m) => ({
-            id: m.slug,
-            label: `${m.slug} (${m.profile.toUpperCase()})`,
-            url: `../presets/uw-v6/${m.slug}.s6k`,
-          }));
-        } else {
-          list = (benchMan.materials || []).map((m) => ({
-            id: m.id,
-            label: `${m.label} (${m.category})`,
-            url: `../presets/${tier}/${m.id}.s6k`,
-          }));
+      const presetsByTier = manifest.tiers || {};
+      const presetLookup = new Map(); // `${tier}/${id}` -> preset entry
+      for (const tid of manifest.tierOrder) {
+        const t = presetsByTier[tid];
+        if (!t) continue;
+        const opt = document.createElement('option');
+        opt.value = tid;
+        opt.textContent = t.name;
+        tierSel.appendChild(opt);
+        for (const p of t.presets) {
+          presetLookup.set(`${tid}/${p.id}`, p);
         }
-        for (const item of list) {
-          const opt = document.createElement('option');
-          opt.value = item.id;
-          opt.textContent = item.label;
-          opt.dataset.url = item.url;
-          matSel.appendChild(opt);
-        }
-        if (preferredId && list.some((x) => x.id === preferredId)) matSel.value = preferredId;
-        seedRow.style.display = tier === 'blueprint' ? 'flex' : 'none';
       }
+      tierSel.value = presetsByTier['ntc'] ? 'ntc' : manifest.tierOrder[0];
 
+      // Build WebGPU render pipeline & static dummy textures
       const mod = device.createShaderModule({ code: RENDER_WGSL });
       const pipe = device.createRenderPipeline({
         layout: 'auto',
@@ -508,19 +1121,679 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
       });
       const sampRep = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
       const sampClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 8 });
-      const uBuf = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const uBuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
-      const dummyH = mkDummyTex(device, 128, 128, 128, 255);
-      const dummyEm = mkDummyTex(device, 0, 0, 0, 255);
-      const dummyAn = mkDummyTex(device, 255, 128, 0, 255);
+      const dummyAlb = mkDummyTex(device, 128, 128, 128, 255);
+      const dummyNrm = mkDummyTex(device, 128, 128, 255, 255);
+      const dummyOrm = mkDummyTex(device, 255, 128, 0, 255);
+      const dummyH   = mkDummyTex(device, 128, 128, 128, 255);
+      const dummyEm  = mkDummyTex(device, 0, 0, 0, 255);
+      const dummyAn  = mkDummyTex(device, 255, 128, 0, 255);
 
-      let baked = null, bindGroup = null, detailSeed = 101;
-      let flagBits = 0, emIntensity = 1.0;
-      let geoMode = 1, yaw = 0.0, pitch = 0.0, dragging = false, lx = 0, ly = 0;
+      // Slot resource lifecycle manager (0 B GPU leak guarantee)
+      function disposeSlot(slot) {
+        if (!slot) return;
+        try {
+          if (slot.baked?.dispose) slot.baked.dispose();
+          else if (slot.baked?.destroy) slot.baked.destroy();
+          if (slot.ownedTextures) {
+            for (const tex of slot.ownedTextures) tex.destroy();
+          }
+        } catch { /* ignore already destroyed */ }
+      }
 
-      canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
-      window.addEventListener('pointerup', () => { dragging = false; });
+      let slotA = null;
+      let slotB = null;
+      let droppedS6k = null;     // { name, bytes } when user drops a custom .s6k
+      let droppedSource = null;  // Slot built from dropped PNG/JPG/WebP image(s)
+      let bindGroup = null;
+      let detailSeed = 101;
+      let splitX = 0.5;
+      let geoMode = 1;
+      let yaw = 0.0, pitch = 0.0;
+      let bakeGen = 0;
+      let activeBrush = 'puddle';
+      let paintStampCount = 0;
+      let paintQueue = Promise.resolve();
+
+      function slotTextures(slot) {
+        if (!slot) {
+          return {
+            samp: sampRep,
+            t0: dummyAlb, t1: dummyNrm, t2: dummyOrm, t3: dummyH, t4: dummyEm, t5: dummyAn,
+            emIntensity: 1.0, flags: 0,
+          };
+        }
+        return {
+          samp: slot.isClamp ? sampClamp : sampRep,
+          t0: slot.t0 || dummyAlb,
+          t1: slot.t1 || dummyNrm,
+          t2: slot.t2 || dummyOrm,
+          t3: slot.t3 || dummyH,
+          t4: slot.t4 || dummyEm,
+          t5: slot.t5 || dummyAn,
+          emIntensity: slot.emIntensity ?? 1.0,
+          flags: slot.flags ?? 0,
+        };
+      }
+
+      function rebuildBindGroup() {
+        if (!slotA) return;
+        const a = slotTextures(slotA);
+        const splitMode = splitModeSel.value;
+        const activeB = splitMode === 'source' ? droppedSource : (splitMode === 'off' ? null : slotB);
+        const b = slotTextures(activeB);
+        bindGroup = device.createBindGroup({
+          layout: pipe.getBindGroupLayout(0),
+          entries: [
+            { binding: 0,  resource: { buffer: uBuf } },
+            { binding: 1,  resource: a.samp },
+            { binding: 2,  resource: a.t0.createView() },
+            { binding: 3,  resource: a.t1.createView() },
+            { binding: 4,  resource: a.t2.createView() },
+            { binding: 5,  resource: a.t3.createView() },
+            { binding: 6,  resource: a.t4.createView() },
+            { binding: 7,  resource: a.t5.createView() },
+            { binding: 8,  resource: b.samp },
+            { binding: 9,  resource: b.t0.createView() },
+            { binding: 10, resource: b.t1.createView() },
+            { binding: 11, resource: b.t2.createView() },
+            { binding: 12, resource: b.t3.createView() },
+            { binding: 13, resource: b.t4.createView() },
+            { binding: 14, resource: b.t5.createView() },
+          ],
+        });
+        updateSplitOverlay(activeB);
+      }
+
+      function updateSplitOverlay(activeB) {
+        const splitMode = splitModeSel.value;
+        const show = splitMode !== 'off' && Boolean(slotA) && Boolean(activeB);
+        splitOverlay.classList.toggle('active', show);
+        if (!show) return;
+        const pct = `${(splitX * 100).toFixed(2)}%`;
+        splitLine.style.left = pct;
+        splitHandle.style.left = pct;
+        document.getElementById('badgeATitle').textContent = `A: ${slotA.title}`;
+        document.getElementById('badgeAMeta').textContent = slotA.subtitle;
+        document.getElementById('badgeBTitle').textContent = `B: ${activeB.title}`;
+        document.getElementById('badgeBMeta').textContent = activeB.subtitle;
+      }
+
+      function renderChannelPills(slot) {
+        const m = slot?.channels || {};
+        const pills = [
+          ['ALBEDO', true], ['NORM', true], ['ORM', true],
+          ['MET', !!m.hasMetallic], ['OPA', !!m.hasOpacity],
+          ['EMI', !!m.hasEmissive], ['ANI', !!m.hasAnisotropy], ['THK', !!m.hasThickness],
+        ];
+        document.getElementById('chanPills').innerHTML = pills
+          .map(([k, on]) => `<span class="pill ${on ? '' : 'off'}">${k}</span>`).join('');
+      }
+
+      // Bake one .s6k byte buffer into a clean SlotResource (supports BC7, native ASTC, desktop ASTC compute validation, RGBA8, antiRepeat, & paint mode)
+      async function bakeBytesToSlot(bytes, {
+        title, tierLabel, size, requestedFmt, antiRepeatOn = false, uvRepeat = 4, paintOn = false,
+      }) {
+        const { dec, ms: decMs, usedWorker } = await decodePresetFast(bytes);
+        const isClamp = !!dec.sections?.NTCB?.borderClamp;
+        const wantAstcComputePreview = (requestedFmt === 'astc' && !s6k.supportsASTC);
+        const bakeFmt = wantAstcComputePreview ? 'rgba8' : requestedFmt;
+        const usePacked2Tex = Boolean(antiRepeatOn || paintOn);
+
+        const tBake0 = performance.now();
+        let baked;
+        let t0, t1, t2, t3, t4, t5;
+        let flags = isClamp ? 8 : 0;
+        let emIntensity = 1.0;
+        let channels = {};
+        let gpuFmt = '';
+        let residentMiB = 0;
+
+        if (usePacked2Tex) {
+          baked = await s6k.bakeMaterial(dec, {
+            size,
+            format: bakeFmt,
+            generateMips: !paintOn,
+            detailSeed,
+            antiRepeat: antiRepeatOn ? { uvRepeat, seed: detailSeed } : null,
+          });
+          t0 = baked.tex0;
+          t1 = baked.tex1;
+          flags |= 16; // packed2Tex
+          gpuFmt = baked.format0;
+          residentMiB = baked.residentMiB;
+          channels = {
+            hasMetallic: Boolean((baked.channelMask || 0) & 1),
+            hasThickness: Boolean((baked.channelMask || 0) & 2),
+            hasOpacity: Boolean((baked.channelMask || 0) & 4),
+            hasEmissive: Boolean((baked.channelMask || 0) & 24),
+            hasAnisotropy: Boolean((baked.channelMask || 0) & 32),
+          };
+        } else {
+          baked = await s6k.bakeGelatinMaterial(dec, {
+            size,
+            format: bakeFmt,
+            includeHeight: true,
+            includeAux: true,
+            detailSeed,
+          });
+          t0 = baked.baseColorTexture;
+          t1 = baked.normalTexture;
+          t2 = baked.metallicRoughnessTexture;
+          t3 = baked.heightTexture;
+          t4 = baked.emissiveTexture;
+          t5 = baked.anisotropyTexture;
+          flags |= (baked.hasOpacity ? 1 : 0) | (baked.hasEmissive ? 2 : 0) | (baked.hasAnisotropy ? 4 : 0);
+          emIntensity = baked.materialProps?.emissiveIntensity ?? 1.0;
+          gpuFmt = baked.format;
+          residentMiB = baked.residentMiB;
+          channels = {
+            hasMetallic: baked.hasMetallic,
+            hasThickness: baked.hasThickness,
+            hasOpacity: baked.hasOpacity,
+            hasEmissive: baked.hasEmissive,
+            hasAnisotropy: baked.hasAnisotropy,
+          };
+        }
+        const bakeMs = performance.now() - tBake0;
+
+        // Desktop Khronos C.2 ASTC 4x4 GPU compute encoder validation when ASTC is selected without native HW ASTC sampling
+        let astcInfo = null;
+        if (wantAstcComputePreview && t0 && t1) {
+          const astcW = Math.min(size, 1024);
+          let astcSrc0 = t0;
+          let astcSrc1 = t1;
+          let tmpAstcPair = null;
+          if (size > 1024) {
+            tmpAstcPair = await s6k.bakeMaterial(dec, { size: astcW, format: 'rgba8', generateMips: false, detailSeed });
+            astcSrc0 = tmpAstcPair.tex0;
+            astcSrc1 = tmpAstcPair.tex1;
+          }
+          try {
+            const r0 = await s6k.encodeAstc4x4Blocks(astcSrc0, astcW, astcW);
+            const r1 = await s6k.encodeAstc4x4Blocks(astcSrc1, astcW, astcW, { enableDualPlane: true });
+            const totalBlocks = r0.blocksX * r0.blocksY + r1.blocksX * r1.blocksY;
+            astcInfo = {
+              blocks: totalBlocks,
+              encodeMs: +(r0.encodeMs + r1.encodeMs).toFixed(1),
+              compressedMiB: +((totalBlocks * 16 * 1.3333) / 1048576).toFixed(2),
+              size: astcW,
+            };
+          } finally {
+            tmpAstcPair?.destroy();
+          }
+        }
+
+        const fmtBadge = astcInfo
+          ? `ASTC 4×4 C.2 (${astcInfo.blocks.toLocaleString()} blks, ${astcInfo.encodeMs} ms; RGBA8 preview)`
+          : `${gpuFmt}`;
+        return {
+          title: `${title} (${tierLabel})`,
+          subtitle: `${fmtBytes(bytes.byteLength)} · ${size}² ${astcInfo ? 'ASTC-C.2' : gpuFmt} · ${residentMiB.toFixed(2)} MiB VRAM`,
+          tierLabel,
+          bytes: bytes.byteLength,
+          decMs,
+          bakeMs,
+          usedWorker,
+          size,
+          gpuFmt,
+          fmtBadge,
+          residentMiB,
+          isClamp,
+          emIntensity,
+          flags,
+          packed2Tex: usePacked2Tex,
+          channels,
+          astcInfo,
+          baked,
+          t0, t1, t2, t3, t4, t5,
+        };
+      }
+
+      function populateMaterials(preferredId = null) {
+        const tier = tierSel.value;
+        const tInfo = presetsByTier[tier];
+        matSel.innerHTML = '';
+        if (!tInfo) return;
+        for (const p of tInfo.presets) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.label} (${fmtBytes(p.bytes)})`;
+          opt.dataset.url = p.path;
+          matSel.appendChild(opt);
+        }
+        if (preferredId && tInfo.presets.some((p) => p.id === preferredId)) {
+          matSel.value = preferredId;
+        }
+        if (tier === 'ntc-4k' && Number(sizeSel.value) < 2048) {
+          sizeSel.value = '2048';
+        }
+        populateSplitTierBOptions();
+      }
+
+      function populateSplitTierBOptions() {
+        const curId = matSel.value;
+        const curTier = tierSel.value;
+        const prevB = splitTierBSel.value;
+        splitTierBSel.innerHTML = '';
+        const avail = [];
+        for (const tid of manifest.tierOrder) {
+          if (tid === curTier) continue;
+          const hit = presetLookup.get(`${tid}/${curId}`);
+          if (hit) avail.push({ tid, preset: hit });
+        }
+        for (const { tid, preset } of avail) {
+          const opt = document.createElement('option');
+          opt.value = tid;
+          opt.textContent = `${presetsByTier[tid].shortName} — ${fmtBytes(preset.bytes)}`;
+          splitTierBSel.appendChild(opt);
+        }
+        if (avail.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No alternate tier for this material';
+          splitTierBSel.appendChild(opt);
+        } else if (avail.some((a) => a.tid === prevB)) {
+          splitTierBSel.value = prevB;
+        } else {
+          // Prefer blueprint vs ntc vs ntc-4k for clearest visual comparison
+          const pref = ['blueprint', 'ntc', 'ntc-4k', 'classic'].find((t) => avail.some((a) => a.tid === t));
+          if (pref) splitTierBSel.value = pref;
+        }
+      }
+
+      async function rebakeAll() {
+        const gen = ++bakeGen;
+        const sz = Number(sizeSel.value);
+        const fmt = fmtSel.value;
+        const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
+        const uvRepeat = Number(document.getElementById('sArRepeat').value);
+        const paintOn = document.getElementById('chkPaintMode').checked;
+
+        let bytesA, titleA, tierA;
+        if (droppedS6k) {
+          bytesA = droppedS6k.bytes;
+          titleA = droppedS6k.name;
+          tierA = 'DROPPED .S6K';
+        } else {
+          const opt = matSel.selectedOptions[0];
+          if (!opt) return;
+          const p = presetLookup.get(`${tierSel.value}/${opt.value}`);
+          titleA = p ? p.id : opt.value;
+          tierA = presetsByTier[tierSel.value]?.shortName || tierSel.value.toUpperCase();
+          setStatus(`Fetching & worker-decoding ${titleA} (${tierA}) @ ${sz}² ${fmt.toUpperCase()}...`);
+          const resp = await fetch(opt.dataset.url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${opt.dataset.url}`);
+          bytesA = new Uint8Array(await resp.arrayBuffer());
+        }
+
+        const nextA = await bakeBytesToSlot(bytesA, {
+          title: titleA,
+          tierLabel: tierA,
+          size: sz,
+          requestedFmt: fmt,
+          antiRepeatOn,
+          uvRepeat,
+          paintOn,
+        });
+        if (gen !== bakeGen) { disposeSlot(nextA); return; }
+
+        let nextB = null;
+        const splitMode = splitModeSel.value;
+        if (splitMode === 'tier' && !droppedS6k) {
+          const tidB = splitTierBSel.value;
+          const pB = tidB ? presetLookup.get(`${tidB}/${matSel.value}`) : null;
+          if (pB) {
+            setStatus(`Baking Side B (${presetsByTier[tidB].shortName}) for A|B split...`);
+            const respB = await fetch(pB.path);
+            if (respB.ok) {
+              const bytesB = new Uint8Array(await respB.arrayBuffer());
+              nextB = await bakeBytesToSlot(bytesB, {
+                title: pB.id,
+                tierLabel: presetsByTier[tidB].shortName,
+                size: sz,
+                requestedFmt: fmt,
+                antiRepeatOn,
+                uvRepeat,
+                paintOn: false,
+              });
+            }
+          }
+        } else if (splitMode === 'format') {
+          const fmtB = splitFmtBSel.value;
+          setStatus(`Baking Side B (${fmtB.toUpperCase()}) for format A|B split...`);
+          nextB = await bakeBytesToSlot(bytesA, {
+            title: titleA,
+            tierLabel: `${tierA} ${fmtB.toUpperCase()}`,
+            size: sz,
+            requestedFmt: fmtB,
+            antiRepeatOn,
+            uvRepeat,
+            paintOn: false,
+          });
+        }
+
+        if (gen !== bakeGen) {
+          disposeSlot(nextA);
+          disposeSlot(nextB);
+          return;
+        }
+
+        disposeSlot(slotA);
+        disposeSlot(slotB);
+        slotA = nextA;
+        slotB = nextB;
+        paintStampCount = 0;
+        rebuildBindGroup();
+
+        document.getElementById('mBytes').textContent = fmtBytes(slotA.bytes);
+        document.getElementById('mMs').textContent = `${slotA.decMs.toFixed(0)}+${slotA.bakeMs.toFixed(0)}ms`;
+        document.getElementById('mVram').textContent = `${slotA.residentMiB.toFixed(2)} MiB`;
+        renderChannelPills(slotA);
+
+        if (antiRepeatOn) {
+          document.getElementById('arTelemetry').innerHTML = `Anti-Repeat ACTIVE (<strong>${uvRepeat.toFixed(1)}&times;</strong> tile scale, seed=${detailSeed}) &bull; GPU bake: <strong>${slotA.bakeMs.toFixed(1)} ms</strong>`;
+        } else {
+          document.getElementById('arTelemetry').textContent = 'Breaks up periodic wall/terrain tiling on GPU via height-modulated hex/tri stochastic blending.';
+        }
+
+        const workerTag = slotA.usedWorker ? 'Worker' : 'JS';
+        const astcNote = slotA.astcInfo
+          ? ` | ASTC 4×4 GPU Compute: ${slotA.astcInfo.blocks.toLocaleString()} blocks in ${slotA.astcInfo.encodeMs} ms (~${slotA.astcInfo.compressedMiB} MiB, desktop RGBA8 preview)`
+          : '';
+        setStatus(
+          `LIVE: ${slotA.title} | ${fmtBytes(slotA.bytes)} -> ${sz}² ${slotA.gpuFmt} | ${workerTag} ${slotA.decMs.toFixed(1)} ms + GPU ${slotA.bakeMs.toFixed(1)} ms${astcNote}`,
+          slotA.astcInfo ? 'warn' : 'ok',
+        );
+        window.__s6kStudioReady = {
+          version: '6.3.0',
+          title: slotA.title,
+          bytes: slotA.bytes,
+          size: sz,
+          format: slotA.gpuFmt,
+          decMs: slotA.decMs,
+          bakeMs: slotA.bakeMs,
+          uncapturedErrors,
+        };
+      }
+
+      // Upload dropped source PBR image(s) directly to WebGPU textures for Source vs Baked .s6k split comparison
+      async function loadDroppedSourceImages(imgFiles) {
+        setStatus(`Uploading ${imgFiles.length} dropped source PBR image(s) to WebGPU...`);
+        const assigned = {};
+        let flipDxNormal = false;
+        if (imgFiles.length === 1) {
+          assigned.albedo = imgFiles[0];
+        } else {
+          for (const f of imgFiles) {
+            const cls = classifyDroppedImage(f.name);
+            if (cls.slot === 'unknown') {
+              if (!assigned.albedo) assigned.albedo = f;
+            } else if (!assigned[cls.slot]) {
+              assigned[cls.slot] = f;
+              if (cls.slot === 'normal' && cls.isDx) flipDxNormal = true;
+            }
+          }
+          if (!assigned.albedo) assigned.albedo = imgFiles[0];
+        }
+
+        const ownedTextures = [];
+        let totalBytes = 0;
+        for (const f of imgFiles) totalBytes += f.size;
+
+        async function uploadBitmapTex(file, { flipGreen = false } = {}) {
+          const bmp = await createImageBitmap(file);
+          try {
+            const w = Math.min(bmp.width, 4096);
+            const h = Math.min(bmp.height, 4096);
+            let source = bmp;
+            if (flipGreen || w !== bmp.width || h !== bmp.height) {
+              const c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              const g = c.getContext('2d');
+              g.drawImage(bmp, 0, 0, w, h);
+              if (flipGreen) {
+                const imgD = g.getImageData(0, 0, w, h);
+                const d = imgD.data;
+                for (let i = 1; i < d.length; i += 4) d[i] = 255 - d[i];
+                g.putImageData(imgD, 0, 0);
+              }
+              source = c;
+            }
+            const tex = device.createTexture({
+              size: [w, h, 1],
+              format: 'rgba8unorm',
+              usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+            });
+            device.queue.copyExternalImageToTexture({ source }, { texture: tex }, [w, h]);
+            ownedTextures.push(tex);
+            return { tex, w, h };
+          } finally {
+            bmp.close();
+          }
+        }
+
+        async function packSeparateOrm(aoFile, roughFile, metalFile, fallbackW, fallbackH) {
+          const c = document.createElement('canvas');
+          c.width = fallbackW; c.height = fallbackH;
+          const g = c.getContext('2d');
+          const out = g.createImageData(fallbackW, fallbackH);
+          const od = out.data;
+          for (let i = 0; i < od.length; i += 4) { od[i] = 255; od[i + 1] = 128; od[i + 2] = 0; od[i + 3] = 255; }
+          async function paintChan(file, ch) {
+            if (!file) return;
+            const bmp = await createImageBitmap(file);
+            try {
+              const tc = document.createElement('canvas');
+              tc.width = fallbackW; tc.height = fallbackH;
+              const tg = tc.getContext('2d');
+              tg.drawImage(bmp, 0, 0, fallbackW, fallbackH);
+              const sd = tg.getImageData(0, 0, fallbackW, fallbackH).data;
+              for (let i = 0; i < od.length; i += 4) od[i + ch] = sd[i];
+            } finally {
+              bmp.close();
+            }
+          }
+          await Promise.all([paintChan(aoFile, 0), paintChan(roughFile, 1), paintChan(metalFile, 2)]);
+          g.putImageData(out, 0, 0);
+          const tex = device.createTexture({
+            size: [fallbackW, fallbackH, 1],
+            format: 'rgba8unorm',
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+          });
+          device.queue.copyExternalImageToTexture({ source: c }, { texture: tex }, [fallbackW, fallbackH]);
+          ownedTextures.push(tex);
+          return tex;
+        }
+
+        try {
+          const alb = await uploadBitmapTex(assigned.albedo);
+          const nrm = assigned.normal ? (await uploadBitmapTex(assigned.normal, { flipGreen: flipDxNormal })).tex : null;
+          let orm = null;
+          if (assigned.arm) {
+            orm = (await uploadBitmapTex(assigned.arm)).tex;
+          } else if (assigned.ao || assigned.roughness || assigned.metallic) {
+            orm = await packSeparateOrm(assigned.ao, assigned.roughness, assigned.metallic, alb.w, alb.h);
+          }
+          const hgt = assigned.height ? (await uploadBitmapTex(assigned.height)).tex : null;
+          const emi = assigned.emissive ? (await uploadBitmapTex(assigned.emissive)).tex : null;
+
+          const vramMiB = (ownedTextures.reduce((acc, t) => acc + t.width * t.height * 4, 0)) / 1048576;
+          const nextSrc = {
+            title: `Source PBR (${assigned.albedo.name})`,
+            subtitle: `${fmtBytes(totalBytes)} · ${alb.w}×${alb.h} RGBA8 · ${vramMiB.toFixed(2)} MiB VRAM`,
+            isClamp: false,
+            emIntensity: emi ? 2.0 : 1.0,
+            flags: emi ? 2 : 0,
+            ownedTextures,
+            t0: alb.tex, t1: nrm, t2: orm, t3: hgt, t4: emi, t5: null,
+          };
+          disposeSlot(droppedSource);
+          droppedSource = nextSrc;
+
+          document.getElementById('dropStatusRow').style.display = 'flex';
+          document.getElementById('dropStatusText').textContent = `Source loaded: ${imgFiles.length} map(s) (${alb.w}×${alb.h})`;
+          splitModeSel.value = 'source';
+          syncSplitUi();
+          rebuildBindGroup();
+          setStatus(`Source PBR loaded (${alb.w}×${alb.h}) — drag the A|B handle to compare against ${slotA?.title || 'baked .s6k'}`);
+        } catch (err) {
+          for (const t of ownedTextures) t.destroy();
+          throw err;
+        }
+      }
+
+      async function handleDroppedFiles(fileList) {
+        const files = [...fileList];
+        if (files.length === 0) return;
+        const s6kFile = files.find((f) => f.name.toLowerCase().endsWith('.s6k'));
+        const imgFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+        if (s6kFile) {
+          const bytes = new Uint8Array(await s6kFile.arrayBuffer());
+          droppedS6k = { name: s6kFile.name.replace(/\.s6k$/i, ''), bytes };
+          document.getElementById('dropStatusRow').style.display = 'flex';
+          document.getElementById('dropStatusText').textContent = `Custom .s6k: ${s6kFile.name} (${fmtBytes(bytes.byteLength)})`;
+          await rebakeAll();
+        }
+        if (imgFiles.length > 0) {
+          await loadDroppedSourceImages(imgFiles);
+        }
+      }
+
+      // Wire Dropzone + Full-Stage Drag-and-Drop
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files?.length) handleDroppedFiles(fileInput.files).catch((e) => setStatus(e.message, 'err'));
+        fileInput.value = '';
+      });
+      for (const el of [dropzone, stageEl]) {
+        el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('dragover'); });
+        el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+        el.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dragover');
+          stageEl.classList.remove('dragover');
+          if (e.dataTransfer?.files?.length) {
+            handleDroppedFiles(e.dataTransfer.files).catch((err) => setStatus(err.message, 'err'));
+          }
+        });
+      }
+      document.getElementById('btnClearDrop').addEventListener('click', () => {
+        const hadS6k = Boolean(droppedS6k);
+        droppedS6k = null;
+        disposeSlot(droppedSource);
+        droppedSource = null;
+        document.getElementById('dropStatusRow').style.display = 'none';
+        if (splitModeSel.value === 'source') { splitModeSel.value = 'off'; syncSplitUi(); }
+        if (hadS6k) rebakeAll().catch((e) => setStatus(e.message, 'err'));
+        else rebuildBindGroup();
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        });
+      });
+
+      // Split Comparison controls + Draggable Handle
+      function syncSplitUi() {
+        const m = splitModeSel.value;
+        document.getElementById('splitTierRow').style.display = m === 'tier' ? 'block' : 'none';
+        document.getElementById('splitFmtRow').style.display = m === 'format' ? 'block' : 'none';
+        document.getElementById('splitSourceInfo').style.display = (m === 'source' && !droppedSource) ? 'block' : 'none';
+      }
+      splitModeSel.addEventListener('change', () => { syncSplitUi(); rebakeAll().catch((e) => setStatus(e.message, 'err')); });
+      splitTierBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+      splitFmtBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+
+      let draggingSplit = false;
+      splitHandle.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        draggingSplit = true;
+        splitHandle.setPointerCapture(e.pointerId);
+      });
+      window.addEventListener('pointerup', () => { draggingSplit = false; });
       window.addEventListener('pointermove', (e) => {
+        if (!draggingSplit) return;
+        const rect = stageEl.getBoundingClientRect();
+        splitX = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / Math.max(rect.width, 1)));
+        const activeB = splitModeSel.value === 'source' ? droppedSource : slotB;
+        updateSplitOverlay(activeB);
+      });
+
+      // Flat Wall UV calculation matching the exact fragment shader formula (for 1:1 Click-to-Paint!)
+      function pointerToWallUv(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const fx = (clientX - rect.left) / Math.max(rect.width, 1);
+        const fy = 1.0 - (clientY - rect.top) / Math.max(rect.height, 1); // matches vs_main in.uv.y
+        const aspect = rect.width / Math.max(rect.height, 1);
+        const uvScale = Number(document.getElementById('sUv').value);
+        let u = (fx - 0.5) * aspect * uvScale + (0.5 - yaw * 0.25);
+        let v = (0.5 - fy) * uvScale + (0.5 + pitch * 0.25);
+        if (!slotA?.isClamp) {
+          u = ((u % 1) + 1) % 1;
+          v = ((v % 1) + 1) % 1;
+        }
+        return { u, v };
+      }
+
+      function enqueueSpotStamp(u0, v0, u1 = null, v1 = null) {
+        if (!slotA || !slotA.packed2Tex || !slotA.baked?.tex0 || !slotA.baked?.tex1) return;
+        const targetSlot = slotA;
+        const brush = BRUSH_PRESETS[activeBrush] || BRUSH_PRESETS.puddle;
+        const radius = Number(document.getElementById('sBrushR').value);
+        const edit = {
+          ...brush,
+          x: u0, y: v0,
+          ...(u1 !== null && v1 !== null ? { shape: 'capsule', x2: u1, y2: v1 } : null),
+          normalized: true,
+          radius,
+          wrap: !targetSlot.isClamp,
+        };
+        paintQueue = paintQueue.then(async () => {
+          if (slotA !== targetSlot) return; // slot was replaced
+          const res = await s6k.applySurfaceEdit(targetSlot.baked.tex0, targetSlot.baked.tex1, edit);
+          paintStampCount++;
+          document.getElementById('paintTelemetry').innerHTML =
+            `Stamp #${paintStampCount} (${activeBrush}): <strong>${res.dirtyTiles} / ${res.totalTiles}</strong> tiles (<strong>${(res.touchedFraction * 100).toFixed(1)}%</strong>) in <strong>${res.editMs.toFixed(2)} ms</strong> on ${targetSlot.gpuFmt}`;
+        }).catch((e) => setStatus(`Spot edit error: ${e.message}`, 'err'));
+      }
+
+      // Canvas Pan / Orbit / Click-to-Paint pointer interactions
+      let dragging = false, painting = false, lx = 0, ly = 0, lastPaintUv = null;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (draggingSplit) return;
+        const paintOn = document.getElementById('chkPaintMode').checked;
+        if (paintOn && geoMode === 1 && e.button === 0) {
+          painting = true;
+          const pt = pointerToWallUv(e.clientX, e.clientY);
+          lastPaintUv = pt;
+          enqueueSpotStamp(pt.u, pt.v);
+          return;
+        }
+        dragging = true;
+        lx = e.clientX; ly = e.clientY;
+      });
+      window.addEventListener('pointerup', () => { dragging = false; painting = false; lastPaintUv = null; });
+      window.addEventListener('pointermove', (e) => {
+        if (painting && document.getElementById('chkPaintMode').checked && geoMode === 1) {
+          const pt = pointerToWallUv(e.clientX, e.clientY);
+          if (lastPaintUv) {
+            const dist = Math.hypot(pt.u - lastPaintUv.u, pt.v - lastPaintUv.v);
+            if (dist >= 0.015 && dist < 0.35) {
+              enqueueSpotStamp(lastPaintUv.u, lastPaintUv.v, pt.u, pt.v);
+              lastPaintUv = pt;
+            }
+          }
+          return;
+        }
         if (!dragging) return;
         const sens = geoMode === 1 ? 0.004 * Number(document.getElementById('sUv').value) : 0.008;
         yaw += (e.clientX - lx) * sens;
@@ -534,98 +1807,202 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
         sUv.value = next.toFixed(2);
       }, { passive: false });
 
+      // Geometry, Surface Lab, Anti-Repeat, and Paint Mode controls
+      function setGeoMode(g) {
+        geoMode = g;
+        document.querySelectorAll('#geoBtns button').forEach((b) => b.classList.toggle('active', Number(b.dataset.geo) === g));
+        if (g === 1) { yaw = 0; pitch = 0; }
+      }
       document.querySelectorAll('#geoBtns button').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#geoBtns button').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          geoMode = Number(btn.dataset.geo);
-          if (geoMode === 1) { yaw = 0; pitch = 0; }
-        });
+        btn.addEventListener('click', () => setGeoMode(Number(btn.dataset.geo)));
       });
-
+      document.getElementById('chkAntiRepeat').addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+      document.getElementById('sArRepeat').addEventListener('input', (e) => {
+        document.getElementById('vArRepeat').textContent = `${Number(e.target.value).toFixed(1)}×`;
+      });
+      document.getElementById('sArRepeat').addEventListener('change', () => {
+        if (document.getElementById('chkAntiRepeat').checked) rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
       document.getElementById('btnSeed').addEventListener('click', () => {
         detailSeed = Math.floor(Math.random() * 9999) + 1;
         document.getElementById('vSeed').textContent = String(detailSeed);
-        rebake();
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
+      document.getElementById('chkPaintMode').addEventListener('change', (e) => {
+        const on = e.target.checked;
+        canvas.classList.toggle('paint-cursor', on);
+        if (on) setGeoMode(1);
+        rebakeAll().catch((err) => setStatus(err.message, 'err'));
+      });
+      document.querySelectorAll('#brushBtns button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#brushBtns button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeBrush = btn.dataset.brush;
+        });
+      });
+      document.getElementById('sBrushR').addEventListener('input', (e) => {
+        document.getElementById('vBrushR').textContent = Number(e.target.value).toFixed(2);
+      });
+      document.getElementById('btnResetSurface').addEventListener('click', () => {
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
       });
 
-      function renderPills(mat) {
-        const pills = [
-          ['ALBEDO', true], ['NORM', true], ['ORM', true],
-          ['MET', !!mat.hasMetallic], ['OPA', !!mat.hasOpacity],
-          ['EMI', !!mat.hasEmissive], ['ANI', !!mat.hasAnisotropy], ['THK', !!mat.hasThickness],
-        ];
-        document.getElementById('chanPills').innerHTML = pills
-          .map(([k, on]) => `<span class="pill ${on ? '' : 'off'}">${k}</span>`).join('');
+      tierSel.addEventListener('change', () => {
+        droppedS6k = null;
+        populateMaterials(matSel.value);
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
+      matSel.addEventListener('change', () => {
+        droppedS6k = null;
+        populateSplitTierBOptions();
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
+      sizeSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+      fmtSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+
+      // Interactive Adaptive Budget Planner Panel (../src/s6k-pack-planner.js)
+      const plannerState = {
+        cache: {},
+        priority: 'balanced',
+        etc1sMiB: 5.35,
+        etc1sMeanPsnr: 31.73,
+        etc1sMeanNrm: 5.81,
+        materials: [],
+        datasetKey: 'v60',
+      };
+
+      async function loadPlannerDataset(key) {
+        plannerState.datasetKey = key;
+        const url = key === 'v60' ? '../evidence/benchmark-vs-codecs.json' : '../evidence/benchmark-v62-unseen-10.json';
+        if (!plannerState.cache[key]) {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${url}`);
+          plannerState.cache[key] = await resp.json();
+        }
+        const json = plannerState.cache[key];
+        const mats = candidatesFromBenchmarkJson(json, ['blueprint', 'ntc']);
+        const bounds = estimateBudgetBounds(mats);
+        const etcMats = json.materials || [];
+        const etcBytes = etcMats.reduce((s, m) => s + (m.codecs?.ktx2_etc1s_q160?.totalBytes || 0), 0);
+        const etcPsnr = etcMats.reduce((s, m) => s + (m.codecs?.ktx2_etc1s_q160?.bc7Metrics?.albedoPsnrDb || 0), 0) / Math.max(etcMats.length, 1);
+        const etcNrm = etcMats.reduce((s, m) => s + (m.codecs?.ktx2_etc1s_q160?.bc7Metrics?.normalAngMeanDeg || 0), 0) / Math.max(etcMats.length, 1);
+
+        plannerState.materials = mats;
+        plannerState.etc1sMiB = +(etcBytes / 1048576).toFixed(2);
+        plannerState.etc1sMeanPsnr = etcPsnr;
+        plannerState.etc1sMeanNrm = etcNrm;
+
+        const slider = document.getElementById('sPlanBudget');
+        slider.min = bounds.minMiB.toFixed(2);
+        slider.max = bounds.maxMiB.toFixed(2);
+        slider.value = Math.min(bounds.maxMiB, Math.max(bounds.minMiB, plannerState.etc1sMiB)).toFixed(2);
+        document.getElementById('btnMatchEtc1s').textContent = `Match KTX2 ETC1S q=160 (${plannerState.etc1sMiB.toFixed(2)} MiB)`;
+        updatePlannerView();
       }
 
-      async function rebake() {
-        const opt = matSel.selectedOptions[0];
-        if (!opt) return;
-        const id = opt.value;
-        const url = opt.dataset.url;
-        const sz = Number(document.getElementById('sizeSelect').value);
-        const fmt = document.getElementById('fmtSelect').value;
-        statusEl.textContent = `Decoding & baking ${id} @ ${sz}x${sz} ${fmt.toUpperCase()}...`;
+      function updatePlannerView() {
+        if (!plannerState.materials.length) return;
+        const budgetMiB = Number(document.getElementById('sPlanBudget').value);
+        document.getElementById('vPlanBudget').textContent = `${budgetMiB.toFixed(2)} MiB`;
 
-        const resp = await fetch(url);
-        const bytes = new Uint8Array(await resp.arrayBuffer());
-        const tDec0 = performance.now();
-        const dec = decodeS6k(bytes);
-        const decMs = performance.now() - tDec0;
-
-        const tBake0 = performance.now();
-        const next = await s6k.bakeGelatinMaterial(dec, {
-          size: sz,
-          format: fmt,
-          includeHeight: true,
-          includeAux: true,
-          detailSeed,
-        });
-        const bakeMs = performance.now() - tBake0;
-
-        if (baked) baked.dispose();
-        baked = next;
-        const isClamp = !!dec.sections?.NTCB?.borderClamp;
-        flagBits = (baked.hasOpacity ? 1 : 0) | (baked.hasEmissive ? 2 : 0) | (baked.hasAnisotropy ? 4 : 0) | (isClamp ? 8 : 0);
-        emIntensity = baked.materialProps?.emissiveIntensity ?? 1.0;
-
-        bindGroup = device.createBindGroup({
-          layout: pipe.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: { buffer: uBuf } },
-            { binding: 1, resource: isClamp ? sampClamp : sampRep },
-            { binding: 2, resource: baked.baseColorTexture.createView() },
-            { binding: 3, resource: baked.normalTexture.createView() },
-            { binding: 4, resource: baked.metallicRoughnessTexture.createView() },
-            { binding: 5, resource: (baked.heightTexture || dummyH).createView() },
-            { binding: 6, resource: (baked.emissiveTexture || dummyEm).createView() },
-            { binding: 7, resource: (baked.anisotropyTexture || dummyAn).createView() },
-          ],
+        const plan = optimiseMaterials(plannerState.materials, {
+          budgetMiB,
+          priority: plannerState.priority,
+          infeasiblePolicy: 'best-effort',
         });
 
-        const srcB = srcBytesById.get(id) || 0;
-        const szStr = bytes.byteLength >= 1048576
-          ? `${(bytes.byteLength / 1048576).toFixed(2)} MiB`
-          : `${(bytes.byteLength / 1024).toFixed(1)} KiB`;
-        document.getElementById('mBytes').textContent = szStr;
-        document.getElementById('mRatio').textContent = srcB ? `${Math.round(srcB / bytes.byteLength).toLocaleString()}x` : '--';
-        document.getElementById('mMs').textContent = `${decMs.toFixed(1)} + ${bakeMs.toFixed(1)} ms`;
-        document.getElementById('mVram').textContent = `${baked.residentMiB.toFixed(2)} MiB`;
-        renderPills(baked);
-        statusEl.textContent = `LIVE: ${id} (${tierSel.value.toUpperCase()}) | ${szStr} -> ${sz}x${sz} ${baked.format} | Load: ${(decMs + bakeMs).toFixed(1)} ms | Runtime: 0.00 ms/frame`;
-        window.__s6kStudioReady = { id, tier: tierSel.value, bytes: bytes.byteLength, size: sz, format: baked.format, bakeMs, decMs };
+        const dPsnr = (plan.summary.meanPsnr ?? 0) - plannerState.etc1sMeanPsnr;
+        const dNrm = (plan.summary.meanNormalErrDeg ?? 0) - plannerState.etc1sMeanNrm;
+        document.getElementById('pTotal').textContent = `${plan.totalMiB.toFixed(2)} / ${budgetMiB.toFixed(2)}`;
+        document.getElementById('pSaved').textContent = `-${plan.savingsVsAllBest.savedPercent.toFixed(1)}%`;
+        document.getElementById('pPsnr').textContent = `${(plan.summary.meanPsnr ?? 0).toFixed(2)} (${dPsnr >= 0 ? '+' : ''}${dPsnr.toFixed(2)})`;
+        document.getElementById('pNrm').textContent = `${(plan.summary.meanNormalErrDeg ?? 0).toFixed(2)}° (${dNrm >= 0 ? '+' : ''}${dNrm.toFixed(2)}°)`;
+        document.getElementById('pTierSplit').textContent = `${plan.summary.tierCounts.ntc || 0} NTC / ${plan.summary.tierCounts.blueprint || 0} BP`;
+        document.getElementById('plannerNote').innerHTML =
+          `Solver: <strong>${plan.solver}</strong> &bull; Mean Rgh: <strong>${(plan.summary.meanRoughnessMae ?? 0).toFixed(4)}</strong> &bull; LPIPS: <strong>${(plan.summary.meanLpips ?? 0).toFixed(4)}</strong>`
+          + (plannerState.datasetKey === 'v60' ? ' &bull; Click any material below to load it!' : ' &bull; Held-out unseen 4K validation metrics.');
+
+        const listEl = document.getElementById('plannerList');
+        listEl.innerHTML = '';
+        for (const sel of plan.selections) {
+          const playable = presetLookup.has(`${sel.tier}/${sel.id}`);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `planner-chip${playable ? '' : ' readonly'}`;
+          btn.innerHTML = `
+            <span style="display:flex;align-items:center;gap:6px">
+              <span class="tier-tag ${sel.tier === 'ntc' ? 'ntc' : 'bp'}">${sel.tier === 'ntc' ? 'NTC' : 'BP'}</span>
+              <strong style="color:var(--text)">${sel.id}</strong>
+            </span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted)">
+              ${fmtBytes(sel.bytes)} &middot; ${(sel.psnr ?? 0).toFixed(1)}dB &middot; ${(sel.normalErrDeg ?? 0).toFixed(1)}&deg;
+            </span>`;
+          if (playable) {
+            btn.title = `Click to load ${sel.id} (${sel.tier.toUpperCase()}) in viewport`;
+            btn.addEventListener('click', () => {
+              droppedS6k = null;
+              tierSel.value = sel.tier;
+              populateMaterials(sel.id);
+              rebakeAll().catch((e) => setStatus(e.message, 'err'));
+            });
+          } else {
+            btn.title = 'Unseen holdout metric — train custom 4K scans via npm run import-material';
+          }
+          listEl.appendChild(btn);
+        }
       }
 
-      tierSel.addEventListener('change', () => { populateMaterials(matSel.value); rebake(); });
-      ['matSelect', 'sizeSelect', 'fmtSelect'].forEach((id) => {
-        document.getElementById(id).addEventListener('change', rebake);
+      document.getElementById('plannerDatasetSelect').addEventListener('change', (e) => {
+        loadPlannerDataset(e.target.value).catch((err) => {
+          document.getElementById('plannerNote').textContent = `Planner load error: ${err.message}`;
+        });
+      });
+      document.getElementById('sPlanBudget').addEventListener('input', updatePlannerView);
+      document.querySelectorAll('#prioBtns button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#prioBtns button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          plannerState.priority = btn.dataset.prio;
+          updatePlannerView();
+        });
+      });
+      document.getElementById('btnMatchEtc1s').addEventListener('click', () => {
+        document.getElementById('sPlanBudget').value = plannerState.etc1sMiB.toFixed(2);
+        updatePlannerView();
       });
 
-      populateMaterials('danger_sign');
-      await rebake();
+      // Clean GPU disposal on page unload
+      window.addEventListener('beforeunload', () => {
+        disposeSlot(slotA);
+        disposeSlot(slotB);
+        disposeSlot(droppedSource);
+        dummyAlb.destroy(); dummyNrm.destroy(); dummyOrm.destroy();
+        dummyH.destroy(); dummyEm.destroy(); dummyAn.destroy();
+        uBuf.destroy();
+        s6k.dispose();
+        terminateDefaultDecodePool();
+      });
 
-      function frame() {
+      // Initial boot: populate default hero material & load planner JSON asynchronously
+      populateMaterials('ornate_mosaic');
+      loadPlannerDataset('v60').catch((err) => {
+        document.getElementById('plannerNote').textContent = `Planner unavailable: ${err.message}`;
+      });
+      await rebakeAll();
+
+      // Render loop with real rolling FPS meter
+      let fpsFrames = 0;
+      let fpsLastT = performance.now();
+      function frame(now) {
+        fpsFrames++;
+        if (now - fpsLastT >= 500) {
+          const fps = (fpsFrames * 1000) / (now - fpsLastT);
+          document.getElementById('mFps').textContent = `${Math.round(fps)}`;
+          fpsFrames = 0;
+          fpsLastT = now;
+        }
+
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
         const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -649,19 +2026,29 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
         document.getElementById('vEl').textContent = `${Math.round(el * 180 / Math.PI)}°`;
 
         const lx = Math.cos(el) * Math.cos(az), ly = Math.sin(el), lz = Math.cos(el) * Math.sin(az);
+        const activeB = splitModeSel.value === 'source' ? droppedSource : (splitModeSel.value === 'off' ? null : slotB);
+        const splitActive = (splitModeSel.value !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1.0 : 0.0;
+
         const f32 = new Float32Array([
           0, 0, 2.35, 0,
           lx, ly, lz, 0,
           wet, pat, wear, rgh,
           uvSc, viewMode, geoMode, w / h,
-          yaw, pitch, emIntensity, flagBits,
+          yaw, pitch, splitX, splitActive,
+          slotA?.emIntensity ?? 1.0, slotA?.flags ?? 0, 0, 0,
+          activeB?.emIntensity ?? 1.0, activeB?.flags ?? 0, 0, 0,
         ]);
         device.queue.writeBuffer(uBuf, 0, f32);
 
         if (bindGroup) {
           const enc = device.createCommandEncoder();
           const pass = enc.beginRenderPass({
-            colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: 0.04, g: 0.05, b: 0.08, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+            colorAttachments: [{
+              view: ctx.getCurrentTexture().createView(),
+              clearValue: { r: 0.035, g: 0.045, b: 0.070, a: 1 },
+              loadOp: 'clear',
+              storeOp: 'store',
+            }],
           });
           pass.setPipeline(pipe);
           pass.setBindGroup(0, bindGroup);
@@ -674,7 +2061,7 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
       requestAnimationFrame(frame);
     }
 
-    boot().catch((e) => { statusEl.textContent = `Error: ${e.message}`; console.error(e); });
+    boot().catch((e) => { setStatus(`Error: ${e.message}`, 'err'); console.error(e); });
   </script>
 </body>
 </html>

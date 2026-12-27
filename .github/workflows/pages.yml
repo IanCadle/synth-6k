@@ -1,0 +1,103 @@
+name: Deploy Synth-6K Studio to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'viewer/**'
+      - 'src/**'
+      - 'presets/**'
+      - 'evidence/*.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Stage Synth-6K Studio Static Site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage lean _site/ artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          rm -rf _site
+          mkdir -p _site/viewer _site/src _site/evidence
+
+          # Root redirect to the zero-install WebGPU Studio
+          cat <<'EOF' > _site/index.html
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=./viewer/index.html" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Synth-6K WebGPU Material Studio</title>
+            <style>
+              body { background: #0c0e12; color: #e6edf3; font: 15px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+              a { color: #58a6ff; }
+            </style>
+            <script>window.location.replace('./viewer/index.html');</script>
+          </head>
+          <body>
+            <p>Redirecting to <a href="./viewer/index.html">Synth-6K WebGPU Material Studio</a>…</p>
+          </body>
+          </html>
+          EOF
+
+          # Disable Jekyll processing so relative ESM and JSON paths resolve untouched
+          touch _site/.nojekyll
+
+          # Browser Studio + zero-dependency ESM runtime
+          cp -r viewer/. _site/viewer/
+          cp -r src/. _site/src/
+
+          # Only .s6k preset binaries across the 6 showcase tiers
+          for tier in classic ultra blueprint ntc ntc-4k uw-v6; do
+            files=(presets/"$tier"/*.s6k)
+            if (( ${#files[@]} > 0 )); then
+              mkdir -p "_site/presets/$tier"
+              cp "${files[@]}" "_site/presets/$tier/"
+            fi
+          done
+
+          # Benchmark JSONs powering the live Adaptive Budget Planner drawer
+          cp evidence/benchmark-vs-codecs.json _site/evidence/
+          cp evidence/benchmark-v62-unseen-10.json _site/evidence/
+
+          echo "Staged _site/ summary:"
+          du -sh _site
+          find _site -type f | wc -l | awk '{print "Total staged files:", $1}'
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

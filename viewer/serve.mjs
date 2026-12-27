@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Minimal zero-dependency static HTTP server for Synth-6K v6.0 Interactive WebGPU Material Studio
+// Minimal zero-dependency static HTTP server for Synth-6K v6.3 Interactive WebGPU Material Studio
 import http from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -8,13 +8,18 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MIME = Object.freeze({
   '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.s6k': 'application/octet-stream',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4',
-  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
 });
 
 /**
@@ -93,6 +98,10 @@ export function createViewerServer({ rootDir = DEFAULT_ROOT } = {}) {
       res.writeHead(200, {
         'Content-Type': MIME[ext] || 'application/octet-stream',
         'Cache-Control': 'no-cache',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+        'X-Content-Type-Options': 'nosniff',
       });
       res.end(req.method === 'HEAD' ? undefined : data);
     } catch {
@@ -107,6 +116,6 @@ if (isMain) {
   const PORT = Number(process.env.PORT || 5179);
   const server = createViewerServer({ rootDir: DEFAULT_ROOT });
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Synth-6K v6.0 WebGPU Material Studio running at http://127.0.0.1:${PORT}/`);
+    console.log(`Synth-6K v6.3 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
   });
 }
