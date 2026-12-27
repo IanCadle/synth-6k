@@ -285,7 +285,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
   }
 
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '6.2.0');
+  assert.equal(pkg.version, '6.3.0');
   assert.equal(pkg.types, './types/index.d.ts');
   assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json must declare a strict files whitelist');
   assert.equal(pkg.exports['.'].import, './src/gelatin-synth6k.js');

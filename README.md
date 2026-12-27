@@ -1,4 +1,4 @@
-# Synth-6K v6.2.0
+# Synth-6K v6.3.0
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -19,7 +19,8 @@ Synth-6K packages two distinct GPU-native PBR workflows inside one zero-dependen
    - **vs. AVIF at the same total byte budget (`1.27 vs. 1.21 MiB` / `126.2 vs. 122.5 KiB` med Blueprint; `8.19 vs. 7.91 MiB` / `522.9 vs. 501.1 KiB` med NTC):** Plain AVIF images win **albedo PSNR (`8/11` v6.0, `9/10` unseen)** and **albedo LPIPS (`8/11` NTC, `10/11` Blueprint; `8/10` unseen NTC)**. **Synth-6K wins PBR normal accuracy (`9/11` v6.0, `10/10` unseen in both Blueprint `6.65° vs. 7.13°` & NTC `3.52° vs. 4.45°`) and roughness MAE (`7/11` v6.0 NTC; `7/10` unseen NTC & `9/10` unseen BP)**, packs 12 channels in one file (without charging AVIF for Height), and bakes directly to hardware **`bc7-rgba-unorm`** or **`astc-4x4-unorm`** on the GPU instead of leaving `16.0 MiB` uncompressed RGBA8 textures or adding a CPU-decode + GPU-reencode pass.
    - **vs. KTX2 UASTC+Zstd (`27.18 MiB` total / `2,348.0 KiB` median, `3.3×` total / `4.5×` median larger than NTC):** UASTC wins image fidelity (`37.93 dB` med / `38.69 dB` mean, `2.45°` med / `2.36°` mean, `0.0081` med LPIPS; unseen `40.42 dB / 2.65°` at `27.48 MiB`) at `3.0×–3.3×` the total pack size; NTC matches roughness (`0.0088 vs. 0.0090` med; unseen `0.0069 vs. 0.0067` mean) and outperforms UASTC on smooth metals like `brushed_steel` (`46.96 dB / 0.84°` at `374 KiB` vs. `42.76 dB / 1.09°` at `1,909 KiB`).
 3. **`5–11 KiB` Stochastic Neural Texture Synthesis (Tier 1 `Classic` / `Ultra`):** Trains an 8-octave Neural Cellular Automaton (`5–11 KiB`) that synthesizes **new, non-repeating statistical lookalikes** from any seed directly on the GPU — an operating point where AVIF and KTX2 cannot represent a 3-map PBR material. It is **stochastic synthesis, not lossless or 1:1 image compression**: ideal for organic/granular surfaces (`17/34` rated `good`, `11/34` `usable`), unsuitable for crisp geometry or typography (`6/34` rated `unsuitable` in `datasets/pbr-bench/manifest.json`).
-4. **Production WebGPU Runtime & Tooling (`v6.2.0`):**
+4. **Production WebGPU Runtime, Studio & Tooling (`v6.3.0`):**
+   - **Zero-Install WebGPU Material Studio (`viewer/` + GitHub Pages):** Zero-dependency browser ESM studio supporting all 6 tiers (including `presets/ntc-4k/` True-4K presets), drag-and-drop `.s6k` files & source PBR maps (PNG/JPG/WebP), interactive A|B split comparison slider (tier-vs-tier, format-vs-format, or source-vs-`.s6k`), off-main-thread `decodeS6kAsync()` worker decode with live BC7/ASTC/RGBA8 decode/bake/VRAM/FPS telemetry, anti-repetition toggle, click-to-paint `32×32` spot edits, and a live interactive adaptive budget planner (`optimiseMaterials()`). Ready for static GitHub Pages deployment via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) at `https://iancadle.github.io/synth-6k/` once Pages is enabled in repository Settings.
    - **Normal-Aware BC7 (`FLAG_NORMAL_WEIGHTED`) + RTX-NTC v6.2 Upgrades:** BC7 Mode 4/5 LS refinement weighted for `tex1` Normal XY slashes post-BC7 normal error on existing `.s6k` files (`red_brick` `5.79° -> 4.37°`, `pebbles` `5.00° -> 4.18°` at `0.00 dB` albedo cost), while asymmetric zero-aligned quantization + multi-scale HF loss lift True-4K `presets/ntc-4k/` by `+0.32` to `+1.59 dB` post-BC7 (`ornate_mosaic` `34.84 -> 36.43 dB`, LPIPS `-56.7%`; `pebbles 1280² Q3` `32.15 -> 33.26 dB`; [`evidence/v62-ablation.json`](evidence/v62-ablation.json)).
    - **Adaptive Compression Budget Optimizer (`synth-6k/planner` / `npm run optimize-pack`):** Exact browser-safe MCKP solver (`optimiseMaterials()`) selecting per-material Blueprint/NTC/NTC-4K tiers inside an exact byte budget (`colour`, `normals`, `balanced`, `size`) with typography protection and hard PSNR/normal constraints.
    - **1-Command Custom PBR Importer (`npm run import-material`):** Auto-detects Poly Haven, AmbientCG, Substance Painter, Quixel Megascans, and glTF folders, packs separate AO/Roughness/Metallic into ARM, flips DirectX normal Y (`--normal-dx`), routes `--tier auto` by `--budget-kb`, and outputs a ready-to-use `.s6k` + WebGPU snippet.
@@ -175,9 +176,11 @@ All visual proofs below are decoded from hardware BC7 textures baked on an RTX 3
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.2.0`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.2.0.tgz`).
+> **Package availability:** `synth-6k` (`v6.3.0`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.3.0.tgz`).
 
-### 1. Zero-Dependency Browser Studio (Chrome / Edge WebGPU)
+### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
+
+Try it locally with zero build step — or open **`https://iancadle.github.io/synth-6k/`** once GitHub Pages is enabled in repository Settings (*Settings → Pages → Source: GitHub Actions*, wired via [`.github/workflows/pages.yml`](.github/workflows/pages.yml)):
 
 ```bash
 git clone https://github.com/IanCadle/synth-6k.git
@@ -185,6 +188,8 @@ cd synth-6k
 npm run viewer
 # Open http://127.0.0.1:5179/ in Chrome / Edge 113+
 ```
+
+Studio `v6.3.0` runs directly from static ESM (`viewer/index.html` + `viewer/presets-manifest.json` + `src/`): browse all 6 tiers including True-4K `presets/ntc-4k/`, drag-and-drop `.s6k` files or your own source PBR maps, scrub the A|B split comparison slider (tier-vs-tier, BC7/ASTC/RGBA8, or source-vs-`.s6k`), inspect live worker-decode/bake/VRAM/FPS telemetry, toggle stochastic anti-repetition, click-to-paint live `32×32` spot edits, and explore interactive scene budgets with the built-in `optimiseMaterials()` planner drawer.
 
 ### 2. Reproducible Automated Test Suite & Type Check
 
@@ -319,6 +324,7 @@ All **41** compute kernels across 13 modules (including `cs_encode_astc_pair`, `
 - `shaders/s6k/*.slang` & `build/shaders/` — 41 single-source Slang kernels compiled to WGSL, SPIR-V, GLSL 450, and HLSL
 - `datasets/pbr-bench/manifest.json` & `datasets/pbr-unseen-4k/manifest.json` — 100% public CC0-1.0 provenance (`41` bench + `10` unseen 4K materials with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
 - `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `uw-v6/`)
+- `viewer/` & `.github/workflows/pages.yml` — Zero-dependency WebGPU Material Studio (`index.html`, static `presets-manifest.json`, hardened `serve.mjs`) + automated GitHub Pages deployment workflow
 - `tools/` — Custom PBR importer (`s6k-import-material.mjs`), adaptive pack optimizer (`s6k-optimize-pack.mjs`), fetcher (`fetch-pbr-bench.py`), trainers (`s6k-train-ntc.py`, `s6k-train-nca.py`), multi-res & unseen verifiers (`verify-s6k-v6.mjs`, `bench-vs-codecs.mjs`, `bench-v62-unseen.mjs`), Slang compiler (`compile-portable-shaders.mjs`)
 
 ---
