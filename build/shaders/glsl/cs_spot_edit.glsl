@@ -56,46 +56,46 @@ layout(binding = 4)
 uniform image2D outTex1_0;
 
 
-#line 127
+#line 128
 float spot_signed_dist_0(vec2 p_0, vec2 a_0, vec2 b_0, float isCapsule_0, vec2 texDim_0, bool doWrap_0)
 {
 
-#line 128
+#line 129
     vec2 pa_0 = p_0 - a_0;
     vec2 ba_0 = b_0 - a_0;
 
-#line 129
+#line 130
     vec2 ba_1;
 
-#line 129
+#line 130
     vec2 pa_1;
     if(doWrap_0)
     {
 
-#line 131
+#line 132
         vec2 pa_2 = pa_0 - round(pa_0 / texDim_0) * texDim_0;
 
-#line 131
+#line 132
         ba_1 = ba_0 - round(ba_0 / texDim_0) * texDim_0;
 
-#line 131
+#line 132
         pa_1 = pa_2;
 
-#line 130
+#line 131
     }
     else
     {
 
-#line 130
+#line 131
         ba_1 = ba_0;
 
-#line 130
+#line 131
         pa_1 = pa_0;
 
-#line 130
+#line 131
     }
 
-#line 130
+#line 131
     bool _S1;
 
 
@@ -103,21 +103,21 @@ float spot_signed_dist_0(vec2 p_0, vec2 a_0, vec2 b_0, float isCapsule_0, vec2 t
     if(isCapsule_0 > 0.5)
     {
 
-#line 134
+#line 135
         _S1 = (dot(ba_1, ba_1)) > 9.9999997473787516e-05;
 
-#line 134
+#line 135
     }
     else
     {
 
-#line 134
+#line 135
         _S1 = false;
 
-#line 134
+#line 135
     }
 
-#line 134
+#line 135
     if(_S1)
     {
         return length(pa_1 - ba_1 * clamp(dot(pa_1, ba_1) / dot(ba_1, ba_1), 0.0, 1.0));
@@ -128,60 +128,60 @@ float spot_signed_dist_0(vec2 p_0, vec2 a_0, vec2 b_0, float isCapsule_0, vec2 t
 float spot_height_profile_0(float d_0, float radius_0, float heightDelta_0, float rimStrength_0)
 {
 
-#line 142
+#line 143
     float u_0 = d_0 / max(radius_0, 1.0);
     if(u_0 >= 1.3500000238418579)
     {
 
-#line 143
+#line 144
         return 0.0;
     }
     float core_0 = 1.0 - smoothstep(0.0, 1.0, u_0);
     float core_1 = core_0 * core_0 * (3.0 - 2.0 * core_0);
 
-#line 146
+#line 147
     bool _S2;
 
     if(rimStrength_0 > 9.9999997473787516e-05)
     {
 
-#line 148
+#line 149
         _S2 = heightDelta_0 < 0.0;
 
-#line 148
+#line 149
     }
     else
     {
 
-#line 148
+#line 149
         _S2 = false;
 
-#line 148
+#line 149
     }
 
-#line 148
+#line 149
     float rim_0;
 
-#line 148
+#line 149
     if(_S2)
     {
         float bell_0 = sin(clamp((u_0 - 0.72000002861022949) / 0.62999999523162842, 0.0, 1.0) * 3.1415927410125732);
 
-#line 150
+#line 151
         rim_0 = - heightDelta_0 * rimStrength_0 * bell_0 * bell_0;
 
-#line 148
+#line 149
     }
     else
     {
 
-#line 148
+#line 149
         rim_0 = 0.0;
 
-#line 148
+#line 149
     }
 
-#line 153
+#line 154
     return heightDelta_0 * core_1 + rim_0;
 }
 
@@ -473,41 +473,41 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 }
 
 
-#line 158 0
+#line 159 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 159
+#line 160
     uint dirtyX_0 = uint(max(u_live_0.p3_0.x, 0.0));
     uint dirtyY_0 = uint(max(u_live_0.p3_0.y, 0.0));
 
     uint dirtyH_0 = uint(max(u_live_0.p3_0.w, 0.0));
 
-#line 162
+#line 163
     bool _S17;
     if((gl_GlobalInvocationID.x) >= uint(max(u_live_0.p3_0.z, 0.0)))
     {
 
-#line 163
+#line 164
         _S17 = true;
 
-#line 163
+#line 164
     }
     else
     {
 
-#line 163
+#line 164
         _S17 = (gl_GlobalInvocationID.y) >= dirtyH_0;
 
-#line 163
+#line 164
     }
 
-#line 163
+#line 164
     if(_S17)
     {
 
-#line 163
+#line 164
         return;
     }
     uint texW_0 = uint(max(u_live_0.p4_0.x, 1.0));
@@ -517,25 +517,25 @@ void main()
     if(px_0 >= texW_0)
     {
 
-#line 169
+#line 170
         _S17 = true;
 
-#line 169
+#line 170
     }
     else
     {
 
-#line 169
+#line 170
         _S17 = py_0 >= texH_0;
 
-#line 169
+#line 170
     }
 
-#line 169
+#line 170
     if(_S17)
     {
 
-#line 169
+#line 170
         return;
     }
     bool doWrap_1 = (u_live_0.p4_0.z) > 0.5;
@@ -556,14 +556,14 @@ void main()
     float u_1 = dC_0 / _S18;
     ivec3 _S20 = ivec3(int(px_0), int(py_0), 0);
 
-#line 187
+#line 188
     vec4 t0_1 = (texelFetch((inTex0_0), ((_S20)).xy, ((_S20)).z));
     vec4 t1_1 = (texelFetch((inTex1_0), ((_S20)).xy, ((_S20)).z));
 
     if(u_1 >= 1.3799999952316284)
     {
 
-#line 191
+#line 192
         imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), t0_1);
         imageStore((outTex1_0), (ivec2(gl_GlobalInvocationID.xy)), t1_1);
         return;
@@ -579,119 +579,119 @@ void main()
     {
         s_2.ao_0 = clamp(s_2.ao_0 * (1.0 + dhC_0 * 0.44999998807907104), 0.11999999731779099, 1.0);
 
-#line 202
+#line 203
     }
 
-#line 207
+#line 208
     if((abs(heightDelta_1)) > 9.9999997473787516e-06)
     {
 
-#line 207
+#line 208
         _S17 = _S19 > 9.9999997473787516e-06;
 
-#line 207
+#line 208
     }
     else
     {
 
-#line 207
+#line 208
         _S17 = false;
 
-#line 207
+#line 208
     }
 
-#line 207
+#line 208
     if(_S17)
     {
 
-#line 208
+#line 209
         const vec2 _S21 = vec2(1.0, 0.0);
 
         const vec2 _S22 = vec2(0.0, 1.0);
 
-#line 215
+#line 216
         vec2 nxy_1 = s_2.normalTS_0.xy + vec2(- ((spot_height_profile_0(spot_signed_dist_0(pos_0 + _S21, a_2, b_2, isCap_0, texDim_1, doWrap_1), _S18, heightDelta_1, rimStr_0) - spot_height_profile_0(spot_signed_dist_0(pos_0 - _S21, a_2, b_2, isCap_0, texDim_1, doWrap_1), _S18, heightDelta_1, rimStr_0)) * 0.5), - ((spot_height_profile_0(spot_signed_dist_0(pos_0 + _S22, a_2, b_2, isCap_0, texDim_1, doWrap_1), _S18, heightDelta_1, rimStr_0) - spot_height_profile_0(spot_signed_dist_0(pos_0 - _S22, a_2, b_2, isCap_0, texDim_1, doWrap_1), _S18, heightDelta_1, rimStr_0)) * 0.5)) * (_S19 * _S18 * 0.34999999403953552);
         float l_0 = length(nxy_1);
 
-#line 216
+#line 217
         vec2 nxy_2;
         if(l_0 > 0.93999999761581421)
         {
 
-#line 217
+#line 218
             nxy_2 = nxy_1 * (0.93999999761581421 / max(l_0, 9.99999997475242708e-07));
 
-#line 217
+#line 218
         }
         else
         {
 
-#line 217
+#line 218
             nxy_2 = nxy_1;
 
-#line 217
+#line 218
         }
         s_2.normalTS_0 = normalize(vec3(nxy_2, sqrt(max(1.0 - dot(nxy_2, nxy_2), 0.0024999999441206455))));
 
-#line 207
+#line 208
     }
 
-#line 221
+#line 222
     if(wetMask_1 > 9.9999997473787516e-05)
     {
 
-#line 221
+#line 222
         if(wetAmt_0 > 9.9999997473787516e-05)
         {
 
-#line 221
+#line 222
             _S17 = true;
 
-#line 221
+#line 222
         }
         else
         {
 
-#line 221
+#line 222
             _S17 = patAmt_0 > 9.9999997473787516e-05;
 
-#line 221
+#line 222
         }
 
-#line 221
+#line 222
         if(_S17)
         {
 
-#line 221
+#line 222
             _S17 = true;
 
-#line 221
+#line 222
         }
         else
         {
 
-#line 221
+#line 222
             _S17 = wearAmt_0 > 9.9999997473787516e-05;
 
-#line 221
+#line 222
         }
 
-#line 221
+#line 222
     }
     else
     {
 
-#line 221
+#line 222
         _S17 = false;
 
-#line 221
+#line 222
     }
 
-#line 221
+#line 222
     if(_S17)
     {
 
-#line 222
+#line 223
         S6kLiveParams_0 lp_1;
         lp_1.wetPatinaWearRgh_0 = vec4(wetAmt_0 * wetMask_1, patAmt_0 * wetMask_1, wearAmt_0 * wetMask_1, u_live_0.p6_0.w * wetMask_1);
         lp_1.coatKcDepth_0 = u_live_0.p5_0;
@@ -699,10 +699,10 @@ void main()
         lp_1.meanAlbNonTile_0 = vec4(0.30000001192092896, 0.30000001192092896, 0.30000001192092896, 0.0);
         s_2 = apply_s6k_living_material_0(s_2, lp_1, 0.89999997615814209);
 
-#line 221
+#line 222
     }
 
-#line 230
+#line 231
     imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(linear_to_srgb_0(s_2.albedo_0), s_2.roughness_0));
     imageStore((outTex1_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(0.5 + 0.5 * s_2.normalTS_0.x, 0.5 + 0.5 * s_2.normalTS_0.y, s_2.ao_0, s_2.height_0));
     return;

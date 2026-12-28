@@ -15,7 +15,12 @@ function textureBytes(desc) {
   const blockW = astcMatch ? Number(astcMatch[1]) : ((isBc16 || isBc8) ? 4 : 1);
   const blockH = astcMatch ? Number(astcMatch[2]) : ((isBc16 || isBc8) ? 4 : 1);
   const blockBytes = astcMatch ? 16 : (isBc16 ? 16 : (isBc8 ? 8 : 0));
-  const bpp = /rgba32/.test(fmt) ? 16 : /rgba16|rg32/.test(fmt) ? 8 : /r8/.test(fmt) ? 1 : 4;
+  const bpp = /rgba32/.test(fmt) ? 16
+    : /rgba16|rg32/.test(fmt) ? 8
+    : /rg16|r32/.test(fmt) ? 4
+    : /rg8|r16/.test(fmt) ? 2
+    : /r8/.test(fmt) ? 1
+    : 4;
 
   for (let m = 0; m < mips; m++) {
     const mw = Math.max(1, w >> m);
@@ -37,6 +42,7 @@ export class GpuResourceLedger {
     this.live = new Map();
     this.liveBytes = 0;
     this.peakBytes = 0;
+    this.transientPeakBytes = 0;
     this.byCategory = {};
     this.allocCount = 0;
     this.destroyCount = 0;
@@ -48,6 +54,8 @@ export class GpuResourceLedger {
     this.liveBytes += bytes;
     if (this.liveBytes > this.peakBytes) this.peakBytes = this.liveBytes;
     this.byCategory[category] = (this.byCategory[category] || 0) + bytes;
+    const scratchNow = (this.byCategory['materials-scratch'] || 0) + (this.byCategory['materials-staging'] || 0);
+    if (scratchNow > this.transientPeakBytes) this.transientPeakBytes = scratchNow;
     this.allocCount++;
 
     const origDestroy = handle.destroy?.bind(handle);
@@ -82,9 +90,16 @@ export class GpuResourceLedger {
     for (const [k, v] of Object.entries(this.byCategory)) {
       byCatMiB[k] = +(v / 1048576).toFixed(3);
     }
+    const residentTextures = this.byCategory.materials || 0;
+    const retainedScratch = (this.byCategory['materials-scratch'] || 0) + (this.byCategory['materials-staging'] || 0);
+    const transientPeak = Math.max(this.transientPeakBytes, retainedScratch);
     return {
       liveBytes: this.liveBytes,
       peakBytes: this.peakBytes,
+      residentTextures,
+      retainedScratch,
+      transientPeak,
+      postDisposeLiveBytes: this.liveBytes,
       steadyMiB: +(this.liveBytes / 1048576).toFixed(3),
       peakMiB: +(this.peakBytes / 1048576).toFixed(3),
       activeHandles: this.live.size,
@@ -92,6 +107,26 @@ export class GpuResourceLedger {
       destroyCount: this.destroyCount,
       byCategoryBytes: { ...this.byCategory },
       byCategoryMiB: byCatMiB,
+    };
+  }
+
+  getMemoryReport() {
+    const snap = this.snapshot();
+    return {
+      residentTextures: snap.residentTextures,
+      retainedScratch: snap.retainedScratch,
+      transientPeak: snap.transientPeak,
+      postDisposeLiveBytes: snap.postDisposeLiveBytes,
+      liveBytes: snap.liveBytes,
+      peakBytes: snap.peakBytes,
+      activeHandles: snap.activeHandles,
+      residentTexturesMiB: +(snap.residentTextures / 1048576).toFixed(3),
+      retainedScratchMiB: +(snap.retainedScratch / 1048576).toFixed(3),
+      transientPeakMiB: +(snap.transientPeak / 1048576).toFixed(3),
+      postDisposeLiveBytesMiB: +(snap.postDisposeLiveBytes / 1048576).toFixed(3),
+      byCategoryBytes: snap.byCategoryBytes,
+      byCategoryMiB: snap.byCategoryMiB,
+      snapshot: snap,
     };
   }
 }

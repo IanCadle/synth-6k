@@ -28,9 +28,14 @@ import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 import numpy as np
 from PIL import Image
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -169,76 +174,306 @@ def _pil_image_to_u8(im: Image.Image, gray: bool = False) -> np.ndarray:
     return arr
 
 
-def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bool = None):
+# -----------------------------------------------------------------------------
+# Lossless 16-Bit PNG Reader (Grayscale & 16-Bit RGB, Zero 8-Bit Truncation!)
+# -----------------------------------------------------------------------------
+def _paeth_predictor(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
+    p = a + b - c
+    pa = np.abs(p - a)
+    pb = np.abs(p - b)
+    pc = np.abs(p - c)
+    return np.where((pa <= pb) & (pa <= pc), a, np.where(pb <= pc, b, c))
+
+
+def read_png16_stdlib(path: str):
+    """Pure-stdlib lossless 16-bit PNG decoder (color types 0=Gray, 2=RGB, 4=GA, 6=RGBA; filters 0..4). Returns uint16 HxWxC or None if not 16-bit PNG."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    idat_parts = []
+    while pos + 8 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            if bit_depth != 16 or interlace != 0 or color_type not in (0, 2, 4, 6):
+                return None
+        elif ctype == b"IDAT":
+            idat_parts.append(chunk)
+        elif ctype == b"IEND":
+            break
+    if bit_depth != 16 or width <= 0 or height <= 0:
+        return None
+    ch_map = {0: 1, 2: 3, 4: 2, 6: 4}
+    nch = ch_map[color_type]
+    bpp = nch * 2
+    stride = width * bpp
+    raw = zlib.decompress(b"".join(idat_parts))
+    if len(raw) < height * (stride + 1):
+        return None
+    buf = np.frombuffer(raw[:height * (stride + 1)], dtype=np.uint8).reshape(height, stride + 1)
+    ftypes = buf[:, 0]
+    rows = buf[:, 1:].astype(np.int32)
+    out = np.zeros((height, stride), dtype=np.int32)
+    for y in range(height):
+        ft = int(ftypes[y])
+        row = rows[y]
+        prev = out[y - 1] if y > 0 else np.zeros(stride, dtype=np.int32)
+        if ft == 0:
+            cur = row
+        elif ft == 2:
+            cur = (row + prev) & 0xFF
+        elif ft == 1:
+            cur = row.copy()
+            for x in range(bpp, stride):
+                cur[x] = (cur[x] + cur[x - bpp]) & 0xFF
+        elif ft == 3:
+            cur = row.copy()
+            cur[:bpp] = (cur[:bpp] + (prev[:bpp] >> 1)) & 0xFF
+            for x in range(bpp, stride):
+                cur[x] = (cur[x] + ((cur[x - bpp] + prev[x]) >> 1)) & 0xFF
+        elif ft == 4:
+            cur = row.copy()
+            cur[:bpp] = (cur[:bpp] + prev[:bpp]) & 0xFF
+            for x in range(bpp, stride):
+                a = cur[x - bpp]
+                b = prev[x]
+                c = prev[x - bpp]
+                p = a + b - c
+                pa = abs(p - a)
+                pb = abs(p - b)
+                pc = abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                cur[x] = (cur[x] + pr) & 0xFF
+        else:
+            return None
+        out[y] = cur
+    out_u8 = np.ascontiguousarray(out.astype(np.uint8))
+    arr_u16 = np.frombuffer(out_u8.tobytes(), dtype=">u2").astype(np.uint16).reshape(height, width, nch)
+    return arr_u16
+
+
+def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
+    """
+    Lossless float32 [0, 1] CHW image loader supporting 16-bit grayscale & 16-bit RGB PNGs with zero 8-bit truncation.
+    Priority: OpenCV IMREAD_UNCHANGED -> pure-stdlib 16-bit PNG -> torchvision.io -> Pillow.
+    """
+    arr_f32 = None
+    if cv2 is not None:
+        try:
+            raw_bytes = np.fromfile(str(path), dtype=np.uint8)
+            img = cv2.imdecode(raw_bytes, cv2.IMREAD_UNCHANGED)
+            if img is not None:
+                if img.ndim == 2:
+                    img = img[:, :, None]
+                elif img.shape[2] == 3:
+                    img = img[:, :, ::-1].copy()  # BGR -> RGB
+                elif img.shape[2] == 4:
+                    img = img[:, :, [2, 1, 0, 3]].copy()  # BGRA -> RGBA
+                if img.dtype == np.uint16:
+                    arr_f32 = img.astype(np.float32) * (1.0 / 65535.0)
+                elif img.dtype == np.uint8:
+                    arr_f32 = img.astype(np.float32) * (1.0 / 255.0)
+                else:
+                    arr_f32 = img.astype(np.float32)
+        except Exception:
+            arr_f32 = None
+
+    if arr_f32 is None:
+        try:
+            u16 = read_png16_stdlib(str(path))
+            if u16 is not None:
+                arr_f32 = u16.astype(np.float32) * (1.0 / 65535.0)
+        except Exception:
+            arr_f32 = None
+
+    if arr_f32 is None:
+        try:
+            mode = tvio.ImageReadMode.GRAY if gray else tvio.ImageReadMode.RGB
+            t_raw = tvio.read_image(str(path), mode=mode)
+            if t_raw.dtype == torch.uint16:
+                t_f = t_raw.to(torch.int32).float().mul_(1.0 / 65535.0)
+            elif t_raw.dtype == torch.uint8:
+                t_f = t_raw.float().mul_(1.0 / 255.0)
+            else:
+                t_f = t_raw.float()
+            return t_f.clamp(0.0, 1.0)
+        except Exception:
+            arr_f32 = None
+
+    if arr_f32 is None:
+        with Image.open(path) as im:
+            if im.mode.startswith("I;16") or im.mode == "I":
+                raw = np.asarray(im, dtype=np.float32) * (1.0 / 65535.0)
+                arr_f32 = raw[:, :, None] if raw.ndim == 2 else raw
+            elif im.mode == "F":
+                raw = np.asarray(im, dtype=np.float32)
+                if raw.size > 0 and float(raw.max()) > 1.001:
+                    raw = raw * (1.0 / 255.0)
+                arr_f32 = raw[:, :, None] if raw.ndim == 2 else raw
+            else:
+                u8 = _pil_image_to_u8(im, gray=gray)
+                arr_f32 = u8.astype(np.float32) * (1.0 / 255.0)
+
+    if gray:
+        if arr_f32.shape[2] >= 3:
+            arr_f32 = (0.299 * arr_f32[:, :, 0:1] + 0.587 * arr_f32[:, :, 1:2] + 0.114 * arr_f32[:, :, 2:3])
+        else:
+            arr_f32 = arr_f32[:, :, 0:1]
+    else:
+        if arr_f32.shape[2] == 1:
+            arr_f32 = np.repeat(arr_f32, 3, axis=2)
+        elif arr_f32.shape[2] == 2:
+            arr_f32 = np.repeat(arr_f32[:, :, 0:1], 3, axis=2)
+        elif arr_f32.shape[2] >= 3:
+            arr_f32 = arr_f32[:, :, :3]
+
+    return torch.from_numpy(np.ascontiguousarray(arr_f32)).permute(2, 0, 1).float().clamp(0.0, 1.0)
+
+
+def compute_detail_gate_4k(full_4096: torch.Tensor, micro_coupled: bool = False,
+                           opa_1k_m: torch.Tensor = None, emi_1k_m: torch.Tensor = None) -> torch.Tensor:
+    """
+    True-4K micro-detail gate target (for Stage 2 g3.w):
+    - Legacy mode: 7-ch albedo/normal/roughness residual with 0.006 scanner noise-floor deadzone.
+    - Micro-coupled mode: all 8 base channels including explicit Height (ch 7) and AO (ch 6) with clean 16-bit floor!
+    """
+    if micro_coupled:
+        src8 = full_4096[:, :8].float()
+        lp_4k = F.interpolate(F.avg_pool2d(src8, 2), size=(src8.shape[2], src8.shape[3]), mode="bilinear", align_corners=False)
+        res_4k = (src8 - lp_4k).abs()
+        e_px = (
+            0.14 * res_4k[:, 0:1]
+            + 0.04 * res_4k[:, 1:3].mean(dim=1, keepdim=True)
+            + 0.16 * res_4k[:, 3:4]
+            + 0.30 * res_4k[:, 4:6].mean(dim=1, keepdim=True)
+            + 0.16 * res_4k[:, 6:7]
+            + 0.20 * res_4k[:, 7:8]
+        )
+        noise_floor = 0.0012
+        denom_floor = 0.008
+    else:
+        src7 = full_4096[:, :7].float()
+        lp_4k = F.interpolate(F.avg_pool2d(src7, 2), size=(src7.shape[2], src7.shape[3]), mode="bilinear", align_corners=False)
+        res_4k = (src7 - lp_4k).abs()
+        e_px = (
+            0.45 * res_4k[:, 0:1]
+            + 0.10 * res_4k[:, 1:3].mean(dim=1, keepdim=True)
+            + 0.30 * res_4k[:, 4:6].mean(dim=1, keepdim=True)
+            + 0.15 * res_4k[:, 3:4]
+        )
+        noise_floor = 0.006
+        denom_floor = 0.028
+    pool_k = max(1, e_px.shape[2] // 1024)
+    e_1k = torch.sqrt(F.avg_pool2d(e_px * e_px, pool_k) + 1e-10)
+    e_smooth = F.avg_pool2d(F.pad(e_1k, (1, 1, 1, 1), mode="replicate"), 3, stride=1)
+    e_clean = (e_smooth - noise_floor).clamp_min(0.0)
+    stride_q = max(1, e_clean.numel() // 262144)
+    denom_4k = max(float(torch.quantile(e_clean.reshape(-1)[::stride_q], 0.92).item()), denom_floor)
+    detail_gate_4k_1k = (e_clean / denom_4k).clamp(0.0, 1.0)
+    if opa_1k_m is not None:
+        detail_gate_4k_1k = detail_gate_4k_1k * ((opa_1k_m > 0.85).float())
+    if emi_1k_m is not None:
+        detail_gate_4k_1k = torch.where(emi_1k_m <= 0.03, torch.zeros_like(detail_gate_4k_1k), detail_gate_4k_1k)
+    return detail_gate_4k_1k
+
+
+def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bool = None,
+                     micro_coupled: bool = False):
     files = mat_meta["files"]
     has_opa = "opacity" in files
     has_emi = "emit" in files
+    has_arm = "arm" in files
+    has_ao = "ao" in files
+    has_rgh = "roughness" in files
+    has_met = "metallic" in files
+    height_key = "height" if "height" in files else ("disp" if "disp" in files else None)
     border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
     apply_devig = (not border_clamp) and (bool(mat_meta.get("deVignette", False)) if de_vignette is None else bool(de_vignette))
 
-    def _fix_tall_rect_u8(im_u8: torch.Tensor, is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
+    def _fix_tall_rect_f32(im_f32: torch.Tensor, is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
         """
         When a scan has 1:2 vertical aspect (e.g. palm_bark 4096x8192), a raw [:w, :w] crop breaks vertical T^2 wrap.
-        Overlap-add cross-fading rows [w : w + overlap] onto [0 : overlap] preserves exact 1:1 trunk ring aspect AND C^1 vertical periodicity!
+        Overlap-add cross-fading rows [w : w + overlap] onto [0 : overlap] preserves exact 1:1 trunk ring aspect AND C^1 vertical periodicity
+        in full float32 precision (zero 8-bit truncation!).
         """
-        _, h, w = im_u8.shape
+        _, h, w = im_f32.shape
         sq = min(h, w)
         if border_clamp or h < sq + overlap:
-            return im_u8[:, :sq, :sq]
-        ext = im_u8[:, :sq + overlap, :sq].float()
+            return im_f32[:, :sq, :sq]
+        ext = im_f32[:, :sq + overlap, :sq].float()
         if is_normal_gl:
-            ext = ext * (2.0 / 255.0) - 1.0
+            ext = ext * 2.0 - 1.0
         t = (torch.arange(overlap, dtype=torch.float32) + 0.5) / float(overlap)
         alpha = (0.5 - 0.5 * torch.cos(math.pi * t)).view(1, overlap, 1)
         out = ext[:, :sq, :].clone()
         out[:, :overlap, :] = alpha * ext[:, :overlap, :] + (1.0 - alpha) * ext[:, sq:sq + overlap, :]
         if is_normal_gl:
             nlen = torch.sqrt((out * out).sum(dim=0, keepdim=True).clamp_min(1e-12))
-            out = (out / nlen) * 0.5 + 0.5
-            return (out * 255.0).round().clamp(0.0, 255.0).to(torch.uint8)
-        return out.round().clamp(0.0, 255.0).to(torch.uint8)
+            return ((out / nlen) * 0.5 + 0.5).clamp(0.0, 1.0)
+        return out.clamp(0.0, 1.0)
 
-    def _read_sq_cpu(rel_name: str, gray: bool = False, is_normal_gl: bool = False):
+    def _read_sq_f32(rel_name: str, gray: bool = False, is_normal_gl: bool = False) -> torch.Tensor:
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
-        try:
-            mode = tvio.ImageReadMode.GRAY if gray else tvio.ImageReadMode.RGB
-            im_u8 = tvio.read_image(str(p), mode=mode)
-            if im_u8.dtype != torch.uint8:
-                im_u8 = torch.clamp(torch.round(im_u8.float() * (255.0 / 65535.0)), 0.0, 255.0).to(torch.uint8)
-            return _fix_tall_rect_u8(im_u8, is_normal_gl=(is_normal_gl and not gray))
-        except Exception:
-            with Image.open(p) as im:
-                arr = _pil_image_to_u8(im, gray=gray)
-                t_u8 = torch.from_numpy(arr).permute(2, 0, 1)
-                return _fix_tall_rect_u8(t_u8, is_normal_gl=(is_normal_gl and not gray))
+        im_f32 = read_image_f32_chw(p, gray=gray)
+        return _fix_tall_rect_f32(im_f32, is_normal_gl=(is_normal_gl and not gray))
 
     jobs = [
         ("diff", files["diff"]["name"], False, False),
         ("nor",  files["nor"]["name"],  False, True),
-        ("arm",  files["arm"]["name"],  False, False),
     ]
+    if has_arm:
+        jobs.append(("arm", files["arm"]["name"], False, False))
+    if has_ao:
+        jobs.append(("ao", files["ao"]["name"], True, False))
+    if has_rgh:
+        jobs.append(("rgh", files["roughness"]["name"], True, False))
+    if has_met:
+        jobs.append(("met", files["metallic"]["name"], True, False))
+    if height_key is not None:
+        jobs.append(("height", files[height_key]["name"], True, False))
     if has_opa:
         jobs.append(("opa", files["opacity"]["name"], True, False))
     if has_emi:
         jobs.append(("emi", files["emit"]["name"], False, False))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as ex:
-        raw_cpu = {k: t for k, t in zip([j[0] for j in jobs], ex.map(lambda j: _read_sq_cpu(j[1], j[2], j[3]), jobs))}
+        raw_cpu = {k: t for k, t in zip([j[0] for j in jobs], ex.map(lambda j: _read_sq_f32(j[1], j[2], j[3]), jobs))}
 
-    def _to_gpu_4k(t_u8: torch.Tensor) -> torch.Tensor:
-        t = t_u8.unsqueeze(0).to(device, non_blocking=True).float().div_(255.0)
+    def _to_gpu_4k(t_f32: torch.Tensor) -> torch.Tensor:
+        t = t_f32.unsqueeze(0).to(device, non_blocking=True).float()
         if t.shape[2] != 4096 or t.shape[3] != 4096:
             t = F.interpolate(t, size=(4096, 4096), mode="bilinear", align_corners=False)
         return t
 
     diff = _to_gpu_4k(raw_cpu["diff"])
     nor = _to_gpu_4k(raw_cpu["nor"])
-    arm = _to_gpu_4k(raw_cpu["arm"])
+    arm = _to_gpu_4k(raw_cpu["arm"]) if has_arm else None
+    ao_sep = _to_gpu_4k(raw_cpu["ao"]) if has_ao else None
+    rgh_sep = _to_gpu_4k(raw_cpu["rgh"]) if has_rgh else None
+    met_sep = _to_gpu_4k(raw_cpu["met"]) if has_met else None
+    h_explicit = _to_gpu_4k(raw_cpu["height"]).clamp(0.0, 1.0) if height_key is not None else None
     opa_raw = _to_gpu_4k(raw_cpu["opa"]) if has_opa else None
     emi_raw = _to_gpu_4k(raw_cpu["emi"]) if has_emi else None
     del raw_cpu
+
+    if arm is None:
+        if ao_sep is None or rgh_sep is None:
+            raise KeyError(f"Material '{mat_meta.get('id')}' requires either files.arm or both files.ao and files.roughness")
+        arm = torch.cat([ao_sep, rgh_sep, met_sep if met_sep is not None else torch.zeros_like(ao_sep)], dim=1)
+    else:
+        if ao_sep is not None:
+            arm[:, 0:1] = ao_sep
+        if rgh_sep is not None:
+            arm[:, 1:2] = rgh_sep
+        if met_sep is not None:
+            arm[:, 2:3] = met_sep
 
     alpha_cutoff = 0.5
     alpha_slope = 2.5
@@ -252,6 +487,8 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
             diff = s6k_v5.dilate_foreground_cuda(diff, fg, iters=5)
             nor = s6k_v5.dilate_foreground_cuda(nor, fg, iters=5)
             arm = s6k_v5.dilate_foreground_cuda(arm, fg, iters=5)
+            if h_explicit is not None:
+                h_explicit = s6k_v5.dilate_foreground_cuda(h_explicit, fg, iters=5)
 
     nx = nor[:, 0:1] * 2.0 - 1.0
     ny = nor[:, 1:2] * 2.0 - 1.0
@@ -265,13 +502,18 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     rgh = arm[:, 1:2].clamp(0.045, 0.98)
     arm_b = arm[:, 2:3]
 
-    # Compute Frankot-Chellappa height at 2048^2 on CUDA (< 18 ms) and upsample smoothly to 4096^2
-    nx_2k = F.avg_pool2d(nx, 2)
-    ny_2k = F.avg_pool2d(ny, 2)
-    nz_2k = torch.sqrt((1.0 - nx_2k * nx_2k - ny_2k * ny_2k).clamp_min(0.04))
-    ao_2k = F.avg_pool2d(ao, 2)
-    h_2k = s6k_v5.frankot_chellappa_height_cuda(nx_2k, ny_2k, nz_2k, ao_2k)
-    h_map = F.interpolate(h_2k, size=(4096, 4096), mode="bilinear", align_corners=False)
+    # Use explicit 16-bit authored height at full 4096^2 when provided; Poisson fallback ONLY when absent!
+    if h_explicit is not None:
+        h_map = h_explicit
+        explicit_height_used = True
+    else:
+        nx_2k = F.avg_pool2d(nx, 2)
+        ny_2k = F.avg_pool2d(ny, 2)
+        nz_2k = torch.sqrt((1.0 - nx_2k * nx_2k - ny_2k * ny_2k).clamp_min(0.04))
+        ao_2k = F.avg_pool2d(ao, 2)
+        h_2k = s6k_v5.frankot_chellappa_height_cuda(nx_2k, ny_2k, nz_2k, ao_2k)
+        h_map = F.interpolate(h_2k, size=(4096, 4096), mode="bilinear", align_corners=False)
+        explicit_height_used = False
     ycocg = s6k_v5.srgb_to_ycocg(diff)
     if apply_devig:
         # Attenuate 1 <= max(|kx|, |ky|) <= 2 low-frequency luma unevenness by 82%, preserving exact DC mean & 100% of |k| >= 3 4K micro-detail!
@@ -371,35 +613,18 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     hf_smooth = F.avg_pool2d(F.pad(hf_energy, (2, 2, 2, 2), mode="replicate"), 5, stride=1)
     q90 = float(torch.quantile(hf_smooth.reshape(-1)[::8], 0.90).item())
     detail_gate_1k = (hf_smooth / max(q90, 0.015)).clamp(0.0, 1.0)
+    opa_1k_m = F.avg_pool2d((opa_raw >= alpha_cutoff).float(), 4) if has_opa else None
+    emi_1k_m = F.avg_pool2d(emi_raw.amax(dim=1, keepdim=True), 4) if has_emi else None
     if has_opa:
-        opa_1k_m = F.avg_pool2d((opa_raw >= alpha_cutoff).float(), 4)
         # Zero micro-detail gate in air holes and on thin cutout boundary edges
         detail_gate_1k = detail_gate_1k * ((opa_1k_m > 0.85).float())
     if has_emi:
-        emi_1k_m = F.avg_pool2d(emi_raw.amax(dim=1, keepdim=True), 4)
         detail_gate_1k = torch.where(emi_1k_m <= 0.03, detail_gate_1k * 0.35, detail_gate_1k)
 
-    # True-4K micro-detail gate target (for v6.4 Sharp-4K Stage 2 g3.w):
-    # Measures genuine 4096^2 vs 2048^2 micro-residual with a 0.006 scanner noise-floor deadzone
-    # so smooth ceramic glaze / flat paint gets ~0.000 while fine plaster/stone/bark/gravel gets 0.25-1.00!
-    lp_4k = F.interpolate(F.avg_pool2d(full_4096[:, :7], 2), size=(4096, 4096), mode="bilinear", align_corners=False)
-    res_4k = (full_4096[:, :7] - lp_4k).abs()
-    e_px = (
-        0.45 * res_4k[:, 0:1]
-        + 0.10 * res_4k[:, 1:3].mean(dim=1, keepdim=True)
-        + 0.30 * res_4k[:, 4:6].mean(dim=1, keepdim=True)
-        + 0.15 * res_4k[:, 3:4]
+    # True-4K micro-detail gate target (for Stage 2 g3.w; includes Height + AO under micro_coupled=True!)
+    detail_gate_4k_1k = compute_detail_gate_4k(
+        full_4096, micro_coupled=micro_coupled, opa_1k_m=opa_1k_m, emi_1k_m=emi_1k_m,
     )
-    e_1k = torch.sqrt(F.avg_pool2d(e_px * e_px, 4) + 1e-10)
-    e_smooth = F.avg_pool2d(F.pad(e_1k, (1, 1, 1, 1), mode="replicate"), 3, stride=1)
-    e_clean = (e_smooth - 0.006).clamp_min(0.0)
-    denom_4k = max(float(torch.quantile(e_clean.reshape(-1)[::4], 0.92).item()), 0.028)
-    detail_gate_4k_1k = (e_clean / denom_4k).clamp(0.0, 1.0)
-    if has_opa:
-        detail_gate_4k_1k = detail_gate_4k_1k * ((opa_1k_m > 0.85).float())
-    if has_emi:
-        detail_gate_4k_1k = torch.where(emi_1k_m <= 0.03, torch.zeros_like(detail_gate_4k_1k), detail_gate_4k_1k)
-    del lp_4k, res_4k, e_px
 
     meta_info = {
         "channelMask": mask,
@@ -412,6 +637,7 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         "emissiveRamp": emissive_ramp,
         "hasOpa": has_opa,
         "hasEmi": has_emi,
+        "explicitHeight": explicit_height_used,
         "detailGate1024": detail_gate_1k,
         "detailGate4k1024": detail_gate_4k_1k,
     }
@@ -1192,21 +1418,119 @@ def _bc7_block_rank1_orth_energy(alb_srgb: torch.Tensor) -> torch.Tensor:
     return (resid * resid).sum(dim=(1, 2)) / 48.0
 
 
+class MicroChannelPolicy:
+    """
+    Unified physical channel-weighting & cross-channel coupling policy shared across ALL 8/8 Sharp-4K steps,
+    standard 1K/4K training loops, [CAP-FALLBACK] polish, detailGate4k, and Stage-2 RDP z8 loss.
+    """
+    def __init__(self, micro_coupled: bool = False, neutral_albedo: bool = False, xcorr_weight: float = 0.25):
+        self.micro_coupled = bool(micro_coupled)
+        self.neutral_albedo = bool(neutral_albedo)
+        self.xcorr_weight = float(xcorr_weight)
+
+    def channel_weights(self, phys_ch: int, device, branch: str = "align") -> torch.Tensor:
+        ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
+        if self.micro_coupled:
+            ch_w[:, 0:3] = 1.15 if self.neutral_albedo else 1.65
+            ch_w[:, 3:4] = 1.65  # Roughness
+            ch_w[:, 4:6] = 2.20  # NormalXY
+            ch_w[:, 6:7] = 1.40  # AO
+            ch_w[:, 7:8] = 1.25  # Height
+            return ch_w
+        if branch == "sharp_crop":
+            ch_w[:, 0:3] = 2.00
+            ch_w[:, 4:6] = 1.95
+            ch_w[:, 7:8] = 0.20
+        elif branch in ("sharp_phase", "std_4k_phase"):
+            ch_w[:, 0:3] = 2.20
+            ch_w[:, 4:6] = 1.85
+            ch_w[:, 7:8] = 0.15
+        elif branch == "cap_fallback":
+            pass  # legacy uniform 1.0
+        else:
+            ch_w[:, 0:3] = 1.65
+            ch_w[:, 4:6] = 1.85
+            ch_w[:, 7:8] = 0.20
+        return ch_w
+
+    def alb_weight(self, legacy_w: float) -> float:
+        return 1.50 if (self.micro_coupled and self.neutral_albedo) else legacy_w
+
+    @staticmethod
+    def _cov16(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        k = min(16, a.shape[2], a.shape[3])
+        st = max(1, k // 2)
+        return F.avg_pool2d(a * b, k, stride=st) - F.avg_pool2d(a, k, stride=st) * F.avg_pool2d(b, k, stride=st)
+
+    def coupled_aux_loss(self, syn_dec: dict, ref_dec: dict, x_syn: torch.Tensor, r_raw: torch.Tensor,
+                         full_mean_v: torch.Tensor, full_std_v: torch.Tensor,
+                         include_spatial: bool = True) -> torch.Tensor:
+        if not self.micro_coupled:
+            return x_syn.new_zeros(())
+
+        # 1. Explicit Height supervision (every branch including phase-strided steps!)
+        h_s = syn_dec["h"]
+        h_r = ref_dec["h"]
+        loss = 1.25 * l2_charbonnier_loss(h_s, h_r, eps=6e-4)
+
+        # 2. outStd-normalized neutral micro-color delta supervision (prevents ±0.05 YCoCg from drowning)
+        if self.neutral_albedo:
+            r_ycc_n = (r_raw[:, 0:3] - full_mean_v[:, 0:3]) / full_std_v[:, 0:3]
+            loss = loss + 1.20 * l2_charbonnier_loss(x_syn[:, 0:3], r_ycc_n, eps=5e-4)
+
+        if include_spatial and h_s.shape[2] >= 16 and h_s.shape[3] >= 16:
+            # 3. 4-tap Laplacian micro-detail sharpness across Height, NormalXY, Roughness, AO
+            loss = loss + (
+                0.35 * l2_charbonnier_loss(laplacian_4tap(h_s), laplacian_4tap(h_r), eps=6e-4)
+                + 0.30 * l2_charbonnier_loss(laplacian_4tap(syn_dec["nxy"]), laplacian_4tap(ref_dec["nxy"]), eps=8e-4)
+                + 0.25 * l2_charbonnier_loss(laplacian_4tap(syn_dec["rgh"]), laplacian_4tap(ref_dec["rgh"]), eps=8e-4)
+                + 0.25 * l2_charbonnier_loss(laplacian_4tap(syn_dec["ao"]), laplacian_4tap(ref_dec["ao"]), eps=8e-4)
+            )
+
+            # 4. 16x16 local physical cross-channel covariance (Height, AO, Roughness, MicroLuma, OpenGL -dH/du & +dH/dv)
+            if h_s.shape[2] >= 20 and h_s.shape[3] >= 20:
+                dh_s = laplacian_4tap(h_s)
+                dh_r = laplacian_4tap(h_r)
+                dao_s = laplacian_4tap(syn_dec["ao"])
+                dao_r = laplacian_4tap(ref_dec["ao"])
+                drgh_s = laplacian_4tap(syn_dec["rgh"])
+                drgh_r = laplacian_4tap(ref_dec["rgh"])
+                dy_s = laplacian_4tap(x_syn[:, 0:1] * full_std_v[:, 0:1] + full_mean_v[:, 0:1])
+                dy_r = laplacian_4tap(r_raw[:, 0:1])
+                # OpenGL central diffs: nx_gl ~ -dH/du, ny_gl ~ +dH/dv (v increases down rows)
+                gx_h_s = -(h_s[:, :, 1:-1, 2:] - h_s[:, :, 1:-1, :-2])
+                gx_h_r = -(h_r[:, :, 1:-1, 2:] - h_r[:, :, 1:-1, :-2])
+                gy_h_s = +(h_s[:, :, 2:, 1:-1] - h_s[:, :, :-2, 1:-1])
+                gy_h_r = +(h_r[:, :, 2:, 1:-1] - h_r[:, :, :-2, 1:-1])
+                nx_sc = syn_dec["nxy"][:, 0:1, 1:-1, 1:-1]
+                nx_rc = ref_dec["nxy"][:, 0:1, 1:-1, 1:-1]
+                ny_sc = syn_dec["nxy"][:, 1:2, 1:-1, 1:-1]
+                ny_rc = ref_dec["nxy"][:, 1:2, 1:-1, 1:-1]
+
+                l_xcorr = (
+                    F.l1_loss(self._cov16(dh_s, dao_s), self._cov16(dh_r, dao_r))
+                    + F.l1_loss(self._cov16(dh_s, drgh_s), self._cov16(dh_r, drgh_r))
+                    + F.l1_loss(self._cov16(dao_s, drgh_s), self._cov16(dao_r, drgh_r))
+                    + F.l1_loss(self._cov16(dy_s, dao_s), self._cov16(dy_r, dao_r))
+                    + F.l1_loss(self._cov16(dy_s, dh_s), self._cov16(dy_r, dh_r))
+                    + F.l1_loss(self._cov16(nx_sc, gx_h_s), self._cov16(nx_rc, gx_h_r))
+                    + F.l1_loss(self._cov16(ny_sc, gy_h_s), self._cov16(ny_rc, gy_h_r))
+                )
+                loss = loss + self.xcorr_weight * l_xcorr
+        return loss
+
+
 def compute_stage2_rdp_4k_loss(final_st: torch.Tensor, base_st: torch.Tensor, r_raw: torch.Tensor,
                                ntc_model: NtcBlueprintModelV6, meta_info: dict, vgg_loss: s6k_v5.VggSwdLossV5,
-                               light_grazing: tuple, run_vgg: bool = True) -> torch.Tensor:
+                               light_grazing: tuple, run_vgg: bool = True,
+                               policy: MicroChannelPolicy = None) -> torch.Tensor:
     """
     Stage 2 Rate-Distortion-Perception (RDP) 4K Micro-Detail Synthesis Loss (Zero 1-px MSE collapse!):
-    Combines:
-      1. L_anchor_lp  (0.50): 2x2-pooled Albedo + NormalXY anchor (preserves PSNR without killing 4K Haar detail!)
-      2. L_lap_energy (1.60): 16x16 localized patch Laplacian RMS matching at 1-px & 2-px on Z_7
-      3. L_psd_2d     (0.55): 2D Hann-windowed high-freq Log-PSD matching (r >= 0.18*N) on [Y, Nx, Ny, Rgh]
-      4. L_coupled_swd(0.65): 5x5x7 coupled spatial-channel patch SWD at stride 1 & 2
-      5. L_xcorr      (0.80): 16x16 local physical cross-channel covariance (dY-dAO, dY-dRgh, dxY-dNx, dyY-dNy)
-      6. L_curl       (0.25): Normal residual curl-free integrability (grad x dN ~ 0)
-      7. L_vgg_gram   (0.20): VGG-19 early layers L1 + normalized Gram matrix on 256^2 1:1 4K [alb, lit_grazing]
-      8. L_bc7_rank1  (1.20): 4x4 block rank-1 collinearity guard for hardware BC7 Mode 6 survival
+    Under MicroChannelPolicy(micro_coupled=True), upgrades Z_7 -> Z_8 = [Y, Co, Cg, Nx, Ny, Rgh, AO, H],
+    adds Height to low-pass anchor, 2D Log-PSD, coupled SWD, and 16x16 cross-covariance, and evaluates
+    VGG-19 strictly on grazing relit renders when neutral_albedo=True!
     """
+    pol = policy if policy is not None else MicroChannelPolicy()
     syn_dec = ntc_model.decode_pbr_v6(final_st)
     base_dec = ntc_model.decode_pbr_v6(base_st.detach())
     ref_dec = s6k_v5.decode_ref_dict(r_raw, meta_info, ntc_model.emissive_ramp_t)
@@ -1216,57 +1540,66 @@ def compute_stage2_rdp_4k_loss(final_st: torch.Tensor, base_st: torch.Tensor, r_
         l2_charbonnier_loss(F.avg_pool2d(syn_dec["alb"], 2), F.avg_pool2d(ref_dec["alb"], 2), eps=5e-4)
         + l2_charbonnier_loss(F.avg_pool2d(syn_dec["nxy"], 2), F.avg_pool2d(ref_dec["nxy"], 2), eps=8e-4)
     )
+    if pol.micro_coupled:
+        l_anchor_lp = l_anchor_lp + l2_charbonnier_loss(F.avg_pool2d(syn_dec["h"], 2), F.avg_pool2d(ref_dec["h"], 2), eps=6e-4)
 
-    # 7-channel physical stack Z_7 = [Y, Co, Cg, Nx, Ny, Rgh, AO]
+    # Physical stack: Z_7 = [Y, Co, Cg, Nx, Ny, Rgh, AO] or Z_8 (+ H) when micro_coupled=True!
     syn_yc = s6k_v5.srgb_to_ycocg(syn_dec["alb"])
     ref_yc = s6k_v5.srgb_to_ycocg(ref_dec["alb"])
-    z7_s = torch.cat([syn_yc, syn_dec["nxy"], syn_dec["rgh"], syn_dec["ao"]], dim=1)
-    z7_r = torch.cat([ref_yc, ref_dec["nxy"], ref_dec["rgh"], ref_dec["ao"]], dim=1)
+    if pol.micro_coupled:
+        z_s = torch.cat([syn_yc, syn_dec["nxy"], syn_dec["rgh"], syn_dec["ao"], syn_dec["h"]], dim=1)
+        z_r = torch.cat([ref_yc, ref_dec["nxy"], ref_dec["rgh"], ref_dec["ao"], ref_dec["h"]], dim=1)
+    else:
+        z_s = torch.cat([syn_yc, syn_dec["nxy"], syn_dec["rgh"], syn_dec["ao"]], dim=1)
+        z_r = torch.cat([ref_yc, ref_dec["nxy"], ref_dec["rgh"], ref_dec["ao"]], dim=1)
 
-    # 2. Spatially Localized 16x16 Patch Laplacian RMS Matching (drives fineContrastRatio4k -> ~0.95x!)
+    # 2. Spatially Localized 16x16 Patch Laplacian RMS Matching
     def _lap_rms_16(x):
         dl = laplacian_4tap(x)
-        return torch.sqrt(F.avg_pool2d(dl * dl, kernel_size=16, stride=8) + 1e-8)
+        k = min(16, dl.shape[2], dl.shape[3])
+        return torch.sqrt(F.avg_pool2d(dl * dl, kernel_size=k, stride=max(1, k // 2)) + 1e-8)
 
     l_lap_energy = (
-        F.l1_loss(_lap_rms_16(z7_s), _lap_rms_16(z7_r))
-        + 0.60 * F.l1_loss(_lap_rms_16(F.avg_pool2d(z7_s, 2)), _lap_rms_16(F.avg_pool2d(z7_r, 2)))
+        F.l1_loss(_lap_rms_16(z_s), _lap_rms_16(z_r))
+        + 0.60 * F.l1_loss(_lap_rms_16(F.avg_pool2d(z_s, 2)), _lap_rms_16(F.avg_pool2d(z_r, 2)))
     )
 
-    # 3. 2D Hann-Windowed High-Frequency Log-PSD Matching on [Y, Nx, Ny, Rgh]
-    N = z7_s.shape[2]
-    win, hf_mask = _get_stage2_psd_masks(N, z7_s.device)
-    p4_s = z7_s[:, [0, 3, 4, 5]].float()
-    p4_r = z7_r[:, [0, 3, 4, 5]].float()
-    sw = (p4_s - p4_s.mean(dim=(2, 3), keepdim=True)) * win
-    rw = (p4_r - p4_r.mean(dim=(2, 3), keepdim=True)) * win
+    # 3. 2D Hann-Windowed High-Frequency Log-PSD Matching on [Y, Nx, Ny, Rgh (, H)]
+    N = z_s.shape[2]
+    win, hf_mask = _get_stage2_psd_masks(N, z_s.device)
+    psd_idx = [0, 3, 4, 5, 7] if pol.micro_coupled else [0, 3, 4, 5]
+    p_s = z_s[:, psd_idx].float()
+    p_r = z_r[:, psd_idx].float()
+    sw = (p_s - p_s.mean(dim=(2, 3), keepdim=True)) * win
+    rw = (p_r - p_r.mean(dim=(2, 3), keepdim=True)) * win
     fs = torch.fft.rfft2(sw, norm="ortho")
     fr = torch.fft.rfft2(rw, norm="ortho")
     ps2d = F.avg_pool2d(fs.real * fs.real + fs.imag * fs.imag, kernel_size=3, stride=1, padding=1)
     pr2d = F.avg_pool2d(fr.real * fr.real + fr.imag * fr.imag, kernel_size=3, stride=1, padding=1)
     l_psd_2d = F.l1_loss(torch.log1p(ps2d * 24.0 * hf_mask), torch.log1p(pr2d * 24.0 * hf_mask))
 
-    # 4. Coupled 7-Ch Patch SWD
-    l_coupled_swd = _patch_swd_7ch(z7_s, z7_r, n_proj=48, max_patches=2048)
+    # 4. Coupled 7-Ch / 8-Ch Patch SWD
+    l_coupled_swd = _patch_swd_7ch(z_s, z_r, n_proj=48, max_patches=2048)
 
     # 5. Physical Micro-Pore 16x16 Local Cross-Channel Covariance Matching + Curl-Free Normal Integrability
     def _cov16(a, b):
-        return F.avg_pool2d(a * b, 16, stride=8) - F.avg_pool2d(a, 16, stride=8) * F.avg_pool2d(b, 16, stride=8)
+        k = min(16, a.shape[2], a.shape[3])
+        return F.avg_pool2d(a * b, k, stride=max(1, k // 2)) - F.avg_pool2d(a, k, stride=max(1, k // 2)) * F.avg_pool2d(b, k, stride=max(1, k // 2))
 
-    dy_s = laplacian_4tap(z7_s[:, 0:1])
-    dy_r = laplacian_4tap(z7_r[:, 0:1])
-    dao_s = laplacian_4tap(z7_s[:, 6:7])
-    dao_r = laplacian_4tap(z7_r[:, 6:7])
-    drgh_s = laplacian_4tap(z7_s[:, 5:6])
-    drgh_r = laplacian_4tap(z7_r[:, 5:6])
-    dnx_s = laplacian_4tap(z7_s[:, 3:4])
-    dnx_r = laplacian_4tap(z7_r[:, 3:4])
-    dny_s = laplacian_4tap(z7_s[:, 4:5])
-    dny_r = laplacian_4tap(z7_r[:, 4:5])
-    gx_y_s = z7_s[:, 0:1, 1:-1, 2:] - z7_s[:, 0:1, 1:-1, :-2]
-    gx_y_r = z7_r[:, 0:1, 1:-1, 2:] - z7_r[:, 0:1, 1:-1, :-2]
-    gy_y_s = z7_s[:, 0:1, 2:, 1:-1] - z7_s[:, 0:1, :-2, 1:-1]
-    gy_y_r = z7_r[:, 0:1, 2:, 1:-1] - z7_r[:, 0:1, :-2, 1:-1]
+    dy_s = laplacian_4tap(z_s[:, 0:1])
+    dy_r = laplacian_4tap(z_r[:, 0:1])
+    dao_s = laplacian_4tap(z_s[:, 6:7])
+    dao_r = laplacian_4tap(z_r[:, 6:7])
+    drgh_s = laplacian_4tap(z_s[:, 5:6])
+    drgh_r = laplacian_4tap(z_r[:, 5:6])
+    dnx_s = laplacian_4tap(z_s[:, 3:4])
+    dnx_r = laplacian_4tap(z_r[:, 3:4])
+    dny_s = laplacian_4tap(z_s[:, 4:5])
+    dny_r = laplacian_4tap(z_r[:, 4:5])
+    gx_y_s = z_s[:, 0:1, 1:-1, 2:] - z_s[:, 0:1, 1:-1, :-2]
+    gx_y_r = z_r[:, 0:1, 1:-1, 2:] - z_r[:, 0:1, 1:-1, :-2]
+    gy_y_s = z_s[:, 0:1, 2:, 1:-1] - z_s[:, 0:1, :-2, 1:-1]
+    gy_y_r = z_r[:, 0:1, 2:, 1:-1] - z_r[:, 0:1, :-2, 1:-1]
 
     l_xcorr = (
         F.l1_loss(_cov16(dy_s, dao_s), _cov16(dy_r, dao_r))
@@ -1274,36 +1607,47 @@ def compute_stage2_rdp_4k_loss(final_st: torch.Tensor, base_st: torch.Tensor, r_
         + F.l1_loss(_cov16(gx_y_s, dnx_s), _cov16(gx_y_r, dnx_r))
         + F.l1_loss(_cov16(gy_y_s, dny_s), _cov16(gy_y_r, dny_r))
     )
+    if pol.micro_coupled:
+        dh_s = laplacian_4tap(z_s[:, 7:8])
+        dh_r = laplacian_4tap(z_r[:, 7:8])
+        l_xcorr = l_xcorr + (
+            F.l1_loss(_cov16(dh_s, dao_s), _cov16(dh_r, dao_r))
+            + F.l1_loss(_cov16(dh_s, drgh_s), _cov16(dh_r, drgh_r))
+            + F.l1_loss(_cov16(dao_s, drgh_s), _cov16(dao_r, drgh_r))
+        )
 
     dnxy_res = syn_dec["nxy"] - base_dec["nxy"]
     curl = (dnxy_res[:, 0:1, 1:, :-1] - dnxy_res[:, 0:1, :-1, :-1]) - (dnxy_res[:, 1:2, :-1, 1:] - dnxy_res[:, 1:2, :-1, :-1])
     l_curl = (curl * curl).mean()
 
-    # 6. Multi-Scale VGG-19 Feature L1 + Gram Texture Loss on 256^2 1:1 4K [alb, lit_grazing]
-    l_vgg_gram = z7_s.new_zeros(())
-    if run_vgg:
-        off = (N - 256) // 2 if N > 256 else 0
-        s_alb_v = syn_dec["alb"][:, :, off:off + 256, off:off + 256]
-        r_alb_v = ref_dec["alb"][:, :, off:off + 256, off:off + 256]
+    # 6. Multi-Scale VGG-19 Feature L1 + Gram Texture Loss on 256^2 1:1 4K (relit-only when neutral_albedo=True!)
+    l_vgg_gram = z_s.new_zeros(())
+    if run_vgg and vgg_loss is not None:
+        vsz = min(256, N)
+        off = (N - vsz) // 2 if N > vsz else 0
+        s_alb_v = syn_dec["alb"][:, :, off:off + vsz, off:off + vsz]
+        r_alb_v = ref_dec["alb"][:, :, off:off + vsz, off:off + vsz]
         lit_s = s6k_v5.render_diff_pbr_v5(
             s_alb_v,
-            syn_dec["nxy"][:, :, off:off + 256, off:off + 256],
-            syn_dec["rgh"][:, :, off:off + 256, off:off + 256],
-            syn_dec["ao"][:, :, off:off + 256, off:off + 256],
+            syn_dec["nxy"][:, :, off:off + vsz, off:off + vsz],
+            syn_dec["rgh"][:, :, off:off + vsz, off:off + vsz],
+            syn_dec["ao"][:, :, off:off + vsz, off:off + vsz],
             light_grazing,
-            metallic=syn_dec["metallic"][:, :, off:off + 256, off:off + 256] if syn_dec["metallic"] is not None else None,
+            metallic=syn_dec["metallic"][:, :, off:off + vsz, off:off + vsz] if syn_dec["metallic"] is not None else None,
         )
         with torch.no_grad():
             lit_r = s6k_v5.render_diff_pbr_v5(
                 r_alb_v,
-                ref_dec["nxy"][:, :, off:off + 256, off:off + 256],
-                ref_dec["rgh"][:, :, off:off + 256, off:off + 256],
-                ref_dec["ao"][:, :, off:off + 256, off:off + 256],
+                ref_dec["nxy"][:, :, off:off + vsz, off:off + vsz],
+                ref_dec["rgh"][:, :, off:off + vsz, off:off + vsz],
+                ref_dec["ao"][:, :, off:off + vsz, off:off + vsz],
                 light_grazing,
-                metallic=ref_dec["metallic"][:, :, off:off + 256, off:off + 256] if ref_dec["metallic"] is not None else None,
+                metallic=ref_dec["metallic"][:, :, off:off + vsz, off:off + vsz] if ref_dec["metallic"] is not None else None,
             )
-            fr_v = vgg_loss.extract(torch.cat([r_alb_v, lit_r], dim=0), max_layer=12)
-        fs_v = vgg_loss.extract(torch.cat([s_alb_v, lit_s], dim=0), max_layer=12)
+            vgg_in_r = lit_r if pol.neutral_albedo else torch.cat([r_alb_v, lit_r], dim=0)
+            fr_v = vgg_loss.extract(vgg_in_r, max_layer=12)
+        vgg_in_s = lit_s if pol.neutral_albedo else torch.cat([s_alb_v, lit_s], dim=0)
+        fs_v = vgg_loss.extract(vgg_in_s, max_layer=12)
         for fa, fb in zip(fs_v, fr_v):
             fa32, fb32 = fa.float(), fb.float()
             Bf, Cf, Hf, Wf = fa32.shape
@@ -1403,16 +1747,14 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
                         detail_gate_tgt: torch.Tensor = None, ref_dec_pre: dict = None,
                         lit_r_a_pre: torch.Tensor = None, lit_r_b_pre: torch.Tensor = None,
                         q_slice: tuple = None, vgg_sub_slice: tuple = None,
-                        hf_boost: float = 1.0) -> torch.Tensor:
+                        hf_boost: float = 1.0, policy: MicroChannelPolicy = None) -> torch.Tensor:
+    pol = policy if policy is not None else MicroChannelPolicy()
     phys_ch = ntc_model.phys_ch
     syn_dec = ntc_model.decode_pbr_v6(x_syn)
     ref_dec = ref_dec_pre if ref_dec_pre is not None else s6k_v5.decode_ref_dict(r_raw, meta_info, ntc_model.emissive_ramp_t)
 
-    # 1. Pixel-aligned L2 + Charbonnier on normalized state (prioritize Albedo ch 0..2 AND Normals ch 4..5 for high Relit PSNR; downweight smooth Height ch 7!)
-    ch_w = torch.ones((1, phys_ch, 1, 1), device=x_syn.device, dtype=torch.float32)
-    ch_w[:, 0:3] = 1.65
-    ch_w[:, 4:6] = 1.85
-    ch_w[:, 7:8] = 0.20
+    # 1. Pixel-aligned L2 + Charbonnier on normalized state (unified MicroChannelPolicy when micro_coupled=True!)
+    ch_w = pol.channel_weights(phys_ch, x_syn.device, branch="align")
     diff_n = (x_syn[:, :phys_ch] - r_norm) * ch_w
     l_norm = 4.2 * (diff_n * diff_n).mean() + 0.25 * torch.sqrt(diff_n * diff_n + 4e-6).mean()
     l_alb = l2_charbonnier_loss(syn_dec["alb"], ref_dec["alb"], eps=5e-4)
@@ -1535,21 +1877,29 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
     if sl["anisoSlot"] >= 0:
         l_ext = l_ext + 2.0 * l2_charbonnier_loss(syn_dec["aniso_xy"], ref_dec["aniso_xy"], eps=8e-4)
 
-    # 6. Fast Aligned VGG-19 Feature L1 (evaluated on 256^2 slice up to layer 14 -> < 2 ms overhead!)
+    # 6. Fast Aligned VGG-19 Feature L1 (relit-only grazing renders when neutral_albedo=True — never flat 0.5 gray albedo!)
     l_vgg = 0.0
-    if run_vgg:
+    if run_vgg and vgg_loss is not None:
+        vsz = min(256, s_alb.shape[2], s_alb.shape[3])
         vy0, vx0 = (
             vgg_sub_slice
             if (vgg_sub_slice is not None and s_alb.shape[2] >= 512 and s_alb.shape[3] >= 512)
             else (0, 0)
         )
-        alb_v_s = (s_alb * s_op if s_op is not None else s_alb)[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
-        alb_v_r = (r_alb * r_op if r_op is not None else r_alb)[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
-        lit_v_s = lit_s_a[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
-        lit_v_r = lit_r_a[:, :, vy0:vy0 + 256, vx0:vx0 + 256]
-        fs = vgg_loss.extract(torch.cat([alb_v_s, lit_v_s], dim=0), max_layer=14)
-        with torch.no_grad():
-            fr = vgg_loss.extract(torch.cat([alb_v_r, lit_v_r], dim=0), max_layer=14)
+        lit_v_s_a = lit_s_a[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+        lit_v_r_a = lit_r_a[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+        if pol.neutral_albedo:
+            lit_v_s_b = lit_s_b[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+            lit_v_r_b = lit_r_b[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+            fs = vgg_loss.extract(torch.cat([lit_v_s_a, lit_v_s_b], dim=0), max_layer=14)
+            with torch.no_grad():
+                fr = vgg_loss.extract(torch.cat([lit_v_r_a, lit_v_r_b], dim=0), max_layer=14)
+        else:
+            alb_v_s = (s_alb * s_op if s_op is not None else s_alb)[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+            alb_v_r = (r_alb * r_op if r_op is not None else r_alb)[:, :, vy0:vy0 + vsz, vx0:vx0 + vsz]
+            fs = vgg_loss.extract(torch.cat([alb_v_s, lit_v_s_a], dim=0), max_layer=14)
+            with torch.no_grad():
+                fr = vgg_loss.extract(torch.cat([alb_v_r, lit_v_r_a], dim=0), max_layer=14)
         for f_a, f_b in zip(fs, fr):
             l_vgg = l_vgg + F.l1_loss(f_a.float(), f_b.float())
         l_vgg = l_vgg / max(len(fs), 1)
@@ -1560,10 +1910,13 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
         l_g3 = l_g3 + 0.30 * F.mse_loss(torch.sigmoid(x_syn[:, 15:16]), detail_gate_tgt)
 
     l_ovf = (x_syn[:, :phys_ch].abs() - 3.65).clamp_min(0.0).square().mean() * 2.0
+    full_m_v = ntc_model.out_mean.view(1, 8, 1, 1)
+    full_s_v = ntc_model.out_std.view(1, 8, 1, 1)
+    l_micro = pol.coupled_aux_loss(syn_dec, ref_dec, x_syn, r_raw, full_m_v, full_s_v, include_spatial=True)
     hf_w = float(hf_boost)
     return (
         0.80 * l_norm
-        + 4.60 * l_alb
+        + pol.alb_weight(4.60) * l_alb
         + 1.30 * l_rgh_ao
         + 3.50 * l_nrm
         + 0.45 * l_ssim
@@ -1571,9 +1924,156 @@ def aligned_pbr_loss_v6(x_syn: torch.Tensor, r_raw: torch.Tensor, r_norm: torch.
         + (0.14 * hf_w) * l_nrm_grad
         + 2.60 * l_relit
         + l_ext
-        + (0.06 * l_vgg if run_vgg else 0.0)
+        + (0.06 * l_vgg if (run_vgg and vgg_loss is not None) else 0.0)
         + l_g3
         + l_ovf
+        + l_micro
+    )
+
+
+def _decode_base8_ref(r_raw: torch.Tensor) -> dict:
+    return {
+        "alb": s6k_v5.ycocg_to_srgb(r_raw[:, 0:3]).clamp(0.0, 1.0),
+        "rgh": r_raw[:, 3:4].clamp(0.045, 0.98),
+        "nxy": r_raw[:, 4:6],
+        "ao":  r_raw[:, 6:7].clamp(0.0, 1.0),
+        "h":   r_raw[:, 7:8].clamp(0.0, 1.0),
+    }
+
+
+def compute_sharp4k_crop_loss(x_c4: torch.Tensor, r_c4_raw: torch.Tensor, r_c4_nrm: torch.Tensor,
+                              ntc_model: NtcBlueprintModelV6, full_mean_v: torch.Tensor, full_std_v: torch.Tensor,
+                              g_tgt: torch.Tensor = None, hf_w4: float = 2.6, run_ssim: bool = True,
+                              policy: MicroChannelPolicy = None) -> torch.Tensor:
+    """Shared 5/8 Sharp-4K contiguous crop loss with unified MicroChannelPolicy support."""
+    pol = policy if policy is not None else MicroChannelPolicy()
+    phys_ch = ntc_model.phys_ch
+    ch_w = pol.channel_weights(phys_ch, x_c4.device, branch="sharp_crop")
+    dn_c4 = (x_c4[:, :phys_ch] - r_c4_nrm) * ch_w
+    l_c4_norm = 4.2 * (dn_c4 * dn_c4).mean() + 0.25 * torch.sqrt(dn_c4 * dn_c4 + 4e-6).mean()
+
+    syn_dec4 = ntc_model.decode_pbr_v6(x_c4)
+    ref_dec4 = _decode_base8_ref(r_c4_raw)
+    ref_alb4, ref_rgh4, ref_nxy4, ref_ao4 = ref_dec4["alb"], ref_dec4["rgh"], ref_dec4["nxy"], ref_dec4["ao"]
+
+    l_c4_alb = l2_charbonnier_loss(syn_dec4["alb"], ref_alb4, eps=4e-4)
+    l_c4_rgh_ao = l2_charbonnier_loss(syn_dec4["rgh"], ref_rgh4, eps=8e-4) + l2_charbonnier_loss(syn_dec4["ao"], ref_ao4, eps=8e-4)
+
+    nz_s4 = torch.sqrt((1.0 - syn_dec4["nxy"][:, 0:1] ** 2 - syn_dec4["nxy"][:, 1:2] ** 2).clamp_min(0.04))
+    nz_r4 = torch.sqrt((1.0 - ref_nxy4[:, 0:1] ** 2 - ref_nxy4[:, 1:2] ** 2).clamp_min(0.04))
+    cos4 = (syn_dec4["nxy"][:, 0:1] * ref_nxy4[:, 0:1] + syn_dec4["nxy"][:, 1:2] * ref_nxy4[:, 1:2] + nz_s4 * nz_r4).clamp(-1.0, 1.0)
+    l_c4_nrm = (1.0 - cos4).mean() * 3.2 + l2_charbonnier_loss(syn_dec4["nxy"], ref_nxy4, eps=8e-4)
+
+    def _sobel_pair(a, b, eps=5e-4):
+        return (
+            l2_charbonnier_loss(a[:, :, :, 1:] - a[:, :, :, :-1], b[:, :, :, 1:] - b[:, :, :, :-1], eps)
+            + l2_charbonnier_loss(a[:, :, 1:, :] - a[:, :, :-1, :], b[:, :, 1:, :] - b[:, :, :-1, :], eps)
+        )
+
+    l_sob_alb = _sobel_pair(syn_dec4["alb"], ref_alb4, 4e-4)
+    l_lap_alb = l2_charbonnier_loss(laplacian_4tap(syn_dec4["alb"]), laplacian_4tap(ref_alb4), 4e-4)
+    if syn_dec4["alb"].shape[2] >= 16:
+        l_lap_alb = l_lap_alb + 0.55 * l2_charbonnier_loss(laplacian_4tap(F.avg_pool2d(syn_dec4["alb"], 2)), laplacian_4tap(F.avg_pool2d(ref_alb4, 2)), 4e-4)
+    l_sob_nrm = _sobel_pair(syn_dec4["nxy"], ref_nxy4, 8e-4)
+    l_sob_rgh_ao = _sobel_pair(syn_dec4["rgh"], ref_rgh4, 8e-4) + _sobel_pair(syn_dec4["ao"], ref_ao4, 8e-4)
+
+    vis_s4 = torch.cat([syn_dec4["alb"], 0.5 + 0.5 * syn_dec4["nxy"], syn_dec4["rgh"]], dim=1)
+    vis_r4 = torch.cat([ref_alb4, 0.5 + 0.5 * ref_nxy4, ref_rgh4], dim=1)
+    l_ssim4 = ssim_single_scale(vis_s4, vis_r4) if run_ssim else 0.0
+
+    l_g3_4 = 1e-4 * x_c4[:, 12:15].square().mean()
+    if g_tgt is not None:
+        l_g3_4 = l_g3_4 + 0.45 * F.mse_loss(torch.sigmoid(x_c4[:, 15:16]), g_tgt)
+
+    l_ovf4 = (x_c4[:, :phys_ch].abs() - 3.65).clamp_min(0.0).square().mean() * 2.0
+    l_micro = pol.coupled_aux_loss(syn_dec4, ref_dec4, x_c4, r_c4_raw, full_mean_v, full_std_v, include_spatial=True)
+    return (
+        0.85 * l_c4_norm
+        + pol.alb_weight(4.60) * l_c4_alb
+        + 1.30 * l_c4_rgh_ao
+        + 3.50 * l_c4_nrm
+        + 0.35 * l_ssim4
+        + (0.28 * hf_w4) * l_sob_alb
+        + (0.18 * hf_w4) * l_lap_alb
+        + (0.14 * hf_w4) * l_sob_nrm
+        + 0.22 * l_sob_rgh_ao
+        + l_g3_4
+        + l_ovf4
+        + l_micro
+    )
+
+
+def compute_phase4k_loss(x_ph: torch.Tensor, r_ph_raw: torch.Tensor, r_ph_nrm: torch.Tensor,
+                         ntc_model: NtcBlueprintModelV6, full_mean_v: torch.Tensor, full_std_v: torch.Tensor,
+                         policy: MicroChannelPolicy = None, branch: str = "sharp_phase") -> torch.Tensor:
+    """Shared 2/8 Sharp-4K & standard 4K phase-strided loss with unified MicroChannelPolicy support."""
+    pol = policy if policy is not None else MicroChannelPolicy()
+    phys_ch = ntc_model.phys_ch
+    ch_w = pol.channel_weights(phys_ch, x_ph.device, branch=branch)
+    dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
+    l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
+    syn_dec = ntc_model.decode_pbr_v6(x_ph)
+    ref_dec = _decode_base8_ref(r_ph_raw)
+    l_ph_alb = l2_charbonnier_loss(syn_dec["alb"], ref_dec["alb"], eps=4e-4)
+    l_micro = pol.coupled_aux_loss(syn_dec, ref_dec, x_ph, r_ph_raw, full_mean_v, full_std_v, include_spatial=False)
+    alb_w = 1.25 if (pol.micro_coupled and pol.neutral_albedo) else 2.5
+    return l_ph_norm + alb_w * l_ph_alb + l_micro
+
+
+def compute_std4k_crop_loss(x_c4: torch.Tensor, r_c4_raw: torch.Tensor, ntc_model: NtcBlueprintModelV6,
+                            full_mean_v: torch.Tensor, full_std_v: torch.Tensor,
+                            hf_boost: float = 1.0, run_ssim: bool = True,
+                            policy: MicroChannelPolicy = None) -> torch.Tensor:
+    """Shared 256^2 contiguous true-4K crop loss for standard (non-sharp_4k) 4K supervision."""
+    pol = policy if policy is not None else MicroChannelPolicy()
+    syn_dec = ntc_model.decode_pbr_v6(x_c4)
+    ref_dec = _decode_base8_ref(r_c4_raw)
+    syn_c4_alb, ref_c4_alb = syn_dec["alb"], ref_dec["alb"]
+    dx_s = syn_c4_alb[:, :, :, 1:] - syn_c4_alb[:, :, :, :-1]
+    dx_r = ref_c4_alb[:, :, :, 1:] - ref_c4_alb[:, :, :, :-1]
+    dy_s = syn_c4_alb[:, :, 1:, :] - syn_c4_alb[:, :, :-1, :]
+    dy_r = ref_c4_alb[:, :, 1:, :] - ref_c4_alb[:, :, :-1, :]
+    l_c4_lap = l2_charbonnier_loss(laplacian_4tap(syn_c4_alb), laplacian_4tap(ref_c4_alb), 4e-4)
+    syn_c4_nxy, ref_c4_nxy = syn_dec["nxy"], ref_dec["nxy"]
+    l_c4_nrm = (
+        l2_charbonnier_loss(syn_c4_nxy[:, :, :, 1:] - syn_c4_nxy[:, :, :, :-1], ref_c4_nxy[:, :, :, 1:] - ref_c4_nxy[:, :, :, :-1], 8e-4)
+        + l2_charbonnier_loss(syn_c4_nxy[:, :, 1:, :] - syn_c4_nxy[:, :, :-1, :], ref_c4_nxy[:, :, 1:, :] - ref_c4_nxy[:, :, :-1, :], 8e-4)
+    )
+    l_micro = pol.coupled_aux_loss(syn_dec, ref_dec, x_c4, r_c4_raw, full_mean_v, full_std_v, include_spatial=True)
+    return (
+        l2_charbonnier_loss(syn_c4_alb, ref_c4_alb, eps=4e-4)
+        + (0.95 * hf_boost) * (l2_charbonnier_loss(dx_s, dx_r, 4e-4) + l2_charbonnier_loss(dy_s, dy_r, 4e-4))
+        + (0.60 * hf_boost) * l_c4_lap
+        + (0.35 * hf_boost) * l_c4_nrm
+        + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if run_ssim else 0.0)
+        + l_micro
+    )
+
+
+def compute_cap_fallback_loss(mode: str, x_pf: torch.Tensor, r_pf: torch.Tensor, rn_pf: torch.Tensor,
+                              ntc_model: NtcBlueprintModelV6, full_mean_v: torch.Tensor, full_std_v: torch.Tensor,
+                              policy: MicroChannelPolicy = None) -> torch.Tensor:
+    """Shared [CAP-FALLBACK] bit-stepdown MLP polish loss preserving full MicroChannelPolicy height & coupling weights."""
+    pol = policy if policy is not None else MicroChannelPolicy()
+    phys_ch = ntc_model.phys_ch
+    ch_w = pol.channel_weights(phys_ch, x_pf.device, branch="cap_fallback")
+    dn_pf = (x_pf[:, :phys_ch] - rn_pf) * ch_w
+    sd_pf = ntc_model.decode_pbr_v6(x_pf)
+    ref_dec = _decode_base8_ref(r_pf)
+    if mode == "sharp_4k":
+        l_micro = pol.coupled_aux_loss(sd_pf, ref_dec, x_pf, r_pf, full_mean_v, full_std_v, include_spatial=True)
+        return (
+            3.5 * (dn_pf * dn_pf).mean()
+            + (1.50 if (pol.micro_coupled and pol.neutral_albedo) else 3.0) * l2_charbonnier_loss(sd_pf["alb"], ref_dec["alb"], eps=4e-4)
+            + 2.0 * l2_charbonnier_loss(sd_pf["nxy"], ref_dec["nxy"], eps=8e-4)
+            + 0.45 * l2_charbonnier_loss(laplacian_4tap(sd_pf["alb"]), laplacian_4tap(ref_dec["alb"]), eps=4e-4)
+            + l_micro
+        )
+    l_micro = pol.coupled_aux_loss(sd_pf, ref_dec, x_pf, r_pf, full_mean_v, full_std_v, include_spatial=False)
+    return (
+        4.5 * (dn_pf * dn_pf).mean()
+        + (1.20 if (pol.micro_coupled and pol.neutral_albedo) else 2.4) * l2_charbonnier_loss(sd_pf["alb"], ref_dec["alb"], eps=4e-4)
+        + l_micro
     )
 
 
@@ -1676,17 +2176,15 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
-        with Image.open(p) as im:
-            gray = (mode == "L")
-            arr = _pil_image_to_u8(im, gray=gray)
-            im = Image.fromarray(arr[:, :, 0] if gray else arr, mode="L" if gray else "RGB")
-            w, h = im.size
-            sq = min(w, h)
-            im = im.crop((0, 0, sq, sq))
-            if im.size != (sz, sz):
-                resamp = Image.Resampling.BOX if sq >= sz else Image.Resampling.BILINEAR
-                im = im.resize((sz, sz), resamp)
-            return np.asarray(im, dtype=np.uint8)
+        gray = (mode == "L")
+        t_f32 = read_image_f32_chw(p, gray=gray)
+        _, h, w = t_f32.shape
+        sq = min(w, h)
+        t_f32 = t_f32[:, :sq, :sq]
+        if sq != sz:
+            t_f32 = F.interpolate(t_f32.unsqueeze(0), size=(sz, sz), mode="area" if sq > sz else "bilinear")[0]
+        arr_u8 = (t_f32.clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).permute(1, 2, 0).cpu().numpy()
+        return arr_u8[:, :, 0] if gray else arr_u8
 
     def _fine_contrast_std(rgb_u8: np.ndarray) -> float:
         h, w, _ = rgb_u8.shape
@@ -1704,10 +2202,13 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
 
     d_gt_4k = _load_pil_sq(files["diff"]["name"], 4096, "RGB")
     n_gt_4k = _load_pil_sq(files["nor"]["name"],  4096, "RGB")
-    a_gt_4k = _load_pil_sq(files["arm"]["name"],  4096, "RGB")
+    if "arm" in files:
+        a_gt_4k = _load_pil_sq(files["arm"]["name"],  4096, "RGB")
+        rgh_gt_4k = a_gt_4k[..., 1]
+    else:
+        rgh_gt_4k = _load_pil_sq(files["roughness"]["name"], 4096, "L")
     d_gt_1k = _load_pil_sq(files["diff"]["name"], 1024, "RGB")
     n_gt_1k = _load_pil_sq(files["nor"]["name"],  1024, "RGB")
-    a_gt_1k = _load_pil_sq(files["arm"]["name"],  1024, "RGB")
 
     # Tile 4x4 quadrants of 1024x1024 across 4096x4096 using exact frozen integer grids & Q8 MLP!
     alb_4k_u8 = np.empty((4096, 4096, 3), dtype=np.uint8)
@@ -1775,7 +2276,7 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
     base_nrm_ang_4k = float(np.mean(np.degrees(np.arccos(ndot_b))))
 
     rgh_s = np.clip(rgh_4k_u8.astype(np.float32) / 255.0, 0.045, 0.98)
-    rgh_g = np.clip(a_gt_4k[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
+    rgh_g = np.clip(rgh_gt_4k.astype(np.float32) / 255.0, 0.045, 0.98)
     rgh_mae_4k = float(np.mean(np.abs(rgh_s - rgh_g)))
 
     fc_syn = _fine_contrast_std(alb_4k_u8)
@@ -1889,6 +2390,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                       g0_bits: int = None, g1_bits: int = None,
                       out_dir: str = None, pack_out_dir: str = None,
                       packer_script: str = None, de_vignette: bool = None,
+                      micro_coupled: bool = None, neutral_albedo: bool = None,
                       seed: int = None,
                       duty_cycle: float = 1.0, step_sleep_ms: float = 0.0,
                       device: str = "cuda") -> dict:
@@ -1904,6 +2406,12 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     if sharp_4k and not is_blueprint:
         train_4k = True
     profile_id = PROFILE_BLUEPRINT if is_blueprint else PROFILE_NTC
+
+    use_micro_coupled = bool(mat_meta.get("microCoupled", False)) if micro_coupled is None else bool(micro_coupled)
+    use_neutral_albedo = bool(mat_meta.get("neutralAlbedo", False)) if neutral_albedo is None else bool(neutral_albedo)
+    if use_micro_coupled or use_neutral_albedo:
+        de_vignette = False
+    policy = MicroChannelPolicy(micro_coupled=use_micro_coupled, neutral_albedo=use_neutral_albedo)
 
     # Deterministic per-material RNG seeding across Python, NumPy, and PyTorch (CPU + CUDA)
     run_seed = int(seed) if seed is not None else (20260600 + profile_id)
@@ -1925,7 +2433,9 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     if hard_cap_bytes <= 0 or hard_cap_bytes > MAX_CONTAINER_BYTES:
         raise ValueError(f"max_kb resolves to {hard_cap_bytes} B, outside valid (0, {MAX_CONTAINER_BYTES}] container cap")
 
-    full_4096, full_2048, full_1024, meta_info = load_full_pbr_v6(mat_meta, bench_dir, device, de_vignette=de_vignette)
+    full_4096, full_2048, full_1024, meta_info = load_full_pbr_v6(
+        mat_meta, bench_dir, device, de_vignette=de_vignette, micro_coupled=use_micro_coupled,
+    )
     phys_ch = full_1024.shape[1]
     ext_count = phys_ch - 8
     border_clamp = meta_info["borderClamp"]
@@ -1982,6 +2492,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     # so cs_ntc_decode's [-4.0, +4.0] output clamp NEVER clips rare bright red paint, metallic scratches, marble veins, or lava cracks!
     use_4k_supervision = bool(train_4k or sharp_4k or (not is_blueprint and hero_4k))
     out_mean = full_1024[:, :8].mean(dim=(0, 2, 3)).to(torch.float16).float()
+    if use_neutral_albedo:
+        # Exact neutral 0.500 sRGB lock in YCoCg space: (Y=0.5, Co=0.0, Cg=0.0) is exact in float16!
+        out_mean[0] = 0.5
+        out_mean[1] = 0.0
+        out_mean[2] = 0.0
     std_8 = full_1024[:, :8].std(dim=(0, 2, 3)).clamp_min(0.02)
     src_for_dev = full_4096[:, :, ::2, ::2].float() if use_4k_supervision else full_1024
     dev_8 = (src_for_dev[:, :8] - out_mean.view(1, 8, 1, 1)).abs().amax(dim=(0, 2, 3)) / 3.45
@@ -2288,64 +2803,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 r_c4_raw = torch.cat(r_crops, dim=0)
                 r_c4_nrm = (r_c4_raw - full_mean_v) / full_std_v
 
-                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
-                ch_w[:, 0:3] = 2.00
-                ch_w[:, 4:6] = 1.95
-                ch_w[:, 7:8] = 0.20
-                dn_c4 = (x_c4[:, :phys_ch] - r_c4_nrm) * ch_w
-                l_c4_norm = 4.2 * (dn_c4 * dn_c4).mean() + 0.25 * torch.sqrt(dn_c4 * dn_c4 + 4e-6).mean()
-
-                syn_dec4 = ntc_model.decode_pbr_v6(x_c4)
-                ref_alb4 = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
-                ref_rgh4 = r_c4_raw[:, 3:4].clamp(0.045, 0.98)
-                ref_nxy4 = r_c4_raw[:, 4:6]
-                ref_ao4  = r_c4_raw[:, 6:7].clamp(0.0, 1.0)
-
-                l_c4_alb = l2_charbonnier_loss(syn_dec4["alb"], ref_alb4, eps=4e-4)
-                l_c4_rgh_ao = l2_charbonnier_loss(syn_dec4["rgh"], ref_rgh4, eps=8e-4) + l2_charbonnier_loss(syn_dec4["ao"], ref_ao4, eps=8e-4)
-
-                nz_s4 = torch.sqrt((1.0 - syn_dec4["nxy"][:, 0:1] ** 2 - syn_dec4["nxy"][:, 1:2] ** 2).clamp_min(0.04))
-                nz_r4 = torch.sqrt((1.0 - ref_nxy4[:, 0:1] ** 2 - ref_nxy4[:, 1:2] ** 2).clamp_min(0.04))
-                cos4 = (syn_dec4["nxy"][:, 0:1] * ref_nxy4[:, 0:1] + syn_dec4["nxy"][:, 1:2] * ref_nxy4[:, 1:2] + nz_s4 * nz_r4).clamp(-1.0, 1.0)
-                l_c4_nrm = (1.0 - cos4).mean() * 3.2 + l2_charbonnier_loss(syn_dec4["nxy"], ref_nxy4, eps=8e-4)
-
-                # Direct 1-px true-4K Sobel + 2-scale Laplacian + NormalXY + Roughness/AO gradients (hf_boost = 2.6!)
-                def _sobel_pair(a, b, eps=5e-4):
-                    return (
-                        l2_charbonnier_loss(a[:, :, :, 1:] - a[:, :, :, :-1], b[:, :, :, 1:] - b[:, :, :, :-1], eps)
-                        + l2_charbonnier_loss(a[:, :, 1:, :] - a[:, :, :-1, :], b[:, :, 1:, :] - b[:, :, :-1, :], eps)
-                    )
-
-                l_sob_alb = _sobel_pair(syn_dec4["alb"], ref_alb4, 4e-4)
-                l_lap_alb = (
-                    l2_charbonnier_loss(laplacian_4tap(syn_dec4["alb"]), laplacian_4tap(ref_alb4), 4e-4)
-                    + 0.55 * l2_charbonnier_loss(laplacian_4tap(F.avg_pool2d(syn_dec4["alb"], 2)), laplacian_4tap(F.avg_pool2d(ref_alb4, 2)), 4e-4)
-                )
-                l_sob_nrm = _sobel_pair(syn_dec4["nxy"], ref_nxy4, 8e-4)
-                l_sob_rgh_ao = _sobel_pair(syn_dec4["rgh"], ref_rgh4, 8e-4) + _sobel_pair(syn_dec4["ao"], ref_ao4, 8e-4)
-
                 hf_w4 = 2.6 if it >= (stage1_steps // 4) else 1.6
-                vis_s4 = torch.cat([syn_dec4["alb"], 0.5 + 0.5 * syn_dec4["nxy"], syn_dec4["rgh"]], dim=1)
-                vis_r4 = torch.cat([ref_alb4, 0.5 + 0.5 * ref_nxy4, ref_rgh4], dim=1)
-                l_ssim4 = ssim_single_scale(vis_s4, vis_r4) if ((crop_step_idx & 1) == 0) else 0.0
-
-                l_g3_4 = 1e-4 * x_c4[:, 12:15].square().mean()
-                if g_crops:
-                    l_g3_4 = l_g3_4 + 0.45 * F.mse_loss(torch.sigmoid(x_c4[:, 15:16]), torch.cat(g_crops, dim=0))
-
-                l_ovf4 = (x_c4[:, :phys_ch].abs() - 3.65).clamp_min(0.0).square().mean() * 2.0
-                d_loss = (
-                    0.85 * l_c4_norm
-                    + 4.60 * l_c4_alb
-                    + 1.30 * l_c4_rgh_ao
-                    + 3.50 * l_c4_nrm
-                    + 0.35 * l_ssim4
-                    + (0.28 * hf_w4) * l_sob_alb
-                    + (0.18 * hf_w4) * l_lap_alb
-                    + (0.14 * hf_w4) * l_sob_nrm
-                    + 0.22 * l_sob_rgh_ao
-                    + l_g3_4
-                    + l_ovf4
+                g_tgt_c4 = torch.cat(g_crops, dim=0) if g_crops else None
+                d_loss = compute_sharp4k_crop_loss(
+                    x_c4, r_c4_raw, r_c4_nrm, ntc_model, full_mean_v, full_std_v,
+                    g_tgt=g_tgt_c4, hf_w4=hf_w4, run_ssim=((crop_step_idx & 1) == 0), policy=policy,
                 )
                 if not ntc_model.grids_frozen:
                     bpp_crop = rd_model.crop_bpp(u0, u1, g1_boxes)
@@ -2362,15 +2824,10 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=qat_mlp)
                 r_ph_raw = full_4096[:, :phys_ch, py_s::4, px_s::4].float()
                 r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
-                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
-                ch_w[:, 0:3] = 2.20
-                ch_w[:, 4:6] = 1.85
-                ch_w[:, 7:8] = 0.15
-                dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
-                l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
-                syn_ph_alb = s6k_v5.ycocg_to_srgb(x_ph[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-                ref_ph_alb = s6k_v5.ycocg_to_srgb(r_ph_raw[:, 0:3]).clamp(0.0, 1.0)
-                loss = 0.85 * (l_ph_norm + 2.5 * l2_charbonnier_loss(syn_ph_alb, ref_ph_alb, eps=4e-4))
+                loss = 0.85 * compute_phase4k_loss(
+                    x_ph, r_ph_raw, r_ph_nrm, ntc_model, full_mean_v, full_std_v,
+                    policy=policy, branch="sharp_phase",
+                )
             else:
                 # 12.5% of steps: Global 1024^2 PBR relighting + VGG + MS-SSIM + detailGate4k anchor!
                 # Dual RD meter runs with torch.no_grad() every 16 steps -> 0 unopposed smoothing on inactive G1 texels + 3x faster 2048^2!
@@ -2383,7 +2840,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                     run_vgg=(it >= (stage1_steps // 2) and (anchor_step_idx % 5) == 0),
                     run_ssim=True, detail_gate_tgt=g_tgt_full,
                     ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st_a.li_a], lit_r_b_pre=lit_alt_full[st_a.li_b],
-                    q_slice=st_a.q_slice, vgg_sub_slice=st_a.vgg_sub_slice, hf_boost=1.45,
+                    q_slice=st_a.q_slice, vgg_sub_slice=st_a.vgg_sub_slice, hf_boost=1.45, policy=policy,
                 )
                 if (not ntc_model.grids_frozen) and ((it & 15) == 15):
                     with torch.no_grad():
@@ -2411,16 +2868,10 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 r_ph_raw = full_4096[:, :phys_ch, st.py_s::4, st.px_s::4].float()
                 r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
 
-                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
-                ch_w[:, 0:3] = 2.20
-                ch_w[:, 4:6] = 1.85
-                ch_w[:, 7:8] = 0.15
-                dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
-                l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
-
-                syn_ph_alb = s6k_v5.ycocg_to_srgb(x_ph[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-                ref_ph_alb = s6k_v5.ycocg_to_srgb(r_ph_raw[:, 0:3]).clamp(0.0, 1.0)
-                l_ph_alb = l2_charbonnier_loss(syn_ph_alb, ref_ph_alb, eps=4e-4)
+                l_ph_tot = compute_phase4k_loss(
+                    x_ph, r_ph_raw, r_ph_nrm, ntc_model, full_mean_v, full_std_v,
+                    policy=policy, branch="std_4k_phase",
+                )
 
                 # Fast 256x256 contiguous true-4096^2 crop for exact 1-texel 4K Sobel, Laplacian micro-contrast, NormalXY edges & SSIM (< 2 ms!)
                 cox = rng.randint(0, 4096 - 256)
@@ -2428,27 +2879,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 u_c4, v_c4 = ntc_model.make_uv_crop(256, 256, 4096, 4096, cox, coy, device=device)
                 x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=st.qat_mlp)
                 r_c4_raw = full_4096[:, :phys_ch, coy:coy + 256, cox:cox + 256].float()
-                syn_c4_alb = s6k_v5.ycocg_to_srgb(x_c4[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-                ref_c4_alb = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
-                dx_s = syn_c4_alb[:, :, :, 1:] - syn_c4_alb[:, :, :, :-1]
-                dx_r = ref_c4_alb[:, :, :, 1:] - ref_c4_alb[:, :, :, :-1]
-                dy_s = syn_c4_alb[:, :, 1:, :] - syn_c4_alb[:, :, :-1, :]
-                dy_r = ref_c4_alb[:, :, 1:, :] - ref_c4_alb[:, :, :-1, :]
-                l_c4_lap = l2_charbonnier_loss(laplacian_4tap(syn_c4_alb), laplacian_4tap(ref_c4_alb), 4e-4)
-                syn_c4_nxy = x_c4[:, 4:6] * full_std_v[:, 4:6] + full_mean_v[:, 4:6]
-                ref_c4_nxy = r_c4_raw[:, 4:6]
-                l_c4_nrm = (
-                    l2_charbonnier_loss(syn_c4_nxy[:, :, :, 1:] - syn_c4_nxy[:, :, :, :-1], ref_c4_nxy[:, :, :, 1:] - ref_c4_nxy[:, :, :, :-1], 8e-4)
-                    + l2_charbonnier_loss(syn_c4_nxy[:, :, 1:, :] - syn_c4_nxy[:, :, :-1, :], ref_c4_nxy[:, :, 1:, :] - ref_c4_nxy[:, :, :-1, :], 8e-4)
+                l_c4 = compute_std4k_crop_loss(
+                    x_c4, r_c4_raw, ntc_model, full_mean_v, full_std_v,
+                    hf_boost=hf_boost, run_ssim=st.run_ssim, policy=policy,
                 )
-                l_c4 = (
-                    l2_charbonnier_loss(syn_c4_alb, ref_c4_alb, eps=4e-4)
-                    + (0.95 * hf_boost) * (l2_charbonnier_loss(dx_s, dx_r, 4e-4) + l2_charbonnier_loss(dy_s, dy_r, 4e-4))
-                    + (0.60 * hf_boost) * l_c4_lap
-                    + (0.35 * hf_boost) * l_c4_nrm
-                    + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if st.run_ssim else 0.0)
-                )
-                d_loss = 0.78 * (l_ph_norm + 2.5 * l_ph_alb) + 0.34 * l_c4
+                d_loss = 0.78 * l_ph_tot + 0.34 * l_c4
             else:
                 la, lb = lights[st.li_a], lights[st.li_b]
                 x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=st.qat_mlp)
@@ -2456,7 +2891,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                     x_syn, full_1024, ref_norm_1024, ntc_model, meta_info, vgg_loss, la, lb,
                     run_vgg=st.run_vgg, run_ssim=st.run_ssim, detail_gate_tgt=g_tgt_full,
                     ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st.li_a], lit_r_b_pre=lit_alt_full[st.li_b],
-                    q_slice=st.q_slice, vgg_sub_slice=st.vgg_sub_slice, hf_boost=hf_boost,
+                    q_slice=st.q_slice, vgg_sub_slice=st.vgg_sub_slice, hf_boost=hf_boost, policy=policy,
                 )
 
             if (not ntc_model.grids_frozen) and ((it & 1) == 0):
@@ -2559,7 +2994,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 lg_graz = lights[(it2 + 3) & 7]
                 loss2 = compute_stage2_rdp_4k_loss(
                     final_core, base_core, r_raw, ntc_model, meta_info, vgg_loss, lg_graz,
-                    run_vgg=((it2 & 1) == 0),
+                    run_vgg=((it2 & 1) == 0), policy=policy,
                 )
             else:
                 m3 = it2 % 3
@@ -2580,7 +3015,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
 
                 d_align2 = aligned_pbr_loss_v6(
                     final_st, r_raw, r_nrm, ntc_model, meta_info, vgg_loss, la, lb,
-                    run_vgg=((it2 & 3) == 0), run_ssim=((it2 & 1) == 0), detail_gate_tgt=None,
+                    run_vgg=((it2 & 3) == 0), run_ssim=((it2 & 1) == 0), detail_gate_tgt=None, policy=policy,
                 )
                 v_norm = final_st[:, :phys_ch]
                 l_patch = s6k_v5.pbr_joint_swd(v_norm, r_nrm, n_proj=24, pool_batch=True, include_spatial_grad=True)
@@ -2687,23 +3122,14 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             for it_f in range(96):
                 opt_fix.zero_grad(set_to_none=True)
                 if sharp_4k:
-                    # Contiguous 4x512^2 4K polish with 1-px Sobel + Laplacian + NormalXY gradients (never blind strided MSE!)
+                    # Contiguous 4x512^2 4K polish with 1-px Sobel + Laplacian + NormalXY + MicroChannelPolicy!
                     ox_f = [rng.randint(0, 4096 - 512) for _ in range(4)]
                     oy_f = [rng.randint(0, 4096 - 512) for _ in range(4)]
                     u_pf, v_pf = ntc_model.make_uv_crop(512, 512, 4096, 4096, ox_f, oy_f, device=device)
                     x_pf = ntc_model.eval_ntc_coords(z0_f, z1_f, u_pf, v_pf, qat_mlp=True)
                     r_pf = torch.cat([full_4096[:, :phys_ch, oy:oy + 512, ox:ox + 512].float() for oy, ox in zip(oy_f, ox_f)], dim=0)
                     rn_pf = (r_pf - full_mean_v) / full_std_v
-                    dn_pf = x_pf[:, :phys_ch] - rn_pf
-                    sd_pf = ntc_model.decode_pbr_v6(x_pf)
-                    ref_pa = s6k_v5.ycocg_to_srgb(r_pf[:, 0:3]).clamp(0.0, 1.0)
-                    ref_np = r_pf[:, 4:6]
-                    lf = (
-                        3.5 * (dn_pf * dn_pf).mean()
-                        + 3.0 * l2_charbonnier_loss(sd_pf["alb"], ref_pa, eps=4e-4)
-                        + 2.0 * l2_charbonnier_loss(sd_pf["nxy"], ref_np, eps=8e-4)
-                        + 0.45 * l2_charbonnier_loss(laplacian_4tap(sd_pf["alb"]), laplacian_4tap(ref_pa), eps=4e-4)
-                    )
+                    lf = compute_cap_fallback_loss("sharp_4k", x_pf, r_pf, rn_pf, ntc_model, full_mean_v, full_std_v, policy=policy)
                 elif use_4k_supervision:
                     ph16 = it_f & 15
                     py_f = (ph16 >> 2) & 3
@@ -2713,10 +3139,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                     x_pf = ntc_model.eval_ntc_coords(z0_f, z1_f, u_pf, v_pf, qat_mlp=True)
                     r_pf = full_4096[:, :phys_ch, py_f::4, px_f::4].float()
                     rn_pf = (r_pf - full_mean_v) / full_std_v
-                    dn_pf = x_pf[:, :phys_ch] - rn_pf
-                    syn_pa = s6k_v5.ycocg_to_srgb(x_pf[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-                    ref_pa = s6k_v5.ycocg_to_srgb(r_pf[:, 0:3]).clamp(0.0, 1.0)
-                    lf = 4.5 * (dn_pf * dn_pf).mean() + 2.4 * l2_charbonnier_loss(syn_pa, ref_pa, eps=4e-4)
+                    lf = compute_cap_fallback_loss("phase_4k", x_pf, r_pf, rn_pf, ntc_model, full_mean_v, full_std_v, policy=policy)
                 else:
                     hp_f = halves[0]
                     x_s = ntc_model.eval_ntc_pack(z0_f, z1_f, hp_f["pack"], qat_mlp=True)
@@ -2724,6 +3147,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                         x_s, hp_f["r_raw"], hp_f["r_nrm"], ntc_model, meta_info, vgg_loss,
                         lights[0], lights[2], run_vgg=False, run_ssim=False,
                         ref_dec_pre=hp_f["ref_dec"], lit_r_a_pre=hp_f["lit_day"][0], lit_r_b_pre=hp_f["lit_alt"][2],
+                        policy=policy,
                     )
                 lf.backward()
                 opt_fix.step()
@@ -2769,6 +3193,9 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         "hasFineNca": len(fine_nca_bytes) > 0,
         "trainedAt4k": use_4k_supervision,
         "sharp4k": bool(sharp_4k),
+        "microCoupled": bool(use_micro_coupled),
+        "neutralAlbedo": bool(use_neutral_albedo),
+        "explicitHeight": bool(meta_info.get("explicitHeight", False)),
         "adaptiveGrid": bool(adaptive_grid),
         "complexity": complexity_info,
         "stageTelemetry": stage_telemetry,
@@ -2875,6 +3302,10 @@ def main():
     ap.add_argument("--max-kb", type=float, default=None)
     ap.add_argument("--packer-script", default="")
     ap.add_argument("--de-vignette", action="store_true")
+    ap.add_argument("--no-devig", action="store_true")
+    ap.add_argument("--micro-coupled", action="store_true")
+    ap.add_argument("--no-micro-coupled", action="store_true")
+    ap.add_argument("--neutral-albedo", action="store_true")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--fine-steps", type=int, default=None)
     ap.add_argument("--enable-fine-nca", action="store_true")
@@ -2883,8 +3314,8 @@ def main():
     ap.add_argument("--fine-steps-pair", default="")
     ap.add_argument("--max-residual", type=float, default=None)
     ap.add_argument("--target-kb", type=float, default=None)
-    ap.add_argument("--g0-size", type=int, default=None)
-    ap.add_argument("--g1-size", type=int, default=None)
+    ap.add_argument("--g0-size", "--g0-res", dest="g0_size", type=int, default=None)
+    ap.add_argument("--g1-size", "--g1-res", dest="g1_size", type=int, default=None)
     ap.add_argument("--g0-bits", type=int, default=None)
     ap.add_argument("--g1-bits", type=int, default=None)
     ap.add_argument("--seed", type=int, default=None)
@@ -2924,7 +3355,9 @@ def main():
         else:
             mat_prof = m.get("defaultProfile", "blueprint") if args.profile == "auto" else args.profile
             mat_train_4k = args.train_4k
-        devig_flag = True if args.de_vignette else None
+        devig_flag = False if args.no_devig else (True if args.de_vignette else None)
+        micro_flag = False if args.no_micro_coupled else (True if args.micro_coupled else None)
+        neutral_flag = True if args.neutral_albedo else None
         fine_flag = False if args.no_fine_nca else (True if args.enable_fine_nca else None)
         sharp_flag = False if args.no_sharp_4k else (True if args.sharp_4k else None)
         fine_pair = tuple(int(x.strip()) for x in args.fine_steps_pair.split(",")) if args.fine_steps_pair else None
@@ -2952,6 +3385,8 @@ def main():
             pack_out_dir=pack_dir,
             packer_script=packer_script,
             de_vignette=devig_flag,
+            micro_coupled=micro_flag,
+            neutral_albedo=neutral_flag,
             seed=args.seed,
             duty_cycle=args.duty_cycle,
             step_sleep_ms=args.step_sleep_ms,

@@ -40,7 +40,7 @@ test('1. Repository shaders/s6k/*.slang, build/shaders/wgsl/*.wgsl, compiled-wgs
 
   // Verify compile-report.json tracks production vs test entry points & wgslLibraries accurately
   const report = JSON.parse(readFileSync(path.join(ROOT, 'build', 'shaders', 'compile-report.json'), 'utf8'));
-  assert.equal(report.productionComputeEntryPoints, 41);
+  assert.equal(report.productionComputeEntryPoints, 42);
   assert.deepEqual(report.testEntryPoints, { compute: 1, fragment: 1 });
   assert.ok(report.wgslLibraries['src/s6k-micro-detail-wgsl.js'], 'Expected wgslLibraries entry for src/s6k-micro-detail-wgsl.js');
 

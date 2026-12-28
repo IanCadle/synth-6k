@@ -87,38 +87,38 @@ float3 nca_ycocg_to_srgb_0(float Y_0, float Co_0, float Cg_0)
 }
 
 
-#line 353
+#line 355
 [numthreads(8, 8, 1)]
 void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
 {
 
-#line 354
+#line 356
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 354
+#line 356
     bool _S1;
     if((gid_0.x) >= W_0)
     {
 
-#line 355
+#line 357
         _S1 = true;
 
-#line 355
+#line 357
     }
     else
     {
 
-#line 355
+#line 357
         _S1 = (gid_0.y) >= W_0;
 
-#line 355
+#line 357
     }
 
-#line 355
+#line 357
     if(_S1)
     {
 
-#line 355
+#line 357
         return;
     }
 
@@ -141,298 +141,298 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
     if((writeMask_0 & 1U) != 0U)
     {
 
-#line 375
+#line 377
         float4 aMeta_0 = u_weights_0.Load(51U);
         float _S5 = aMeta_0.x;
 
-#line 376
+#line 378
         float _S6;
 
-#line 376
+#line 378
         if(_S5 > 0.0f)
         {
 
-#line 376
+#line 378
             _S6 = _S5;
 
-#line 376
+#line 378
         }
         else
         {
 
-#line 376
+#line 378
             _S6 = 0.5f;
 
-#line 376
+#line 378
         }
         float _S7 = aMeta_0.y;
 
-#line 377
+#line 379
         float _S8;
 
-#line 377
+#line 379
         if(_S7 > 0.0f)
         {
 
-#line 377
+#line 379
             _S8 = _S7;
 
-#line 377
+#line 379
         }
         else
         {
 
-#line 377
+#line 379
             _S8 = 2.5f;
 
-#line 377
+#line 379
         }
 
 
         float2 _S9 = float2(0.5f, 0.5f);
         bool _S10 = aniSlot_0 >= int(0);
 
-#line 381
+#line 383
         if(_S10)
         {
 
-#line 381
+#line 383
             _S1 = aniSlot_0 <= 2L;
 
-#line 381
+#line 383
         }
         else
         {
 
-#line 381
+#line 383
             _S1 = false;
 
-#line 381
+#line 383
         }
 
-#line 381
+#line 383
         float2 aniso01_0;
 
-#line 381
+#line 383
         if(_S1)
         {
 
-#line 382
+#line 384
             float2 a2_0 = float2(pick_f4_0(extVal_0, uint(aniSlot_0)), pick_f4_0(extVal_0, uint(aniSlot_0 + 1L)));
             float al_0 = length(a2_0);
             if(al_0 > 1.0f)
             {
 
-#line 384
+#line 386
                 aniso01_0 = a2_0 * (1.0f / max(al_0, 1.00000001168609742e-07f));
 
-#line 384
+#line 386
             }
             else
             {
 
-#line 384
+#line 386
                 aniso01_0 = a2_0;
 
-#line 384
+#line 386
             }
 
-#line 384
+#line 386
             aniso01_0 = float2(0.5f + 0.5f * aniso01_0.x, 0.5f + 0.5f * aniso01_0.y);
 
-#line 381
+#line 383
         }
         else
         {
 
-#line 381
+#line 383
             aniso01_0 = _S9;
 
-#line 381
+#line 383
         }
 
-#line 388
+#line 390
         float  outCh_0[4L];
 
-#line 388
+#line 390
         outCh_0[int(0)] = 1.0f;
 
-#line 388
+#line 390
         outCh_0[1L] = 1.0f;
 
-#line 388
+#line 390
         outCh_0[2L] = 1.0f;
 
-#line 388
+#line 390
         outCh_0[3L] = 1.0f;
 
-#line 388
+#line 390
         int s_0 = int(0);
         for(;;)
         {
 
-#line 389
+#line 391
             if(s_0 < 4L)
             {
             }
             else
             {
 
-#line 389
+#line 391
                 break;
             }
 
-#line 390
+#line 392
             float raw_0 = pick_f4_0(extVal_0, uint(s_0));
             if(s_0 == _S2)
             {
 
-#line 391
+#line 393
                 _S1 = true;
 
-#line 391
+#line 393
             }
             else
             {
 
-#line 391
+#line 393
                 _S1 = s_0 == _S3;
 
-#line 391
+#line 393
             }
 
-#line 391
+#line 393
             if(_S1)
             {
 
-#line 392
+#line 394
                 outCh_0[s_0] = clamp(raw_0, 0.0f, 1.0f);
 
-#line 391
+#line 393
             }
             else
             {
 
-#line 393
+#line 395
                 if(s_0 == _S4)
                 {
 
-#line 394
+#line 396
                     outCh_0[s_0] = clamp(_S6 + _S8 * raw_0, 0.0f, 1.0f);
 
-#line 393
+#line 395
                 }
                 else
                 {
 
-#line 395
+#line 397
                     if(s_0 == aniSlot_0)
                     {
 
-#line 396
+#line 398
                         outCh_0[s_0] = aniso01_0.x;
 
-#line 395
+#line 397
                     }
                     else
                     {
 
-#line 395
+#line 397
                         bool _S11;
 
                         if(_S10)
                         {
 
-#line 397
+#line 399
                             _S11 = s_0 == (aniSlot_0 + 1L);
 
-#line 397
+#line 399
                         }
                         else
                         {
 
-#line 397
+#line 399
                             _S11 = false;
 
-#line 397
+#line 399
                         }
 
-#line 397
+#line 399
                         if(_S11)
                         {
 
-#line 398
+#line 400
                             outCh_0[s_0] = aniso01_0.y;
 
-#line 397
+#line 399
                         }
 
-#line 395
+#line 397
                     }
 
-#line 393
+#line 395
                 }
 
-#line 391
+#line 393
             }
 
-#line 389
+#line 391
             s_0 = s_0 + 1L;
 
-#line 389
+#line 391
         }
 
-#line 401
+#line 403
         outAlbedoRough_0[dstXY_0] = float4(outCh_0[int(0)], outCh_0[1L], outCh_0[2L], outCh_0[3L]);
 
-#line 374
+#line 376
     }
 
-#line 404
+#line 406
     if((writeMask_0 & 2U) != 0U)
     {
 
-#line 405
+#line 407
         float3 _S12 = float3(0.0f, 0.0f, 0.0f);
         if(emMode_0 == 1U)
         {
 
-#line 406
+#line 408
             _S1 = emSlot_0 >= int(0);
 
-#line 406
+#line 408
         }
         else
         {
 
-#line 406
+#line 408
             _S1 = false;
 
-#line 406
+#line 408
         }
 
-#line 406
+#line 408
         if(_S1)
         {
 
-#line 406
+#line 408
             _S1 = emSlot_0 < 4L;
 
-#line 406
+#line 408
         }
         else
         {
 
-#line 406
+#line 408
             _S1 = false;
 
-#line 406
+#line 408
         }
 
-#line 406
+#line 408
         float3 em_srgb_0;
 
-#line 406
+#line 408
         if(_S1)
         {
 
@@ -444,80 +444,80 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
             if(t_1 <= 1.0f)
             {
 
-#line 414
+#line 416
                 em_srgb_0 = lerp(_S12, c1_0, (float3)t_1);
 
-#line 414
+#line 416
             }
             else
             {
 
-#line 415
+#line 417
                 if(t_1 <= 2.0f)
                 {
 
-#line 415
+#line 417
                     em_srgb_0 = lerp(c1_0, c2_0, (float3)(t_1 - 1.0f));
 
-#line 415
+#line 417
                 }
                 else
                 {
 
-#line 415
+#line 417
                     em_srgb_0 = lerp(c2_0, c3_0, (float3)(t_1 - 2.0f));
 
-#line 415
+#line 417
                 }
 
-#line 414
+#line 416
             }
 
-#line 414
+#line 416
             em_srgb_0 = clamp(em_srgb_0, _S12, float3(1.0f, 1.0f, 1.0f));
 
-#line 406
+#line 408
         }
         else
         {
 
-#line 418
+#line 420
             if(emMode_0 == 2U)
             {
 
-#line 418
+#line 420
                 _S1 = emSlot_0 >= int(0);
 
-#line 418
+#line 420
             }
             else
             {
 
-#line 418
+#line 420
                 _S1 = false;
 
-#line 418
+#line 420
             }
 
-#line 418
+#line 420
             if(_S1)
             {
 
-#line 418
+#line 420
                 _S1 = emSlot_0 <= 1L;
 
-#line 418
+#line 420
             }
             else
             {
 
-#line 418
+#line 420
                 _S1 = false;
 
-#line 418
+#line 420
             }
 
-#line 418
+#line 420
             if(_S1)
             {
 
@@ -528,41 +528,41 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
                 if(_S13 > 0.02500000037252903f)
                 {
 
-#line 425
+#line 427
                     em_srgb_0 = clamp(rgb_raw_0 * ((_S13 - 0.02500000037252903f) / (0.97500002384185791f * _S13)), _S12, float3(1.0f, 1.0f, 1.0f));
 
-#line 425
+#line 427
                 }
                 else
                 {
 
-#line 425
+#line 427
                     em_srgb_0 = _S12;
 
-#line 425
+#line 427
                 }
 
-#line 418
+#line 420
             }
             else
             {
 
-#line 418
+#line 420
                 em_srgb_0 = _S12;
 
-#line 418
+#line 420
             }
 
-#line 406
+#line 408
         }
 
-#line 429
+#line 431
         outNormalAoHeight_0[dstXY_0] = float4(em_srgb_0, 1.0f);
 
-#line 404
+#line 406
     }
 
-#line 431
+#line 433
     return;
 }
 

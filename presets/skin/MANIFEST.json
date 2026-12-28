@@ -1,0 +1,594 @@
+{
+  "schemaVersion": "1.0.0",
+  "pack": "skin",
+  "license": "MIT",
+  "provenance": "Deterministic procedural histological epidermal micro-relief generated via tools/s6k-gen-skin.py (MIT). Zero third-party photographic scans.",
+  "normalConvention": "opengl",
+  "normalConventionFormula": "n_gl = (-dH/du, +dH/dv, +nz) with image row v increasing downward; tangent-space +X right, +Y up, +Z out.",
+  "recommendedProfiles": {
+    "detail-hybrid": {
+      "normalTex": {
+        "channels": [
+          "Nx",
+          "Ny"
+        ],
+        "encoding": "0.5 + 0.5 * clamp(n_gl.xy / normalRange, -1, 1)",
+        "decode": "n.xy = (sample.rg * 2.0 - 1.0) * normalRange; n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)))",
+        "formats": {
+          "bc": "bc5-rg-unorm",
+          "astc": "astc-4x4-unorm",
+          "uncompressed8": "rg8unorm",
+          "uncompressed16": "rg16unorm"
+        }
+      },
+      "scalarTex": {
+        "channels": [
+          "ToksvigRoughness",
+          "PoreAO",
+          "Height",
+          "MicroLuma"
+        ],
+        "microLumaFormula": "dot(albedo_srgb, vec3(0.299, 0.587, 0.114))",
+        "microLumaNeutralMean": 0.5,
+        "formats": {
+          "bc": "bc7-rgba-unorm (Mode 6 + dual-plane Mode 5 rot=1 isolating R=Roughness)",
+          "astc": "astc-4x4-unorm",
+          "uncompressed": "rgba8unorm"
+        }
+      }
+    },
+    "detail-compact-1tex": {
+      "compactTex": {
+        "channels": [
+          "Nx",
+          "Ny",
+          "ToksvigRoughness",
+          "Height|PoreAO"
+        ],
+        "formats": {
+          "bc": "bc7-rgba-unorm (normal-weighted Mode 4/5/6)",
+          "astc": "astc-4x4-unorm",
+          "uncompressed": "rgba8unorm"
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "skin_fine_young",
+      "label": "Fine Smooth Epidermal Micro-Relief",
+      "file": "skin_fine_young.s6k",
+      "bytes": 828242,
+      "sha256": "1920486e589cf85551630112160606c6feaaf75e431f8479739eac3e0a8c3ba4",
+      "goldenDecodeVector": {
+        "file": "skin_fine_young.golden64.json",
+        "sha256": "886ba67cfe28d7c73353f41e4cff1e1be028dd632912ae1b2978045118d65454",
+        "combinedSamplesSha256": "9e8108f4240b96581918ac177c7768d148e3fe16162654e92d546eb7b8362478"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-skin.py",
+      "generatorSeed": 6701,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 52,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.45,
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "verifiedMetrics1024": {
+        "plateauTiltRmsDeg": {
+          "uncompressed": 2.355,
+          "bc5": 2.392
+        },
+        "sulcusAreaFrac": 0.2218,
+        "poreAreaFrac": 0.0287,
+        "psdMidBandCycMm": [
+          0.5,
+          2
+        ],
+        "eMidOverTotal": {
+          "uncompressed": 0.1858,
+          "bc5": 0.1869
+        },
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.9543,
+          "bc": 0.9352
+        },
+        "corrPatch32HeightAo": {
+          "uncompressed": 0.9469,
+          "bc": 0.9456
+        },
+        "corrNegDivNormalHpHeight": {
+          "uncompressed": 0.9009,
+          "bc": 0.874
+        },
+        "corrAoRoughness": {
+          "uncompressed": -0.8455,
+          "bc": -0.8493
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 0.569,
+          "uncompressedP95": 1.514,
+          "bc5Mean": 0.647,
+          "bc5P95": 1.707
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 49.11,
+          "poreAo": 45.48,
+          "height": 41.99,
+          "microLuma": 47.85
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "fitzpatrickMeanDeltaE00": 0.0434,
+        "lowFreqBlotchRatioLt025CycMm": 0,
+        "rawTileMaxAutocorrGt32Px": 0.0296,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      },
+      "zone": "fine_young"
+    },
+    {
+      "id": "skin_sebaceous_tzone",
+      "zone": "sebaceous_tzone",
+      "label": "Sebaceous T-Zone Micro-Relief (Larger Ostia & Lipid Collar)",
+      "file": "skin_sebaceous_tzone.s6k",
+      "bytes": 828151,
+      "sha256": "6c9a424e30ed77d69e468da3a77be7a6a5c96151517e74a10caf5b2629e6dc8c",
+      "goldenDecodeVector": {
+        "file": "skin_sebaceous_tzone.golden64.json",
+        "sha256": "508e2e873ba8a5eb90c469c3bb643306572de45d94481f990a8e31234e6dbc07",
+        "combinedSamplesSha256": "239acaa491671eec107ca8fa01a1c78f023131def99498d29f620aa0ed500dfe"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-skin.py",
+      "generatorSeed": 6702,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 82,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.51,
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "hasSebumCollar": true,
+      "verifiedMetrics1024": {
+        "plateauTiltRmsDeg": {
+          "uncompressed": 3.211,
+          "bc5": 3.243
+        },
+        "sulcusAreaFrac": 0.2132,
+        "poreAreaFrac": 0.052,
+        "collarAreaFrac": 0.0739,
+        "orientationAnisotropyRatio": {
+          "uncompressed": 1.049,
+          "bc5": 1.047
+        },
+        "freqRatioHV": 0.959,
+        "psdMidBandCycMm": [
+          0.5,
+          2
+        ],
+        "eMidOverTotal": {
+          "uncompressed": 0.4909,
+          "bc5": 0.4919
+        },
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.9578,
+          "bc5": 0.9268
+        },
+        "corrPatch32HeightAo": {
+          "uncompressed": 0.9557,
+          "bc5": 0.9543
+        },
+        "corrNegDivNormalHpHeight": {
+          "uncompressed": 0.8993,
+          "bc5": 0.8428
+        },
+        "corrAoRoughness": {
+          "uncompressed": -0.6319,
+          "bc5": -0.6378
+        },
+        "sebumCollar": {
+          "collarAreaFrac": 0.0739,
+          "collarMeanRoughness": 0.3379,
+          "throatMeanRoughness": 0.6546,
+          "plateauMeanRoughness": 0.4519,
+          "throatMinusCollarRoughness": 0.3167,
+          "plateauMinusCollarRoughness": 0.114,
+          "bc7Mode5CollarRoughnessVsUncompPsnrDb": 43.57,
+          "bc7Mode5CollarRoughnessVsUncompMae": 0.00486,
+          "bc7Mode5CollarRoughnessVsSourcePsnrDb": 38.62
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 0.609,
+          "uncompressedP95": 1.63,
+          "bc5Mean": 0.693,
+          "bc5P95": 1.851
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 44.34,
+          "poreAo": 43.06,
+          "height": 40.53,
+          "microLuma": 46.5
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "fitzpatrickMeanDeltaE00": 0.06,
+        "lowFreqBlotchRatioLt025CycMm": 0.0001,
+        "rawTileMaxAutocorrGt32Px": 0.0399,
+        "antiRepeat2x2MaxAutocorrGt32Px": 0.0218,
+        "flowWarp2x2MaxAutocorrGt32Px": 0.0223,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "skin_anisotropic_crease",
+      "zone": "anisotropic_crease",
+      "label": "Directional Anisotropic Crease Micro-Relief (Eyelid / Neck)",
+      "file": "skin_anisotropic_crease.s6k",
+      "bytes": 851792,
+      "sha256": "b98cd22a311cd4af1d9929e0be44ecd26931c5cf5d2bd9d8e65037d793961764",
+      "goldenDecodeVector": {
+        "file": "skin_anisotropic_crease.golden64.json",
+        "sha256": "58eaf81ef18c93aa31d8ad8e1b5accc15c018aed947bfe9617160b704dd2bce4",
+        "combinedSamplesSha256": "e2371ded9b84b367b61851219919ddb9107433cdeb7cd2d5796a241c753d22b5"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-skin.py",
+      "generatorSeed": 6703,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 48,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.58,
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "verifiedMetrics1024": {
+        "plateauTiltRmsDeg": {
+          "uncompressed": 3.592,
+          "bc5": 3.653
+        },
+        "sulcusAreaFrac": 0.2641,
+        "poreAreaFrac": 0.004,
+        "orientationAnisotropyRatio": {
+          "uncompressed": 5.492,
+          "bc5": 5.422
+        },
+        "freqRatioHV": 0.132,
+        "psdMidBandCycMm": [
+          0.5,
+          2
+        ],
+        "eMidOverTotal": {
+          "uncompressed": 0.1312,
+          "bc5": 0.1336
+        },
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.8923,
+          "bc5": 0.8601
+        },
+        "corrPatch32HeightAo": {
+          "uncompressed": 0.8855,
+          "bc5": 0.8786
+        },
+        "corrNegDivNormalHpHeight": {
+          "uncompressed": 0.8766,
+          "bc5": 0.8415
+        },
+        "corrAoRoughness": {
+          "uncompressed": -0.8912,
+          "bc5": -0.8942
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 0.785,
+          "uncompressedP95": 2.225,
+          "bc5Mean": 0.893,
+          "bc5P95": 2.488
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 46.01,
+          "poreAo": 42.25,
+          "height": 39.69,
+          "microLuma": 47.65
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "fitzpatrickMeanDeltaE00": 0.0388,
+        "lowFreqBlotchRatioLt025CycMm": 0.0001,
+        "rawTileMaxAutocorrGt32Px": 0.0473,
+        "antiRepeat2x2MaxAutocorrGt32Px": 0.0125,
+        "flowWarp2x2MaxAutocorrGt32Px": 0.0132,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "skin_vermilion_lip",
+      "zone": "vermilion_lip",
+      "label": "Vermilion Labial Micro-Relief (Vertical Sulci & Hydrated Sheen)",
+      "file": "skin_vermilion_lip.s6k",
+      "bytes": 858655,
+      "sha256": "2ecfafd288c75b465231af953fd3c39d3075933a9b6e1f3c5515039a49e341d4",
+      "goldenDecodeVector": {
+        "file": "skin_vermilion_lip.golden64.json",
+        "sha256": "fc1f12246068e2062ed42502d026a0b161c0a60c306ca1eb3f02c95e84d62700",
+        "combinedSamplesSha256": "2f014dc0f24c9893ba90f677daf79e9f5f6ceeac780abcd45ed02d3a80dfdaaa"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-skin.py",
+      "generatorSeed": 6704,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 68,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.82,
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "verifiedMetrics1024": {
+        "plateauTiltRmsDeg": {
+          "uncompressed": 4.986,
+          "bc5": 5.057
+        },
+        "sulcusAreaFrac": 0.2961,
+        "poreAreaFrac": 0,
+        "orientationAnisotropyRatio": {
+          "uncompressed": 4.102,
+          "bc5": 4.063
+        },
+        "freqRatioHV": 5.795,
+        "psdMidBandCycMm": [
+          0.5,
+          2
+        ],
+        "eMidOverTotal": {
+          "uncompressed": 0.3183,
+          "bc5": 0.3219
+        },
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.9255,
+          "bc5": 0.8791
+        },
+        "corrPatch32HeightAo": {
+          "uncompressed": 0.894,
+          "bc5": 0.8893
+        },
+        "corrNegDivNormalHpHeight": {
+          "uncompressed": 0.8915,
+          "bc5": 0.835
+        },
+        "corrAoRoughness": {
+          "uncompressed": -0.9457,
+          "bc5": -0.9492
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 1.14,
+          "uncompressedP95": 3.13,
+          "bc5Mean": 1.274,
+          "bc5P95": 3.434
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 42.17,
+          "poreAo": 40.56,
+          "height": 38.61,
+          "microLuma": 46.93
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "fitzpatrickMeanDeltaE00": 0.0466,
+        "lowFreqBlotchRatioLt025CycMm": 0.0001,
+        "rawTileMaxAutocorrGt32Px": 0.0508,
+        "antiRepeat2x2MaxAutocorrGt32Px": 0.016,
+        "flowWarp2x2MaxAutocorrGt32Px": 0.017,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "skin_palm_knuckle",
+      "zone": "palm_knuckle",
+      "label": "Dorsal Hand & Knuckle Micro-Relief (Polygonal Relief & Flexion Creases)",
+      "file": "skin_palm_knuckle.s6k",
+      "bytes": 864880,
+      "sha256": "815fc2a7bbf9a3ab8277f61a1115ad50c7e6843abbafe56ddfd99867d05521f4",
+      "goldenDecodeVector": {
+        "file": "skin_palm_knuckle.golden64.json",
+        "sha256": "4b20a23ca1b731191f70143ef76d17c5088ad5e6dceea7072f3b3e9151f4bbb1",
+        "combinedSamplesSha256": "c57b5a7bf04c1739a1d708501435f6d5eb738d691a87413289bbf5f9afc761e4"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-skin.py",
+      "generatorSeed": 6705,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 84,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.68,
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "verifiedMetrics1024": {
+        "plateauTiltRmsDeg": {
+          "uncompressed": 4.714,
+          "bc5": 4.782
+        },
+        "sulcusAreaFrac": 0.3362,
+        "poreAreaFrac": 0.0087,
+        "orientationAnisotropyRatio": {
+          "uncompressed": 2.269,
+          "bc5": 2.263
+        },
+        "freqRatioHV": 0.364,
+        "psdMidBandCycMm": [
+          0.5,
+          2
+        ],
+        "eMidOverTotal": {
+          "uncompressed": 0.2791,
+          "bc5": 0.2825
+        },
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.9462,
+          "bc5": 0.9066
+        },
+        "corrPatch32HeightAo": {
+          "uncompressed": 0.9202,
+          "bc5": 0.9194
+        },
+        "corrNegDivNormalHpHeight": {
+          "uncompressed": 0.8909,
+          "bc5": 0.8449
+        },
+        "corrAoRoughness": {
+          "uncompressed": -0.86,
+          "bc5": -0.8655
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 1.076,
+          "uncompressedP95": 2.899,
+          "bc5Mean": 1.219,
+          "bc5P95": 3.225
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 45.8,
+          "poreAo": 40.9,
+          "height": 40.55,
+          "microLuma": 46.67
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "fitzpatrickMeanDeltaE00": 0.0625,
+        "lowFreqBlotchRatioLt025CycMm": 0,
+        "rawTileMaxAutocorrGt32Px": 0.0594,
+        "antiRepeat2x2MaxAutocorrGt32Px": 0.0128,
+        "flowWarp2x2MaxAutocorrGt32Px": 0.015,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    }
+  ]
+}

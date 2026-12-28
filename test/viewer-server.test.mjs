@@ -167,13 +167,13 @@ test('viewer/serve.mjs: prevents EISDIR crashes, blocks sibling-prefix path trav
   }
 });
 
-test('viewer/presets-manifest.json covers every real .s6k preset across all 6 tiers with exact byte sizes', () => {
+test('viewer/presets-manifest.json covers every real .s6k preset across all 8 tiers (incl. MIT skin & textiles) with exact byte sizes', () => {
   const manifestPath = path.join(VIEWER_DIR, 'presets-manifest.json');
   assert.ok(existsSync(manifestPath), 'viewer/presets-manifest.json must exist');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-  const expectedTiers = ['ntc-4k', 'ntc', 'blueprint', 'uw-v6', 'classic', 'ultra'];
-  assert.deepEqual(manifest.tierOrder, expectedTiers, 'tierOrder must list all 6 tiers with ntc-4k first');
+  const expectedTiers = ['ntc-4k', 'ntc', 'skin', 'textiles', 'blueprint', 'uw-v6', 'classic', 'ultra'];
+  assert.deepEqual(manifest.tierOrder, expectedTiers, 'tierOrder must list all 8 tiers with ntc-4k first');
 
   let countedPresets = 0;
   let countedBytes = 0;
@@ -198,13 +198,22 @@ test('viewer/presets-manifest.json covers every real .s6k preset across all 6 ti
       assert.ok(existsSync(absPath), `Missing preset file referenced by manifest: ${p.path}`);
       const actualBytes = statSync(absPath).size;
       assert.equal(p.bytes, actualBytes, `Exact byte length mismatch for ${p.path}`);
+      if (tier === 'skin' || tier === 'textiles') {
+        assert.equal(p.license, 'MIT', `${tier}/${p.id}: expected license=MIT`);
+        assert.equal(p.neutralAlbedo, true, `${tier}/${p.id}: expected neutralAlbedo=true`);
+        assert.equal(p.category, tier === 'skin' ? 'skin' : 'textile', `${tier}/${p.id}: category mismatch`);
+        assert.ok(p.physicalTileMm > 0, `${tier}/${p.id}: physicalTileMm must be > 0`);
+        assert.ok(p.recommendedNormalRange > 0.05 && p.recommendedNormalRange <= 1.0, `${tier}/${p.id}: recommendedNormalRange out of range`);
+      }
       countedPresets++;
       countedBytes += actualBytes;
     }
   }
+  assert.equal(manifest.tiers.skin.count, 5, 'Expected 5 MIT skin presets');
+  assert.equal(manifest.tiers.textiles.count, 6, 'Expected 6 MIT textile presets');
   assert.equal(manifest.totalPresets, countedPresets);
   assert.equal(manifest.totalBytes, countedBytes);
-  assert.ok(countedPresets >= 112, `Expected >= 112 presets across 6 tiers, got ${countedPresets}`);
+  assert.ok(countedPresets >= 123, `Expected >= 123 presets across 8 tiers, got ${countedPresets}`);
 });
 
 test('viewer/index.html: valid browser ESM imports, valid static asset refs, zero node:* APIs & clean JS syntax', async () => {

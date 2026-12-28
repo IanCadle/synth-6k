@@ -72,7 +72,7 @@ export const MODULES = [
   {
     file: 's6k_runtime_living.slang',
     key: 'RUNTIME_LIVING',
-    entries: ['cs_apply_living_preview', 'cs_spot_edit', 'cs_antirepeat_blend'],
+    entries: ['cs_apply_living_preview', 'cs_spot_edit', 'cs_antirepeat_blend', 'cs_antirepeat_flow'],
   },
   {
     file: 's6k_astc.slang',

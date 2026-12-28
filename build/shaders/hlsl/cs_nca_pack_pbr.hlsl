@@ -127,14 +127,52 @@ void cs_nca_pack_pbr(uint3 gid_0 : SV_DispatchThreadID)
     float4 p0_0 = u_weights_0.Load(0U) + u_weights_0.Load(2U) * srcState_0.Load(int4(sx_0, sy_0, int(0), int(0)));
     float4 p1_0 = u_weights_0.Load(1U) + u_weights_0.Load(3U) * srcState_0.Load(int4(sx_0, sy_0, 1L, int(0)));
 
+    float3 alb_srgb_0 = nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z);
+    float rgh_0 = clamp(p0_0.w, 0.045000001788139343f, 0.98000001907348633f);
 
+#line 274
+    float nr_0;
+    if((u_cfg_0.aux_0.x) > 0.0f)
+    {
 
+#line 275
+        nr_0 = clamp(u_cfg_0.aux_0.x, 0.05000000074505806f, 1.0f);
+
+#line 275
+    }
+    else
+    {
+
+#line 275
+        nr_0 = 1.0f;
+
+#line 275
+    }
     float2 nxy_0 = clamp_normal_disk_0(p1_0.xy, 0.95999997854232788f);
+
+#line 276
+    float2 nEnc_0;
+    if(nr_0 < 0.99989998340606689f)
+    {
+
+#line 277
+        nEnc_0 = clamp(nxy_0 / nr_0, float2(-1.0f, -1.0f), float2(1.0f, 1.0f));
+
+#line 277
+    }
+    else
+    {
+
+#line 277
+        nEnc_0 = nxy_0;
+
+#line 277
+    }
     float ao_0 = clamp(p1_0.z, 0.0f, 1.0f);
     float height_0 = clamp(p1_0.w, 0.0f, 1.0f);
 
-    outAlbedoRough_0[dstXY_0] = float4(nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z), clamp(p0_0.w, 0.045000001788139343f, 0.98000001907348633f));
-    outNormalAoHeight_0[dstXY_0] = float4(0.5f + 0.5f * nxy_0.x, 0.5f + 0.5f * nxy_0.y, ao_0, height_0);
+    outAlbedoRough_0[dstXY_0] = float4(alb_srgb_0, rgh_0);
+    outNormalAoHeight_0[dstXY_0] = float4(0.5f + 0.5f * nEnc_0.x, 0.5f + 0.5f * nEnc_0.y, ao_0, height_0);
     return;
 }
 

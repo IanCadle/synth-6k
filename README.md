@@ -1,4 +1,4 @@
-# Synth-6K v6.6.1
+# Synth-6K v6.7.0
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -60,9 +60,18 @@ All showcase panels below compare **Original 4K CC0 Source** directly against **
 >
 > **Honest Scope:** `synth-6k/micro-detail` is **opt-in** (off by default, zero `.s6k` file-size or VRAM overhead). At `M <= 4×` (normal viewing up to 4 screen pixels per texel), it takes `0` extra texture taps and outputs `0` differing bytes. Past `4×` (`4×` onset → `16×` full strength, tested up to **`512×` on Wall** and **`128×` on Sphere/Cylinder**), it adds surface-locked procedural micro-normals and symmetric micro-roughness so ultra-close surfaces stay tactile — it **does not** restore unseen photographic marks, and `Source`, raw map views, and codec benchmarks remain 100% unenhanced.
 
-### 4. Live Zero-Install WebGPU Studio (`v6.6`)
+### 4. MIT Neutral Micro-Skin & Recolorable Textile Packs (`v6.7.0`, `detail-hybrid` `BC5+BC7 Mode-5`)
 
-[![Synth-6K v6.6 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
+![Original 16-bit Source vs Synth-6K v6.7 MIT Micro-Skin & Neutral Textile Packs](evidence/source-vs-latest-v67-skin-textiles.png)
+
+> **11 MIT-Licensed Neutral Presets (`presets/skin/` & `presets/textiles/`, `808–876 KiB`, `G0=128² Q6 / G1=512² Q3`, `11/11` Gates 1–6 PASS):**
+> - **5 Histological Epidermal Micro-Skin Zones (`presets/skin/`, `20 mm/tile` = `19.5 µm/texel` @ `1024²`):** `skin_fine_young` (`0.57°` uncomp / `0.65°` BC5 normal err, `0.043 ΔE₀₀` Fitzpatrick I–VI), `skin_sebaceous_tzone` (`0.61°` / `0.69°`, perifollicular sebum collar **`43.57 dB` BC7 Mode-5 `rot=1`** roughness fidelity), `skin_anisotropic_crease` (`5.5×` Langer's-line anisotropy), `skin_vermilion_lip` (`0` pores, `4.1×` vertical labial lobes), and `skin_palm_knuckle` (coarse dorsal polygons + transverse flexion creases). Pure `0.500`-centered zero-chroma (`meanCo = meanCg = 0`, `maxMipDrift = 0.00196` across all 11 mips) so the exact same presets tint cleanly across every skin tone in your renderer.
+> - **6 Neutral Recolorable 3D Parametric Textile Weaves (`presets/textiles/`):** `cotton_jersey`, `chunky_rib_knit`, `pique_polo`, `oxford_weave`, `wool_twill`, and `canvas_shoe` (`T²` seam excess `< 0.0012`, OpenGL `n_gl = (-∂H/∂u, +∂H/∂v)` normals, neutral `0.500` tintable yarn shading).
+> - Each pack ships an engine-agnostic `MANIFEST.json` (`physicalTileMm`, `heightRangeUm`, `normalConvention: "opengl"`, `recommendedNormalRange`, verified metrics) plus deterministic `64×64` cross-language golden decode vectors (`*.golden64.json`).
+
+### 5. Live Zero-Install WebGPU Studio (`v6.7`)
+
+[![Synth-6K v6.7 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
 
 ---
 
@@ -103,7 +112,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 | AMD / Intel GPUs (Windows / Linux) | **Untested** | — |
 | Apple Silicon / macOS / Safari WebGPU / Firefox WebGPU | **Untested** | — |
 | Physical Android & iOS phones | **Untested** | ASTC 4×4 validated by Khronos C.2 decoder on desktop only |
-| Vulkan / DirectX 12 / Unity / Godot runtimes | **Not implemented** | 41 production compute + 2 micro-detail test Slang kernels validated at build time only |
+| Vulkan / DirectX 12 / Unity / Godot runtimes | **Not implemented** | 42 production compute + 2 micro-detail test Slang kernels validated at build time only |
 
 ---
 
@@ -129,7 +138,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.6.1`, clean **`1.97 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.6.1.tgz`).
+> **Package availability:** `synth-6k` (`v6.7.0`, clean **`2.0 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.7.0.tgz`).
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
@@ -146,7 +155,7 @@ npm run viewer
 
 ```bash
 npm ci                 # Installs webgpu, @webgpu/types, typescript from package-lock.json
-npm run test:unit      # Runs all 13 pure-CPU suites (v6.6.1 defect regressions, micro-detail 132-preset AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
+npm run test:unit      # Runs all 15 pure-CPU suites (v6.7 trainer/textile wiring, v6.6.1 defect regressions, micro-detail AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
 npm run typecheck      # Strict tsc --noEmit across all 10 typed entry points
 npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn WebGPU + 4K visual regression)
 ```
@@ -210,10 +219,21 @@ const atlas = await s6k.bakeAtlasArray([
 // 4K Mode-Q tiled bake (42.67 MiB resident BC7, 0 differing bytes across 100% of 4096² vs monolithic)
 const sign4k = await s6k.bakeMaterial(ntc4kBytes, { size: 4096, mode: 'tiled', format: 'auto' });
 
-// 32-material virtual tile cache
+// 32-material virtual tile cache (supports both 'pbr-2tex' and 'detail-hybrid' BC5+BC7 / uncompressed)
 const vcache = s6k.createVirtualCache({ maxMaterials: 32, poolSlots: 24 });
 await vcache.registerMaterial(0, redBrickBlueprintBytes);
 await vcache.ensureQuadrant(0, 1, 2);
+
+// Compact detail-only bake (2.67 MiB BC5+BC7 or 8.00 MiB RG8+RGBA8 @ 1024^2, end-to-end normalRange + zero-drift neutral mips)
+const skin = await s6k.bakeMaterial(skinFineYoungBytes, {
+  size: 1024,
+  outputProfile: 'detail-hybrid',   // 'pbr-2tex' | 'detail-hybrid' | 'detail-compact-1tex'
+  compression: 'auto',              // 'auto' | 'bc' | 'astc' | 'uncompressed'
+  normalRange: 0.45,                // rescales subtle normals end-to-end (unpack: (rg*2-1)*normalRange)
+  linearAlbedoMips: true,           // 0.00196 max drift across all 11 mips
+  antiRepeat: { enabled: true, uvRepeat: 2, rotateMode: 'flow', flowTex, flowStrength: 1.0 },
+});
+// skin.normalTex (Nx, Ny) + skin.scalarTex (ToksvigRoughness, PoreAO, Height, MicroLuma)
 ```
 
 ### 3. Opt-In Close-Up Procedural Micro-Detail (`synth-6k/micro-detail`, Zero VRAM)
@@ -317,14 +337,14 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 
 ## Single-Source Slang Shaders (`shaders/s6k/*.slang`)
 
-All **41** production compute kernels across 13 modules (including `cs_encode_astc_pair`, `cs_antirepeat_blend`, and `cs_spot_edit`) plus the **2** standalone micro-detail test entry points (`cs_micro_detail_test` & `fs_micro_detail_test` generating the namespaced `src/s6k-micro-detail-wgsl.js` library) compile via pinned **`slangc 2026.24.2`** (`npm run compile-shaders`) with `0` warnings and `0` register spills, guarded against source/generated drift on every PR by `node tools/check-shader-freshness.mjs --rebuild`. **Only WGSL (WebGPU) has a tested runtime today**; SPIR-V, GLSL 450, and HLSL outputs are precompiled and validator-checked only:
+All **42** production compute kernels across 13 modules (including `cs_encode_astc_pair`, `cs_antirepeat_blend`, `cs_antirepeat_flow`, and `cs_spot_edit`) plus the **2** standalone micro-detail test entry points (`cs_micro_detail_test` & `fs_micro_detail_test` generating the namespaced `src/s6k-micro-detail-wgsl.js` library) compile via pinned **`slangc 2026.24.2`** (`npm run compile-shaders`) with `0` warnings and `0` register spills, guarded against source/generated drift on every PR by `node tools/check-shader-freshness.mjs --rebuild`. **Only WGSL (WebGPU) has a tested runtime today**; SPIR-V, GLSL 450, and HLSL outputs are precompiled and validator-checked only:
 
 | Target | Output Directory | Build Validation | Tested Runtime Status |
 |---|---|---|---|
 | **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity | **Tested** (Node Dawn + Chromium on RTX 3060, Linux Mesa Lavapipe CI) |
-| **SPIR-V** | `build/shaders/spirv/*.spv` (**41** prod + **2** test) | `spirv-val` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **GLSL 450** | `build/shaders/glsl/*.glsl` (**41** prod + **2** test) | `slangc` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **HLSL 6.0** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**41** `cs_6_0` + **2** test `cs_6_0`/`ps_6_0`) | `dxc -T cs_6_0` / `-T ps_6_0` & `fxc` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **SPIR-V** | `build/shaders/spirv/*.spv` (**42** prod + **2** test) | `spirv-val` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **GLSL 450** | `build/shaders/glsl/*.glsl` (**42** prod + **2** test) | `slangc` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **HLSL 6.0** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**42** `cs_6_0` + **2** test `cs_6_0`/`ps_6_0`) | `dxc -T cs_6_0` / `-T ps_6_0` & `fxc` (`0` errors) | **No runtime yet** (shader artifact only) |
 
 ---
 
@@ -334,12 +354,12 @@ All **41** production compute kernels across 13 modules (including `cs_encode_as
 - **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** — Full 11-material `1K/2K/4K` multi-resolution audit, head-to-head 1K & native-4K AVIF/KTX2 tables (wins + losses), F2 True-4K Pareto sweep, ASTC 4×4 verification, and 34-material Tier 1 suitability & provenance tables
 - **[`CHANGELOG.md`](CHANGELOG.md)** · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** · **[`SECURITY.md`](SECURITY.md)**
 - `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-micro-detail.js`, `s6k-micro-detail-wgsl.js`, `s6k-worker-decode.js`, `s6k-pack-planner.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
-- `shaders/s6k/*.slang` & `build/shaders/` — 41 production compute + 2 micro-detail test Slang entries compiled with pinned `slangc 2026.24.2` to WGSL (+ `src/s6k-micro-detail-wgsl.js`), SPIR-V, GLSL 450, and HLSL (`cs_6_0`/`ps_6_0`)
+- `shaders/s6k/*.slang` & `build/shaders/` — 42 production compute + 2 micro-detail test Slang entries compiled with pinned `slangc 2026.24.2` to WGSL (+ `src/s6k-micro-detail-wgsl.js`), SPIR-V, GLSL 450, and HLSL (`cs_6_0`/`ps_6_0`)
 - `datasets/pbr-bench/manifest.json` & `datasets/pbr-unseen-4k/manifest.json` — 100% public CC0-1.0 provenance (`41` bench + `10` unseen 4K materials with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
 - `test/fixtures/cc0-crops/` — Committed `132.1 KiB` CC0-1.0 `64×64` 1:1 native-4K reference crops powering `test/visual-regression-4k.test.mjs`
-- `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `uw-v6/`)
+- `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `skin/`, `textiles/`, `uw-v6/`)
 - `viewer/` & `.github/workflows/pages.yml` — Zero-dependency WebGPU Material Studio (`index.html`, static `presets-manifest.json`, hardened `serve.mjs`) + automated GitHub Pages deployment workflow
-- `tools/` — Custom PBR importer (`s6k-import-material.mjs`), adaptive pack optimizer (`s6k-optimize-pack.mjs`), shader compiler & CI freshness guard (`compile-portable-shaders.mjs`, `check-shader-freshness.mjs`), fetcher (`fetch-pbr-bench.py`), trainers (`s6k-train-ntc.py`, `s6k-train-nca.py`), multi-res & native-4K verifiers (`verify-s6k-v6.mjs`, `bench-vs-codecs.mjs`, `bench-v62-unseen.mjs`, `bench-native-4k-codecs.mjs`)
+- `tools/` — Custom PBR importer (`s6k-import-material.mjs`), adaptive pack optimizer (`s6k-optimize-pack.mjs`), shader compiler & CI freshness guard (`compile-portable-shaders.mjs`, `check-shader-freshness.mjs`), MIT procedural micro-skin & textile generators (`s6k-gen-skin.py`, `s6k-gen-textiles.py`), micro-preset Gates 1–6 verifier & grazing renderer (`verify-micro-presets.mjs`, `render-pilot-comparison.mjs`), fetcher (`fetch-pbr-bench.py`), trainers (`s6k-train-ntc.py`, `s6k-train-nca.py`), multi-res & native-4K verifiers (`verify-s6k-v6.mjs`, `bench-vs-codecs.mjs`, `bench-v62-unseen.mjs`, `bench-native-4k-codecs.mjs`)
 
 ---
 

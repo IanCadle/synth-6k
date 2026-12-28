@@ -13,7 +13,8 @@
 
 struct AstcCfg {
     uint4 dims; // (srcW, srcH, rowStrideVec4, flags: bit0=enableDualPlaneTex1, bit2=skipTex0, bit3=skipTex1,
-                //  bit4=uniformWeights, bit5=tex0DualPlaneAlpha, bit6=anisoSignAlignTex1, bit7=anisoSignAlignTex0)
+                //  bit4=uniformWeights, bit5=tex0DualPlaneAlpha, bit6=anisoSignAlignTex1, bit7=anisoSignAlignTex0,
+                //  bit9=FLAG_DETAIL_HYBRID, bit10=FLAG_DETAIL_COMPACT_1TEX, bit11=FLAG_DETAIL_ALPHA_AO)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<AstcCfg> u_astc;
@@ -638,32 +639,73 @@ void cs_encode_astc_pair(uint3 gid : SV_DispatchThreadID) {
     int2 base = int2(gid.xy * 4u);
     uint outIdx = gid.y * u_astc.dims.z + gid.x;
     bool uniW = (flags & 16u) != 0u;
+    bool detailHybrid = (flags & 512u) != 0u;
+    bool detailCompact = (flags & 1024u) != 0u;
+    bool detailAlphaAo = (flags & 2048u) != 0u;
 
     if (!skipTex0) {
         float4 px0[16];
-        for (uint dy = 0u; dy < 4u; dy++) {
-            for (uint dx = 0u; dx < 4u; dx++) {
-                int2 p = min(base + int2(int(dx), int(dy)), maxC);
-                px0[dy * 4u + dx] = round(clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+        if (detailHybrid) {
+            for (uint dy = 0u; dy < 4u; dy++) {
+                for (uint dx = 0u; dx < 4u; dx++) {
+                    int2 p = min(base + int2(int(dx), int(dy)), maxC);
+                    float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
+                    px0[dy * 4u + dx] = round(float4(n.x, n.y, 1.0, 1.0) * 255.0);
+                }
             }
+            float4 wN0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.4, 2.4, 0.5, 0.5);
+            astcOut0[outIdx] = astc_encode_block(px0, wN0, true, true);
+        } else {
+            for (uint dy = 0u; dy < 4u; dy++) {
+                for (uint dx = 0u; dx < 4u; dx++) {
+                    int2 p = min(base + int2(int(dx), int(dy)), maxC);
+                    px0[dy * 4u + dx] = round(clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                }
+            }
+            if ((flags & 128u) != 0u) astc_sign_align_aniso_block(px0);
+            bool tex0DualA = (flags & 32u) != 0u || !uniW;
+            float4 w0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : ((flags & 32u) != 0u ? float4(1.0, 1.25, 0.85, 2.2) : float4(1.0, 1.25, 0.85, 1.15));
+            astcOut0[outIdx] = astc_encode_block(px0, w0, tex0DualA, false);
         }
-        if ((flags & 128u) != 0u) astc_sign_align_aniso_block(px0);
-        bool tex0DualA = (flags & 32u) != 0u || !uniW;
-        float4 w0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : ((flags & 32u) != 0u ? float4(1.0, 1.25, 0.85, 2.2) : float4(1.0, 1.25, 0.85, 1.15));
-        astcOut0[outIdx] = astc_encode_block(px0, w0, tex0DualA, false);
     }
 
     if (!skipTex1) {
         float4 px1[16];
-        for (uint dy = 0u; dy < 4u; dy++) {
-            for (uint dx = 0u; dx < 4u; dx++) {
-                int2 p = min(base + int2(int(dx), int(dy)), maxC);
-                px1[dy * 4u + dx] = round(clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+        if (detailHybrid) {
+            for (uint dy = 0u; dy < 4u; dy++) {
+                for (uint dx = 0u; dx < 4u; dx++) {
+                    int2 p = min(base + int2(int(dx), int(dy)), maxC);
+                    float4 a = clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
+                    float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
+                    float microLuma = dot(a.rgb, float3(0.299, 0.587, 0.114));
+                    px1[dy * 4u + dx] = round(float4(a.a, n.b, n.a, microLuma) * 255.0);
+                }
             }
+            float4 wS = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.2, 1.15, 1.15, 0.90);
+            astcOut1[outIdx] = astc_encode_block(px1, wS, true, true);
+        } else if (detailCompact) {
+            for (uint dy = 0u; dy < 4u; dy++) {
+                for (uint dx = 0u; dx < 4u; dx++) {
+                    int2 p = min(base + int2(int(dx), int(dy)), maxC);
+                    float4 a = clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
+                    float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
+                    float alphaCh = detailAlphaAo ? n.b : n.a;
+                    px1[dy * 4u + dx] = round(float4(n.x, n.y, a.a, alphaCh) * 255.0);
+                }
+            }
+            float4 wC = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.4, 2.4, 1.4, 0.90);
+            astcOut1[outIdx] = astc_encode_block(px1, wC, true, true);
+        } else {
+            for (uint dy = 0u; dy < 4u; dy++) {
+                for (uint dx = 0u; dx < 4u; dx++) {
+                    int2 p = min(base + int2(int(dx), int(dy)), maxC);
+                    px1[dy * 4u + dx] = round(clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                }
+            }
+            if ((flags & 64u) != 0u) astc_sign_align_aniso_block(px1);
+            bool dual1 = (flags & 1u) != 0u;
+            float4 w1 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.45, 1.45, 1.0, 0.85);
+            astcOut1[outIdx] = astc_encode_block(px1, w1, dual1, dual1);
         }
-        if ((flags & 64u) != 0u) astc_sign_align_aniso_block(px1);
-        bool dual1 = (flags & 1u) != 0u;
-        float4 w1 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.45, 1.45, 1.0, 0.85);
-        astcOut1[outIdx] = astc_encode_block(px1, w1, dual1, dual1);
     }
 }
