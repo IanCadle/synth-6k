@@ -89,7 +89,244 @@ export const MODULES = [
     key: 'NTC_BLUEPRINT',
     entries: ['cs_ntc_decode', 'cs_ntc_init_fine', 'cs_ntc_fuse_residual'],
   },
+  {
+    file: 's6k_micro_detail.slang',
+    key: 'MICRO_DETAIL',
+    kind: 'test',
+    libraryOut: 'src/s6k-micro-detail-wgsl.js',
+    entries: [
+      { name: 'cs_micro_detail_test', stage: 'compute' },
+      { name: 'fs_micro_detail_test', stage: 'fragment' },
+    ],
+  },
 ];
+
+export const MICRO_DETAIL_PUBLIC_SYMBOLS = Object.freeze([
+  { internal: 's6k_md_footprint', facade: 's6k_micro_detail_footprint' },
+  { internal: 's6k_md_edge_mask', facade: 's6k_micro_detail_edge_mask' },
+  { internal: 's6k_md_apply', facade: 's6k_micro_detail_apply' },
+]);
+
+const FORBIDDEN_LIBRARY_TOKENS = [
+  /@compute\b/,
+  /@fragment\b/,
+  /@vertex\b/,
+  /@group\b/,
+  /@binding\b/,
+  /@workgroup_size\b/,
+  /@builtin\b/,
+  /@location\b/,
+  /\bvar\s*<\s*(?:uniform|storage|private|workgroup)\b/,
+];
+
+export function normalizeEntrySpec(entry) {
+  if (typeof entry === 'string') {
+    return { name: entry, stage: 'compute' };
+  }
+  const stage = entry.stage || 'compute';
+  if (stage !== 'compute' && stage !== 'fragment') {
+    throw new Error(`Unsupported shader entry stage "${stage}" for ${entry.name}`);
+  }
+  return { name: entry.name, stage };
+}
+
+export function splitWgslTopLevelDecls(wgslText) {
+  const src = normalizeLf(wgslText);
+  const n = src.length;
+  const decls = [];
+  let i = 0;
+
+  const skipWsAndComments = () => {
+    while (i < n) {
+      const ch = src[i];
+      if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+        i++;
+      } else if (ch === '/' && src[i + 1] === '/') {
+        i += 2;
+        while (i < n && src[i] !== '\n') i++;
+      } else if (ch === '/' && src[i + 1] === '*') {
+        i += 2;
+        let depth = 1;
+        while (i < n && depth > 0) {
+          if (src[i] === '/' && src[i + 1] === '*') { depth++; i += 2; }
+          else if (src[i] === '*' && src[i + 1] === '/') { depth--; i += 2; }
+          else i++;
+        }
+      } else {
+        break;
+      }
+    }
+  };
+
+  while (true) {
+    skipWsAndComments();
+    if (i >= n) break;
+    const start = i;
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let seenBrace = false;
+
+    while (i < n) {
+      const ch = src[i];
+      if (ch === '/' && src[i + 1] === '/') {
+        i += 2;
+        while (i < n && src[i] !== '\n') i++;
+        continue;
+      }
+      if (ch === '/' && src[i + 1] === '*') {
+        i += 2;
+        let depth = 1;
+        while (i < n && depth > 0) {
+          if (src[i] === '/' && src[i + 1] === '*') { depth++; i += 2; }
+          else if (src[i] === '*' && src[i + 1] === '/') { depth--; i += 2; }
+          else i++;
+        }
+        continue;
+      }
+      if (ch === '(') {
+        parenDepth++;
+        i++;
+        continue;
+      }
+      if (ch === ')') {
+        parenDepth--;
+        if (parenDepth < 0) throw new Error(`WGSL unbalanced ')' at offset ${i}`);
+        i++;
+        continue;
+      }
+      if (ch === '{') {
+        braceDepth++;
+        seenBrace = true;
+        i++;
+        continue;
+      }
+      if (ch === '}') {
+        braceDepth--;
+        if (braceDepth < 0) throw new Error(`WGSL unbalanced '}' at offset ${i}`);
+        i++;
+        if (braceDepth === 0 && parenDepth === 0) {
+          const save = i;
+          while (i < n && (src[i] === ' ' || src[i] === '\t')) i++;
+          if (src[i] === ';') {
+            i++;
+          } else {
+            i = save;
+          }
+          break;
+        }
+        continue;
+      }
+      if (ch === ';' && braceDepth === 0 && parenDepth === 0 && !seenBrace) {
+        i++;
+        break;
+      }
+      i++;
+    }
+    if (braceDepth !== 0 || parenDepth !== 0) {
+      throw new Error(`WGSL unterminated declaration at offset ${start} (braceDepth=${braceDepth}, parenDepth=${parenDepth})`);
+    }
+    const text = src.slice(start, i).trim();
+    if (text) decls.push(text);
+  }
+  return decls;
+}
+
+export function validateMicroDetailWgslLibrary(wgslLib) {
+  const errors = [];
+  const text = normalizeLf(wgslLib);
+  for (const rx of FORBIDDEN_LIBRARY_TOKENS) {
+    if (rx.test(text)) {
+      errors.push(`Forbidden entry-point/binding/global token matched ${rx} in micro-detail WGSL library`);
+    }
+  }
+  let decls;
+  try {
+    decls = splitWgslTopLevelDecls(text);
+  } catch (err) {
+    return { ok: false, errors: [`WGSL library parse failure: ${err.message}`], declNames: [] };
+  }
+  if (decls.length === 0) {
+    errors.push('Micro-detail WGSL library contains 0 top-level declarations');
+    return { ok: false, errors, declNames: [] };
+  }
+  const declNames = [];
+  for (const decl of decls) {
+    const m = /^(?:fn|struct|const|alias)\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(decl);
+    if (!m) {
+      errors.push(`Unexpected top-level WGSL declaration in library: ${decl.slice(0, 80)}`);
+      continue;
+    }
+    const name = m[1];
+    declNames.push(name);
+    if (!/^(?:s6k_md_|s6k_micro_detail_)/.test(name)) {
+      errors.push(`Namespace violation in micro-detail WGSL library: "${name}" must be prefixed s6k_md_ or s6k_micro_detail_`);
+    }
+  }
+  for (const { facade } of MICRO_DETAIL_PUBLIC_SYMBOLS) {
+    const count = declNames.filter((n) => n === facade).length;
+    if (count !== 1) {
+      errors.push(`Expected exactly 1 public facade "${facade}" in micro-detail WGSL library, found ${count}`);
+    }
+  }
+  return { ok: errors.length === 0, errors, declNames };
+}
+
+export function extractMicroDetailWgslLibrary(wgslCode) {
+  const decls = splitWgslTopLevelDecls(wgslCode);
+  const keptDecls = [];
+  const extractedFunctions = [];
+
+  for (const decl of decls) {
+    if (/@(?:compute|fragment|vertex|group|binding|workgroup_size)\b/.test(decl)) {
+      continue;
+    }
+    const m = /^(fn|struct|const|alias)\s+(s6k_md_[A-Za-z0-9_]*)\b/.exec(decl);
+    if (!m) continue;
+    keptDecls.push(decl);
+    if (m[1] === 'fn') {
+      extractedFunctions.push(m[2]);
+    }
+  }
+
+  const mangled = {};
+  for (const { internal, facade } of MICRO_DETAIL_PUBLIC_SYMBOLS) {
+    const rx = new RegExp(`^${internal}_\\d+$`);
+    const matches = extractedFunctions.filter((fnName) => rx.test(fnName));
+    if (matches.length !== 1) {
+      throw new Error(
+        `WGSL library extractor expected exact single fn ${internal}_<N> for public symbol ${facade}, `
+        + `found ${matches.length} (${matches.join(', ') || 'none'})`,
+      );
+    }
+    mangled[internal] = matches[0];
+  }
+
+  const facades = [
+    `fn s6k_micro_detail_footprint(a : vec2<f32>, b : vec2<f32>, params0 : vec4<f32>, params1 : vec4<f32>) -> vec4<f32>\n{\n    return ${mangled.s6k_md_footprint}(a, b, params0, params1);\n}`,
+    `fn s6k_micro_detail_edge_mask(c0 : vec4<f32>, cE : vec4<f32>, cW : vec4<f32>, cS : vec4<f32>, cN : vec4<f32>) -> f32\n{\n    return ${mangled.s6k_md_edge_mask}(c0, cE, cW, cS, cN);\n}`,
+    `fn s6k_micro_detail_apply(cTex : vec2<i32>, fTex : vec2<f32>, bakedSize : vec2<u32>, isClamp : u32, seed : u32, fp : vec4<f32>, baseNrmTS : vec3<f32>, baseRough : f32, surfaceMask : f32, edgeMask : f32, normalYSign : f32, params0 : vec4<f32>, params1 : vec4<f32>) -> vec4<f32>\n{\n    return ${mangled.s6k_md_apply}(cTex, fTex, bakedSize, isClamp, seed, fp, baseNrmTS, baseRough, surfaceMask, edgeMask, normalYSign, params0, params1);\n}`,
+  ];
+
+  const wgsl = normalizeLf(`${keptDecls.join('\n\n')}\n\n${facades.join('\n\n')}\n`);
+  const validation = validateMicroDetailWgslLibrary(wgsl);
+  if (!validation.ok) {
+    throw new Error(`Extracted micro-detail WGSL library failed validation:\n${validation.errors.join('\n')}`);
+  }
+  return {
+    wgsl,
+    extractedFunctions,
+    mangled,
+    publicSymbols: MICRO_DETAIL_PUBLIC_SYMBOLS.map((s) => s.facade),
+  };
+}
+
+export function formatMicroDetailWgslJs(wgslLib) {
+  return normalizeLf(
+    '// Auto-generated by tools/compile-portable-shaders.mjs from shaders/s6k/s6k_micro_detail_lib.slang\n'
+    + '// Do not hand-edit. Standalone WGSL library extracted & namespace-verified from Slang WGSL output.\n'
+    + `export const S6K_MICRO_DETAIL_WGSL = ${JSON.stringify(normalizeLf(wgslLib))};\n`,
+  );
+}
 
 export function normalizeLf(text) {
   return text.replace(/\r\n/g, '\n');
@@ -161,7 +398,10 @@ export function compilePortableShaders({
     sourceHashes,
     wgslHashes: {},
     compiledWgslJsSha256: '',
+    wgslLibraries: {},
     modules: [],
+    productionComputeEntryPoints: 0,
+    testEntryPoints: { compute: 0, fragment: 0 },
     totalEntryPoints: 0,
     passedAllTargets: !wgslOnly,
   };
@@ -172,6 +412,7 @@ export function compilePortableShaders({
     const stem = mod.file.replace(/\.slang$/, '');
     const wgslName = `${stem}.wgsl`;
     const wgslPath = path.join(outBase, 'wgsl', wgslName);
+    const isTestModule = mod.kind === 'test';
 
     // 1. WGSL (all entry points in one WebGPU shader module, LF-normalized for Windows/Linux byte parity)
     runTool(slangcBin, [srcPath, '-I', shaderDir, '-target', 'wgsl', '-o', wgslPath]);
@@ -180,12 +421,36 @@ export function compilePortableShaders({
     wgslBundle[mod.key] = wgslCode;
     wgslHashesUnsorted[wgslName] = sha256Text(wgslCode);
 
-    // 2. Per-entry SPIR-V (spirv-val), GLSL 450 (Godot 4), HLSL (dxc -T cs_6_0 -> Unity)
+    // Optional standalone WGSL library extraction (zero entry points / bindings, strict namespace)
+    if (mod.libraryOut) {
+      const extracted = extractMicroDetailWgslLibrary(wgslCode);
+      const libJs = formatMicroDetailWgslJs(extracted.wgsl);
+      const libAbsPath = path.join(rootDir, mod.libraryOut);
+      writeFileSync(libAbsPath, libJs, 'utf8');
+      report.wgslLibraries[mod.libraryOut] = {
+        sourceModule: mod.file,
+        sourceWgsl: wgslName,
+        wgslBytes: Buffer.byteLength(extracted.wgsl, 'utf8'),
+        wgslSha256: sha256Text(extracted.wgsl),
+        jsSha256: sha256Text(libJs),
+        publicSymbols: extracted.publicSymbols,
+        extractedFunctions: extracted.extractedFunctions,
+      };
+    }
+
+    // 2. Per-entry SPIR-V (spirv-val), GLSL 450, HLSL (dxc -T cs_6_0 / ps_6_0)
     const entryStats = [];
-    for (const ep of mod.entries) {
+    for (const rawEp of mod.entries) {
+      const { name: ep, stage } = normalizeEntrySpec(rawEp);
+      if (isTestModule) {
+        report.testEntryPoints[stage]++;
+      } else {
+        report.productionComputeEntryPoints++;
+      }
+      report.totalEntryPoints++;
+
       if (wgslOnly) {
-        entryStats.push({ entry: ep });
-        report.totalEntryPoints++;
+        entryStats.push(stage === 'compute' ? { entry: ep } : { entry: ep, stage });
         continue;
       }
 
@@ -193,30 +458,34 @@ export function compilePortableShaders({
       const glslPath = path.join(outBase, 'glsl', `${ep}.glsl`);
       const hlslPath = path.join(outBase, 'hlsl', `${ep}.hlsl`);
       const dxilPath = path.join(outBase, 'dxil', `${ep}.dxil`);
+      const hlslProfile = stage === 'fragment' ? 'ps_6_0' : 'cs_6_0';
 
       runTool(slangcBin, [srcPath, '-I', shaderDir, '-target', 'spirv', '-entry', ep, '-o', spvPath]);
       runTool(spirvValBin, [spvPath]);
 
       runTool(slangcBin, [srcPath, '-I', shaderDir, '-target', 'glsl', '-profile', 'glsl_450', '-entry', ep, '-o', glslPath]);
       const glslNorm = normalizeLf(readFileSync(glslPath, 'utf8'));
-      writeFileSync(glslPath, `#[compute]\n${glslNorm}`, 'utf8');
+      const glslOut = stage === 'compute' ? `#[compute]\n${glslNorm}` : glslNorm;
+      writeFileSync(glslPath, glslOut, 'utf8');
 
-      runTool(slangcBin, [srcPath, '-I', shaderDir, '-target', 'hlsl', '-profile', 'cs_6_0', '-entry', ep, '-o', hlslPath]);
+      runTool(slangcBin, [srcPath, '-I', shaderDir, '-target', 'hlsl', '-profile', hlslProfile, '-entry', ep, '-o', hlslPath]);
       const hlslNorm = normalizeLf(readFileSync(hlslPath, 'utf8'));
       writeFileSync(hlslPath, hlslNorm, 'utf8');
-      runTool(dxcBin, ['-T', 'cs_6_0', '-E', ep, hlslPath, '-Fo', dxilPath]);
+      runTool(dxcBin, ['-T', hlslProfile, '-E', ep, hlslPath, '-Fo', dxilPath]);
 
       entryStats.push({
         entry: ep,
+        ...(stage === 'compute' ? null : { stage }),
         spvBytes: readFileSync(spvPath).length,
         hlslBytes: Buffer.byteLength(hlslNorm, 'utf8'),
       });
-      report.totalEntryPoints++;
     }
 
     report.modules.push({
       file: mod.file,
       key: mod.key,
+      ...(isTestModule ? { kind: 'test' } : null),
+      ...(mod.libraryOut ? { libraryOut: mod.libraryOut } : null),
       wgslBytes: Buffer.byteLength(wgslCode, 'utf8'),
       entries: entryStats,
     });
@@ -231,7 +500,7 @@ export function compilePortableShaders({
   // Emit src/compiled-wgsl.js with strict LF endings for zero-FS browser/Node WebGPU loading
   const jsOut = normalizeLf(
     '// Auto-generated by tools/compile-portable-shaders.mjs from single-source shaders/s6k/*.slang\n'
-    + '// Do not hand-edit. All kernels verified across WGSL, SPIR-V (spirv-val), GLSL 450, and HLSL (dxc cs_6_0).\n'
+    + '// Do not hand-edit. All kernels verified across WGSL, SPIR-V (spirv-val), GLSL 450, and HLSL (dxc cs_6_0/ps_6_0).\n'
     + `export const S6K_WGSL = Object.freeze(${JSON.stringify(wgslBundle, null, 2)});\n`,
   );
   const compiledJsPath = path.join(rootDir, 'src', 'compiled-wgsl.js');
@@ -242,7 +511,11 @@ export function compilePortableShaders({
   writeFileSync(path.join(outBase, 'compile-report.json'), reportOut, 'utf8');
 
   const summaryTarget = wgslOnly ? 'WGSL' : 'WGSL, SPIR-V, GLSL 450, and HLSL';
-  console.log(`\nALL ${report.totalEntryPoints} compute kernels compiled & verified across ${summaryTarget} (slangc ${slangVersion})!`);
+  console.log(
+    `\nALL ${report.totalEntryPoints} entry points (${report.productionComputeEntryPoints} production compute + `
+    + `${report.testEntryPoints.compute} test compute + ${report.testEntryPoints.fragment} test fragment) `
+    + `compiled & verified across ${summaryTarget} (slangc ${slangVersion})!`,
+  );
   return report;
 }
 

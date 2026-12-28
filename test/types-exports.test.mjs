@@ -79,6 +79,19 @@ test('D4: Every package.json entry point has exact 1:1 runtime <-> .d.ts export 
     checked.push(`${subpath} (${runtimeExports.size})`);
   }
   assert.ok(checked.length >= 8, `Expected >= 8 typed entry points, checked: ${checked.join(', ')}`);
+
+  // Also directly verify `src/s6k-micro-detail.js` <-> `types/micro-detail.d.ts` 1:1 parity
+  // (works seamlessly both before and after `package.json` wires `"./micro-detail"`)
+  if (!pkg.exports['./micro-detail']) {
+    const mdJs = path.join(ROOT, 'src', 's6k-micro-detail.js');
+    const mdDts = path.join(ROOT, 'types', 'micro-detail.d.ts');
+    assert.ok(existsSync(mdJs), `Missing JS entry for "./micro-detail": ${mdJs}`);
+    assert.ok(existsSync(mdDts), `Missing .d.ts entry for "./micro-detail": ${mdDts}`);
+    const mdRuntime = new Set(Object.keys(await import(pathToFileURL(mdJs).href)));
+    const mdDtsExports = getDtsValueExports(mdDts);
+    assert.deepEqual([...mdRuntime].filter((k) => !mdDtsExports.has(k)).sort(), [], 'types/micro-detail.d.ts missing runtime exports');
+    assert.deepEqual([...mdDtsExports].filter((k) => !mdRuntime.has(k)).sort(), [], 'types/micro-detail.d.ts has phantom exports');
+  }
 });
 
 test('D4: TypeScript strict typecheck passes on types/*.d.ts and consumer imports across all subpaths', () => {
@@ -100,6 +113,8 @@ test('D4: TypeScript strict typecheck passes on types/*.d.ts and consumer import
     `import { GpuResourceLedger } from '${rel('types/ledger.js')}';`,
     `import { S6kVirtualTileCache } from '${rel('types/virtual-cache.js')}';`,
     `import { S6kDecodeWorkerPool, createDecodeWorkerPool, terminateDefaultDecodePool } from '${rel('types/worker.js')}';`,
+    `import { S6K_MICRO_DETAIL_MODE, S6K_MICRO_DETAIL_DEFAULTS, inferMicroDetailParams, packMicroDetailUniform, getMicroDetailWgsl, evalMicroDetailFootprintCpu, evalMicroDetailEdgeMaskCpu, evalMicroDetailApplyCpu, evalMicroDetailCpu } from '${rel('types/micro-detail.js')}';`,
+    `import type { S6kMicroDetailParams, S6kMicroDetailMode } from '${rel('types/index.js')}';`,
     '',
     'export async function smoke(device: GPUDevice, bin: Uint8Array) {',
     '  const s6k = createGelatinSynth6k(device);',
@@ -107,11 +122,21 @@ test('D4: TypeScript strict typecheck passes on types/*.d.ts and consumer import
     '  const decAsync = await decodeS6kAsync(bin);',
     '  const pool = createDecodeWorkerPool({ maxWorkers: 2 });',
     '  const mat = await s6k.bakeGelatinMaterial(dec, { size: 1024, format: "auto", antiRepeat: true });',
+    '  const rawMat = await s6k.bakeMaterial(dec, { size: 1024 });',
+    '  const mdDefault: S6kMicroDetailParams | undefined = rawMat.microDetailDefault;',
+    '  const mdMode: S6kMicroDetailMode = S6K_MICRO_DETAIL_MODE.GRANULAR;',
+    '  const mdInferred = inferMicroDetailParams(dec);',
+    '  const mdUniform = packMicroDetailUniform(mdInferred);',
+    '  const mdWgsl = getMicroDetailWgsl();',
+    '  const mdFp = evalMicroDetailFootprintCpu([1 / 32, 0], [0, 1 / 32], mdUniform);',
+    '  const mdEdge = evalMicroDetailEdgeMaskCpu([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]);',
+    '  const mdApplied = evalMicroDetailApplyCpu([0, 0], [0.5, 0.5], [1024, 1024], 0, 1, mdFp, [0, 0, 1], 0.7, 1, mdEdge, 1, mdUniform);',
+    '  const mdFull = evalMicroDetailCpu({ dTexDx: [1 / 32, 0], dTexDy: [0, 1 / 32], params: mdUniform });',
     '  const ledger = new GpuResourceLedger(device);',
     '  const baker = new Synth6kBaker(device, { ledger });',
     '  const cache = new S6kVirtualTileCache(baker);',
     '  const core = createDefaultCorePreset(1);',
-    '  void [S6K_CHANNEL_MASK.METALLIC, S6K_CODEC_LIMITS.MAX_FILE_BYTES, S6kFormatError, S6kSizeError, S6kDecodeWorkerPool, terminateDefaultDecodePool, validateBakeSize, bcnRowStrideVec4(1024), encodeNcapSection, decodeNcapSection, f16ToF32(0), HALO_PX, W.SEED, core, decAsync, pool, mat, cache];',
+    '  void [S6K_CHANNEL_MASK.METALLIC, S6K_CODEC_LIMITS.MAX_FILE_BYTES, S6kFormatError, S6kSizeError, S6kDecodeWorkerPool, terminateDefaultDecodePool, validateBakeSize, bcnRowStrideVec4(1024), encodeNcapSection, decodeNcapSection, f16ToF32(0), HALO_PX, W.SEED, core, decAsync, pool, mat, cache, S6K_MICRO_DETAIL_DEFAULTS, mdDefault, mdMode, mdWgsl, mdApplied, mdFull];',
     '}',
   ].join('\n'));
 

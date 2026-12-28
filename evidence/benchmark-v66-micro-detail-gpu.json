@@ -1,0 +1,174 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-28T14:27:33.368Z",
+  "resolution": {
+    "width": 1920,
+    "height": 1080,
+    "pixels": 2073600
+  },
+  "materialTexture": {
+    "preset": "presets/ntc/red_brick.s6k",
+    "size": 1024,
+    "format": "bc7-rgba-unorm"
+  },
+  "adapter": {
+    "vendor": "nvidia",
+    "architecture": "ampere",
+    "device": "nvidia-geforce-rtx-3060",
+    "description": "D3D12 driver version 32.0.16.1088",
+    "isSoftwareFallback": false,
+    "supportsBC": true,
+    "supportsTimestampQuery": true
+  },
+  "timingMethod": "webgpu_timestamp_query_pass_ns",
+  "warmupTrials": 4,
+  "measuredTrials": 21,
+  "singleDrawK1": {
+    "compiled_out_baseline": {
+      "label": "Compiled-out baseline (no micro-detail linked)",
+      "medianMs": 0.0655,
+      "p95Ms": 0.1311,
+      "meanMs": 0.0905,
+      "minMs": 0.0655,
+      "maxMs": 0.1311,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0,
+      "pairedDeltaP95Ms": 0,
+      "pairedDeltaMeanMs": 0
+    },
+    "enabled_inactive": {
+      "label": "Enabled, inactive (M=2 <= 4 fast-exit gate=0)",
+      "medianMs": 0.1311,
+      "p95Ms": 0.3277,
+      "meanMs": 0.1248,
+      "minMs": 0.0655,
+      "maxMs": 0.3932,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.0655,
+      "pairedDeltaP95Ms": 0.1966,
+      "pairedDeltaMeanMs": 0.0343
+    },
+    "active_100pct": {
+      "label": "100% active (M=32 GRANULAR, 4-tap edge + bands)",
+      "medianMs": 0.6554,
+      "p95Ms": 0.6554,
+      "meanMs": 0.6585,
+      "minMs": 0.6554,
+      "maxMs": 0.7209,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.5898,
+      "pairedDeltaP95Ms": 0.5898,
+      "pairedDeltaMeanMs": 0.568
+    },
+    "mixed_50pct": {
+      "label": "Mixed ~50% active (left M=32 GRANULAR / right M=2)",
+      "medianMs": 0.3932,
+      "p95Ms": 0.5898,
+      "meanMs": 0.4119,
+      "minMs": 0.3277,
+      "maxMs": 0.6554,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.2621,
+      "pairedDeltaP95Ms": 0.5243,
+      "pairedDeltaMeanMs": 0.3214
+    },
+    "active_100pct_fibrous": {
+      "label": "100% active (M=32 FIBROUS anisoRatio=4)",
+      "medianMs": 0.5243,
+      "p95Ms": 0.5243,
+      "meanMs": 0.4993,
+      "minMs": 0.4588,
+      "maxMs": 0.5243,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.3932,
+      "pairedDeltaP95Ms": 0.4588,
+      "pairedDeltaMeanMs": 0.4088
+    },
+    "active_100pct_glaze": {
+      "label": "100% active (M=32 GLAZE)",
+      "medianMs": 0.5243,
+      "p95Ms": 0.7209,
+      "meanMs": 0.5212,
+      "minMs": 0.4588,
+      "maxMs": 0.7864,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.4588,
+      "pairedDeltaP95Ms": 0.5898,
+      "pairedDeltaMeanMs": 0.4307
+    }
+  },
+  "amortizedK16": {
+    "compiled_out_baseline": {
+      "label": "Compiled-out baseline (no micro-detail linked)",
+      "medianMs": 0.0737,
+      "p95Ms": 0.086,
+      "meanMs": 0.0792,
+      "minMs": 0.0737,
+      "maxMs": 0.0901,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0,
+      "pairedDeltaP95Ms": 0,
+      "pairedDeltaMeanMs": 0
+    },
+    "enabled_inactive": {
+      "label": "Enabled, inactive (M=2 <= 4 fast-exit gate=0)",
+      "medianMs": 0.0983,
+      "p95Ms": 0.127,
+      "meanMs": 0.1069,
+      "minMs": 0.0983,
+      "maxMs": 0.127,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.0246,
+      "pairedDeltaP95Ms": 0.041,
+      "pairedDeltaMeanMs": 0.0277
+    },
+    "active_100pct": {
+      "label": "100% active (M=32 GRANULAR, 4-tap edge + bands)",
+      "medianMs": 0.6554,
+      "p95Ms": 0.7004,
+      "meanMs": 0.6565,
+      "minMs": 0.6267,
+      "maxMs": 0.7045,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.5693,
+      "pairedDeltaP95Ms": 0.6267,
+      "pairedDeltaMeanMs": 0.5773
+    },
+    "mixed_50pct": {
+      "label": "Mixed ~50% active (left M=32 GRANULAR / right M=2)",
+      "medianMs": 0.385,
+      "p95Ms": 0.4055,
+      "meanMs": 0.38,
+      "minMs": 0.34,
+      "maxMs": 0.4137,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.3072,
+      "pairedDeltaP95Ms": 0.3318,
+      "pairedDeltaMeanMs": 0.3008
+    },
+    "active_100pct_fibrous": {
+      "label": "100% active (M=32 FIBROUS anisoRatio=4)",
+      "medianMs": 0.4956,
+      "p95Ms": 0.5243,
+      "meanMs": 0.4991,
+      "minMs": 0.4506,
+      "maxMs": 0.5407,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.4219,
+      "pairedDeltaP95Ms": 0.4506,
+      "pairedDeltaMeanMs": 0.4199
+    },
+    "active_100pct_glaze": {
+      "label": "100% active (M=32 GLAZE)",
+      "medianMs": 0.4956,
+      "p95Ms": 0.5284,
+      "meanMs": 0.4976,
+      "minMs": 0.4547,
+      "maxMs": 0.5448,
+      "samples": 21,
+      "pairedDeltaMedianMs": 0.4219,
+      "pairedDeltaP95Ms": 0.4424,
+      "pairedDeltaMeanMs": 0.4184
+    }
+  }
+}

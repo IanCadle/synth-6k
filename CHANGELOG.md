@@ -2,6 +2,24 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.6.0] - 2026-12-28
+
+### Added
+- **Opt-In Single-Source Slang Procedural Close-Up Micro-Detail (`synth-6k/micro-detail`, `shaders/s6k/s6k_micro_detail_lib.slang`, `src/s6k-micro-detail.js`, `src/s6k-micro-detail-wgsl.js`, `types/micro-detail.d.ts`):**
+  - Zero-VRAM, zero-file-size opt-in shader library compiled from standalone Slang (`slangc 2026.24.2`) with strict `s6k_md_*`/`s6k_micro_detail_*` namespacing and stable unmangled WGSL facades (`s6k_micro_detail_footprint`, `s6k_micro_detail_edge_mask`, `s6k_micro_detail_apply`).
+  - Strictly inactive (`0` extra texture fetches, `0` differing output bytes) for `M <= 4×`, `Off`, `Source`, and raw inspector views; smoothly fades from `4×` onset to `16×` full strength across `OFF`, `GRANULAR`, `FIBROUS` (`0°/90°`, `r ∈ {1, 2, 4, 8}`), and `GLAZE` modes with `albedoScale` locked to `0.0`.
+  - Thin-stroke-safe 4-tap mip-0 sRGB+Opacity Edge Guard (`0` strong-edge flips and `2.4%` worst edge-to-flat normal-slope RMS on `danger_sign` across `{32, 45, 128, 180, 256, 360, 512}×` in RGBA8 & BC7; ignores `packed2Tex` roughness-in-alpha), unified single-eval band-0 `GRANULAR` persistence (`k >= 2`), steep-normal-preserving partial-derivative normal blend with explicit `normalYSign` contract, and symmetric roughness `[0.045, 0.98]` preserving Studio's `0.025` wet puddle floor.
+  - Conservative harmonic-free `inferMicroDetailParams()` `AUTO` policy (`outMean[3] < 0.25 ? GLAZE : GRANULAR`; `FIBROUS` explicit) attached as optional `mat.microDetailDefault` on baked materials (`src/gelatin-synth6k.js`), verified across all **132** tracked presets (`test/micro-detail-cpu.test.mjs`).
+- **Studio `v6.6` `272-Byte FrameU`, Shared-Texture `Micro Off | On` Split & `Micro Debug` View (`viewer/studio-camera.mjs`, `viewer/index.html`, `test/studio-camera.test.mjs`):**
+  - Upgraded `FrameU` to `272 B` (`17 × vec4` single `ArrayBuffer` with signed `Int32Array` texel anchors & unsigned `Uint32Array` seeds, verified via GPU uniform readback with `-7` and `0xf1234567`).
+  - Added Explore Micro-Detail controls (`Auto`, `Off`, `Granular`, `Fibrous (H/V)`, `Glaze`, `0..2×` strength), `Micro Debug` (`viewMode = 11`), and non-owning zero-VRAM **`Micro Detail (Off | On)`** split sharing `slotA` across both halves (`0` rebakes, `0` texture growth, preserves live `32×32` painted edits).
+- **Multi-Stage Slang Compiler, Freshness CI, Dawn `timestamp-query` Benchmarks & 4-Negative-Control GPU Suite (`tools/compile-portable-shaders.mjs`, `tools/check-shader-freshness.mjs`, `src/dawn-device.js`, `tools/bench-micro-detail-gpu.mjs`, `evidence/benchmark-v66-micro-detail-gpu.json`, `test/micro-detail-gpu.test.mjs`):**
+  - Extended Slang compilation & freshness guard to cover `stage: 'fragment'` (`dxc -T ps_6_0`), `41` production compute + `2` micro-detail test entries, and byte-exact `src/s6k-micro-detail-wgsl.js` rebuild & drift detection.
+  - Added optional Dawn `'timestamp-query'` support and published paired RTX 3060 `1920×1080` single-draw (`K=1`) & amortized (`K=16`) timings (`+0.025 ms` inactive, `+0.307 ms` 50% mixed, `+0.422 ms` 100% Fibrous/Glaze, `+0.569 ms` 100% Granular).
+  - Added `test/micro-detail-gpu.test.mjs` covering compute/fragment <-> CPU parity, non-POT & full-texel edge-mask phase sweeps, `normalYSign = ±1` finite-diff ramps, curved seam continuity, supersampled aliasing, `0 B` GPU leak, and all **4 active negative controls** (screen-locked, reseeded octave, unfiltered HF, dead/no-op).
+- **1080p 60 FPS Continuous `1× → 32×` Zoom-In Comparison Video & Inline WebP Preview (`evidence/synth6k-v66-micro-detail-zoom-preview.webp`):**
+  - Rendered with the exact production Studio WGSL shader & `StudioCamera` across `red_brick`, `pebbles`, `palm_bark`, `ornate_mosaic` (3D Sphere), and `danger_sign`.
+
 ## [6.5.0] - 2026-12-28
 
 ### Added

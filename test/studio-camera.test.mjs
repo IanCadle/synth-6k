@@ -25,11 +25,17 @@ import {
   computeCurvedBasis,
   computeCurvedLocalM,
   computeFootprintM,
+  computeTexelAnchor,
   intersectCurvedSurface,
   projectCurvedPoint,
   screenBrushToTexels,
   subdivideWrappedStroke,
 } from '../viewer/studio-camera.mjs';
+import {
+  S6K_MICRO_DETAIL_DEFAULTS,
+  getMicroDetailWgsl,
+  packMicroDetailUniform,
+} from '../src/s6k-micro-detail.js';
 import { createDawnDevice } from '../src/dawn-device.js';
 import { GpuResourceLedger } from '../src/s6k-ledger.js';
 
@@ -206,31 +212,58 @@ test('2. Curved hit lock & horizon-occlusion prevention: Sphere (0.8,0,0.6) & Cy
   assert.equal(fallbackCam.frustumY, 0);
 });
 
-test('3. FrameU 144-byte packing, collapsed footprint validity guard, screen-scaled brush & unwrapped stroke subdivision', () => {
+test('3. FrameU 272-byte packing (f32/i32/u32 views), texel anchor clamping, collapsed footprint guard, brush & strokes', () => {
   const cam = new StudioCamera({ geoMode: GEO_CYLINDER, fbW: 1920, fbH: 1080, bakedW: 4096, bakedH: 4096 });
   cam.applyPreset(16);
+  const microA = packMicroDetailUniform(S6K_MICRO_DETAIL_DEFAULTS.OFF);
+  const microB = packMicroDetailUniform({ ...S6K_MICRO_DETAIL_DEFAULTS.GRANULAR, strength: 1.25 });
   const f32 = cam.packFrameUniforms({
     lightDir: [0.5, 0.7, 0.5],
     live: [0.25, 0.5, 0.1, -0.15],
-    viewMode: 10,
+    viewMode: 11,
     splitX: 0.42,
     splitActive: 1,
-    debugMode: 1,
+    debugMode: 11,
     metaA: [2.5, 19, 4096, 4096],
     metaB: [1.0, 8, 1024, 1024],
+    anchorCellA: [-7, -13, -1, -2],
+    anchorCellB: [-7, 42, 3, -4],
+    microA,
+    microB,
+    seedA: 0xf1234567,
+    seedB: 0x89abcdef,
   });
   assert.equal(f32.byteLength, FRAME_U_BYTES);
+  assert.equal(FRAME_U_BYTES, 272);
   assert.equal(f32.length, FRAME_U_FLOATS);
-  assert.equal(f32[13], 10);   // viewMode
+  const i32 = new Int32Array(f32.buffer);
+  const u32 = new Uint32Array(f32.buffer);
+
+  assert.equal(f32[13], 11);   // viewMode
   assert.equal(f32[14], GEO_CYLINDER);
   assert.ok(Math.abs(f32[15] - (1920 / 1080)) < 1e-5);
   assert.ok(Math.abs(f32[18] - 0.42) < 1e-6); // splitX
   assert.equal(f32[19], 1.0);  // splitActive
-  assert.equal(f32[23], 1.0);  // debugMode
-  assert.equal(f32[26], 1920); // fbWidth
-  assert.equal(f32[27], 1080); // fbHeight
-  assert.equal(f32[30], 4096); // bakedWA
-  assert.equal(f32[34], 1024); // bakedWB
+  assert.equal(f32[26], 4096); // bakedWA (byte 104)
+  assert.equal(f32[30], 1024); // bakedWB (byte 120)
+  assert.equal(i32[32], -7);   // anchorCellA.x (byte 128)
+  assert.equal(i32[33], -13);  // anchorCellA.y
+  assert.equal(i32[40], -7);   // anchorCellB.x (byte 160)
+  assert.equal(i32[41], 42);   // anchorCellB.y
+  assert.equal(f32[46], 11);   // debugMode (byte 184)
+  assert.equal(f32[48], 0);    // microA0.mode === OFF (byte 192)
+  assert.equal(f32[56], 1);    // microB0.mode === GRANULAR (byte 224)
+  assert.ok(Math.abs(f32[57] - 1.25) < 1e-6); // microB0.strength
+  assert.equal(u32[64], 0xf1234567); // seeds.x (byte 256)
+  assert.equal(u32[65], 0x89abcdef); // seeds.y (byte 260)
+
+  // computeTexelAnchor: repeating wraps into [0, bakedSize); clamped clamps to [-65536, 65536]
+  const repAnc = computeTexelAnchor(128.5001, -37.25, 4096, 4096, false);
+  assert.ok(repAnc.cTexX >= 0 && repAnc.cTexX < 4096 && repAnc.cTexY >= 0 && repAnc.cTexY < 4096);
+  assert.ok(repAnc.fTexX >= 0 && repAnc.fTexX < 1 && repAnc.fTexY >= 0 && repAnc.fTexY < 1);
+  const clampAnc = computeTexelAnchor(-100.0, 100.0, 4096, 4096, true);
+  assert.equal(clampAnc.cTexX, -65536);
+  assert.equal(clampAnc.cTexY, 65536);
 
   // Footprint validity guard: collapsed 1D footprint a=(1/8,0), b=(0,0) MUST be rejected cleanly!
   const collapsed = computeFootprintM([1 / (8 * 4096), 0], [0, 0], 4096, 4096);
@@ -263,7 +296,7 @@ test('3. FrameU 144-byte packing, collapsed footprint validity guard, screen-sca
   assert.equal(longSegs[longSegs.length - 1].x1, 128 * 4096 + 990);
 });
 
-test('4. Live Dawn WebGPU offscreen probe: RENDER_WGSL validation, Wall 512x u=128.5 dpdx, Curved 128x M & longitude seam (0 B leak)', async (t) => {
+test('4. Live Dawn WebGPU probe: RENDER_WGSL + getMicroDetailWgsl() async compile, 272B FrameU GPU i32/u32 readback (-7 & 0xf1234567), Wall 512x & Curved 128x seam (0 B leak)', async (t) => {
   let dawn;
   try {
     dawn = await createDawnDevice();
@@ -295,19 +328,20 @@ test('4. Live Dawn WebGPU offscreen probe: RENDER_WGSL validation, Wall 512x u=1
   };
 
   try {
-    // 4a. Extract verbatim RENDER_WGSL from viewer/index.html & validate full pipeline compilation on Dawn
+    // 4a. Extract verbatim RENDER_WGSL_BODY from viewer/index.html + inject getMicroDetailWgsl()
+    //     and compile via createRenderPipelineAsync on Dawn!
     const html = readFileSync(path.join(ROOT, 'viewer', 'index.html'), 'utf8');
-    const wgslMatch = html.match(/const\s+RENDER_WGSL\s*=\s*\/\*\s*wgsl\s*\*\/\s*`([\s\S]*?)`;/);
-    assert.ok(wgslMatch, 'Could not extract RENDER_WGSL from viewer/index.html');
-    const renderWgsl = wgslMatch[1];
+    const wgslMatch = html.match(/const\s+RENDER_WGSL_BODY\s*=\s*\/\*\s*wgsl\s*\*\/\s*`([\s\S]*?)`;/);
+    assert.ok(wgslMatch, 'Could not extract RENDER_WGSL_BODY from viewer/index.html');
+    const renderWgsl = `${getMicroDetailWgsl()}\n${wgslMatch[1]}`;
 
     device.pushErrorScope('validation');
-    const studioMod = device.createShaderModule({ label: 'studio-render-wgsl', code: renderWgsl });
+    const studioMod = device.createShaderModule({ label: 'studio-render-wgsl-v66', code: renderWgsl });
     const studioInfo = await studioMod.getCompilationInfo();
     const studioErrs = studioInfo.messages.filter((m) => m.type === 'error');
     assert.equal(studioErrs.length, 0, `RENDER_WGSL compile errors:\n${studioErrs.map((e) => e.message).join('\n')}`);
-    device.createRenderPipeline({
-      label: 'studio-render-pipe',
+    await device.createRenderPipelineAsync({
+      label: 'studio-render-pipe-v66',
       layout: 'auto',
       vertex: { module: studioMod, entryPoint: 'vs_main' },
       fragment: { module: studioMod, entryPoint: 'fs_main', targets: [{ format: 'rgba8unorm' }] },
@@ -316,7 +350,101 @@ test('4. Live Dawn WebGPU offscreen probe: RENDER_WGSL validation, Wall 512x u=1
     const valErr = await device.popErrorScope();
     assert.equal(valErr, null, `RENDER_WGSL pipeline validation error: ${valErr?.message}`);
 
-    // 4b. Offscreen rgba32float camera math & seam-mip probe using the exact FrameU & analytic dUvDx/dUvDy equations
+    // 4b. Real GPU uniform readback of 272B FrameU verifying i32 negative cTex = -7 & u32 seed = 0xf1234567!
+    const READBACK_WGSL = /* wgsl */ `
+struct FrameU {
+  viewPos: vec4f,
+  lightDir: vec4f,
+  live: vec4f,
+  opts: vec4f,
+  cam: vec4f,
+  curvedCam: vec4f,
+  metaA: vec4f,
+  metaB: vec4f,
+  anchorCellA: vec4<i32>,
+  anchorFracA: vec4f,
+  anchorCellB: vec4<i32>,
+  anchorFracB: vec4f,
+  microA0: vec4f,
+  microA1: vec4f,
+  microB0: vec4f,
+  microB1: vec4f,
+  seeds: vec4<u32>,
+};
+@group(0) @binding(0) var<uniform> u: FrameU;
+@group(0) @binding(1) var<storage, read_write> outWords: array<u32, 8>;
+
+@compute @workgroup_size(1) fn cs_read_frame_u() {
+  outWords[0] = bitcast<u32>(u.anchorCellA.x);
+  outWords[1] = bitcast<u32>(u.anchorCellA.y);
+  outWords[2] = bitcast<u32>(u.anchorCellB.x);
+  outWords[3] = bitcast<u32>(u.anchorCellB.y);
+  outWords[4] = u.seeds.x;
+  outWords[5] = u.seeds.y;
+  outWords[6] = bitcast<u32>(u.microB0.y);
+  outWords[7] = bitcast<u32>(u.metaA.z);
+}`;
+    const rbPipe = await device.createComputePipelineAsync({
+      label: 'frame-u-readback-pipe',
+      layout: 'auto',
+      compute: { module: device.createShaderModule({ code: READBACK_WGSL }), entryPoint: 'cs_read_frame_u' },
+    });
+    const rbUniformBuf = createBuf({
+      label: 'frame-u-rb-uniform',
+      size: FRAME_U_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const rbOutBuf = createBuf({
+      label: 'frame-u-rb-storage',
+      size: 32,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+    });
+    const rbReadBuf = createBuf({
+      label: 'frame-u-rb-read',
+      size: 32,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    const rbCam = new StudioCamera({ geoMode: GEO_WALL, fbW: 128, fbH: 128, bakedW: 4096, bakedH: 4096 });
+    const rbPacked = rbCam.packFrameUniforms({
+      anchorCellA: [-7, -19, -1, 2],
+      anchorCellB: [-7, 99, 3, -4],
+      microB: packMicroDetailUniform({ ...S6K_MICRO_DETAIL_DEFAULTS.GRANULAR, strength: 1.5 }),
+      seedA: 0xf1234567,
+      seedB: 0xdeadbeef,
+    });
+    device.queue.writeBuffer(rbUniformBuf, 0, rbPacked.buffer);
+    const rbBg = device.createBindGroup({
+      layout: rbPipe.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: rbUniformBuf } },
+        { binding: 1, resource: { buffer: rbOutBuf } },
+      ],
+    });
+    const rbEnc = device.createCommandEncoder();
+    const rbPass = rbEnc.beginComputePass();
+    rbPass.setPipeline(rbPipe);
+    rbPass.setBindGroup(0, rbBg);
+    rbPass.dispatchWorkgroups(1);
+    rbPass.end();
+    rbEnc.copyBufferToBuffer(rbOutBuf, 0, rbReadBuf, 0, 32);
+    device.queue.submit([rbEnc.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    await rbReadBuf.mapAsync(GPUMapMode.READ);
+    const rbBytes = rbReadBuf.getMappedRange().slice(0);
+    rbReadBuf.unmap();
+    const rbI32 = new Int32Array(rbBytes);
+    const rbU32 = new Uint32Array(rbBytes);
+    const rbF32 = new Float32Array(rbBytes);
+    assert.equal(rbI32[0], -7, `GPU anchorCellA.x must read back -7, got ${rbI32[0]}`);
+    assert.equal(rbI32[1], -19, `GPU anchorCellA.y must read back -19, got ${rbI32[1]}`);
+    assert.equal(rbI32[2], -7, `GPU anchorCellB.x must read back -7, got ${rbI32[2]}`);
+    assert.equal(rbI32[3], 99, `GPU anchorCellB.y must read back 99, got ${rbI32[3]}`);
+    assert.equal(rbU32[4], 0xf1234567, `GPU seeds.x must read back 0xf1234567, got 0x${rbU32[4].toString(16)}`);
+    assert.equal(rbU32[5], 0xdeadbeef, `GPU seeds.y must read back 0xdeadbeef, got 0x${rbU32[5].toString(16)}`);
+    assert.ok(Math.abs(rbF32[6] - 1.5) < 1e-6, `GPU microB0.y strength must read back 1.5, got ${rbF32[6]}`);
+    assert.equal(rbF32[7], 4096, `GPU metaA.z bakedWA must read back 4096, got ${rbF32[7]}`);
+
+    // 4c. Offscreen rgba32float camera math & seam-mip probe using the exact 272B FrameU & analytic dUvDx/dUvDy equations
     const PROBE_WGSL = /* wgsl */ `
 struct FrameU {
   viewPos: vec4f,
@@ -325,9 +453,17 @@ struct FrameU {
   opts: vec4f,
   cam: vec4f,
   curvedCam: vec4f,
-  wallCam: vec4f,
   metaA: vec4f,
   metaB: vec4f,
+  anchorCellA: vec4<i32>,
+  anchorFracA: vec4f,
+  anchorCellB: vec4<i32>,
+  anchorFracB: vec4f,
+  microA0: vec4f,
+  microA1: vec4f,
+  microB0: vec4f,
+  microB1: vec4f,
+  seeds: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> u: FrameU;
 @group(0) @binding(1) var samp: sampler;
@@ -354,6 +490,7 @@ struct VSOut {
   let wallDeltaUv = vec2f((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y)) * u.opts.x;
   let dWallDx = dpdx(wallDeltaUv);
   let dWallDy = dpdy(wallDeltaUv);
+  let invFbH = max(abs(dpdy(in.uv.y)), 1e-6);
 
   var uv = vec2f(0.0);
   var dUvDx = dWallDx;
@@ -361,7 +498,7 @@ struct VSOut {
   var hit = true;
 
   if (geo == 1) {
-    uv = vec2f(u.wallCam.x, u.wallCam.y) + wallDeltaUv;
+    uv = u.anchorFracA.zw + wallDeltaUv;
   } else {
     let ro = u.viewPos.xyz;
     let tanHalfFov = max(u.viewPos.w, 1e-6);
@@ -372,8 +509,7 @@ struct VSOut {
     let invLen = 1.0 / max(length(D), 1e-6);
     let rd = D * invLen;
 
-    let fbH = max(u.wallCam.w, 1.0);
-    let dStep = (2.0 * tanHalfFov) / fbH;
+    let dStep = 2.0 * tanHalfFov * invFbH;
     let dDdx = right * dStep;
     let dDdy = -up * dStep;
     let drdDx = (dDdx - rd * dot(rd, dDdx)) * invLen;

@@ -1,4 +1,4 @@
-# Synth-6K v6.5.0
+# Synth-6K v6.6.0
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -52,9 +52,17 @@ All showcase panels below compare **Original 4K CC0 Source** directly against **
 
 ![Original 4K Source vs Synth-6K v6.4 Sharp-4K on 10 Unseen Scans](evidence/source-vs-latest-unseen-10-4k.png)
 
-### 3. Live Zero-Install WebGPU Studio (`v6.5`)
+### 3. Close-Up Procedural Micro-Detail (`v6.6.0` — `1× → 32×`, Zero Extra VRAM)
 
-[![Synth-6K v6.5 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
+[![Baked 4K (Micro Off) vs Synth-6K v6.6 (Micro On) — 1x to 32x Continuous Zoom (Click for Full 1080p 60 FPS Video)](evidence/synth6k-v66-micro-detail-zoom-preview.webp)](https://github.com/IanCadle/synth-6k/releases/download/v6.6.0/synth6k-v66-micro-detail-zoom-1x-to-32x.mp4)
+
+> **Close-up zoom video ([1080p 60 FPS MP4](https://github.com/IanCadle/synth-6k/releases/download/v6.6.0/synth6k-v66-micro-detail-zoom-1x-to-32x.mp4)):** Continuous logarithmic zoom (`1× → 32×`, with `32×` split wipe & live sun sweep) comparing **Baked 4K (`Micro Off`, left)** against **Synth-6K `v6.6` (`Micro On`, right)** across `red_brick` (`GRANULAR`), `pebbles` (`GRANULAR`), `palm_bark` (`FIBROUS` vertical `r=4`), `ornate_mosaic` on **3D Sphere** (`GLAZE`), and `danger_sign` (`GRANULAR 0.45×` + 4-tap Edge Guard keeping diagonal lettering crisp).
+>
+> **Honest Scope:** `synth-6k/micro-detail` is **opt-in** (off by default, zero `.s6k` file-size or VRAM overhead). At `M <= 4×` (normal viewing up to 4 screen pixels per texel), it takes `0` extra texture taps and outputs `0` differing bytes. Past `4×` (`4×` onset → `16×` full strength, tested up to **`512×` on Wall** and **`128×` on Sphere/Cylinder**), it adds surface-locked procedural micro-normals and symmetric micro-roughness so ultra-close surfaces stay tactile — it **does not** restore unseen photographic marks, and `Source`, raw map views, and codec benchmarks remain 100% unenhanced.
+
+### 4. Live Zero-Install WebGPU Studio (`v6.6`)
+
+[![Synth-6K v6.6 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
 
 ---
 
@@ -90,12 +98,12 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 | Target | Status | Notes |
 |---|---|---|
-| Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test, native-4K visual regression & verification suites (`99/99` pass, `0 B` GPU leak) |
-| Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **Verified Green in CI** | `.github/workflows/ci.yml`: `unit-types-pack` (pinned Slang `v2026.24.2` `--rebuild` shader drift guard, perceptual guard, fuzzing, `< 5 MB` pack) + `gpu-lavapipe` (incl. `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`) |
+| Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test, micro-detail 4-negative-control, native-4K visual regression & verification suites (`0 B` GPU leak) |
+| Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **Verified Green in CI** | `.github/workflows/ci.yml`: `unit-types-pack` (pinned Slang `v2026.24.2` `--rebuild` shader & micro-detail WGSL drift guard, 132-preset AUTO suite, perceptual guard, fuzzing, `< 5 MB` pack) + `gpu-lavapipe` (incl. `test/micro-detail-gpu.test.mjs`, `test/wrapped-paint.test.mjs`, `test/studio-camera.test.mjs`, `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`) |
 | AMD / Intel GPUs (Windows / Linux) | **Untested** | — |
 | Apple Silicon / macOS / Safari WebGPU / Firefox WebGPU | **Untested** | — |
 | Physical Android & iOS phones | **Untested** | ASTC 4×4 validated by Khronos C.2 decoder on desktop only |
-| Vulkan / DirectX 12 / Unity / Godot runtimes | **Not implemented** | 41 precompiled SPIR-V/GLSL/HLSL kernels validated at build time only |
+| Vulkan / DirectX 12 / Unity / Godot runtimes | **Not implemented** | 41 production compute + 2 micro-detail test Slang kernels validated at build time only |
 
 ---
 
@@ -110,17 +118,18 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 **Engineering & Verification Guarantees (`v6.4.1`):**
 - **Full-`4096²` `0`-Byte Seam & Outer-Rim Parity:** Fixed `danger_sign`'s `borderClamp` halo wrap in `shaders/s6k/s6k_ntc_blueprint.slang` + `src/s6k-baker.js`; **`0` differing bytes across 100% of all `4096×4096` pixels (including outer 16px rim)** in both RGBA8 (`134,217,728` bytes) and mipped BC7 (`33,554,432` bytes) on `4/4` hero and `10/10` unseen scans.
-- **Pinned Slang `v2026.24.2` CI Rebuild Drift Guard:** `tools/check-shader-freshness.mjs --rebuild` runs on every PR in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), compiling every `.slang` module with pinned `slangc 2026.24.2` and asserting byte-for-byte parity across all 15 `.slang` sources, 13 WGSL modules, and `src/compiled-wgsl.js` (`test/shader-freshness.test.mjs`).
+- **Pinned Slang `v2026.24.2` CI Rebuild Drift Guard:** `tools/check-shader-freshness.mjs --rebuild` runs on every PR in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), compiling every `.slang` module with pinned `slangc 2026.24.2` and asserting byte-for-byte parity across all 17 `.slang` sources, 14 WGSL modules, `src/compiled-wgsl.js`, and the namespaced `src/s6k-micro-detail-wgsl.js` library (`test/shader-freshness.test.mjs`).
+- **Opt-In Single-Source Slang Close-Up Micro-Detail (`v6.6.0`, `synth-6k/micro-detail`):** Zero-VRAM, zero-wire-byte procedural micro-normals & symmetric micro-roughness compiled from standalone `shaders/s6k/s6k_micro_detail_lib.slang` (`OFF`, `GRANULAR`, `FIBROUS` `0°/90°` `r ∈ {1,2,4,8}`, `GLAZE`; conservative harmonic-free `AUTO` policy verified across all 132 tracked presets; thin-stroke-safe 4-tap mip-0 Edge Guard with `0` strong-edge flips and `2.4%` worst edge-to-flat RMS on `danger_sign`; unified single-eval band-0 persistence; steep-normal-preserving partial-derivative blend; verified by `test/micro-detail-gpu.test.mjs` including 4 active negative controls).
 - **Committed CC0-1.0 4K Visual-Regression & Blur-Control CI Test (`test/visual-regression-4k.test.mjs`):** Ships `132.1 KiB` of lossless `64×64` 1:1 native-4K CC0 crops (`test/fixtures/cc0-crops/`: `red_brick`, `ornate_mosaic`, `danger_sign` at 2 spatial locations each) with an active `sigma=2.0` Gaussian blur negative control (rejects `6/6` blurred crops), live `4096²` RGBA8/BC7 visual gates, full-`4096²` seam checks, and `0 B` GPU leak assertions.
 - **Contributor Importer Preflight (`tools/s6k-import-material.mjs`):** `checkImportPrerequisites()` verifies Python, Pillow, NumPy, PyTorch, and CUDA availability before preprocessing/training and fails fast with actionable instructions when CUDA is absent unless `--allow-cpu` is explicitly passed (`test/import-material.test.mjs`).
-- **WebGPU Material Studio `v6.5` ([Try Live](https://iancadle.github.io/synth-6k/)):** Defaults to native **`4096²` baking on `ntc-4k`** (automatic `2048²` fallback on smaller GPU limits), **`16×` anisotropic filtering**, continuous logarithmic cursor-anchored zoom (**Wall: `Fit → 512×`**, **Sphere & Cylinder: `Fit → 128×`** with visibility-safe off-axis frustum hit locking and analytic `dphi` `textureSampleGrad` seam continuity), **`Camera Debug`** footprint/magnification view, screen-pixel-scaled unwrapped `32×32` wrapped spot edits (`dirtyRects` disjoint multi-rect baking across seams & corners), drag-and-drop `.s6k` & PBR images, A|B split shader, off-main-thread `decodeS6kAsync()`, ASTC 4×4 compute preview, anti-repetition, and live `optimiseMaterials()` planner.
+- **WebGPU Material Studio `v6.6` ([Try Live](https://iancadle.github.io/synth-6k/)):** Defaults to native **`4096²` baking on `ntc-4k`** (automatic `2048²` fallback on smaller GPU limits), **`16×` anisotropic filtering**, continuous logarithmic cursor-anchored zoom (**Wall: `Fit → 512×`**, **Sphere & Cylinder: `Fit → 128×`** with visibility-safe off-axis frustum hit locking and analytic `dphi` `textureSampleGrad` seam continuity), zero-VRAM shared-texture **`Micro Detail (Off | On)`** split (`0` rebakes, `0` texture growth, preserves painted stamps), **`Camera Debug`** & **`Micro Debug`** views, screen-pixel-scaled unwrapped `32×32` wrapped spot edits (`dirtyRects` disjoint multi-rect baking across seams & corners), drag-and-drop `.s6k` & PBR images, A|B split shader, off-main-thread `decodeS6kAsync()`, ASTC 4×4 compute preview, anti-repetition, and live `optimiseMaterials()` planner.
 - **Fuzz-Hardened Binary Decoder & Robustness:** `S6kFormatError` + `S6K_CODEC_LIMITS` verified across **4,000** seeded valid-CRC32C fuzz cases (`0` raw exceptions, `0` slow decodes `> 10×`, `132/132` real presets pass; [`docs/FORMAT.md`](docs/FORMAT.md)); typed `S6kSizeError`/`S6kBakeError`/`S6kDeviceLostError` with `0 B` GPU leak across invalid sizes and mid-bake `device.lost`.
 
 ---
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.5.0`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.5.0.tgz`).
+> **Package availability:** `synth-6k` (`v6.6.0`, clean **`1.96 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.6.0.tgz`).
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
@@ -137,8 +146,8 @@ npm run viewer
 
 ```bash
 npm ci                 # Installs webgpu, @webgpu/types, typescript from package-lock.json
-npm run test:unit      # Runs all 11 pure-CPU suites (shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
-npm run typecheck      # Strict tsc --noEmit across all 9 typed entry points
+npm run test:unit      # Runs all 12 pure-CPU suites (micro-detail 132-preset AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
+npm run typecheck      # Strict tsc --noEmit across all 10 typed entry points
 npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn WebGPU + 4K visual regression)
 ```
 
@@ -206,6 +215,32 @@ const vcache = s6k.createVirtualCache({ maxMaterials: 32, poolSlots: 24 });
 await vcache.registerMaterial(0, redBrickBlueprintBytes);
 await vcache.ensureQuadrant(0, 1, 2);
 ```
+
+### 3. Opt-In Close-Up Procedural Micro-Detail (`synth-6k/micro-detail`, Zero VRAM)
+
+```js
+import { getMicroDetailWgsl, inferMicroDetailParams, packMicroDetailUniform } from 'synth-6k/micro-detail';
+
+// 1. Prepend the single-source Slang-compiled WGSL library to your PBR fragment shader
+const shaderCode = `${getMicroDetailWgsl()}\n${myPbrFragmentWgsl}`;
+
+// 2. Pack the 32-byte material record (AUTO returns GLAZE if meanRough < 0.25 else GRANULAR; FIBROUS is explicit)
+const microParams = inferMicroDetailParams(decoded); // or { mode: 'fibrous', anisoRatio: 4, anisoAngleRad: Math.PI / 2 }
+const microUniform = packMicroDetailUniform(microParams); // Float32Array(8) -> upload to uniform buffer
+// Inside WGSL: call s6k_micro_detail_footprint() in uniform control flow, then inside `if (fp.w > 0.0 && surfaceMask > 0.0)`
+// sample 4 +/-1-texel mip-0 neighbors -> s6k_micro_detail_edge_mask() -> s6k_micro_detail_apply(..., normalYSign)
+// (`normalYSign = +1.0` for +dP/dv Studio/Synth-6K tangent space; `-1.0` ONLY if base normal Y was already flipped).
+```
+
+**Hardware GPU Cost (`1920×1080`, RTX 3060 Dawn WebGPU `timestamp-query`, [`evidence/benchmark-v66-micro-detail-gpu.json`](evidence/benchmark-v66-micro-detail-gpu.json)):**
+
+| Coverage Scenario (`1920×1080`, `bc7-rgba-unorm`, `TRIALS=21`) | Amortized `K=16` Median *(p95)* | Paired `Δms` vs. Compiled-Out | Single-Draw `K=1` Median *(Paired `Δms`)* |
+|---|---:|---:|---:|
+| **Compiled-Out Baseline** *(no micro-detail linked)* | `0.074 ms` (`0.086`) | `—` | `0.066 ms` (`—`) |
+| **Enabled, Inactive** *(`M = 2× <= 4×`, fast-exit `gate = 0`)* | `0.098 ms` (`0.127`) | **`+0.025 ms`** | `0.131 ms` (`+0.066 ms`) |
+| **Mixed `~50%` Active** *(50% `M=32× GRANULAR` / 50% `M=2×`)* | `0.385 ms` (`0.406`) | **`+0.307 ms`** | `0.393 ms` (`+0.262 ms`) |
+| **100% Fullscreen Active — `FIBROUS` (`r=4`) / `GLAZE`** *(`M=32×`)* | `0.496 ms` (`0.524`) | **`+0.422 ms`** | `0.524 ms` (`+0.393–0.459 ms`) |
+| **100% Fullscreen Active — `GRANULAR`** *(`M=32×`, 4-tap edge + band-0 anchor)* | `0.655 ms` (`0.700`) | **`+0.569 ms`** | `0.655 ms` (`+0.590 ms`) |
 
 ---
 
@@ -282,14 +317,14 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 
 ## Single-Source Slang Shaders (`shaders/s6k/*.slang`)
 
-All **41** compute kernels across 13 modules (including `cs_encode_astc_pair`, `cs_antirepeat_blend`, and `cs_spot_edit`) compile via pinned **`slangc 2026.24.2`** (`npm run compile-shaders`) with `0` warnings and `0` register spills, guarded against source/generated drift on every PR by `node tools/check-shader-freshness.mjs --rebuild`. **Only WGSL (WebGPU) has a tested runtime today**; SPIR-V, GLSL 450, and HLSL outputs are precompiled and validator-checked only:
+All **41** production compute kernels across 13 modules (including `cs_encode_astc_pair`, `cs_antirepeat_blend`, and `cs_spot_edit`) plus the **2** standalone micro-detail test entry points (`cs_micro_detail_test` & `fs_micro_detail_test` generating the namespaced `src/s6k-micro-detail-wgsl.js` library) compile via pinned **`slangc 2026.24.2`** (`npm run compile-shaders`) with `0` warnings and `0` register spills, guarded against source/generated drift on every PR by `node tools/check-shader-freshness.mjs --rebuild`. **Only WGSL (WebGPU) has a tested runtime today**; SPIR-V, GLSL 450, and HLSL outputs are precompiled and validator-checked only:
 
 | Target | Output Directory | Build Validation | Tested Runtime Status |
 |---|---|---|---|
-| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity | **Tested** (Node Dawn + Chromium on RTX 3060, Linux Mesa Lavapipe CI) |
-| **SPIR-V** | `build/shaders/spirv/*.spv` (**41** kernels) | `spirv-val` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **GLSL 450** | `build/shaders/glsl/*.glsl` (**41** kernels) | `slangc` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **HLSL CS 6.0** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**41** kernels) | `dxc -T cs_6_0` & `fxc` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity | **Tested** (Node Dawn + Chromium on RTX 3060, Linux Mesa Lavapipe CI) |
+| **SPIR-V** | `build/shaders/spirv/*.spv` (**41** prod + **2** test) | `spirv-val` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **GLSL 450** | `build/shaders/glsl/*.glsl` (**41** prod + **2** test) | `slangc` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **HLSL 6.0** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**41** `cs_6_0` + **2** test `cs_6_0`/`ps_6_0`) | `dxc -T cs_6_0` / `-T ps_6_0` & `fxc` (`0` errors) | **No runtime yet** (shader artifact only) |
 
 ---
 
@@ -298,8 +333,8 @@ All **41** compute kernels across 13 modules (including `cs_encode_astc_pair`, `
 - **[`docs/FORMAT.md`](docs/FORMAT.md)** — Complete third-party-implementable `"S6K2"` binary format specification (64-byte header, Castagnoli CRC32C check vector, FourCC directory, Codecs `0..4`, `CORE`/`NCAP`/`NTCB` layouts, quantization math, `S6K_CODEC_LIMITS`)
 - **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** — Full 11-material `1K/2K/4K` multi-resolution audit, head-to-head 1K & native-4K AVIF/KTX2 tables (wins + losses), F2 True-4K Pareto sweep, ASTC 4×4 verification, and 34-material Tier 1 suitability & provenance tables
 - **[`CHANGELOG.md`](CHANGELOG.md)** · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** · **[`SECURITY.md`](SECURITY.md)**
-- `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-worker-decode.js`, `s6k-pack-planner.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
-- `shaders/s6k/*.slang` & `build/shaders/` — 41 single-source Slang kernels compiled with pinned `slangc 2026.24.2` to WGSL, SPIR-V, GLSL 450, and HLSL
+- `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-micro-detail.js`, `s6k-micro-detail-wgsl.js`, `s6k-worker-decode.js`, `s6k-pack-planner.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
+- `shaders/s6k/*.slang` & `build/shaders/` — 41 production compute + 2 micro-detail test Slang entries compiled with pinned `slangc 2026.24.2` to WGSL (+ `src/s6k-micro-detail-wgsl.js`), SPIR-V, GLSL 450, and HLSL (`cs_6_0`/`ps_6_0`)
 - `datasets/pbr-bench/manifest.json` & `datasets/pbr-unseen-4k/manifest.json` — 100% public CC0-1.0 provenance (`41` bench + `10` unseen 4K materials with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
 - `test/fixtures/cc0-crops/` — Committed `132.1 KiB` CC0-1.0 `64×64` 1:1 native-4K reference crops powering `test/visual-regression-4k.test.mjs`
 - `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `uw-v6/`)

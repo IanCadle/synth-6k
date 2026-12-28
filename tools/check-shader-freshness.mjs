@@ -17,8 +17,11 @@ import {
   PINNED_SLANG_RELEASE,
   ROOT,
   collectSlangSourceHashes,
+  extractMicroDetailWgslLibrary,
+  formatMicroDetailWgslJs,
   normalizeLf,
   sha256Text,
+  validateMicroDetailWgslLibrary,
 } from './compile-portable-shaders.mjs';
 
 let _importBustSeq = 0;
@@ -186,6 +189,87 @@ export async function checkShaderFreshness({
     }
   }
 
+  // 3b. Verify extracted standalone WGSL libraries (e.g. src/s6k-micro-detail-wgsl.js)
+  let checkedLibraries = 0;
+  const loadedLibraries = new Map();
+  if (!report.wgslLibraries || typeof report.wgslLibraries !== 'object' || Object.keys(report.wgslLibraries).length === 0) {
+    errors.push('compile-report.json is missing "wgslLibraries" metadata (re-run npm run compile-shaders)');
+  } else {
+    for (const [relPath, meta] of Object.entries(report.wgslLibraries)) {
+      checkedLibraries++;
+      const libAbsPath = path.join(rootDir, relPath);
+      if (!existsSync(libAbsPath)) {
+        errors.push(`Missing generated WGSL library: ${relPath}`);
+        continue;
+      }
+      const libJsRaw = normalizeLf(readFileSync(libAbsPath, 'utf8'));
+      const actualJsSha = sha256Text(libJsRaw);
+      if (meta.jsSha256 && meta.jsSha256 !== actualJsSha) {
+        errors.push(
+          `${relPath} SHA-256 mismatch `
+          + `(recorded=${String(meta.jsSha256).slice(0, 12)}, actual=${actualJsSha.slice(0, 12)})`,
+        );
+      }
+
+      let exportedWgsl = null;
+      try {
+        const modUrl = `${pathToFileURL(libAbsPath).href}?freshness=${Date.now()}_${++_importBustSeq}`;
+        const loaded = await import(modUrl);
+        exportedWgsl = typeof loaded.S6K_MICRO_DETAIL_WGSL === 'string'
+          ? normalizeLf(loaded.S6K_MICRO_DETAIL_WGSL)
+          : null;
+        if (!exportedWgsl) {
+          errors.push(`${relPath} did not export non-empty string S6K_MICRO_DETAIL_WGSL`);
+        }
+      } catch (err) {
+        errors.push(`Failed to import ${relPath}: ${err.message}`);
+      }
+
+      if (exportedWgsl) {
+        loadedLibraries.set(relPath, { meta, exportedWgsl, libJsRaw });
+        const actualWgslSha = sha256Text(exportedWgsl);
+        if (meta.wgslSha256 && meta.wgslSha256 !== actualWgslSha) {
+          errors.push(
+            `${relPath} S6K_MICRO_DETAIL_WGSL SHA-256 mismatch `
+            + `(recorded=${String(meta.wgslSha256).slice(0, 12)}, actual=${actualWgslSha.slice(0, 12)})`,
+          );
+        }
+
+        // Strict token / namespace / facade validation
+        const val = validateMicroDetailWgslLibrary(exportedWgsl);
+        if (!val.ok) {
+          for (const verr of val.errors) {
+            errors.push(`${relPath} library validation: ${verr}`);
+          }
+        }
+
+        // Re-extract from disk source WGSL and assert byte-exact parity
+        const srcWgslPath = path.join(wgslDir, meta.sourceWgsl);
+        if (existsSync(srcWgslPath)) {
+          try {
+            const diskSrcWgsl = normalizeLf(readFileSync(srcWgslPath, 'utf8'));
+            const reExtracted = extractMicroDetailWgslLibrary(diskSrcWgsl);
+            if (reExtracted.wgsl !== exportedWgsl) {
+              errors.push(
+                `${relPath} S6K_MICRO_DETAIL_WGSL differs from extracted build/shaders/wgsl/${meta.sourceWgsl}: `
+                + firstDiffSummary(reExtracted.wgsl, exportedWgsl),
+              );
+            }
+            const expectedJs = formatMicroDetailWgslJs(reExtracted.wgsl);
+            if (expectedJs !== libJsRaw) {
+              errors.push(
+                `${relPath} file content differs from canonical extracted output: `
+                + firstDiffSummary(expectedJs, libJsRaw),
+              );
+            }
+          } catch (err) {
+            errors.push(`Failed to extract ${relPath} from ${meta.sourceWgsl}: ${err.message}`);
+          }
+        }
+      }
+    }
+  }
+
   // 4. Optional --rebuild verification using pinned Slang compiler
   let rebuildSlangVersion = null;
   if (rebuild && Array.isArray(report.modules)) {
@@ -233,6 +317,27 @@ export async function checkShaderFreshness({
               );
             }
           }
+          if (mod.libraryOut && loadedLibraries.has(mod.libraryOut)) {
+            try {
+              const { exportedWgsl, libJsRaw } = loadedLibraries.get(mod.libraryOut);
+              const reExtracted = extractMicroDetailWgslLibrary(rebuilt);
+              if (reExtracted.wgsl !== exportedWgsl) {
+                errors.push(
+                  `--rebuild drift vs ${mod.libraryOut} S6K_MICRO_DETAIL_WGSL (slangc=${rebuildSlangVersion}): `
+                  + firstDiffSummary(reExtracted.wgsl, exportedWgsl),
+                );
+              }
+              const expectedJs = formatMicroDetailWgslJs(reExtracted.wgsl);
+              if (expectedJs !== libJsRaw) {
+                errors.push(
+                  `--rebuild drift vs ${mod.libraryOut} (slangc=${rebuildSlangVersion}): `
+                  + firstDiffSummary(expectedJs, libJsRaw),
+                );
+              }
+            } catch (err) {
+              errors.push(`--rebuild library extraction failed for ${mod.libraryOut}: ${err.message}`);
+            }
+          }
         }
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
@@ -245,6 +350,7 @@ export async function checkShaderFreshness({
     errors,
     checkedSources: actualSlangFiles.length,
     checkedModules: Array.isArray(report.modules) ? report.modules.length : 0,
+    checkedLibraries,
     slangVersion: report.slangVersion ?? null,
     pinnedSlangRelease: report.pinnedSlangRelease ?? PINNED_SLANG_RELEASE,
     rebuildSlangVersion,

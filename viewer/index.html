@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v6.5 — WebGPU Neural PBR Material Studio</title>
+  <title>Synth-6K v6.6 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
       --bg: #090c12;
@@ -463,7 +463,7 @@
   <aside id="sidebar">
     <div class="brand-bar">
       <div class="brand-top">
-        <h1>SYNTH-6K <span>v6.5</span></h1>
+        <h1>SYNTH-6K <span>v6.6</span></h1>
         <div class="cap-pills" id="capPills">
           <span class="cap-pill" id="capGpu">WebGPU</span>
           <span class="cap-pill" id="capBc7">BC7</span>
@@ -524,6 +524,7 @@
           <label>Comparison Mode
             <select id="splitModeSelect">
               <option value="off" selected>Single View (Off)</option>
+              <option value="micro">Micro Detail (Off | On) — Zero VRAM</option>
               <option value="tier">Compare Tier A vs Tier B</option>
               <option value="format">Compare Format (A vs B)</option>
               <option value="source">Dropped Source PBR vs Baked .s6k</option>
@@ -580,6 +581,7 @@
               <option value="8">Cutout Alpha (Casta&ntilde;o Mips)</option>
               <option value="9">Anisotropy (cos&theta;, sin&theta;, s)</option>
               <option value="10">Camera Debug (Local M = 1/&sigma;_max(J))</option>
+              <option value="11">Micro Debug (Gate / Edge Mask / Band)</option>
             </select>
           </label>
           <label>
@@ -605,6 +607,30 @@
               <div class="row"><span>Elevation</span><span class="val" id="vEl">48&deg;</span></div>
               <input type="range" id="sEl" min="5" max="88" step="1" value="48" />
             </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Procedural Micro-Detail (v6.6)</h2>
+          <label>Micro-Detail Mode
+            <select id="microModeSelect">
+              <option value="auto" selected>Auto (Material-Aware)</option>
+              <option value="off">Off (Native Baked)</option>
+              <option value="granular">Granular (Stone / Masonry / Bark)</option>
+              <option value="fibrous-h">Fibrous (Horizontal Grain)</option>
+              <option value="fibrous-v">Fibrous (Vertical Grain)</option>
+              <option value="glaze">Glaze (Ceramic / Smooth)</option>
+            </select>
+          </label>
+          <label>
+            <div class="row">
+              <span>Strength (4&times; onset &rarr; 16&times; full strength)</span>
+              <span class="val" id="vMicroStrength">1.00</span>
+            </div>
+            <input type="range" id="sMicroStrength" min="0" max="2" step="0.05" value="1.0" />
+          </label>
+          <div class="telemetry-line" id="microTelemetry">
+            Opt-in GPU micro-detail (0 extra VRAM, 0 extra fetches at &le;4&times; or Off).
           </div>
         </div>
 
@@ -720,7 +746,7 @@
 
   <main id="stage">
     <canvas id="gpuCanvas"></canvas>
-    <div id="status">Initializing WebGPU Studio v6.5...</div>
+    <div id="status">Initializing WebGPU Studio v6.6...</div>
     <div id="hudMag">M: --</div>
     <div id="brushCursor"></div>
     <div id="splitOverlay">
@@ -758,6 +784,13 @@
       screenBrushToTexels,
       subdivideWrappedStroke,
     } from './studio-camera.mjs';
+    import {
+      S6K_MICRO_DETAIL_DEFAULTS,
+      S6K_MICRO_DETAIL_MODE,
+      getMicroDetailWgsl,
+      inferMicroDetailParams,
+      packMicroDetailUniform,
+    } from '../src/s6k-micro-detail.js';
 
     const statusEl = document.getElementById('status');
     const stageEl = document.getElementById('stage');
@@ -778,19 +811,28 @@
     }
 
     // Unified A | B Split WebGPU PBR Fragment Shader (12 sampled textures <= 16 WebGPU min limit,
-    // 144-byte FrameU, camera-relative Wall derivatives, analytic dphi curved seam-free textureSampleGrad,
-    // Camera Debug M = 1/sigma_max(J) view mode, supports BOTH glTF 6-tex AND packed 2-tex!).
-    const RENDER_WGSL = /* wgsl */ `
+    // 272-byte FrameU, camera-relative Wall derivatives, analytic dphi curved seam-free textureSampleGrad,
+    // single-source Slang v6.6 Procedural Micro-Detail library, Camera Debug + Micro Debug view modes,
+    // supports BOTH glTF 6-tex AND packed 2-tex!).
+    const RENDER_WGSL_BODY = /* wgsl */ `
 struct FrameU {
-  viewPos: vec4f,   // 0..15:   camX, camY, camZ, tanHalfFov
-  lightDir: vec4f,  // 16..31:  lx, ly, lz, 0
-  live: vec4f,      // 32..47:  wet, patina, wear, roughBias
-  opts: vec4f,      // 48..63:  uvScale, viewMode, geoMode, aspect
-  cam: vec4f,       // 64..79:  yaw, pitch, splitX, splitActive
-  curvedCam: vec4f, // 80..95:  frustumX, frustumY, dist, debugMode
-  wallCam: vec4f,   // 96..111: camFracU, camFracV, fbWidth, fbHeight
-  metaA: vec4f,     // 112..127:emIntensityA, flagsA, bakedWA, bakedHA
-  metaB: vec4f,     // 128..143:emIntensityB, flagsB, bakedWB, bakedHB
+  viewPos: vec4f,          // 0..15:   camX, camY, camZ, tanHalfFov
+  lightDir: vec4f,         // 16..31:  lx, ly, lz, 0
+  live: vec4f,             // 32..47:  wet, patina, wear, roughBias
+  opts: vec4f,             // 48..63:  uvScale, viewMode, geoMode, aspect
+  cam: vec4f,              // 64..79:  yaw, pitch, splitX, splitActive
+  curvedCam: vec4f,        // 80..95:  frustumX, frustumY, dist, poleGuard
+  metaA: vec4f,            // 96..111: emIntensityA, flagsA, bakedWA, bakedHA
+  metaB: vec4f,            // 112..127:emIntensityB, flagsB, bakedWB, bakedHB
+  anchorCellA: vec4<i32>,  // 128..143:cTexAX, cTexAY, tileAX, tileAY
+  anchorFracA: vec4f,      // 144..159:fTexAX, fTexAY, camFracU, camFracV
+  anchorCellB: vec4<i32>,  // 160..175:cTexBX, cTexBY, tileBX, tileBY
+  anchorFracB: vec4f,      // 176..191:fTexBX, fTexBY, debugMode, 0
+  microA0: vec4f,          // 192..207:mode, strength, normalScale, roughScale
+  microA1: vec4f,          // 208..223:0.0, anisoRatio, anisoAngleRad, fadeStartMag
+  microB0: vec4f,          // 224..239:mode, strength, normalScale, roughScale
+  microB1: vec4f,          // 240..255:0.0, anisoRatio, anisoAngleRad, fadeStartMag
+  seeds: vec4<u32>,        // 256..271:seedA, seedB, 0, 0
 };
 @group(0) @binding(0)  var<uniform> u: FrameU;
 @group(0) @binding(1)  var sampA: sampler;
@@ -863,7 +905,9 @@ fn camera_debug_color(localM: f32, validFp: bool) -> vec4f {
 
 fn shade_pbr(
   s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, s4: vec4f, s5: vec4f,
-  slotMeta: vec4f, N: vec3f, T: vec3f, B: vec3f, V: vec3f, geo: i32, mode: i32, fragPos: vec2f
+  slotMeta: vec4f, N: vec3f, T: vec3f, B: vec3f, V: vec3f, geo: i32, mode: i32, fragPos: vec2f,
+  cTex: vec2<i32>, fTex: vec2f, bakedSizeU: vec2<u32>, isClampU: u32, slotSeed: u32,
+  fp: vec4f, surfaceMask: f32, edgeMask: f32, microActive: bool, micro0: vec4f, micro1: vec4f
 ) -> vec4f {
   let fbits = u32(round(slotMeta.y));
   let hasOpa   = (fbits & 1u) != 0u;
@@ -894,6 +938,18 @@ fn shade_pbr(
   }
 
   var alb = srgb_to_lin(baseRgb);
+
+  // Opt-in Procedural Micro-Detail (v6.6): inserted AFTER sRGB linearize & base normal decode,
+  // BEFORE wear, patina, and wet (0.025 puddle floor preserved; inactive path touches zero state!)
+  if (microActive) {
+    let mdOut = s6k_micro_detail_apply(
+      cTex, fTex, bakedSizeU, isClampU, slotSeed,
+      fp, n_ts, rgh, surfaceMask, edgeMask, 1.0, micro0, micro1
+    );
+    n_ts = mdOut.xyz;
+    rgh = mdOut.w;
+  }
+
   let wet = u.live.x; let pat = u.live.y; let wear = u.live.z;
   if (wear > 1e-4) {
     let wm = wear * smoothstep(0.55, 0.90, h) * smoothstep(0.60, 0.92, ao);
@@ -983,14 +1039,19 @@ fn shade_pbr(
   let splitOn = u.cam.w > 0.5;
   let useB = splitOn && (in.uv.x >= splitX);
   let activeMeta = select(u.metaA, u.metaB, useB);
+  let activeMicro0 = select(u.microA0, u.microB0, useB);
+  let activeMicro1 = select(u.microA1, u.microB1, useB);
+  let activeAnchorCell = select(u.anchorCellA, u.anchorCellB, useB);
+  let activeAnchorFrac = select(u.anchorFracA, u.anchorFracB, useB);
+  let activeSeed = select(u.seeds.x, u.seeds.y, useB);
   let fbitsActive = u32(round(activeMeta.y));
   let isClamp = (fbitsActive & 8u) != 0u;
 
   // Compute small camera-relative Wall deltaUv & screen derivatives in uniform control flow
-  // so 512x deep-zoom Wall derivatives never collapse even when panned past u = 128.5
   let wallDeltaUv = vec2f((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y)) * u.opts.x;
   let dWallDx = dpdx(wallDeltaUv);
   let dWallDy = dpdy(wallDeltaUv);
+  let invFbH = max(abs(dpdy(in.uv.y)), 1e-6);
 
   var uv = vec2f(0.0);
   var dUvDx = dWallDx;
@@ -1002,7 +1063,7 @@ fn shade_pbr(
   var hit = true;
 
   if (geo == 1) {
-    uv = vec2f(u.wallCam.x, u.wallCam.y) + wallDeltaUv;
+    uv = u.anchorFracA.zw + wallDeltaUv;
     if (isClamp && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) {
       hit = false;
     }
@@ -1017,8 +1078,7 @@ fn shade_pbr(
     let rd = D * invLen;
     V = -rd;
 
-    let fbH = max(u.wallCam.w, 1.0);
-    let dStep = (2.0 * tanHalfFov) / fbH;
+    let dStep = 2.0 * tanHalfFov * invFbH;
     let dDdx = right * dStep;
     let dDdy = -up * dStep;
     let drdDx = (dDdx - rd * dot(rd, dDdx)) * invLen;
@@ -1105,31 +1165,89 @@ fn shade_pbr(
   let b4 = textureSampleGrad(texB4, sampB, uv, dUvDx, dUvDy);
   let b5 = textureSampleGrad(texB5, sampB, uv, dUvDx, dUvDy);
 
+  let bakedSize = max(activeMeta.zw, vec2f(1.0));
+  let dTexDx = dUvDx * bakedSize;
+  let dTexDy = dUvDy * bakedSize;
+  let fp = s6k_micro_detail_footprint(dTexDx, dTexDy, activeMicro0, activeMicro1);
+
   let bg = mix(vec3f(0.032, 0.042, 0.062), vec3f(0.070, 0.090, 0.125), in.uv.y);
   if (!hit) { return vec4f(lin_to_srgb(bg), 1.0); }
 
   let mode = i32(round(u.opts.y));
   if (mode == 10) {
-    let bakedSize = max(activeMeta.zw, vec2f(1.0));
-    let aJ = dUvDx * bakedSize;
-    let bJ = dUvDy * bakedSize;
-    let g00 = dot(aJ, aJ);
-    let g11 = dot(bJ, bJ);
-    let g01 = dot(aJ, bJ);
-    let traceJ = g00 + g11;
-    let diffJ = g00 - g11;
-    let lambdaMax = 0.5 * (traceJ + sqrt(diffJ * diffJ + 4.0 * g01 * g01));
-    let sigmaMax = sqrt(max(lambdaMax, 1e-20));
-    let localM = 1.0 / sigmaMax;
-    let detJ = abs(aJ.x * bJ.y - aJ.y * bJ.x);
-    let validFp = (detJ > 1e-4 * traceJ) && (traceJ > 1e-20);
-    return camera_debug_color(localM, validFp);
+    return camera_debug_color(fp.x, fp.x > 0.0);
   }
+
+  let poleMask = select(1.0 - smoothstep(0.96, u.curvedCam.w, abs(N.y)), 1.0, geo != 0);
+  let surfaceMask = select(0.0, poleMask * smoothstep(0.08, 0.20, dot(N, V)), hit);
+  let isSource = (fbitsActive & 32u) != 0u;
+  let isRawMap = (mode >= 1 && mode <= 9);
+  let hasOpa = (fbitsActive & 1u) != 0u;
+  let packed2 = (fbitsActive & 16u) != 0u;
+  let keepAlpha = hasOpa && !packed2;
+
+  var edgeMask = 1.0;
+  var cTex = vec2<i32>(0, 0);
+  var fTex = vec2f(0.0);
+  let microActive = (fp.w > 0.0 && surfaceMask > 0.0 && !isSource && !isRawMap);
+  if (microActive || mode == 11) {
+    let du = vec2f(1.0 / bakedSize.x, 0.0);
+    let dv = vec2f(0.0, 1.0 / bakedSize.y);
+    var t0: vec4f; var tE: vec4f; var tW: vec4f; var tS: vec4f; var tN: vec4f;
+    if (useB) {
+      t0 = textureSampleLevel(texB0, sampB, uv, 0.0);
+      tE = textureSampleLevel(texB0, sampB, uv + du, 0.0);
+      tW = textureSampleLevel(texB0, sampB, uv - du, 0.0);
+      tS = textureSampleLevel(texB0, sampB, uv + dv, 0.0);
+      tN = textureSampleLevel(texB0, sampB, uv - dv, 0.0);
+    } else {
+      t0 = textureSampleLevel(texA0, sampA, uv, 0.0);
+      tE = textureSampleLevel(texA0, sampA, uv + du, 0.0);
+      tW = textureSampleLevel(texA0, sampA, uv - du, 0.0);
+      tS = textureSampleLevel(texA0, sampA, uv + dv, 0.0);
+      tN = textureSampleLevel(texA0, sampA, uv - dv, 0.0);
+    }
+    let c0 = vec4f(t0.rgb, select(0.0, t0.a, keepAlpha));
+    let cE = vec4f(tE.rgb, select(0.0, tE.a, keepAlpha));
+    let cW = vec4f(tW.rgb, select(0.0, tW.a, keepAlpha));
+    let cS = vec4f(tS.rgb, select(0.0, tS.a, keepAlpha));
+    let cN = vec4f(tN.rgb, select(0.0, tN.a, keepAlpha));
+    edgeMask = s6k_micro_detail_edge_mask(c0, cE, cW, cS, cN);
+
+    if (geo == 1) {
+      let relTex = activeAnchorFrac.xy + wallDeltaUv * bakedSize;
+      let flRel = floor(relTex);
+      cTex = activeAnchorCell.xy + vec2<i32>(flRel);
+      fTex = relTex - flRel;
+    } else {
+      let cTexF = uv * bakedSize;
+      let flC = floor(cTexF);
+      cTex = vec2<i32>(flC);
+      fTex = cTexF - flC;
+    }
+  }
+
+  if (mode == 11) {
+    let bandIdx = min(log2(0.125 / max(fp.z, 1e-6)), 9.0);
+    let bandNorm = clamp((bandIdx + 1.0) / 10.0, 0.0, 1.0);
+    let gateVis = select(0.0, fp.w * surfaceMask, !isSource);
+    return vec4f(gateVis, edgeMask, bandNorm, 1.0);
+  }
+
+  let bakedSizeU = vec2<u32>(bakedSize);
+  let isClampU = select(0u, 1u, isClamp);
   if (useB) {
-    return shade_pbr(b0, b1, b2, b3, b4, b5, u.metaB, N, T, B, V, geo, mode, in.pos.xy);
+    return shade_pbr(
+      b0, b1, b2, b3, b4, b5, u.metaB, N, T, B, V, geo, mode, in.pos.xy,
+      cTex, fTex, bakedSizeU, isClampU, activeSeed, fp, surfaceMask, edgeMask, microActive, activeMicro0, activeMicro1
+    );
   }
-  return shade_pbr(a0, a1, a2, a3, a4, a5, u.metaA, N, T, B, V, geo, mode, in.pos.xy);
+  return shade_pbr(
+    a0, a1, a2, a3, a4, a5, u.metaA, N, T, B, V, geo, mode, in.pos.xy,
+    cTex, fTex, bakedSizeU, isClampU, activeSeed, fp, surfaceMask, edgeMask, microActive, activeMicro0, activeMicro1
+  );
 }`;
+    const RENDER_WGSL = `${getMicroDetailWgsl()}\n${RENDER_WGSL_BODY}`;
 
     function mkDummyTex(device, r, g, b, a) {
       const t = device.createTexture({
@@ -1323,6 +1441,59 @@ fn shade_pbr(
       const zoomLogSlider = document.getElementById('sZoomLog');
       const brushCursorEl = document.getElementById('brushCursor');
       const hudMagEl = document.getElementById('hudMag');
+      const microModeSel = document.getElementById('microModeSelect');
+      const microStrengthSlider = document.getElementById('sMicroStrength');
+      const microTelemetryEl = document.getElementById('microTelemetry');
+      let pendingBake = false;
+
+      function hashSlotSeed(name, seed) {
+        let h = 2166136261 >>> 0;
+        const s = String(name || 's6k');
+        for (let i = 0; i < s.length; i++) {
+          h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+        }
+        return (h ^ (seed >>> 0)) >>> 0;
+      }
+
+      const MICRO_MODE_NAMES = ['Off', 'Granular', 'Fibrous', 'Glaze'];
+      function resolveStudioMicroParams(slot) {
+        const uiMode = microModeSel.value;
+        const uiStrength = Number(microStrengthSlider.value);
+        if (!slot || slot.isSource || uiMode === 'off') return S6K_MICRO_DETAIL_DEFAULTS.OFF;
+        if (uiMode === 'granular') return { ...S6K_MICRO_DETAIL_DEFAULTS.GRANULAR, strength: uiStrength };
+        if (uiMode === 'fibrous-h') return { ...S6K_MICRO_DETAIL_DEFAULTS.FIBROUS, anisoRatio: 4, anisoAngleRad: 0, strength: uiStrength };
+        if (uiMode === 'fibrous-v') return { ...S6K_MICRO_DETAIL_DEFAULTS.FIBROUS, anisoRatio: 4, anisoAngleRad: Math.PI * 0.5, strength: uiStrength };
+        if (uiMode === 'glaze') return { ...S6K_MICRO_DETAIL_DEFAULTS.GLAZE, strength: uiStrength };
+        const id = String(slot.presetId || '').toLowerCase();
+        if (id === 'pier_wood' || id === 'palm_bark') {
+          return { ...S6K_MICRO_DETAIL_DEFAULTS.FIBROUS, anisoRatio: 4, anisoAngleRad: Math.PI * 0.5, strength: uiStrength };
+        }
+        if (id === 'danger_sign') {
+          return { ...S6K_MICRO_DETAIL_DEFAULTS.GRANULAR, strength: Math.min(2.0, 0.45 * uiStrength) };
+        }
+        const base = slot.microDefault || S6K_MICRO_DETAIL_DEFAULTS.GRANULAR;
+        return { ...base, strength: Math.min(2.0, base.strength * uiStrength) };
+      }
+
+      function resolveActiveSideB() {
+        const mode = splitModeSel.value;
+        if (mode === 'source') return droppedSource;
+        if (mode === 'micro') return slotA;
+        if (mode === 'off') return null;
+        return slotB;
+      }
+
+      function syncMicroUi() {
+        const uiStrength = Number(microStrengthSlider.value);
+        document.getElementById('vMicroStrength').textContent = uiStrength.toFixed(2);
+        const eff = resolveStudioMicroParams(slotA);
+        const mName = MICRO_MODE_NAMES[eff.mode] || 'Off';
+        const orient = eff.mode === S6K_MICRO_DETAIL_MODE.FIBROUS ? (eff.anisoAngleRad > 0.78 ? ' V' : ' H') : '';
+        microTelemetryEl.innerHTML = eff.mode === S6K_MICRO_DETAIL_MODE.OFF
+          ? 'Micro-Detail <strong>OFF</strong> (0 extra fetches, bit-exact native baked PBR).'
+          : `Active: <strong>${mName}${orient}</strong> (strength=${eff.strength.toFixed(2)}, nrm=${eff.normalScale}, rgh=${eff.roughScale}) &bull; 0 extra VRAM.`;
+        updateSplitOverlay(resolveActiveSideB());
+      }
 
       function syncZoomUi() {
         const minZ = Math.log2(camera.minM);
@@ -1360,8 +1531,7 @@ fn shade_pbr(
       function rebuildBindGroup() {
         if (!slotA) return;
         const a = slotTextures(slotA);
-        const splitMode = splitModeSel.value;
-        const activeB = splitMode === 'source' ? droppedSource : (splitMode === 'off' ? null : slotB);
+        const activeB = resolveActiveSideB();
         const b = slotTextures(activeB);
         bindGroup = device.createBindGroup({
           layout: pipe.getBindGroupLayout(0),
@@ -1394,6 +1564,15 @@ fn shade_pbr(
         const pct = `${(splitX * 100).toFixed(2)}%`;
         splitLine.style.left = pct;
         splitHandle.style.left = pct;
+        if (splitMode === 'micro') {
+          const eff = resolveStudioMicroParams(slotA);
+          const mName = MICRO_MODE_NAMES[eff.mode] || 'Off';
+          document.getElementById('badgeATitle').textContent = `A: ${slotA.presetId} (Native — Micro Off)`;
+          document.getElementById('badgeAMeta').textContent = `${slotA.subtitle} · shared texture`;
+          document.getElementById('badgeBTitle').textContent = `B: ${slotA.presetId} (Micro ${mName} ${eff.strength.toFixed(2)}×)`;
+          document.getElementById('badgeBMeta').textContent = `0 extra VRAM · 4× onset -> 16× full`;
+          return;
+        }
         document.getElementById('badgeATitle').textContent = `A: ${slotA.title}`;
         document.getElementById('badgeAMeta').textContent = slotA.subtitle;
         document.getElementById('badgeBTitle').textContent = `B: ${activeB.title}`;
@@ -1505,10 +1684,12 @@ fn shade_pbr(
           }
         }
 
+        const microDefault = baked?.microDetailDefault || inferMicroDetailParams(dec);
         const fmtBadge = astcInfo
           ? `ASTC 4×4 C.2 (${astcInfo.blocks.toLocaleString()} blks, ${astcInfo.encodeMs} ms; RGBA8 preview)`
           : `${gpuFmt}`;
         return {
+          presetId: title,
           title: `${title} (${tierLabel})`,
           subtitle: `${fmtBytes(bytes.byteLength)} · ${size}² ${astcInfo ? 'ASTC-C.2' : gpuFmt} · ${residentMiB.toFixed(2)} MiB VRAM`,
           tierLabel,
@@ -1523,6 +1704,9 @@ fn shade_pbr(
           fmtBadge,
           residentMiB,
           isClamp,
+          isSource: false,
+          microDefault,
+          slotSeed: hashSlotSeed(title, detailSeed),
           emIntensity,
           flags,
           packed2Tex: usePacked2Tex,
@@ -1587,6 +1771,8 @@ fn shade_pbr(
 
       async function rebakeAll() {
         const gen = ++bakeGen;
+        pendingBake = true;
+        try {
         const sz = Number(sizeSel.value);
         const fmt = fmtSel.value;
         const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
@@ -1663,12 +1849,13 @@ fn shade_pbr(
         }
 
         disposeSlot(slotA);
-        disposeSlot(slotB);
+        if (slotB && slotB !== slotA) disposeSlot(slotB);
         slotA = nextA;
         slotB = nextB;
         paintStampCount = 0;
         camera.setBakedSize(slotA.bakedW, slotA.bakedH, slotA.isClamp);
         syncZoomUi();
+        syncMicroUi();
         rebuildBindGroup();
 
         document.getElementById('mBytes').textContent = fmtBytes(slotA.bytes);
@@ -1691,7 +1878,7 @@ fn shade_pbr(
           slotA.astcInfo ? 'warn' : 'ok',
         );
         window.__s6kStudioReady = {
-          version: '6.5.0',
+          version: '6.6.0',
           title: slotA.title,
           bytes: slotA.bytes,
           size: sz,
@@ -1700,6 +1887,9 @@ fn shade_pbr(
           bakeMs: slotA.bakeMs,
           uncapturedErrors,
         };
+        } finally {
+          if (gen === bakeGen) pendingBake = false;
+        }
       }
 
       // Upload dropped source PBR image(s) directly to WebGPU textures for Source vs Baked .s6k split comparison
@@ -1805,13 +1995,17 @@ fn shade_pbr(
 
           const vramMiB = (ownedTextures.reduce((acc, t) => acc + t.width * t.height * 4, 0)) / 1048576;
           const nextSrc = {
+            presetId: assigned.albedo.name,
             title: `Source PBR (${assigned.albedo.name})`,
             subtitle: `${fmtBytes(totalBytes)} · ${alb.w}×${alb.h} RGBA8 · ${vramMiB.toFixed(2)} MiB VRAM`,
             bakedW: alb.w,
             bakedH: alb.h,
             isClamp: false,
+            isSource: true,
+            microDefault: S6K_MICRO_DETAIL_DEFAULTS.OFF,
+            slotSeed: 0,
             emIntensity: emi ? 2.0 : 1.0,
-            flags: emi ? 2 : 0,
+            flags: (emi ? 2 : 0) | 32, // bit 5 = isSource (never micro-detail enhanced)
             ownedTextures,
             t0: alb.tex, t1: nrm, t2: orm, t3: hgt, t4: emi, t5: null,
           };
@@ -1895,9 +2089,26 @@ fn shade_pbr(
         document.getElementById('splitFmtRow').style.display = m === 'format' ? 'block' : 'none';
         document.getElementById('splitSourceInfo').style.display = (m === 'source' && !droppedSource) ? 'block' : 'none';
       }
-      splitModeSel.addEventListener('change', () => { syncSplitUi(); rebakeAll().catch((e) => setStatus(e.message, 'err')); });
+      splitModeSel.addEventListener('change', () => {
+        syncSplitUi();
+        const mode = splitModeSel.value;
+        if (mode === 'off' || mode === 'micro' || mode === 'source') {
+          // Non-owning shared-texture split: NEVER rebake slotA, allocate 0 textures, cancel stale in-flight Side B!
+          if (pendingBake && slotA) bakeGen++;
+          if (slotB && slotB !== slotA) {
+            disposeSlot(slotB);
+            slotB = null;
+          }
+          syncMicroUi();
+          rebuildBindGroup();
+          return;
+        }
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
       splitTierBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
       splitFmtBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+      microModeSel.addEventListener('change', () => syncMicroUi());
+      microStrengthSlider.addEventListener('input', () => syncMicroUi());
 
       let draggingSplit = false;
       splitHandle.addEventListener('pointerdown', (e) => {
@@ -1910,8 +2121,7 @@ fn shade_pbr(
         if (!draggingSplit) return;
         const rect = stageEl.getBoundingClientRect();
         splitX = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / Math.max(rect.width, 1)));
-        const activeB = splitModeSel.value === 'source' ? droppedSource : slotB;
-        updateSplitOverlay(activeB);
+        updateSplitOverlay(resolveActiveSideB());
       });
 
       // Pointer coordinates -> normalized viewport fractions (fx in [0,1], fy = 1 - y/h)
@@ -2219,7 +2429,7 @@ fn shade_pbr(
       // Clean GPU disposal on page unload
       window.addEventListener('beforeunload', () => {
         disposeSlot(slotA);
-        disposeSlot(slotB);
+        if (slotB && slotB !== slotA) disposeSlot(slotB);
         disposeSlot(droppedSource);
         dummyAlb.destroy(); dummyNrm.destroy(); dummyOrm.destroy();
         dummyH.destroy(); dummyEm.destroy(); dummyAn.destroy();
@@ -2273,8 +2483,9 @@ fn shade_pbr(
         document.getElementById('vEl').textContent = `${Math.round(el * 180 / Math.PI)}°`;
 
         const lx = Math.cos(el) * Math.cos(az), ly = Math.sin(el), lz = Math.cos(el) * Math.sin(az);
-        const activeB = splitModeSel.value === 'source' ? droppedSource : (splitModeSel.value === 'off' ? null : slotB);
-        const splitActive = (splitModeSel.value !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1 : 0;
+        const splitMode = splitModeSel.value;
+        const activeB = resolveActiveSideB();
+        const splitActive = (splitMode !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1 : 0;
 
         const mA = camera.getMeasuredM(0.5, 0.5, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH, slotA?.isClamp ?? false);
         const fmtM = (m) => (m >= 100 ? `${m.toFixed(0)}×` : (m >= 10 ? `${m.toFixed(1)}×` : `${m.toFixed(2)}×`));
@@ -2288,17 +2499,32 @@ fn shade_pbr(
         const show4kTip = Boolean(slotA) && slotA.size < default4kSize && mA >= 2.0;
         zoomTipEl.classList.toggle('active', show4kTip);
 
+        const microParamsA = splitMode === 'micro'
+          ? S6K_MICRO_DETAIL_DEFAULTS.OFF
+          : resolveStudioMicroParams(slotA);
+        const microParamsB = splitMode === 'micro'
+          ? resolveStudioMicroParams(slotA)
+          : resolveStudioMicroParams(activeB);
+        const microA = packMicroDetailUniform(microParamsA);
+        const microB = packMicroDetailUniform(microParamsB);
+
         const f32 = camera.packFrameUniforms({
           lightDir: [lx, ly, lz],
           live: [wet, pat, wear, rgh],
           viewMode,
           splitX,
           splitActive,
-          debugMode: viewMode === 10 ? 1 : 0,
+          debugMode: (viewMode === 10 || viewMode === 11) ? viewMode : 0,
           metaA: [slotA?.emIntensity ?? 1.0, slotA?.flags ?? 0, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH],
           metaB: [activeB?.emIntensity ?? 1.0, activeB?.flags ?? 0, activeB?.bakedW ?? camera.bakedW, activeB?.bakedH ?? camera.bakedH],
+          isClampA: Boolean(slotA?.isClamp),
+          isClampB: Boolean(activeB?.isClamp),
+          microA,
+          microB,
+          seedA: slotA?.slotSeed ?? detailSeed,
+          seedB: activeB?.slotSeed ?? detailSeed,
         });
-        device.queue.writeBuffer(uBuf, 0, f32);
+        device.queue.writeBuffer(uBuf, 0, f32.buffer);
 
         if (bindGroup) {
           const enc = device.createCommandEncoder();
