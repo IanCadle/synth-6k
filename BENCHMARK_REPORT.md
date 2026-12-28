@@ -1,9 +1,9 @@
-# Synth-6K v6.2.0 — Comprehensive Honest Benchmark & Verification Report
+# Synth-6K v6.4.0 — Comprehensive Honest Benchmark & Verification Report
 
 **Hardware Tested:** Windows 11, NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` / Chromium WebGPU / PyTorch CUDA 12.6).  
 **CI Environment:** Linux GitHub Actions `ubuntu-latest` — **Verified Green in CI** (both `unit-types-pack` and Mesa Lavapipe `gpu-lavapipe` pass via `.github/workflows/ci.yml`: `39 pass / 0 fail / 2 optional @gelatin/engine skipped`, including hardware-emulated BC7 & ASTC 4×4 on `llvmpipe`).  
 **Untested Hardware/Runtimes:** AMD, Intel, Apple Silicon, Firefox, Safari, physical Android/iOS phones, and native Vulkan/DX12/Unity/Godot runtimes (41 SPIR-V/GLSL/HLSL kernels are build-validated only; unfinished Unity/Godot stubs were removed in `v6.1.0`).  
-**Date:** 2026-12-27  
+**Date:** 2026-12-28  
 
 **Timing Honesty Note:** During `v6.1.0` verification, a separate process on this workstation concurrently exercised the RTX 3060. Accordingly, all **deterministic, GPU-load-invariant metrics** (PSNR, Normal Angular Error, Roughness MAE, Wang MS-SSIM, VGG-19 LPIPS, OKLab ΔE, file sizes, VRAM, ASTC/BC7 block validity, 4,000-case fuzz robustness, `0 B` GPU leak) are primary, while any wall-clock GPU times from the `v6.1.0` codec benchmark are reported solely for relative same-session comparison and clearly labeled as collected under shared GPU load. Historical idle `v6.0` bake & Ultra Water timings are labeled explicitly as historical.
 
@@ -21,8 +21,9 @@
 | **Codec Fuzzing & Binary Spec (`docs/FORMAT.md`)** | **4,000** seeded valid-CRC32C fuzz cases across all 4 tiers: **`0` raw exceptions**, **`0` slow decodes `> 10×`**, **`132/132`** real presets pass; typed `S6kFormatError` + `S6K_CODEC_LIMITS` | `test/codec-fuzz.test.mjs`, `docs/FORMAT.md` |
 | **Baker Robustness, Worker Decode, Anti-Repeat & Spot Edits** | `S6kSizeError` / `S6kBakeError` / `S6kDeviceLostError` (`0 B` leak on invalid sizes & `device.lost`); `0` parallel diff bytes; `decodeS6kAsync` bit-exact across 4/4 tiers; visible `4×4` anti-repeat (`tileMAD 33.4–40.6/255`); `32×32` spot edit (`0/0` untouched pixels outside dirty rect on RGBA8 & BC7) | `test/baker-robustness.test.mjs`, `test/astc-worker-living.test.mjs` |
 | **Single-Source Slang Kernels & Packaging** | **41/41** Slang kernels compile & validate across WGSL, SPIR-V, GLSL 450, HLSL (`0` warnings); `npm pack` = **`1.82 MiB`** (`102` files, down from `249.5 MB`); `0` TypeScript errors across 8 typed entry points; `viewer/serve.mjs` EISDIR + traversal fixed | `build/shaders/compile-report.json`, `test/types-exports.test.mjs`, `test/viewer-server.test.mjs` |
-| **Normal-Aware BC7 & `v6.2` Quality Ablation** | `FLAG_NORMAL_WEIGHTED` (BC7 Mode 4/5 LS + normal-XY weights) cuts post-BC7 normal error on identical `v6.1.0` `.s6k` files (`red_brick` `5.79° -> 4.37°`, `pebbles` `5.00° -> 4.18°`, `0.00 dB` albedo cost); full `v6.2` lifts 4K `presets/ntc-4k/` by **`+0.32` to `+1.59 dB`** BC7 (`ornate_mosaic` `36.43 dB`, `-56.7%` LPIPS; `pebbles 1280² Q3` `33.26 dB`) | `evidence/v62-ablation.json`, `evidence/v62-before-after-ablation.png` |
-| **Unseen 10-Material 4K CC0 Holdout Suite (`v6.2.0`)** | **0 overlap** with `pbr-bench`: `ntc-4k` (`3.10 MiB` med) beats 1K-bicubic on **`9/10`** scans (RGBA8 `30.99` vs `28.06 dB` med, `+1.37 dB` med; BC7 `30.96 dB`, `4.11°`); 1K NTC sweeps ETC1S `q=160` (`10/10` all 5 metrics) & beats AVIF on Normals (`10/10`, `3.52° vs 4.45°`) & Roughness (`7/10`); AVIF wins 1K Albedo PSNR (`9/10`, `39.53 vs 34.41 dB`) & LPIPS (`8/10`); unseen `optimiseMaterials()` @ `5.15 MiB` validated | `evidence/benchmark-v62-unseen-10.json`, `datasets/pbr-unseen-4k/manifest.json`, `evidence/v62-unseen-10-4k-crops.png` |
+| **Normal-Aware BC7 & `v6.2` Quality Ablation** | `FLAG_NORMAL_WEIGHTED` (BC7 Mode 4/5 LS + normal-XY weights) cuts post-BC7 normal error on identical `v6.1.0` `.s6k` files (`red_brick` `5.79° -> 4.37°`, `pebbles` `5.00° -> 4.18°`, `0.00 dB` albedo cost); full `v6.2` lifts 4K `presets/ntc-4k/` by **`+0.32` to `+1.59 dB`** BC7 (`ornate_mosaic` `36.43 dB`, `-56.7%` LPIPS; `pebbles 1280² Q3` `33.26 dB`) | `evidence/v62-ablation.json` |
+| **Unseen 10-Material 4K CC0 Holdout Suite (`v6.2.0` 1K + 4K)** | **0 overlap** with `pbr-bench`: 1K NTC sweeps ETC1S `q=160` (`10/10` all 5 metrics) & beats AVIF on Normals (`10/10`, `3.52° vs 4.45°`) & Roughness (`7/10`); AVIF wins 1K Albedo PSNR (`9/10`, `39.53 vs 34.41 dB`) & LPIPS (`8/10`); unseen `optimiseMaterials()` @ `5.15 MiB` validated; `v6.2` `ntc-4k` (`3.10 MiB` med) beat 1K-bicubic on `9/10` (`FC 0.256×` BC7 / `0.248×` RGBA8) | `evidence/benchmark-v62-unseen-10.json`, `datasets/pbr-unseen-4k/manifest.json` |
+| **Sharp-4K Hero + 10-Material Unseen 4K (`v6.4.0`)** | `G1=1536² Q2/Q3` + Pillar 2 RDP `HAS_FINE_NCA` (`H=32`) (`3.63–4.49 MiB`, **`9.5×–11.8×`** vs `42.67 MiB` 4K mipped BC7, `0 B` GPU leak) lifts unseen 4K Fine Contrast **`0.26× -> 0.923×`** (`off4 0.909×`) and hero FC **`0.365× -> 0.933×`** (`off4 0.899×`); beats 1K-bicubic on **`4/4` hero** (`30.70 dB` med, `+2.60 dB`, `0.172` LPIPS) and **`9/10` unseen** (`31.95 dB` med, `+1.49 dB`, **`10/10` vs 1K-bilinear**; `rough_stucco` `-0.34 dB` vs 1K-bicubic); `0/255` Mode-Q seam error on `10/10` unseen & `4/4` hero interior (`danger_sign` `<=16 px` outer rim max `48/255`) | `evidence/v64-sharp-4k-hero.json`, `evidence/benchmark-v64-unseen-10-4k.json`, `evidence/source-vs-latest-hero-4k.png`, `evidence/source-vs-latest-unseen-10-4k.png` |
 | **Adaptive Budget Optimizer & Custom PBR Importer (`v6.2.0`)** | Browser-safe exact MCKP solver (`synth-6k/planner`, `optimiseMaterials()`, `npm run optimize-pack`) + 1-command custom PBR folder importer (`npm run import-material`, Poly Haven/AmbientCG/Substance/Megascans + ARM synthesis + DX normal flip) | `test/pack-planner.test.mjs`, `test/import-material.test.mjs` |
 | **Dataset Provenance & Tier 1 Suitability** | **41/41** bench + **10/10** unseen 4K materials verified public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-256 (`0` `local:` paths); Tier 1 suitability audited (`17 good / 11 usable / 6 unsuitable` + auto trainer warning) | `datasets/pbr-bench/manifest.json`, `datasets/pbr-unseen-4k/manifest.json`, `test/provenance-suitability.test.mjs` |
 
@@ -329,17 +330,63 @@ Measured on RTX 3060 Dawn WebGPU (`0 B` GPU leak) at matching grid sizes, isolat
 
 ---
 
-## 8. Machine-Readable Artifacts & Latest Showcase Media
+## 8. `v6.4.0` Sharp-4K Hero + 10-Material Unseen 4K Results
 
-- **Hero 4K Original Source vs. Synth-6K `v6.2` True-4K (Albedo + Normal-Aware BC7):** [`evidence/source-vs-latest-hero-4k.png`](evidence/source-vs-latest-hero-4k.png)
-- **10 Unseen 4K CC0 Scans — Original Source vs. Synth-6K `v6.2` True-4K:** [`evidence/source-vs-latest-unseen-10-4k.png`](evidence/source-vs-latest-unseen-10-4k.png)
-- **Live Zero-Install WebGPU Studio (`v6.3.0`) Preview:** [`evidence/studio-v63-preview.png`](evidence/studio-v63-preview.png) · [Live Studio](https://iancadle.github.io/synth-6k/)
-- **1080p 60 FPS True-4K Zoom Video & Inline Preview:** [`evidence/synth6k-vs-real-4k-zoom-preview.webp`](evidence/synth6k-vs-real-4k-zoom-preview.webp) · [Full 1080p 60 FPS MP4 (`v6.3.0` Release Asset)](https://github.com/IanCadle/synth-6k/releases/download/v6.3.0/synth6k-vs-real-4k-zoom.mp4)
+**Architecture & Training Summary (`tools/s6k-train-ntc.py`, `src/s6k-baker.js`, RTX 3060 Dawn WebGPU `4096²` Mode-Q BC7 & RGBA8, `0 B` GPU leak / `0` active handles):**
+`v6.4.0` pairs a higher-density **`G1=1536²` (`Q2`/`Q3`)** feature grid with **Pillar 2 RDP (`HAS_FINE_NCA` `H=32`, `steps=(2,2)`)** micro-detail synthesis directly at `4096²`, trained with **shuffled 100%-coverage contiguous 4K crops**, fixed ch7 `+0.25` initialization, scaled deadzone snap (`< 0.50`), and decoupled `isBlueprint`/`hasFineNca` baker routing. Across all 14 audited Sharp-4K materials (`4` hero + `10` unseen), `.s6k` file sizes span **`3.63–4.49 MiB`** (**`9.5×–11.8×` smaller** than a `42.67 MiB` 4K mipmapped BC7 texture pair, or `7.1×–8.8×` vs `32.0 MiB` mip0) with JS decode times of `210.8–254.2 ms` (run off the main thread via `decodeS6kAsync()`).
+
+### 8A. Hero 4 Sharp-4K Results (`presets/ntc-4k/`, `evidence/v64-sharp-4k-hero.json`)
+
+| Material (`border`, Grid + Fine-NCA) | Size *(vs 42.67 MiB 4K BC7)* | `1K-Bic` 4K | `4K BC7` / `RGBA8` PSNR | `Δ vs 1K-Bic` *(BC7)* | `Nrm°` *(BC7)* | `Rgh MAE` | `FC` *(Off-4)* | `Fine Corr` | `MS-SSIM` / `LPIPS` | `Mode-Q Seam` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`ornate_mosaic`** (`wrap`, `1536² Q3 + H32`) | `3.63 MiB` (`11.77×`) | `26.08 dB` | **`37.97` / `38.16 dB`** | **`+11.89 dB`** | **`1.15°`** | `0.0041` | **`0.983×`** (`0.982×`) | `0.882` | `0.9972` / **`.0203`** | **`0`** |
+| **`pebbles`** (`wrap`, `1536² Q2 + H32`)* | `3.78 MiB` (`11.27×`) | `31.32 dB` | **`32.00` / `31.99 dB`** | **`+0.68 dB`** | `5.12°` | `0.0122` | **`0.892×`** (`0.876×`) | `0.137` | `0.9522` / **`.2351`** | **`0`** |
+| **`red_brick`** (`wrap`, `1536² Q2 + H32`) | `4.28 MiB` (`9.97×`) | `27.16 dB` | **`29.39` / `29.43 dB`** | **`+2.23 dB`** | **`7.03°`** | `0.0070` | **`0.975×`** (`0.921×`) | `0.355` | `0.9584` / **`.1726`** | **`0`** |
+| **`danger_sign`** (`clamp`, `1536² Q2 + H32`)† | `4.26 MiB` (`10.02×`) | `25.79 dB` | **`28.77` / `28.70 dB`** | **`+2.98 dB`** | **`9.85°`** | `0.0201` | **`0.728×`** (`0.857×`) | `0.547` | `0.9616` / **`.1724`** | `0` int / `48` rim† |
+| **Hero Median / Total (`15.95 MiB`, `16,723,939 B`)** | **`4.02 MiB` med** | `26.62 dB` | **`30.70 dB` BC7** (`4/4` win) | **`+2.60 dB`** | **`6.08°`** | **`0.010`** | **`0.933×`** (`0.899×`) | **`0.451`** | **`0.960`** / **`.172`** | **`0` interior** |
+
+*Honest Hero Notes:*
+- \*`pebbles` MSE-vs-perceptual trade-off: relative to `v6.2`'s `1280² Q3` (`33.26 dB`, `4.55°`, `FC 0.252×`, LPIPS `0.2490`), `v6.4` trades `-1.26 dB` pixel-MSE PSNR and `+0.57°` normal error to raise 4K Fine Contrast **`3.54×`** (`0.252× -> 0.892×`) and reduce VGG LPIPS (`0.2490 -> 0.2351`), while still beating 1K-bicubic (`+0.68 dB`). On the other 3 hero materials (`ornate_mosaic`, `red_brick`, `danger_sign`), `v6.4` improves **PSNR, Normals, Fine Contrast, AND LPIPS simultaneously**.
+- †`danger_sign` Mode-Q seam audit: all `4/4` hero presets achieve **`0/255` interior Mode-Q tile seam error** (including the `x=512, y=512` quadrant boundaries; `0 / 984,064` interior pixels differ on `danger_sign`). Because `cs_ntc_init_fine` wraps `gx`/`gy` in negative apron halos when `borderMode=clamp` + `hasFineNca=true`, `danger_sign` shows an outer `<=16 px` canvas rim diff (max `48/255`) between tiled Mode-Q and monolithic bake.
+
+### 8B. 10-Material Brand-New Unseen 4K CC0 Holdout Suite (`evidence/benchmark-v64-unseen-10-4k.json`)
+
+Evaluated on the exact same **zero-overlap** 10-material Poly Haven CC0-1.0 holdout (`datasets/pbr-unseen-4k/manifest.json`, `0 B` GPU leak, RTX 3060 Dawn WebGPU):
+- **Sharpness Jump (`v6.2 -> v6.4`):** Median 4K Fine Contrast Ratio leaps from **`0.256×` BC7 (`0.248×` RGBA8)** in `v6.2` to **`0.923×`** (`offCenter4MeanFc = 0.909×`, radial HF PSD log error `0.001`), eliminating `v6.2`'s softened 4K micro-grain across all 4 quadrants.
+- **Fidelity & Seam Audit:** **`10/10`** beat 1K-bilinear and **`9/10`** beat 1K-bicubic on BOTH BC7 (`31.95 dB` med, **`+1.49 dB`** med vs 1K-bicubic; up to **`+5.36 dB`** on `woven_carpet`) and RGBA8 (`31.96 dB` med, `+1.43 dB` med), with **`0/255` Mode-Q seam error on `10/10`**.
+
+| Material (`polyhaven` CC0-1.0, Grid + H32) | Size *(vs 42.67 MiB 4K BC7)* | `1K-Bic` 4K | `4K BC7` / `RGBA8` PSNR | `Δ vs 1K-Bic` *(BC7)* | `Nrm°` *(BC7)* | `Rgh MAE` | `FC` *(Off-4)* | `Fine Corr` | `MS-SSIM` / `LPIPS` | `Seam` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`patterned_tile`** (`floor_tiles_06`, `1536² Q3`) | `4.18 MiB` (`10.21×`) | `36.21 dB` | **`36.74` / `36.71 dB`** | **`+0.53 dB`** | `1.88°` | `0.0058` | `1.257×` (`0.600×`) | `0.051` | `0.9564` / `.2743` | **`0`** |
+| **`weathered_wood`** (`rough_wood`, `1536² Q2`) | `4.21 MiB` (`10.13×`) | `29.04 dB` | **`31.85` / `31.86 dB`** | **`+2.81 dB`** | `1.92°` | `0.0092` | `0.926×` (`0.878×`) | `0.312` | `0.9683` / `.1542` | **`0`** |
+| **`pine_bark`** (`pine_bark`, `1536² Q2`) | `4.26 MiB` (`10.01×`) | `31.83 dB` | **`32.04` / `32.06 dB`** | **`+0.21 dB`** | `6.32°` | `0.0110` | `0.802×` (`0.850×`) | `0.115` | `0.9513` / `.2323` | **`0`** |
+| **`woven_carpet`** (`dirty_carpet`, `1536² Q2`) | `4.43 MiB` (`9.63×`) | `27.09 dB` | **`32.45` / `32.64 dB`** | **`+5.36 dB`** | `4.89°` | `0.0180` | `0.942×` (`0.984×`) | `0.572` | `0.9773` / `.1099` | **`0`** |
+| **`rusted_metal`** (`rusty_metal_02`, `1536² Q3`) | `4.27 MiB` (`10.00×`) | `32.91 dB` | **`33.63` / `33.60 dB`** | **`+0.72 dB`** | `0.73°` | `0.0151` | `0.791×` (`0.858×`) | `0.145` | `0.9727` / `.1588` | **`0`** |
+| **`cracked_asphalt`** (`asphalt_04`, `1536² Q2`) | `4.49 MiB` (`9.50×`) | `22.58 dB` | **`24.20` / `24.22 dB`** | **`+1.62 dB`** | `5.38°` | `0.0115` | `0.917×` (`0.972×`) | `0.340` | `0.9321` / `.2371` | **`0`** |
+| **`grained_leather`** (`leather_white`, `1536² Q2`) | `4.45 MiB` (`9.60×`) | `26.73 dB` | **`28.09` / `27.94 dB`** | **`+1.36 dB`** | `2.00°` | `0.0235` | `0.920×` (`0.930×`) | `0.278` | `0.9259` / `.2322` | **`0`** |
+| **`forest_floor`** (`forest_leaves_02`, `1536² Q2`) | `4.38 MiB` (`9.74×`) | `24.14 dB` | **`26.14` / `26.20 dB`** | **`+2.00 dB`** | `11.15°` | `0.0164` | `0.884×` (`0.887×`) | `0.283` | `0.9409` / `.2094` | **`0`** |
+| **`rough_stucco`** (`plastered_wall_02`, `1536² Q2`)* | `4.26 MiB` (`10.02×`) | `42.92 dB` | `42.58` / `42.66 dB` | `-0.34 dB` *(loss)* | `3.61°` | `0.0053` | `0.996×` (`1.003×`) | `0.071` | `0.9868` / `.1307` | **`0`** |
+| **`fine_gravel`** (`gravel_embedded_concrete`, `1536² Q2`) | `4.42 MiB` (`9.65×`) | `23.92 dB` | **`25.71` / `25.73 dB`** | **`+1.79 dB`** | `7.48°` | `0.0127` | `0.958×` (`0.931×`) | `0.224` | `0.9566` / `.2425` | **`0`** |
+| **Unseen Median / Total (`43.35 MiB`, `45,451,587 B`)** | **`4.33 MiB` med** | `28.06 dB` | **`31.95 dB` BC7** (`9/10` bic, `10/10` bil) | **`+1.49 dB`** | **`4.25°`** | **`0.012`** | **`0.923×`** (`0.909×`) | **`0.251`** | **`0.957`** / **`.221`** | **`0` (`10/10`)** |
+
+*Honest `rough_stucco` Selection Note:* \*On ultra-smooth `rough_stucco`, `1536² Q2` (`4.26 MiB`, `42.58 dB` BC7 / `42.66 dB` RGBA8, `3.61°`, `FC 0.996×`, LPIPS `0.1307`) outperformed `1536² Q3` (`4.21 MiB`, `41.36 dB` BC7, `4.24°`, LPIPS `0.2110`) and was selected (`roughStuccoSelection.chosen = "q2"`). It beats `42.53 dB` 1K-bilinear (`+0.05 dB` BC7 / `+0.13 dB` RGBA8) while trailing `42.92 dB` 1K-bicubic by `-0.34 dB` BC7 (`-0.26 dB` RGBA8).
+
+---
+
+## 9. Machine-Readable Artifacts & Latest Showcase Media
+
+- **Hero 4K Original Source vs. Synth-6K `v6.4` Sharp-4K (Albedo + Normal-Aware BC7):** [`evidence/source-vs-latest-hero-4k.png`](evidence/source-vs-latest-hero-4k.png)
+- **10 Unseen 4K CC0 Scans — Original Source vs. Synth-6K `v6.4` Sharp-4K:** [`evidence/source-vs-latest-unseen-10-4k.png`](evidence/source-vs-latest-unseen-10-4k.png)
+- **Live Zero-Install WebGPU Studio (`v6.4.0`) Preview:** [`evidence/studio-preview.png`](evidence/studio-preview.png) · [Live Studio](https://iancadle.github.io/synth-6k/)
+- **1080p 60 FPS Sharp-4K Zoom Video & Inline Preview:** [`evidence/synth6k-vs-real-4k-zoom-preview.webp`](evidence/synth6k-vs-real-4k-zoom-preview.webp) · [Full 1080p 60 FPS MP4 (`v6.4.0` Release Asset)](https://github.com/IanCadle/synth-6k/releases/download/v6.4.0/synth6k-vs-real-4k-zoom.mp4)
+- **`v6.4.0` Sharp-4K Hero Audit JSON:** [`evidence/v64-sharp-4k-hero.json`](evidence/v64-sharp-4k-hero.json)
+- **`v6.4.0` Sharp-4K 10-Material Unseen 4K CC0 Holdout JSON:** [`evidence/benchmark-v64-unseen-10-4k.json`](evidence/benchmark-v64-unseen-10-4k.json)
 - **`v6.2.0` Controlled Before-vs-After Ablation JSON:** [`evidence/v62-ablation.json`](evidence/v62-ablation.json)
-- **`v6.2.0` Unseen 10-Material 4K CC0 Holdout JSON & Manifest:** [`evidence/benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json) · [`datasets/pbr-unseen-4k/manifest.json`](datasets/pbr-unseen-4k/manifest.json)
+- **`v6.2.0` Unseen 10-Material 1K/4K Holdout JSON & Manifest:** [`evidence/benchmark-v62-unseen-10.json`](evidence/benchmark-v62-unseen-10.json) · [`datasets/pbr-unseen-4k/manifest.json`](datasets/pbr-unseen-4k/manifest.json)
 - **Head-to-Head Codec Benchmark JSON (Lane A3):** [`evidence/benchmark-vs-codecs.json`](evidence/benchmark-vs-codecs.json)
 - **Multi-Resolution `1K/2K/4K` Verification JSON (Lane A2):** [`evidence/verification-v6.json`](evidence/verification-v6.json)
 - **True-4K RD Sweep & Dawn Verification JSON (Lane F2):** [`evidence/f2-4k-grid-sweep.json`](evidence/f2-4k-grid-sweep.json)
+- **Tier 1 Classic / Ultra / Torture Verification JSONs:** [`evidence/verification-classic.json`](evidence/verification-classic.json) · [`evidence/verification-ultra.json`](evidence/verification-ultra.json) · [`evidence/verification-v5-torture.json`](evidence/verification-v5-torture.json)
 - **Complete `"S6K2"` Binary Format Specification (Lane C2):** [`docs/FORMAT.md`](docs/FORMAT.md)
 - **Multi-Target Slang Compilation Manifest (`41` kernels × `4` targets):** [`build/shaders/compile-report.json`](build/shaders/compile-report.json)
 - **Dataset Provenance & Suitability Manifest (`41` materials / `125` files):** [`datasets/pbr-bench/manifest.json`](datasets/pbr-bench/manifest.json)

@@ -1,5 +1,5 @@
 {
-  "version": "6.3.0",
+  "version": "6.4.0",
   "tierOrder": [
     "ntc-4k",
     "ntc",
@@ -9,15 +9,15 @@
     "ultra"
   ],
   "totalPresets": 112,
-  "totalBytes": 30205448,
+  "totalBytes": 32637218,
   "tiers": {
     "ntc-4k": {
       "id": "ntc-4k",
-      "name": "Tier 3 — NTC-4K (True-4K 4096², 2.4–3.9 MiB)",
+      "name": "Tier 3 — NTC-4K (Sharp True-4K 4096², 3.6–4.3 MiB)",
       "shortName": "NTC-4K",
-      "defaultSize": 2048,
+      "defaultSize": 4096,
       "maxBakeSize": 4096,
-      "description": "4096²-supervised True-4K neural textures (G1=1024² Q4 / 1280² Q3)",
+      "description": "4096² Sharp-4K neural textures (G1=1536² Q2/Q3 + Pillar 2 Fine-NCA micro-detail)",
       "count": 4,
       "presets": [
         {
@@ -27,7 +27,7 @@
           "profile": "ntc-4k",
           "borderMode": "wrap",
           "path": "../presets/ntc-4k/ornate_mosaic.s6k",
-          "bytes": 2544616,
+          "bytes": 3802199,
           "sourceBytes": 24136790,
           "suitability": "unsuitable"
         },
@@ -38,7 +38,7 @@
           "profile": "ntc-4k",
           "borderMode": "clamp",
           "path": "../presets/ntc-4k/danger_sign.s6k",
-          "bytes": 3842446,
+          "bytes": 4465496,
           "sourceBytes": 65934315,
           "suitability": "unsuitable"
         },
@@ -49,7 +49,7 @@
           "profile": "ntc-4k",
           "borderMode": "wrap",
           "path": "../presets/ntc-4k/red_brick.s6k",
-          "bytes": 4071103,
+          "bytes": 4488009,
           "sourceBytes": 29094658,
           "suitability": "usable"
         },
@@ -60,7 +60,7 @@
           "profile": "ntc-4k",
           "borderMode": "wrap",
           "path": "../presets/ntc-4k/pebbles.s6k",
-          "bytes": 3834004,
+          "bytes": 3968235,
           "sourceBytes": 38392286,
           "suitability": "usable"
         }

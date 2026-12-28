@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Minimal zero-dependency static HTTP server for Synth-6K v6.3 Interactive WebGPU Material Studio
+// Minimal zero-dependency static HTTP server for Synth-6K v6.4 Interactive WebGPU Material Studio
 import http from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -116,6 +116,6 @@ if (isMain) {
   const PORT = Number(process.env.PORT || 5179);
   const server = createViewerServer({ rootDir: DEFAULT_ROOT });
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Synth-6K v6.3 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
+    console.log(`Synth-6K v6.4 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
   });
 }

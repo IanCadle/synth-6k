@@ -213,10 +213,14 @@ test('viewer/index.html: valid browser ESM imports, valid static asset refs, zer
   }
   assert.equal(js.includes('../datasets/'), false, 'viewer/index.html must not depend on ../datasets/ (excluded from GitHub Pages)');
 
-  // Verify v6.3 Studio features are wired in the browser script
-  for (const sym of ['decodeS6kAsync', 'optimiseMaterials', 'applySurfaceEdit', 'encodeAstc4x4Blocks', 'antiRepeat']) {
-    assert.ok(js.includes(sym), `viewer/index.html missing v6.3 feature wiring for ${sym}`);
+  // Verify v6.3 / v6.4 Studio features, 16x anisotropic sampling & True-4K defaults are wired
+  for (const sym of ['decodeS6kAsync', 'optimiseMaterials', 'applySurfaceEdit', 'encodeAstc4x4Blocks', 'antiRepeat', 'btnZoom4x', 'btnBake4kNow']) {
+    assert.ok(js.includes(sym), `viewer/index.html missing Studio feature wiring for ${sym}`);
   }
+  assert.match(js, /maxAnisotropy:\s*16/, 'viewer/index.html samplers must use maxAnisotropy: 16 for crisp grazing angles');
+  assert.match(js, /default4kSize\s*=\s*\(device\.limits\?\.maxTextureDimension2D\s*\?\?\s*4096\)\s*>=\s*4096\s*\?\s*4096\s*:\s*2048/, 'viewer/index.html must default ntc-4k to 4096 (with safe 2048 fallback on <4096 GPUs)');
+  assert.match(js, /tierSel\.value\s*=\s*presetsByTier\['ntc-4k'\]/, 'viewer/index.html must default initial preset tier to ntc-4k');
+  assert.match(js, /if\s*\(tier\s*===\s*'ntc-4k'\)\s*\{\s*sizeSel\.value\s*=\s*String\(default4kSize\);/, 'switching to ntc-4k must default Bake Size to 4096');
 
   // Syntax-check extracted ESM module via `node --check` on a temporary .mjs file
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-viewer-syntax-'));

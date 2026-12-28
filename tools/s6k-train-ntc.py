@@ -69,7 +69,7 @@ CH_ANISOTROPY = s6k_v5.CH_ANISOTROPY
 
 BLUEPRINT_CAP_BYTES = 163840     # 160 KiB
 NTC_CAP_BYTES = 1572864          # 1.5 MiB (1,536 KiB)
-NTC_4K_CAP_BYTES = 4194304       # 4.0 MiB (4,096 KiB; presets/ntc-4k G1=1024^2 Q4 envelope)
+NTC_4K_CAP_BYTES = 4718592       # 4.5 MiB (4,608 KiB; presets/ntc-4k v6.4 Sharp-4K G1=1536^2 Q2/Q3 + Fine-NCA envelope)
 MAX_CONTAINER_BYTES = 16777216   # 16.0 MiB (S6K_CODEC_LIMITS.MAX_FILE_BYTES)
 
 
@@ -345,6 +345,28 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         emi_1k_m = F.avg_pool2d(emi_raw.amax(dim=1, keepdim=True), 4)
         detail_gate_1k = torch.where(emi_1k_m <= 0.03, detail_gate_1k * 0.35, detail_gate_1k)
 
+    # True-4K micro-detail gate target (for v6.4 Sharp-4K Stage 2 g3.w):
+    # Measures genuine 4096^2 vs 2048^2 micro-residual with a 0.006 scanner noise-floor deadzone
+    # so smooth ceramic glaze / flat paint gets ~0.000 while fine plaster/stone/bark/gravel gets 0.25-1.00!
+    lp_4k = F.interpolate(F.avg_pool2d(full_4096[:, :7], 2), size=(4096, 4096), mode="bilinear", align_corners=False)
+    res_4k = (full_4096[:, :7] - lp_4k).abs()
+    e_px = (
+        0.45 * res_4k[:, 0:1]
+        + 0.10 * res_4k[:, 1:3].mean(dim=1, keepdim=True)
+        + 0.30 * res_4k[:, 4:6].mean(dim=1, keepdim=True)
+        + 0.15 * res_4k[:, 3:4]
+    )
+    e_1k = torch.sqrt(F.avg_pool2d(e_px * e_px, 4) + 1e-10)
+    e_smooth = F.avg_pool2d(F.pad(e_1k, (1, 1, 1, 1), mode="replicate"), 3, stride=1)
+    e_clean = (e_smooth - 0.006).clamp_min(0.0)
+    denom_4k = max(float(torch.quantile(e_clean.reshape(-1)[::4], 0.92).item()), 0.028)
+    detail_gate_4k_1k = (e_clean / denom_4k).clamp(0.0, 1.0)
+    if has_opa:
+        detail_gate_4k_1k = detail_gate_4k_1k * ((opa_1k_m > 0.85).float())
+    if has_emi:
+        detail_gate_4k_1k = torch.where(emi_1k_m <= 0.03, torch.zeros_like(detail_gate_4k_1k), detail_gate_4k_1k)
+    del lp_4k, res_4k, e_px
+
     meta_info = {
         "channelMask": mask,
         "slots": slots,
@@ -357,6 +379,7 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         "hasOpa": has_opa,
         "hasEmi": has_emi,
         "detailGate1024": detail_gate_1k,
+        "detailGate4k1024": detail_gate_4k_1k,
     }
     return full_4096.half(), full_2048.half(), full_1024, meta_info
 
@@ -373,7 +396,7 @@ class DifferentiableMedRateModel(nn.Module):
         self.log_b1_edge = nn.Parameter(torch.full((1, c1, 1, 1),  0.1, device=device))
 
     @staticmethod
-    def _grid_bits(u_grid: torch.Tensor, log_b_flat: torch.Tensor, log_b_edge: torch.Tensor) -> torch.Tensor:
+    def _grid_bits_chunk(u_grid: torch.Tensor, log_b_flat: torch.Tensor, log_b_edge: torch.Tensor) -> torch.Tensor:
         """
         Estimates 2-context (flat vs edge) JPEG-LS MED bit count on continuous/noisy symbol grid u in [0, Q_max].
         CRITICAL: Non-modular difference r = u - p_med so 0 and Q_max never wrap across opposite extremes!
@@ -406,6 +429,34 @@ class DifferentiableMedRateModel(nn.Module):
         p_e = _laplace_bin_prob(r, be)
         bits = -(1.0 - w_edge) * torch.log2(p_f) - w_edge * torch.log2(p_e)
         return bits.sum()
+
+    @classmethod
+    def _grid_bits(cls, u_grid: torch.Tensor, log_b_flat: torch.Tensor, log_b_edge: torch.Tensor) -> torch.Tensor:
+        # Chunk channels on large 1536^2..2048^2 grids to keep peak temp VRAM < 350 MiB!
+        C, H, W = u_grid.shape[1], u_grid.shape[2], u_grid.shape[3]
+        if H * W >= 1536 * 1536 and C > 2:
+            total = u_grid.new_zeros(())
+            for c0 in range(0, C, 2):
+                c1 = min(C, c0 + 2)
+                total = total + cls._grid_bits_chunk(u_grid[:, c0:c1], log_b_flat[:, c0:c1], log_b_edge[:, c0:c1])
+            return total
+        return cls._grid_bits_chunk(u_grid, log_b_flat, log_b_edge)
+
+    def crop_bpp(self, u0: torch.Tensor, u1: torch.Tensor, g1_boxes: list) -> torch.Tensor:
+        """
+        Evaluates MED bits ONLY on active G1 crop sub-windows (matching 4x512^2 contiguous 4K steps)
+        plus full G0 so Adam second-moment v_t stays uniform across active vs inactive G1 texels!
+        """
+        bits_1 = u1.new_zeros(())
+        syms_1 = 0
+        _, c1, h1, w1 = u1.shape
+        for (y0, y1, x0, x1) in g1_boxes:
+            if y1 > y0 and x1 > x0:
+                bits_1 = bits_1 + self._grid_bits_chunk(u1[:, :, y0:y1, x0:x1], self.log_b1_flat, self.log_b1_edge)
+                syms_1 += c1 * (y1 - y0) * (x1 - x0)
+        bits_0 = self._grid_bits_chunk(u0, self.log_b0_flat, self.log_b0_edge)
+        syms_0 = u0.numel()
+        return (bits_0 + bits_1) / float(max(syms_0 + syms_1, 1))
 
     def forward(self, u0: torch.Tensor, u1: torch.Tensor) -> torch.Tensor:
         return self._grid_bits(u0, self.log_b0_flat, self.log_b0_edge) + self._grid_bits(u1, self.log_b1_flat, self.log_b1_edge)
@@ -504,7 +555,27 @@ class NtcBlueprintModelV6(nn.Module):
         self.register_buffer("frozen_g0_sc",  torch.ones(self.C0,  dtype=torch.float32, device=device))
         self.register_buffer("frozen_g1_min", torch.zeros(self.C1, dtype=torch.float32, device=device))
         self.register_buffer("frozen_g1_sc",  torch.ones(self.C1,  dtype=torch.float32, device=device))
+        self.register_buffer("locked_z0_int", torch.zeros(self.C0, dtype=torch.float32, device=device))
+        self.register_buffer("locked_z1_int", torch.zeros(self.C1, dtype=torch.float32, device=device))
+        self.zero_points_locked = False
         self.grids_frozen = False
+
+    @torch.no_grad()
+    def lock_zero_points(self):
+        """Freezes per-channel integer zero-points once at t_ste so Q2/Q3 never oscillates across half-integers!"""
+        self.clamp_latent_params_()
+        for (neg_v, pos_v, q_max, buf) in (
+            (self.g0_neg, self.g0_pos, self.Q0_max, self.locked_z0_int),
+            (self.g1_neg, self.g1_pos, self.Q1_max, self.locked_z1_int),
+        ):
+            g_neg = neg_v.clamp(0.05, 4.0)
+            g_pos = pos_v.clamp(0.05, 4.0)
+            step = ((g_neg + g_pos) / float(q_max)).to(torch.float16).float().clamp_min(1e-5)
+            z_int = torch.round((g_neg / step).clamp(0.0, float(q_max)))
+            if q_max == 3:
+                z_int = z_int.clamp(1.0, 2.0)
+            buf.copy_(z_int)
+        self.zero_points_locked = True
 
     @torch.no_grad()
     def clamp_latent_params_(self):
@@ -515,22 +586,27 @@ class NtcBlueprintModelV6(nn.Module):
         self.g1_neg.data.clamp_(0.05, 4.0)
         self.g1_pos.data.clamp_(0.05, 4.0)
 
-    def quantize_grid(self, u_raw: torch.Tensor, neg_vec: torch.Tensor, pos_vec: torch.Tensor, q_max: int, q_mode: str):
+    def quantize_grid(self, u_raw: torch.Tensor, neg_vec: torch.Tensor, pos_vec: torch.Tensor, q_max: int, q_mode: str,
+                      locked_z: torch.Tensor = None):
         """
         Asymmetric zero-aligned bounded [0, 1] latent quantization (100% wire-compatible with S6K2 NTCB!):
         Each channel learns independent [-g_neg, +g_pos] bounds constrained so exact 0.0 always falls
         cleanly onto an integer quantization bin z_int in [0, q_max]: g_min = -z_int * step.
-        Returns (z_dequant, u_continuous_symbols, g_min_f16, step_f16).
+        Returns (z_dequant, u_symbols_for_rd, g_min_f16, step_f16).
         """
         c = u_raw.shape[1]
         g_neg = neg_vec.clamp(0.05, 4.0)
         g_pos = pos_vec.clamp(0.05, 4.0)
         step = fake_f16_ste((g_neg + g_pos) / float(q_max))
-        if q_mode == "cont":
+        if q_mode in ("cont", "noise"):
             g_min = fake_f16_ste(-g_neg)
+        elif locked_z is not None and self.zero_points_locked:
+            g_min = fake_f16_ste(-locked_z * step)
         else:
             z_cont = (g_neg / step.clamp_min(1e-5)).clamp(0.0, float(q_max))
             z_int = torch.round(z_cont)
+            if q_max == 3:
+                z_int = z_int.clamp(1.0, 2.0)
             z_eff = z_cont + (z_int - z_cont).detach()
             g_min = fake_f16_ste(-z_eff * step)
 
@@ -547,25 +623,30 @@ class NtcBlueprintModelV6(nn.Module):
         return z, u_eff, g_min.detach(), step.detach()
 
     @torch.no_grad()
-    def freeze_integer_grids(self):
+    def freeze_integer_grids(self, return_snap_stats: bool = False):
         self.clamp_latent_params_()
-        _, _, g0_min, g0_sc = self.quantize_grid(self.u0_raw, self.g0_neg, self.g0_pos, self.Q0_max, "ste")
-        _, _, g1_min, g1_sc = self.quantize_grid(self.u1_raw, self.g1_neg, self.g1_pos, self.Q1_max, "ste")
+        _, _, g0_min, g0_sc = self.quantize_grid(self.u0_raw, self.g0_neg, self.g0_pos, self.Q0_max, "ste", locked_z=self.locked_z0_int)
+        _, _, g1_min, g1_sc = self.quantize_grid(self.u1_raw, self.g1_neg, self.g1_pos, self.Q1_max, "ste", locked_z=self.locked_z1_int)
 
-        def _snap_flat_deadzone(u_raw: torch.Tensor, q_max: int, thresh: float = 0.63) -> torch.Tensor:
+        def _snap_flat_deadzone(u_raw: torch.Tensor, q_max: int, bits: int):
+            # Strictly < 0.50 and scaled proportionally to q_max so Q2/Q3 micro-contrast steps are NEVER erased!
+            thresh = min(0.42, 0.042 * float(q_max))
+            passes = 2 if bits <= 3 else 4
             u_c = (u_raw * float(q_max)).clamp(0.0, float(q_max))
-            q = torch.round(u_c)
-            for _ in range(4):
+            q_plain = torch.round(u_c)
+            q = q_plain.clone()
+            for _ in range(passes):
                 qp = F.pad(q, (1, 0, 1, 0), mode="replicate")
                 a = qp[:, :, 1:, :-1]
                 b = qp[:, :, :-1, 1:]
                 c = qp[:, :, :-1, :-1]
                 can_snap = (a == c) & (b == c) & ((u_c - c).abs() <= thresh)
                 q = torch.where(can_snap, c, q)
-            return q.to(torch.uint8)
+            changed_pct = float((q != q_plain).float().mean().item() * 100.0)
+            return q.to(torch.uint8), q_plain.to(torch.uint8), changed_pct
 
-        q0 = _snap_flat_deadzone(self.u0_raw, self.Q0_max, thresh=0.62)
-        q1 = _snap_flat_deadzone(self.u1_raw, self.Q1_max, thresh=0.63)
+        q0, q0_plain, chg0_pct = _snap_flat_deadzone(self.u0_raw, self.Q0_max, self.bits0)
+        q1, q1_plain, chg1_pct = _snap_flat_deadzone(self.u1_raw, self.Q1_max, self.bits1)
         self.frozen_g0_q.copy_(q0)
         self.frozen_g1_q.copy_(q1)
         self.frozen_g0_min.copy_(g0_min)
@@ -579,14 +660,21 @@ class NtcBlueprintModelV6(nn.Module):
         self.g0_pos.requires_grad_(False)
         self.g1_neg.requires_grad_(False)
         self.g1_pos.requires_grad_(False)
+        if return_snap_stats:
+            return {
+                "deadzoneSnapChangedG0Pct": round(chg0_pct, 3),
+                "deadzoneSnapChangedG1Pct": round(chg1_pct, 3),
+                "q0_plain": q0_plain,
+                "q1_plain": q1_plain,
+            }
 
     def get_active_grids(self, q_mode: str = "ste"):
         if self.grids_frozen:
             z0 = self.frozen_g0_min.view(1, self.C0, 1, 1) + self.frozen_g0_q.float() * self.frozen_g0_sc.view(1, self.C0, 1, 1)
             z1 = self.frozen_g1_min.view(1, self.C1, 1, 1) + self.frozen_g1_q.float() * self.frozen_g1_sc.view(1, self.C1, 1, 1)
             return z0, z1, None, None
-        z0, u0, _, _ = self.quantize_grid(self.u0_raw, self.g0_neg, self.g0_pos, self.Q0_max, q_mode)
-        z1, u1, _, _ = self.quantize_grid(self.u1_raw, self.g1_neg, self.g1_pos, self.Q1_max, q_mode)
+        z0, u0, _, _ = self.quantize_grid(self.u0_raw, self.g0_neg, self.g0_pos, self.Q0_max, q_mode, locked_z=self.locked_z0_int)
+        z1, u1, _, _ = self.quantize_grid(self.u1_raw, self.g1_neg, self.g1_pos, self.Q1_max, q_mode, locked_z=self.locked_z1_int)
         return z0, z1, u0, u1
 
     def precompute_coord_pack(self, u_hw: torch.Tensor, v_hw: torch.Tensor) -> dict:
@@ -813,7 +901,8 @@ def cross_blur_4tap(x: torch.Tensor, radius: int, border_clamp: bool) -> torch.T
 
 
 def fuse_ntc_fine_residual(state_nca: torch.Tensor, state_base: torch.Tensor, ntc_model: NtcBlueprintModelV6,
-                           radius: int, detail_strength: float = 1.0, output_residual_only: bool = False) -> torch.Tensor:
+                           radius: int, detail_strength: float = 1.0, output_residual_only: bool = False,
+                           force_replicate: bool = False) -> torch.Tensor:
     """
     Bit-exact twin of cs_ntc_fuse_residual in s6k_ntc_blueprint.slang:
     - High-pass orthogonal projection hp = delta - cross_blur_4tap(delta, radius) (exact 0.0 DC drift!)
@@ -821,7 +910,7 @@ def fuse_ntc_fine_residual(state_nca: torch.Tensor, state_base: torch.Tensor, nt
     - Hard zero-guards on opacitySlot (|sdf_base| > 0.35), emissive (<= 0.025 deadzone), and g3 (ch 12..15)!
     """
     delta = state_nca - state_base
-    hp = delta - cross_blur_4tap(delta, radius=radius, border_clamp=ntc_model.border_clamp)
+    hp = delta - cross_blur_4tap(delta, radius=radius, border_clamp=(ntc_model.border_clamp or force_replicate))
     max_r = float(ntc_model.max_residual)
     hp_c = hp.clamp(-max_r, max_r)
     gate_base = float(detail_strength) * torch.sigmoid(state_base[:, 15:16])
@@ -907,6 +996,304 @@ def run_tier2_blueprint_with_fine_nca(ntc_model: NtcBlueprintModelV6, fine_nca: 
     x1 = s6k_v5.nca_run_steps(x1, kp, w1_4d, w2_4d, e[1].to(dt), tb.to(dt), int(steps_pair[1])).float()
     final_state = fuse_ntc_fine_residual(x1, base_full, ntc_model, radius=2, detail_strength=detail_strength, output_residual_only=False)
     return final_state, base_full
+
+
+def nca_run_steps_pad(x: torch.Tensor, k_perc: torch.Tensor, w1_4d: torch.Tensor, w2_4d: torch.Tensor,
+                      e_lv: torch.Tensor, tb: torch.Tensor, steps: int, pad_mode: str = "replicate") -> torch.Tensor:
+    """Exact Mode-Q twin of cs_nca_step with replicate (clamp-to-edge) padding for zero crop-edge wrap artifacts."""
+    inv_d = 1.0 / float(max(steps, 1))
+    t_steps = torch.arange(steps, device=x.device, dtype=x.dtype).mul_(inv_d)
+    biases = e_lv.unsqueeze(0) + t_steps.unsqueeze(1) * tb.unsqueeze(0)
+    for s in range(steps):
+        xp = F.pad(x, (1, 1, 1, 1), mode=pad_mode)
+        perc = F.conv2d(xp, k_perc, groups=16)
+        hid = F.relu(F.conv2d(perc, w1_4d, bias=biases[s]))
+        dx = F.conv2d(hid, w2_4d).clamp(-1.25, 1.25)
+        x = (x + dx).clamp(-4.0, 4.0)
+    return x
+
+
+def run_fine_nca_4k_crop(ntc_model: NtcBlueprintModelV6, fine_nca: s6k_v5.MultiScalePbrNcaV5,
+                         z0: torch.Tensor, z1: torch.Tensor,
+                         core_sz: int, full_sz: int, ox, oy, halo: int = 12,
+                         qat_nca: bool = False, detail_strength: float = 1.0,
+                         steps_pair: tuple = (2, 2), use_bf16: bool = True) -> tuple:
+    """
+    Bit-exact Mode-Q halo twin of src/s6k-baker.js _encodeNtcTileState (zero crop-border wrap cliffs!):
+    - Octave 0 (W/2): span0 = core_sz//2 + 2*halo0, ox0 = ox//2 - halo0, replicate pad, r=1 fuse
+    - Octave 1 (W):   span1 = core_sz + 2*halo, ox1 = ox - halo, exact sub-pixel res_up[halo:-halo], replicate pad, r=2 fuse
+    - Trims outer `halo` px on all 4 sides -> returns clean (final_core, base_core) of [B, 16, core_sz, core_sz]!
+    """
+    device = z0.device
+    steps0, steps1 = int(steps_pair[0]), int(steps_pair[1])
+    halo1 = int(halo)
+    halo0 = int(math.ceil((math.ceil(halo1 / 2.0) + steps0 + 4) / 2.0) * 2)
+    span1 = core_sz + 2 * halo1
+    span0 = (core_sz // 2) + 2 * halo0
+    half_full = full_sz // 2
+
+    if isinstance(ox, (list, tuple)):
+        ox1 = [int(o) - halo1 for o in ox]
+        oy1 = [int(o) - halo1 for o in oy]
+        ox0 = [int(o) // 2 - halo0 for o in ox]
+        oy0 = [int(o) // 2 - halo0 for o in oy]
+        src_off_x = ox1[0] - 2 * ox0[0]
+        src_off_y = oy1[0] - 2 * oy0[0]
+    else:
+        ox1 = int(ox) - halo1
+        oy1 = int(oy) - halo1
+        ox0 = int(ox) // 2 - halo0
+        oy0 = int(oy) // 2 - halo0
+        src_off_x = ox1 - 2 * ox0
+        src_off_y = oy1 - 2 * oy0
+
+    u_h, v_h = ntc_model.make_uv_crop(span0, span0, half_full, half_full, ox0, oy0, device=device)
+    u_f, v_f = ntc_model.make_uv_crop(span1, span1, full_sz, full_sz, ox1, oy1, device=device)
+
+    with torch.no_grad():
+        base_half = ntc_model.eval_ntc_coords(z0, z1, u_h, v_h, qat_mlp=True, use_bf16=use_bf16)
+        base_full = ntc_model.eval_ntc_coords(z0, z1, u_f, v_f, qat_mlp=True, use_bf16=use_bf16)
+
+    w1, w2, e, tb, ns, _ = fine_nca.get_weights(qat=qat_nca)
+    dt = torch.bfloat16 if (device == "cuda" and use_bf16) else torch.float32
+    kp = fine_nca.k_perc_bf16 if dt == torch.bfloat16 else fine_nca.k_perc
+    w1_4d = w1.view(fine_nca.H, 64, 1, 1).to(dt)
+    w2_4d = w2.view(16, fine_nca.H, 1, 1).to(dt)
+
+    # Octave 0 (W/2, steps0, replicate local pad matching baker smpLocal)
+    ns0 = ns[0].view(1, 16, 1, 1)
+    x0 = (base_half + (torch.rand_like(base_half) * 2.0 - 1.0) * ns0).clamp(-4.0, 4.0).to(dt)
+    x0 = nca_run_steps_pad(x0, kp, w1_4d, w2_4d, e[0].to(dt), tb.to(dt), steps0, pad_mode="replicate").float()
+    res_half = fuse_ntc_fine_residual(
+        x0, base_half, ntc_model, radius=1, detail_strength=detail_strength,
+        output_residual_only=True, force_replicate=True,
+    )
+
+    # Sub-pixel-exact bilinear upsample slice matching cs_ntc_init_fine (srcOffX = ox1 - 2*ox0)
+    res_up_full = F.interpolate(res_half, scale_factor=2.0, mode="bilinear", align_corners=False)
+    res_up = res_up_full[:, :, src_off_y:src_off_y + span1, src_off_x:src_off_x + span1]
+
+    # Octave 1 (W, steps1, replicate local pad)
+    ns1 = ns[1].view(1, 16, 1, 1)
+    x1 = (base_full + res_up + (torch.rand_like(base_full) * 2.0 - 1.0) * ns1).clamp(-4.0, 4.0).to(dt)
+    x1 = nca_run_steps_pad(x1, kp, w1_4d, w2_4d, e[1].to(dt), tb.to(dt), steps1, pad_mode="replicate").float()
+    final_pad = fuse_ntc_fine_residual(
+        x1, base_full, ntc_model, radius=2, detail_strength=detail_strength,
+        output_residual_only=False, force_replicate=True,
+    )
+    final_core = final_pad[:, :, halo1:halo1 + core_sz, halo1:halo1 + core_sz]
+    base_core = base_full[:, :, halo1:halo1 + core_sz, halo1:halo1 + core_sz]
+    return final_core, base_core
+
+
+_STAGE2_PSD_CACHE = {}
+
+
+def _get_stage2_psd_masks(N: int, device):
+    ckey = (device, N)
+    entry = _STAGE2_PSD_CACHE.get(ckey)
+    if entry is not None:
+        return entry
+    w1 = torch.hann_window(N, periodic=True, device=device, dtype=torch.float32)
+    win = torch.outer(w1, w1).view(1, 1, N, N)
+    ky = torch.fft.fftfreq(N, device=device) * float(N)
+    kx = torch.arange(N // 2 + 1, device=device, dtype=torch.float32)
+    dy, dx = torch.meshgrid(ky, kx, indexing="ij")
+    rad = torch.sqrt(dx * dx + dy * dy)
+    # Match high frequencies above G1 cutoff (r >= 0.18 * N) with smooth ramp into Nyquist!
+    hf_mask = ((rad - 0.14 * float(N)) / (0.06 * float(N))).clamp(0.0, 1.0).view(1, 1, N, N // 2 + 1)
+    entry = (win, hf_mask)
+    _STAGE2_PSD_CACHE[ckey] = entry
+    return entry
+
+
+def _patch_swd_7ch(z_syn: torch.Tensor, z_ref: torch.Tensor, n_proj: int = 48, max_patches: int = 2048) -> torch.Tensor:
+    """Fast coupled 5x5x7 spatial-channel patch SWD at stride=1 and stride=2 (< 1.5 ms on CUDA!)."""
+    loss = z_syn.new_zeros(())
+    for si, (zs, zr) in enumerate(((z_syn, z_ref), (F.avg_pool2d(z_syn, 2), F.avg_pool2d(z_ref, 2)))):
+        B, C, H, W = zs.shape
+        # Extract 5x5 patches with stride 2 (on full-res) or 1 (on half-res) -> [B, C*25, L]
+        st = 2 if si == 0 else 1
+        ps = F.unfold(zs, kernel_size=5, stride=st).transpose(1, 2).reshape(-1, C * 25)
+        pr = F.unfold(zr, kernel_size=5, stride=st).transpose(1, 2).reshape(-1, C * 25)
+        L = ps.shape[0]
+        if L > max_patches:
+            idx = torch.randint(0, L, (max_patches,), device=zs.device)
+            ps = ps[idx]
+            pr = pr[idx]
+        # Zero-mean each 5x5 patch per channel so SWD focuses purely on coupled micro-structure!
+        ps_v = ps.view(-1, C, 25)
+        pr_v = pr.view(-1, C, 25)
+        ps = (ps_v - ps_v.mean(dim=2, keepdim=True)).reshape(-1, C * 25)
+        pr = (pr_v - pr_v.mean(dim=2, keepdim=True)).reshape(-1, C * 25)
+        dirs = torch.randn(C * 25, n_proj, device=zs.device, dtype=torch.float32)
+        dirs = dirs / dirs.norm(dim=0, keepdim=True).clamp_min(1e-6)
+        proj_s = torch.matmul(ps.float(), dirs).sort(dim=0).values
+        proj_r = torch.matmul(pr.float(), dirs).sort(dim=0).values
+        loss = loss + (1.0 if si == 0 else 0.6) * F.l1_loss(proj_s, proj_r)
+    return loss
+
+
+def _bc7_block_rank1_orth_energy(alb_srgb: torch.Tensor) -> torch.Tensor:
+    """
+    Measures per-4x4-block non-collinear RGB residual energy (what single-subset BC7 Mode 6 projects to zero!).
+    Uses 2-step power iteration on [N_blk, 3, 16] centered blocks -> differentiably discourages uncompressible chroma speckle!
+    """
+    B, C, H, W = alb_srgb.shape
+    H4 = (H // 4) * 4
+    W4 = (W // 4) * 4
+    x = alb_srgb[:, :, :H4, :W4].float()
+    # [B, 3, H4//4, 4, W4//4, 4] -> [N_blk, 3, 16]
+    blk = x.unfold(2, 4, 4).unfold(3, 4, 4).permute(0, 2, 3, 1, 4, 5).reshape(-1, 3, 16)
+    xc = blk - blk.mean(dim=2, keepdim=True)
+    # Covariance M = Xc @ Xc^T [N_blk, 3, 3]
+    cov = torch.bmm(xc, xc.transpose(1, 2))
+    v = torch.tensor([0.57735, 0.57735, 0.57735], device=x.device, dtype=torch.float32).view(1, 3, 1).expand(xc.shape[0], 3, 1)
+    for _ in range(3):
+        v = torch.bmm(cov, v)
+        v = v / v.norm(dim=1, keepdim=True).clamp_min(1e-6)
+    v = v.detach()
+    proj = torch.bmm(v.transpose(1, 2), xc)  # [N_blk, 1, 16]
+    resid = xc - torch.bmm(v, proj)
+    return (resid * resid).sum(dim=(1, 2)) / 48.0
+
+
+def compute_stage2_rdp_4k_loss(final_st: torch.Tensor, base_st: torch.Tensor, r_raw: torch.Tensor,
+                               ntc_model: NtcBlueprintModelV6, meta_info: dict, vgg_loss: s6k_v5.VggSwdLossV5,
+                               light_grazing: tuple, run_vgg: bool = True) -> torch.Tensor:
+    """
+    Stage 2 Rate-Distortion-Perception (RDP) 4K Micro-Detail Synthesis Loss (Zero 1-px MSE collapse!):
+    Combines:
+      1. L_anchor_lp  (0.50): 2x2-pooled Albedo + NormalXY anchor (preserves PSNR without killing 4K Haar detail!)
+      2. L_lap_energy (1.60): 16x16 localized patch Laplacian RMS matching at 1-px & 2-px on Z_7
+      3. L_psd_2d     (0.55): 2D Hann-windowed high-freq Log-PSD matching (r >= 0.18*N) on [Y, Nx, Ny, Rgh]
+      4. L_coupled_swd(0.65): 5x5x7 coupled spatial-channel patch SWD at stride 1 & 2
+      5. L_xcorr      (0.80): 16x16 local physical cross-channel covariance (dY-dAO, dY-dRgh, dxY-dNx, dyY-dNy)
+      6. L_curl       (0.25): Normal residual curl-free integrability (grad x dN ~ 0)
+      7. L_vgg_gram   (0.20): VGG-19 early layers L1 + normalized Gram matrix on 256^2 1:1 4K [alb, lit_grazing]
+      8. L_bc7_rank1  (1.20): 4x4 block rank-1 collinearity guard for hardware BC7 Mode 6 survival
+    """
+    syn_dec = ntc_model.decode_pbr_v6(final_st)
+    base_dec = ntc_model.decode_pbr_v6(base_st.detach())
+    ref_dec = s6k_v5.decode_ref_dict(r_raw, meta_info, ntc_model.emissive_ramp_t)
+
+    # 1. Orthogonal 2x2-pooled Low-Pass Anchor
+    l_anchor_lp = (
+        l2_charbonnier_loss(F.avg_pool2d(syn_dec["alb"], 2), F.avg_pool2d(ref_dec["alb"], 2), eps=5e-4)
+        + l2_charbonnier_loss(F.avg_pool2d(syn_dec["nxy"], 2), F.avg_pool2d(ref_dec["nxy"], 2), eps=8e-4)
+    )
+
+    # 7-channel physical stack Z_7 = [Y, Co, Cg, Nx, Ny, Rgh, AO]
+    syn_yc = s6k_v5.srgb_to_ycocg(syn_dec["alb"])
+    ref_yc = s6k_v5.srgb_to_ycocg(ref_dec["alb"])
+    z7_s = torch.cat([syn_yc, syn_dec["nxy"], syn_dec["rgh"], syn_dec["ao"]], dim=1)
+    z7_r = torch.cat([ref_yc, ref_dec["nxy"], ref_dec["rgh"], ref_dec["ao"]], dim=1)
+
+    # 2. Spatially Localized 16x16 Patch Laplacian RMS Matching (drives fineContrastRatio4k -> ~0.95x!)
+    def _lap_rms_16(x):
+        dl = laplacian_4tap(x)
+        return torch.sqrt(F.avg_pool2d(dl * dl, kernel_size=16, stride=8) + 1e-8)
+
+    l_lap_energy = (
+        F.l1_loss(_lap_rms_16(z7_s), _lap_rms_16(z7_r))
+        + 0.60 * F.l1_loss(_lap_rms_16(F.avg_pool2d(z7_s, 2)), _lap_rms_16(F.avg_pool2d(z7_r, 2)))
+    )
+
+    # 3. 2D Hann-Windowed High-Frequency Log-PSD Matching on [Y, Nx, Ny, Rgh]
+    N = z7_s.shape[2]
+    win, hf_mask = _get_stage2_psd_masks(N, z7_s.device)
+    p4_s = z7_s[:, [0, 3, 4, 5]].float()
+    p4_r = z7_r[:, [0, 3, 4, 5]].float()
+    sw = (p4_s - p4_s.mean(dim=(2, 3), keepdim=True)) * win
+    rw = (p4_r - p4_r.mean(dim=(2, 3), keepdim=True)) * win
+    fs = torch.fft.rfft2(sw, norm="ortho")
+    fr = torch.fft.rfft2(rw, norm="ortho")
+    ps2d = F.avg_pool2d(fs.real * fs.real + fs.imag * fs.imag, kernel_size=3, stride=1, padding=1)
+    pr2d = F.avg_pool2d(fr.real * fr.real + fr.imag * fr.imag, kernel_size=3, stride=1, padding=1)
+    l_psd_2d = F.l1_loss(torch.log1p(ps2d * 24.0 * hf_mask), torch.log1p(pr2d * 24.0 * hf_mask))
+
+    # 4. Coupled 7-Ch Patch SWD
+    l_coupled_swd = _patch_swd_7ch(z7_s, z7_r, n_proj=48, max_patches=2048)
+
+    # 5. Physical Micro-Pore 16x16 Local Cross-Channel Covariance Matching + Curl-Free Normal Integrability
+    def _cov16(a, b):
+        return F.avg_pool2d(a * b, 16, stride=8) - F.avg_pool2d(a, 16, stride=8) * F.avg_pool2d(b, 16, stride=8)
+
+    dy_s = laplacian_4tap(z7_s[:, 0:1])
+    dy_r = laplacian_4tap(z7_r[:, 0:1])
+    dao_s = laplacian_4tap(z7_s[:, 6:7])
+    dao_r = laplacian_4tap(z7_r[:, 6:7])
+    drgh_s = laplacian_4tap(z7_s[:, 5:6])
+    drgh_r = laplacian_4tap(z7_r[:, 5:6])
+    dnx_s = laplacian_4tap(z7_s[:, 3:4])
+    dnx_r = laplacian_4tap(z7_r[:, 3:4])
+    dny_s = laplacian_4tap(z7_s[:, 4:5])
+    dny_r = laplacian_4tap(z7_r[:, 4:5])
+    gx_y_s = z7_s[:, 0:1, 1:-1, 2:] - z7_s[:, 0:1, 1:-1, :-2]
+    gx_y_r = z7_r[:, 0:1, 1:-1, 2:] - z7_r[:, 0:1, 1:-1, :-2]
+    gy_y_s = z7_s[:, 0:1, 2:, 1:-1] - z7_s[:, 0:1, :-2, 1:-1]
+    gy_y_r = z7_r[:, 0:1, 2:, 1:-1] - z7_r[:, 0:1, :-2, 1:-1]
+
+    l_xcorr = (
+        F.l1_loss(_cov16(dy_s, dao_s), _cov16(dy_r, dao_r))
+        + F.l1_loss(_cov16(dy_s, drgh_s), _cov16(dy_r, drgh_r))
+        + F.l1_loss(_cov16(gx_y_s, dnx_s), _cov16(gx_y_r, dnx_r))
+        + F.l1_loss(_cov16(gy_y_s, dny_s), _cov16(gy_y_r, dny_r))
+    )
+
+    dnxy_res = syn_dec["nxy"] - base_dec["nxy"]
+    curl = (dnxy_res[:, 0:1, 1:, :-1] - dnxy_res[:, 0:1, :-1, :-1]) - (dnxy_res[:, 1:2, :-1, 1:] - dnxy_res[:, 1:2, :-1, :-1])
+    l_curl = (curl * curl).mean()
+
+    # 6. Multi-Scale VGG-19 Feature L1 + Gram Texture Loss on 256^2 1:1 4K [alb, lit_grazing]
+    l_vgg_gram = z7_s.new_zeros(())
+    if run_vgg:
+        off = (N - 256) // 2 if N > 256 else 0
+        s_alb_v = syn_dec["alb"][:, :, off:off + 256, off:off + 256]
+        r_alb_v = ref_dec["alb"][:, :, off:off + 256, off:off + 256]
+        lit_s = s6k_v5.render_diff_pbr_v5(
+            s_alb_v,
+            syn_dec["nxy"][:, :, off:off + 256, off:off + 256],
+            syn_dec["rgh"][:, :, off:off + 256, off:off + 256],
+            syn_dec["ao"][:, :, off:off + 256, off:off + 256],
+            light_grazing,
+            metallic=syn_dec["metallic"][:, :, off:off + 256, off:off + 256] if syn_dec["metallic"] is not None else None,
+        )
+        with torch.no_grad():
+            lit_r = s6k_v5.render_diff_pbr_v5(
+                r_alb_v,
+                ref_dec["nxy"][:, :, off:off + 256, off:off + 256],
+                ref_dec["rgh"][:, :, off:off + 256, off:off + 256],
+                ref_dec["ao"][:, :, off:off + 256, off:off + 256],
+                light_grazing,
+                metallic=ref_dec["metallic"][:, :, off:off + 256, off:off + 256] if ref_dec["metallic"] is not None else None,
+            )
+            fr_v = vgg_loss.extract(torch.cat([r_alb_v, lit_r], dim=0), max_layer=12)
+        fs_v = vgg_loss.extract(torch.cat([s_alb_v, lit_s], dim=0), max_layer=12)
+        for fa, fb in zip(fs_v, fr_v):
+            fa32, fb32 = fa.float(), fb.float()
+            Bf, Cf, Hf, Wf = fa32.shape
+            ga = torch.bmm(fa32.view(Bf, Cf, -1), fa32.view(Bf, Cf, -1).transpose(1, 2)) / float(Cf * Hf * Wf)
+            gb = torch.bmm(fb32.view(Bf, Cf, -1), fb32.view(Bf, Cf, -1).transpose(1, 2)) / float(Cf * Hf * Wf)
+            l_vgg_gram = l_vgg_gram + 0.35 * F.l1_loss(fa32, fb32) + 8.0 * F.l1_loss(ga, gb)
+        l_vgg_gram = l_vgg_gram / max(len(fs_v), 1)
+
+    # 7. Hardware BC7 4x4 Block Rank-1 Collinearity Guard
+    e_orth_s = _bc7_block_rank1_orth_energy(syn_dec["alb"])
+    with torch.no_grad():
+        e_orth_r = _bc7_block_rank1_orth_energy(ref_dec["alb"])
+    l_bc7_rank1 = F.relu(e_orth_s - 1.05 * e_orth_r - 1e-5).mean()
+
+    return (
+        1.60 * l_lap_energy
+        + 0.55 * l_psd_2d
+        + 0.65 * l_coupled_swd
+        + 0.80 * l_xcorr
+        + 0.25 * l_curl
+        + 0.20 * l_vgg_gram
+        + 0.50 * l_anchor_lp
+        + 1.20 * l_bc7_rank1
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -1243,7 +1630,9 @@ def save_s6kraw_v6(exp: dict, raw_path: str):
 
 
 def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: dict, base_dir: str,
-                                    meta_info: dict, device: str = "cuda") -> dict:
+                                    meta_info: dict, device: str = "cuda",
+                                    fine_nca: s6k_v5.MultiScalePbrNcaV5 = None,
+                                    fine_steps_pair: tuple = (2, 2)) -> dict:
     """
     Exact 4096^2, 2048^2 & 1024^2 pre-BC7 RGBA8 audit matching tools/verify-s6k-worker.py handle_audit_v6_multires
     line-for-line (including PIL LANCZOS ground truth, PIL BILINEAR & BICUBIC 1K->4K baselines, and 512^2 centre fine contrast).
@@ -1293,8 +1682,14 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
         for qy in range(4):
             for qx in range(4):
                 ox, oy = qx * 1024, qy * 1024
-                u_q, v_q = ntc_model.make_uv_crop(1024, 1024, 4096, 4096, ox, oy, device=device)
-                st_q = ntc_model.eval_ntc_coords(z0_f, z1_f, u_q, v_q, qat_mlp=True, use_bf16=False)
+                if fine_nca is not None:
+                    st_q, _ = run_fine_nca_4k_crop(
+                        ntc_model, fine_nca, z0_f, z1_f, 1024, 4096, ox, oy, halo=12,
+                        qat_nca=True, detail_strength=1.0, steps_pair=fine_steps_pair, use_bf16=False,
+                    )
+                else:
+                    u_q, v_q = ntc_model.make_uv_crop(1024, 1024, 4096, 4096, ox, oy, device=device)
+                    st_q = ntc_model.eval_ntc_coords(z0_f, z1_f, u_q, v_q, qat_mlp=True, use_bf16=False)
                 dec_q = ntc_model.decode_pbr_v6(st_q)
                 alb_q = (dec_q["alb"][0].permute(1, 2, 0).clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy()
                 nxy_q = ((dec_q["nxy"][0].permute(1, 2, 0) * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy()
@@ -1304,8 +1699,14 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
                 rgh_4k_u8[oy:oy + 1024, ox:ox + 1024] = rgh_q
 
         # Also evaluate 1024^2 native output
-        u_1k, v_1k = ntc_model.make_uv_crop(1024, 1024, 1024, 1024, 0, 0, device=device)
-        st_1k = ntc_model.eval_ntc_coords(z0_f, z1_f, u_1k, v_1k, qat_mlp=True, use_bf16=False)
+        if fine_nca is not None:
+            st_1k, _ = run_tier2_blueprint_with_fine_nca(
+                ntc_model, fine_nca, z0_f, z1_f, 1024, 1024, 0, 0,
+                qat_nca=True, detail_strength=1.0, steps_pair=fine_steps_pair,
+            )
+        else:
+            u_1k, v_1k = ntc_model.make_uv_crop(1024, 1024, 1024, 1024, 0, 0, device=device)
+            st_1k = ntc_model.eval_ntc_coords(z0_f, z1_f, u_1k, v_1k, qat_mlp=True, use_bf16=False)
         dec_1k = ntc_model.decode_pbr_v6(st_1k)
         alb_1k_u8 = (dec_1k["alb"][0].permute(1, 2, 0).clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy()
 
@@ -1420,13 +1821,12 @@ def select_adaptive_grid(is_blueprint: bool, train_4k: bool, hero_4k: bool, bord
             return (64, 5, 184, 4, 124_000.0)
         return (64, 5, 192, 4, 122_000.0)
     if train_4k:
-        # True-4K <= 4.0 MiB budget: smooth scans use 896^2 Q4 (~2.0-2.6 MiB) saving >1 MiB;
-        # medium/high-frequency scans use 1024^2 Q4 (<= 4.0 MiB) for full 4K micro-contrast.
+        # True-4K v6.4 Sharp-4K <= 4.5 MiB budget:
+        #   - low-entropy smooth/structured (tiles, ceramic, metal): 1536^2 Q3 (~3.2-3.9 MiB)
+        #   - medium/high-entropy (brick, pebbles, bark, gravel, stucco, wood, signage): 1536^2 Q2 (~4.0-4.4 MiB, zero RD over-smoothing!)
         if bucket == "low":
-            return (112, 6, 896, 4, 2_400_000.0)
-        if bucket == "high":
-            return (128, 6, 1024, 4, 3_400_000.0)
-        return (128, 6, 1024, 4, 3_200_000.0)
+            return (128, 6, 1536, 3, 3_850_000.0)
+        return (128, 6, 1536, 2, 4_000_000.0)
     if hero_4k or border_clamp:
         return (128, 6, 672, 4, 1_260_000.0)
     if bucket == "low":
@@ -1443,20 +1843,30 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                       profile: str = "blueprint", hero_4k: bool = False,
                       train_4k: bool = False, eval_4k: bool = False,
                       adaptive_grid: bool = False,
+                      sharp_4k: bool = None,
                       max_kb: float = None,
                       stage1_steps: int = None, stage2_steps: int = None,
                       enable_fine_nca: bool = None, target_kb: float = None,
+                      fine_h: int = None, fine_steps_pair: tuple = None,
+                      max_residual: float = None,
                       g0_size: int = None, g1_size: int = None,
                       g0_bits: int = None, g1_bits: int = None,
                       out_dir: str = None, pack_out_dir: str = None,
                       packer_script: str = None, de_vignette: bool = None,
                       seed: int = None,
+                      duty_cycle: float = 1.0, step_sleep_ms: float = 0.0,
                       device: str = "cuda") -> dict:
     t0 = time.perf_counter()
     if profile == "ntc-4k":
         profile = "ntc"
         train_4k = True
     is_blueprint = (profile == "blueprint")
+    if sharp_4k is None:
+        sharp_4k = bool(train_4k and not is_blueprint)
+    else:
+        sharp_4k = bool(sharp_4k)
+    if sharp_4k and not is_blueprint:
+        train_4k = True
     profile_id = PROFILE_BLUEPRINT if is_blueprint else PROFILE_NTC
 
     # Deterministic per-material RNG seeding across Python, NumPy, and PyTorch (CPU + CUDA)
@@ -1501,14 +1911,9 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         if stage2_steps is None:
             stage2_steps = 55 if enable_fine_nca else 0
     else:
-        if adaptive_grid:
+        if adaptive_grid or sharp_4k or train_4k:
             w0_d, b0_bits, w1_d, b1_bits, default_target_bytes = select_adaptive_grid(False, train_4k, hero_4k, border_clamp, complexity_info)
             h0_d, h1_d = w0_d, w1_d
-        elif train_4k:
-            # True-4K (4096^2) NTC grid (presets/ntc-4k: G0=128^2 Q6 + G1=1024^2 Q4, 2.26-3.75 MiB <= 4 MiB cap)
-            w0_d, h0_d, b0_bits = 128, 128, 6
-            w1_d, h1_d, b1_bits = 1024, 1024, 4
-            default_target_bytes = 3_400_000.0
         elif hero_4k or border_clamp:
             # Hero-4K Signage grid: 672^2 x 8 @ Q4 + 128^2 x 16 @ Q6 (<= 1.5 MiB, >= 34.2 dB post-BC7 typography!)
             w0_d, h0_d, b0_bits = 128, 128, 6
@@ -1519,9 +1924,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             w1_d, h1_d, b1_bits = 320, 320, 6
             default_target_bytes = 350_000.0
         if stage1_steps is None:
-            stage1_steps = 580
-        enable_fine_nca = False
-        stage2_steps = 0
+            stage1_steps = 850 if sharp_4k else 580
+        if enable_fine_nca is None:
+            enable_fine_nca = bool(sharp_4k)
+        if stage2_steps is None:
+            stage2_steps = (160 if sharp_4k else 55) if enable_fine_nca else 0
 
     if g0_size is not None:
         w0_d = h0_d = int(g0_size)
@@ -1533,11 +1940,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         b1_bits = int(g1_bits)
 
     tgt_bytes = (float(target_kb) * 1024.0) if target_kb is not None else default_target_bytes
-    tgt_bytes = min(tgt_bytes, hard_cap_bytes * 0.90)
+    tgt_bytes = min(tgt_bytes, hard_cap_bytes * (0.94 if sharp_4k else 0.90))
 
     # CRITICAL: Guarantee 100% of every channel across 4096^2..1024^2 fits strictly inside [-3.45, +3.45]
     # so cs_ntc_decode's [-4.0, +4.0] output clamp NEVER clips rare bright red paint, metallic scratches, marble veins, or lava cracks!
-    use_4k_supervision = bool(train_4k or (not is_blueprint and hero_4k))
+    use_4k_supervision = bool(train_4k or sharp_4k or (not is_blueprint and hero_4k))
     out_mean = full_1024[:, :8].mean(dim=(0, 2, 3)).to(torch.float16).float()
     std_8 = full_1024[:, :8].std(dim=(0, 2, 3)).clamp_min(0.02)
     src_for_dev = full_4096[:, :, ::2, ::2].float() if use_4k_supervision else full_1024
@@ -1560,8 +1967,9 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     ref_pyr = {4096: full_4096, 2048: full_2048, 1024: full_1024, 512: full_512}
     ref_norm_1024 = (full_1024 - full_mean.view(1, phys_ch, 1, 1)) / full_std.view(1, phys_ch, 1, 1)
     ref_norm_512  = (full_512  - full_mean.view(1, phys_ch, 1, 1)) / full_std.view(1, phys_ch, 1, 1)
-    gate_1024 = meta_info["detailGate1024"]
+    gate_1024 = meta_info["detailGate4k1024"] if (sharp_4k or (not is_blueprint and enable_fine_nca)) else meta_info["detailGate1024"]
     gate_512  = F.avg_pool2d(gate_1024, 2)
+    resolved_max_res = float(max_residual) if max_residual is not None else (0.65 if (sharp_4k and enable_fine_nca) else 0.42)
 
     ntc_model = NtcBlueprintModelV6(
         w0_dim=w0_d, h0_dim=h0_d, bits0=b0_bits,
@@ -1575,7 +1983,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         alpha_cov0=meta_info["alphaCoverage0"],
         emissive_intensity=meta_info["emissiveIntensity"],
         emissive_ramp=meta_info["emissiveRamp"],
-        max_residual=0.42,
+        max_residual=resolved_max_res,
         device=device,
     )
     rd_model = DifferentiableMedRateModel(c0=16, c1=8, device=device)
@@ -1593,7 +2001,9 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             ar_x4 = ((torch.arange(4096, device=device, dtype=torch.float32) + 0.5) / 4096.0).view(1, 1, 1, 4096)
             wu_4 = ar_x4 * float(w1_d)
             pe_x1 = tri_wave_exact(wu_4 + 0.25)
-            pe_x2 = tri_wave_exact(wu_4 * 2.0)
+            # Quarter-cycle shifted 2nd octave prevents exact-zero cancellation at W1=1024;
+            # at W1=2048 (Nyquist), 2*wu aliases to DC so use 2D checkerboard product pe_x1 * pe_y1!
+            pe_x2 = tri_wave_exact(wu_4 * 2.0 + 0.25)
             # Process 4 horizontal strips of 1024x4096 (< 120 MiB temp VRAM, < 10 ms!)
             strip_h1 = max(1, h1_d // 4)
             for si in range(4):
@@ -1607,9 +2017,14 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 y_hi = s_nrm[:, 0:1] - y_lo
                 ar_y4 = ((torch.arange(y0_s, y1_s, device=device, dtype=torch.float32) + 0.5) / 4096.0).view(1, 1, 1024, 1)
                 hv_4 = ar_y4 * float(h1_d)
+                pe_y1 = tri_wave_exact(hv_4 + 0.25)
                 chx_acc.append(F.interpolate(y_hi * pe_x1, size=(h1_s, w1_d), mode="area"))
-                chy_acc.append(F.interpolate(y_hi * tri_wave_exact(hv_4 + 0.25), size=(h1_s, w1_d), mode="area"))
-                ch2_acc.append(F.interpolate(y_hi * 0.5 * (pe_x2 + tri_wave_exact(hv_4 * 2.0)), size=(h1_s, w1_d), mode="area"))
+                chy_acc.append(F.interpolate(y_hi * pe_y1, size=(h1_s, w1_d), mode="area"))
+                if w1_d >= 2048:
+                    basis_ch7 = pe_x1 * pe_y1
+                else:
+                    basis_ch7 = 0.5 * (pe_x2 + tri_wave_exact(hv_4 * 2.0 + 0.25))
+                ch2_acc.append(F.interpolate(y_hi * basis_ch7, size=(h1_s, w1_d), mode="area"))
             ntc_model.u1_raw.data[:, 0:3].copy_((0.5 + 0.24 * torch.cat(ycc_acc, dim=2)).clamp(0.05, 0.95))
             ntc_model.u1_raw.data[:, 3:5].copy_((0.5 + 0.24 * torch.cat(nxy_acc, dim=2)).clamp(0.05, 0.95))
             ntc_model.u1_raw.data[:, 5:6].copy_((0.5 + 0.40 * torch.cat(chx_acc, dim=2)).clamp(0.05, 0.95))
@@ -1650,21 +2065,38 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     ], fused=(device == "cuda"))
     sched1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt1, T_max=stage1_steps, eta_min=3.0e-5)
 
-    t_ste = int(stage1_steps * 0.58)
+    t_noise = int(stage1_steps * 0.25)
+    t_ste = int(stage1_steps * (0.55 if sharp_4k else 0.58))
     t_freeze = int(stage1_steps * 0.80)
-    overhead_bytes = 10_600.0 if is_blueprint else 9_000.0
+    overhead_bytes = 17_000.0 if enable_fine_nca else (10_600.0 if is_blueprint else 9_000.0)
     total_syms = float(16 * h0_d * w0_d + 8 * h1_d * w1_d)
-    # Gentle, bounded RD regularization: never snowballs to destroy PSNR!
-    lam_rd = 0.015 if is_blueprint else 0.008
-    max_lam_rd = 0.18 if is_blueprint else 0.10
+    # Keep RD gentle when raw grid already fits near target (1024^2 Q4, 1536^2 Q2); scale ceiling up only for high-ratio 1536^2 Q3 / 2048^2 Q3!
+    raw_grid_bytes = (16.0 * h0_d * w0_d * b0_bits + 8.0 * h1_d * w1_d * b1_bits) / 8.0
+    comp_ratio = raw_grid_bytes / max(tgt_bytes, 1.0)
+    if is_blueprint:
+        lam_rd = 0.015
+        max_lam_rd = 0.18
+    elif sharp_4k:
+        if comp_ratio > 1.45:
+            # Gentle ceiling on smooth low-entropy 1536^2 Q3 prevents over-flattening while allowing high-ratio 2048^2 to converge!
+            lam_rd = 0.015 if complexity_info["bucket"] == "low" else 0.03
+            max_lam_rd = 0.35 if (w1_d <= 1536 and complexity_info["bucket"] == "low") else 1.80
+        else:
+            lam_rd = 0.008
+            max_lam_rd = 0.28
+    else:
+        lam_rd = 0.008
+        max_lam_rd = 0.10
 
     lights = s6k_v5.FIB_LIGHTS_8
+    supervise_gate = bool(is_blueprint or enable_fine_nca or sharp_4k)
 
     # Precompute full 1024x1024 single-batch coordinate pack & ground-truth reference renders ONCE (100% of pixels updated every step in ~32s!)
     with torch.no_grad():
         u_full, v_full = ntc_model.make_uv_crop(1024, 1024, 1024, 1024, 0, 0, device=device)
         pack_full = ntc_model.precompute_coord_pack(u_full, v_full)
-        g_tgt_full = gate_1024 if is_blueprint else None
+        g_tgt_full = gate_1024 if supervise_gate else None
+        gate_4k_full = F.interpolate(gate_1024, size=(4096, 4096), mode="bilinear", align_corners=False) if (sharp_4k and supervise_gate) else None
         ref_dec_full = s6k_v5.decode_ref_dict(full_1024, meta_info, ntc_model.emissive_ramp_t)
         lit_day_full = [
             s6k_v5.render_diff_pbr_v5(
@@ -1689,11 +2121,11 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                "ref_dec": ref_dec_full, "lit_day": lit_day_full, "lit_alt": lit_alt_full}]
 
     #-------------------------------------------------------------------------
-    # Stage 1: Anti-Aliased Full-Frame 1024^2 OR 4x4 Phase-Strided True-4096^2 NTC-MLP + MED RD QAT
+    # Stage 1: Anti-Aliased Full-Frame 1024^2 OR 4x4 Phase-Strided OR v6.4 Contiguous 4x512^2 True-4096^2 NTC-MLP + MED RD QAT
     #-------------------------------------------------------------------------
     sched_counters = Stage1ScheduleCounters(
         stage1_steps=stage1_steps,
-        use_4k_supervision=use_4k_supervision,
+        use_4k_supervision=(use_4k_supervision and not sharp_4k),
         t_ste=t_ste,
     )
     ar_1k = torch.arange(1024, device=device, dtype=torch.float32)
@@ -1701,88 +2133,310 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     full_std_v  = full_std.view(1, phys_ch, 1, 1)
     est_total_bytes = tgt_bytes
     last_bpp_val = 2.0
+    crop_step_idx = 0
+    anchor_step_idx = 0
+    ph4k_sharp_idx = 0
+    sharp_epoch_order = list(range(16))
+    sharp_epoch_jx = 0
+    sharp_epoch_jy = 0
+    stage_telemetry = {
+        "initialBits0": int(b0_bits),
+        "initialBits1": int(b1_bits),
+        "fallbackTriggered": False,
+        "fallbackSteps": 0,
+    }
+
+    @torch.no_grad()
+    def _probe_4k_center512(q_mode_p: str, qat_p: bool) -> dict:
+        u_p, v_p = ntc_model.make_uv_crop(512, 512, 4096, 4096, 1792, 1792, device=device)
+        z0_p, z1_p, _, _ = ntc_model.get_active_grids(q_mode=q_mode_p)
+        x_p = ntc_model.eval_ntc_coords(z0_p, z1_p, u_p, v_p, qat_mlp=qat_p, use_bf16=False)
+        alb_p = ntc_model.decode_pbr_v6(x_p)["alb"]
+        ref_p = s6k_v5.ycocg_to_srgb(full_4096[:, 0:3, 1792:2304, 1792:2304].float()).clamp(0.0, 1.0)
+        mse_p = float(F.mse_loss(alb_p, ref_p).item())
+        psnr_p = 99.0 if mse_p <= 1e-12 else 10.0 * math.log10(1.0 / mse_p)
+        ls = 0.299 * alb_p[:, 0:1] + 0.587 * alb_p[:, 1:2] + 0.114 * alb_p[:, 2:3]
+        lr = 0.299 * ref_p[:, 0:1] + 0.587 * ref_p[:, 1:2] + 0.114 * ref_p[:, 2:3]
+        hp_s = laplacian_4tap(ls)
+        hp_r = laplacian_4tap(lr)
+        fc_r = float(hp_s.std().item() / max(hp_r.std().item(), 1e-6))
+        a_f = hp_s.reshape(-1) - hp_s.mean()
+        b_f = hp_r.reshape(-1) - hp_r.mean()
+        corr_r = float((a_f * b_f).mean().item() / max(a_f.std().item() * b_f.std().item(), 1e-8))
+        return {"psnrDb": round(psnr_p, 2), "fcRatio": round(fc_r, 3), "fineCorr": round(corr_r, 3)}
+
+    duty_ratio = max(0.0, (1.0 - float(duty_cycle)) / max(float(duty_cycle), 0.10)) if float(duty_cycle) < 0.999 else 0.0
+    sleep_per_step = max(0.0, float(step_sleep_ms) / 1000.0)
+    t_pace_chunk = time.perf_counter()
+
     for it in range(stage1_steps):
+        if it == t_ste and not ntc_model.zero_points_locked:
+            if use_4k_supervision:
+                stage_telemetry["preSteCenter512"] = _probe_4k_center512("noise" if sharp_4k else "cont", False)
+            ntc_model.lock_zero_points()
         if it == t_freeze and not ntc_model.grids_frozen:
-            ntc_model.freeze_integer_grids()
+            if use_4k_supervision:
+                stage_telemetry["postSteCenter512"] = _probe_4k_center512("ste", True)
+            snap_stats = ntc_model.freeze_integer_grids(return_snap_stats=True)
+            stage_telemetry["deadzoneSnapChangedG0Pct"] = snap_stats["deadzoneSnapChangedG0Pct"]
+            stage_telemetry["deadzoneSnapChangedG1Pct"] = snap_stats["deadzoneSnapChangedG1Pct"]
+            if use_4k_supervision:
+                stage_telemetry["postFreezeSnapCenter512"] = _probe_4k_center512("ste", True)
+                # Also measure plain rounding (without deadzone snap) for exact A/B attribution!
+                saved_q0 = ntc_model.frozen_g0_q.clone()
+                saved_q1 = ntc_model.frozen_g1_q.clone()
+                ntc_model.frozen_g0_q.copy_(snap_stats["q0_plain"])
+                ntc_model.frozen_g1_q.copy_(snap_stats["q1_plain"])
+                stage_telemetry["postFreezePlainCenter512"] = _probe_4k_center512("ste", True)
+                ntc_model.frozen_g0_q.copy_(saved_q0)
+                ntc_model.frozen_g1_q.copy_(saved_q1)
 
         opt1.zero_grad(set_to_none=True)
-        st = sched_counters.step(it)
-        hf_boost = 1.45 if it >= (stage1_steps // 2) else 0.85
 
-        z0, z1, u0, u1 = ntc_model.get_active_grids(q_mode=st.q_mode)
+        if sharp_4k:
+            slot8 = it & 7
+            is_phase_anchor = (slot8 in (3, 6))
+            is_global_anchor = (slot8 == 7)
+            q_mode = "ste" if it >= t_ste else ("noise" if it >= t_noise else "cont")
+            qat_mlp = (it >= t_ste)
+            z0, z1, u0, u1 = ntc_model.get_active_grids(q_mode=q_mode)
 
-        if st.is_4k_step:
-            # 4x4 interleaved sub-pixel phase striding (1024x1024 = 1.05M true-4K pixels/step, ~28 ms/step!):
-            # - 4 offset taps (+-0.25/W1) hit 100% of all G1 cells (up to 1536^2!) on EVERY step with low atomicAdd contention!
-            # - Independent ph4k_idx cycles through all 16 sub-pixel phases (0..3)x(0..3) -> 100% of all 16.77M unblurred 4096^2 pixels!
-            u_ph = ((ar_1k * 4.0 + float(st.px_s) + 0.5) / 4096.0).view(1, 1, 1024).expand(1, 1024, 1024)
-            v_ph = ((ar_1k * 4.0 + float(st.py_s) + 0.5) / 4096.0).view(1, 1024, 1).expand(1, 1024, 1024)
-            x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=st.qat_mlp)
-            r_ph_raw = full_4096[:, :phys_ch, st.py_s::4, st.px_s::4].float()
-            r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
+            if not is_phase_anchor and not is_global_anchor:
+                # 75% of steps: Shuffled full-coverage B=4 x (512x512) contiguous true-4096^2 crops (100% pixel coverage/epoch!)
+                tile_pos = crop_step_idx & 15
+                if tile_pos == 0:
+                    sharp_epoch_order = list(range(16))
+                    rng.shuffle(sharp_epoch_order)
+                    sharp_epoch_jx = rng.randint(0, 511)
+                    sharp_epoch_jy = rng.randint(0, 511)
+                crop_step_idx += 1
+                tile_slot = sharp_epoch_order[tile_pos]
+                sub_x = (tile_slot & 3) * 512
+                sub_y = (tile_slot >> 2) * 512
 
-            ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
-            ch_w[:, 0:3] = 2.20
-            ch_w[:, 4:6] = 1.85
-            ch_w[:, 7:8] = 0.15
-            dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
-            l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
+                ox_list, oy_list = [], []
+                r_crops, g_crops = [], []
+                g1_boxes = []
+                for qy in (0, 2048):
+                    for qx in (0, 2048):
+                        if border_clamp:
+                            ox_b = min(qx + sub_x + (sharp_epoch_jx & 255), 4096 - 512)
+                            oy_b = min(qy + sub_y + (sharp_epoch_jy & 255), 4096 - 512)
+                            r_c = full_4096[:, :phys_ch, oy_b:oy_b + 512, ox_b:ox_b + 512].float()
+                            g_c = gate_4k_full[:, :, oy_b:oy_b + 512, ox_b:ox_b + 512] if gate_4k_full is not None else None
+                        else:
+                            ox_b = (qx + sub_x + sharp_epoch_jx) % 4096
+                            oy_b = (qy + sub_y + sharp_epoch_jy) % 4096
+                            if ox_b + 512 <= 4096 and oy_b + 512 <= 4096:
+                                r_c = full_4096[:, :phys_ch, oy_b:oy_b + 512, ox_b:ox_b + 512].float()
+                                g_c = gate_4k_full[:, :, oy_b:oy_b + 512, ox_b:ox_b + 512] if gate_4k_full is not None else None
+                            else:
+                                ix_w = (torch.arange(512, device=device) + ox_b) & 4095
+                                iy_w = (torch.arange(512, device=device) + oy_b) & 4095
+                                r_c = full_4096[:, :phys_ch][:, :, iy_w][:, :, :, ix_w].float()
+                                g_c = gate_4k_full[:, :, iy_w][:, :, :, ix_w] if gate_4k_full is not None else None
+                        ox_list.append(ox_b)
+                        oy_list.append(oy_b)
+                        r_crops.append(r_c)
+                        if g_c is not None:
+                            g_crops.append(g_c)
+                        # Matching G1 sub-window for uniform Adam v_t RD regularization (only active texels!)
+                        gx0 = max(0, min(w1_d - 2, int((ox_b * w1_d) // 4096)))
+                        gy0 = max(0, min(h1_d - 2, int((oy_b * h1_d) // 4096)))
+                        gx1 = min(w1_d, gx0 + max(8, int((512 * w1_d) // 4096)))
+                        gy1 = min(h1_d, gy0 + max(8, int((512 * h1_d) // 4096)))
+                        g1_boxes.append((gy0, gy1, gx0, gx1))
 
-            syn_ph_alb = s6k_v5.ycocg_to_srgb(x_ph[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-            ref_ph_alb = s6k_v5.ycocg_to_srgb(r_ph_raw[:, 0:3]).clamp(0.0, 1.0)
-            l_ph_alb = l2_charbonnier_loss(syn_ph_alb, ref_ph_alb, eps=4e-4)
+                u_c4, v_c4 = ntc_model.make_uv_crop(512, 512, 4096, 4096, ox_list, oy_list, device=device)
+                x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=qat_mlp)
+                r_c4_raw = torch.cat(r_crops, dim=0)
+                r_c4_nrm = (r_c4_raw - full_mean_v) / full_std_v
 
-            # Fast 256x256 contiguous true-4096^2 crop for exact 1-texel 4K Sobel, Laplacian micro-contrast, NormalXY edges & SSIM (< 2 ms!)
-            cox = rng.randint(0, 4096 - 256)
-            coy = rng.randint(0, 4096 - 256)
-            u_c4, v_c4 = ntc_model.make_uv_crop(256, 256, 4096, 4096, cox, coy, device=device)
-            x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=st.qat_mlp)
-            r_c4_raw = full_4096[:, :phys_ch, coy:coy + 256, cox:cox + 256].float()
-            syn_c4_alb = s6k_v5.ycocg_to_srgb(x_c4[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
-            ref_c4_alb = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
-            dx_s = syn_c4_alb[:, :, :, 1:] - syn_c4_alb[:, :, :, :-1]
-            dx_r = ref_c4_alb[:, :, :, 1:] - ref_c4_alb[:, :, :, :-1]
-            dy_s = syn_c4_alb[:, :, 1:, :] - syn_c4_alb[:, :, :-1, :]
-            dy_r = ref_c4_alb[:, :, 1:, :] - ref_c4_alb[:, :, :-1, :]
-            l_c4_lap = l2_charbonnier_loss(laplacian_4tap(syn_c4_alb), laplacian_4tap(ref_c4_alb), 4e-4)
-            syn_c4_nxy = x_c4[:, 4:6] * full_std_v[:, 4:6] + full_mean_v[:, 4:6]
-            ref_c4_nxy = r_c4_raw[:, 4:6]
-            l_c4_nrm = (
-                l2_charbonnier_loss(syn_c4_nxy[:, :, :, 1:] - syn_c4_nxy[:, :, :, :-1], ref_c4_nxy[:, :, :, 1:] - ref_c4_nxy[:, :, :, :-1], 8e-4)
-                + l2_charbonnier_loss(syn_c4_nxy[:, :, 1:, :] - syn_c4_nxy[:, :, :-1, :], ref_c4_nxy[:, :, 1:, :] - ref_c4_nxy[:, :, :-1, :], 8e-4)
-            )
-            l_c4 = (
-                l2_charbonnier_loss(syn_c4_alb, ref_c4_alb, eps=4e-4)
-                + (0.95 * hf_boost) * (l2_charbonnier_loss(dx_s, dx_r, 4e-4) + l2_charbonnier_loss(dy_s, dy_r, 4e-4))
-                + (0.60 * hf_boost) * l_c4_lap
-                + (0.35 * hf_boost) * l_c4_nrm
-                + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if st.run_ssim else 0.0)
-            )
-            d_loss = 0.78 * (l_ph_norm + 2.5 * l_ph_alb) + 0.34 * l_c4
+                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
+                ch_w[:, 0:3] = 2.00
+                ch_w[:, 4:6] = 1.95
+                ch_w[:, 7:8] = 0.20
+                dn_c4 = (x_c4[:, :phys_ch] - r_c4_nrm) * ch_w
+                l_c4_norm = 4.2 * (dn_c4 * dn_c4).mean() + 0.25 * torch.sqrt(dn_c4 * dn_c4 + 4e-6).mean()
+
+                syn_dec4 = ntc_model.decode_pbr_v6(x_c4)
+                ref_alb4 = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
+                ref_rgh4 = r_c4_raw[:, 3:4].clamp(0.045, 0.98)
+                ref_nxy4 = r_c4_raw[:, 4:6]
+                ref_ao4  = r_c4_raw[:, 6:7].clamp(0.0, 1.0)
+
+                l_c4_alb = l2_charbonnier_loss(syn_dec4["alb"], ref_alb4, eps=4e-4)
+                l_c4_rgh_ao = l2_charbonnier_loss(syn_dec4["rgh"], ref_rgh4, eps=8e-4) + l2_charbonnier_loss(syn_dec4["ao"], ref_ao4, eps=8e-4)
+
+                nz_s4 = torch.sqrt((1.0 - syn_dec4["nxy"][:, 0:1] ** 2 - syn_dec4["nxy"][:, 1:2] ** 2).clamp_min(0.04))
+                nz_r4 = torch.sqrt((1.0 - ref_nxy4[:, 0:1] ** 2 - ref_nxy4[:, 1:2] ** 2).clamp_min(0.04))
+                cos4 = (syn_dec4["nxy"][:, 0:1] * ref_nxy4[:, 0:1] + syn_dec4["nxy"][:, 1:2] * ref_nxy4[:, 1:2] + nz_s4 * nz_r4).clamp(-1.0, 1.0)
+                l_c4_nrm = (1.0 - cos4).mean() * 3.2 + l2_charbonnier_loss(syn_dec4["nxy"], ref_nxy4, eps=8e-4)
+
+                # Direct 1-px true-4K Sobel + 2-scale Laplacian + NormalXY + Roughness/AO gradients (hf_boost = 2.6!)
+                def _sobel_pair(a, b, eps=5e-4):
+                    return (
+                        l2_charbonnier_loss(a[:, :, :, 1:] - a[:, :, :, :-1], b[:, :, :, 1:] - b[:, :, :, :-1], eps)
+                        + l2_charbonnier_loss(a[:, :, 1:, :] - a[:, :, :-1, :], b[:, :, 1:, :] - b[:, :, :-1, :], eps)
+                    )
+
+                l_sob_alb = _sobel_pair(syn_dec4["alb"], ref_alb4, 4e-4)
+                l_lap_alb = (
+                    l2_charbonnier_loss(laplacian_4tap(syn_dec4["alb"]), laplacian_4tap(ref_alb4), 4e-4)
+                    + 0.55 * l2_charbonnier_loss(laplacian_4tap(F.avg_pool2d(syn_dec4["alb"], 2)), laplacian_4tap(F.avg_pool2d(ref_alb4, 2)), 4e-4)
+                )
+                l_sob_nrm = _sobel_pair(syn_dec4["nxy"], ref_nxy4, 8e-4)
+                l_sob_rgh_ao = _sobel_pair(syn_dec4["rgh"], ref_rgh4, 8e-4) + _sobel_pair(syn_dec4["ao"], ref_ao4, 8e-4)
+
+                hf_w4 = 2.6 if it >= (stage1_steps // 4) else 1.6
+                vis_s4 = torch.cat([syn_dec4["alb"], 0.5 + 0.5 * syn_dec4["nxy"], syn_dec4["rgh"]], dim=1)
+                vis_r4 = torch.cat([ref_alb4, 0.5 + 0.5 * ref_nxy4, ref_rgh4], dim=1)
+                l_ssim4 = ssim_single_scale(vis_s4, vis_r4) if ((crop_step_idx & 1) == 0) else 0.0
+
+                l_g3_4 = 1e-4 * x_c4[:, 12:15].square().mean()
+                if g_crops:
+                    l_g3_4 = l_g3_4 + 0.45 * F.mse_loss(torch.sigmoid(x_c4[:, 15:16]), torch.cat(g_crops, dim=0))
+
+                l_ovf4 = (x_c4[:, :phys_ch].abs() - 3.65).clamp_min(0.0).square().mean() * 2.0
+                d_loss = (
+                    0.85 * l_c4_norm
+                    + 4.60 * l_c4_alb
+                    + 1.30 * l_c4_rgh_ao
+                    + 3.50 * l_c4_nrm
+                    + 0.35 * l_ssim4
+                    + (0.28 * hf_w4) * l_sob_alb
+                    + (0.18 * hf_w4) * l_lap_alb
+                    + (0.14 * hf_w4) * l_sob_nrm
+                    + 0.22 * l_sob_rgh_ao
+                    + l_g3_4
+                    + l_ovf4
+                )
+                if not ntc_model.grids_frozen:
+                    bpp_crop = rd_model.crop_bpp(u0, u1, g1_boxes)
+                    loss = d_loss + lam_rd * bpp_crop
+                else:
+                    loss = d_loss
+            elif is_phase_anchor:
+                # 12.5% of steps: 4x4 phase-strided full-frame 4K anchor (updates 100% of G1 macro+micro simultaneously!)
+                ph16 = ph4k_sharp_idx & 15
+                ph4k_sharp_idx += 1
+                py_s, px_s = (ph16 >> 2) & 3, ph16 & 3
+                u_ph = ((ar_1k * 4.0 + float(px_s) + 0.5) / 4096.0).view(1, 1, 1024).expand(1, 1024, 1024)
+                v_ph = ((ar_1k * 4.0 + float(py_s) + 0.5) / 4096.0).view(1, 1024, 1).expand(1, 1024, 1024)
+                x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=qat_mlp)
+                r_ph_raw = full_4096[:, :phys_ch, py_s::4, px_s::4].float()
+                r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
+                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
+                ch_w[:, 0:3] = 2.20
+                ch_w[:, 4:6] = 1.85
+                ch_w[:, 7:8] = 0.15
+                dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
+                l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
+                syn_ph_alb = s6k_v5.ycocg_to_srgb(x_ph[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
+                ref_ph_alb = s6k_v5.ycocg_to_srgb(r_ph_raw[:, 0:3]).clamp(0.0, 1.0)
+                loss = 0.85 * (l_ph_norm + 2.5 * l2_charbonnier_loss(syn_ph_alb, ref_ph_alb, eps=4e-4))
+            else:
+                # 12.5% of steps: Global 1024^2 PBR relighting + VGG + MS-SSIM + detailGate4k anchor!
+                # Dual RD meter runs with torch.no_grad() every 16 steps -> 0 unopposed smoothing on inactive G1 texels + 3x faster 2048^2!
+                st_a = sched_counters.step(anchor_step_idx)
+                anchor_step_idx += 1
+                la, lb = lights[st_a.li_a], lights[st_a.li_b]
+                x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=qat_mlp)
+                loss = aligned_pbr_loss_v6(
+                    x_syn, full_1024, ref_norm_1024, ntc_model, meta_info, vgg_loss, la, lb,
+                    run_vgg=(it >= (stage1_steps // 2) and (anchor_step_idx % 5) == 0),
+                    run_ssim=True, detail_gate_tgt=g_tgt_full,
+                    ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st_a.li_a], lit_r_b_pre=lit_alt_full[st_a.li_b],
+                    q_slice=st_a.q_slice, vgg_sub_slice=st_a.vgg_sub_slice, hf_boost=1.45,
+                )
+                if (not ntc_model.grids_frozen) and ((it & 15) == 15):
+                    with torch.no_grad():
+                        r_bits_est = rd_model(u0, u1)
+                        est_total_bytes = float(r_bits_est.item()) / 8.0 + overhead_bytes
+                        last_bpp_val = float(r_bits_est.item()) / total_syms
+                    ratio = est_total_bytes / tgt_bytes
+                    if ratio > 1.02:
+                        lam_rd = min(max_lam_rd, lam_rd * math.exp(0.45 * (ratio - 1.0)))
+                    elif ratio < 0.86:
+                        lam_rd = max(0.0004, lam_rd * 0.90)
         else:
-            la, lb = lights[st.li_a], lights[st.li_b]
-            x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=st.qat_mlp)
-            d_loss = aligned_pbr_loss_v6(
-                x_syn, full_1024, ref_norm_1024, ntc_model, meta_info, vgg_loss, la, lb,
-                run_vgg=st.run_vgg, run_ssim=st.run_ssim, detail_gate_tgt=g_tgt_full,
-                ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st.li_a], lit_r_b_pre=lit_alt_full[st.li_b],
-                q_slice=st.q_slice, vgg_sub_slice=st.vgg_sub_slice, hf_boost=hf_boost,
-            )
+            st = sched_counters.step(it)
+            hf_boost = 1.45 if it >= (stage1_steps // 2) else 0.85
 
-        if (not ntc_model.grids_frozen) and ((it & 1) == 0):
-            r_bits = rd_model(u0, u1)
-            est_total_bytes = float(r_bits.detach().item()) / 8.0 + overhead_bytes
-            bpp = r_bits / total_syms
-            last_bpp_val = float(bpp.detach().item())
-            loss = d_loss + lam_rd * bpp
-            if it > 16 and (it % 16) == 0:
-                ratio = est_total_bytes / tgt_bytes
-                if ratio > 1.02:
-                    lam_rd = min(max_lam_rd, lam_rd * math.exp(0.35 * (ratio - 1.0)))
-                elif ratio < 0.85:
-                    lam_rd = max(0.0004, lam_rd * 0.90)
-        else:
-            loss = d_loss
+            z0, z1, u0, u1 = ntc_model.get_active_grids(q_mode=st.q_mode)
+
+            if st.is_4k_step:
+                # 4x4 interleaved sub-pixel phase striding (1024x1024 = 1.05M true-4K pixels/step, ~28 ms/step!):
+                # - 4 offset taps (+-0.25/W1) hit 100% of all G1 cells (up to 1536^2!) on EVERY step with low atomicAdd contention!
+                # - Independent ph4k_idx cycles through all 16 sub-pixel phases (0..3)x(0..3) -> 100% of all 16.77M unblurred 4096^2 pixels!
+                u_ph = ((ar_1k * 4.0 + float(st.px_s) + 0.5) / 4096.0).view(1, 1, 1024).expand(1, 1024, 1024)
+                v_ph = ((ar_1k * 4.0 + float(st.py_s) + 0.5) / 4096.0).view(1, 1024, 1).expand(1, 1024, 1024)
+                x_ph = ntc_model.eval_ntc_coords(z0, z1, u_ph, v_ph, qat_mlp=st.qat_mlp)
+                r_ph_raw = full_4096[:, :phys_ch, st.py_s::4, st.px_s::4].float()
+                r_ph_nrm = (r_ph_raw - full_mean_v) / full_std_v
+
+                ch_w = torch.ones((1, phys_ch, 1, 1), device=device, dtype=torch.float32)
+                ch_w[:, 0:3] = 2.20
+                ch_w[:, 4:6] = 1.85
+                ch_w[:, 7:8] = 0.15
+                dn_ph = (x_ph[:, :phys_ch] - r_ph_nrm) * ch_w
+                l_ph_norm = 4.5 * (dn_ph * dn_ph).mean() + 0.25 * torch.sqrt(dn_ph * dn_ph + 4e-6).mean()
+
+                syn_ph_alb = s6k_v5.ycocg_to_srgb(x_ph[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
+                ref_ph_alb = s6k_v5.ycocg_to_srgb(r_ph_raw[:, 0:3]).clamp(0.0, 1.0)
+                l_ph_alb = l2_charbonnier_loss(syn_ph_alb, ref_ph_alb, eps=4e-4)
+
+                # Fast 256x256 contiguous true-4096^2 crop for exact 1-texel 4K Sobel, Laplacian micro-contrast, NormalXY edges & SSIM (< 2 ms!)
+                cox = rng.randint(0, 4096 - 256)
+                coy = rng.randint(0, 4096 - 256)
+                u_c4, v_c4 = ntc_model.make_uv_crop(256, 256, 4096, 4096, cox, coy, device=device)
+                x_c4 = ntc_model.eval_ntc_coords(z0, z1, u_c4, v_c4, qat_mlp=st.qat_mlp)
+                r_c4_raw = full_4096[:, :phys_ch, coy:coy + 256, cox:cox + 256].float()
+                syn_c4_alb = s6k_v5.ycocg_to_srgb(x_c4[:, 0:3] * full_std_v[:, 0:3] + full_mean_v[:, 0:3]).clamp(0.0, 1.0)
+                ref_c4_alb = s6k_v5.ycocg_to_srgb(r_c4_raw[:, 0:3]).clamp(0.0, 1.0)
+                dx_s = syn_c4_alb[:, :, :, 1:] - syn_c4_alb[:, :, :, :-1]
+                dx_r = ref_c4_alb[:, :, :, 1:] - ref_c4_alb[:, :, :, :-1]
+                dy_s = syn_c4_alb[:, :, 1:, :] - syn_c4_alb[:, :, :-1, :]
+                dy_r = ref_c4_alb[:, :, 1:, :] - ref_c4_alb[:, :, :-1, :]
+                l_c4_lap = l2_charbonnier_loss(laplacian_4tap(syn_c4_alb), laplacian_4tap(ref_c4_alb), 4e-4)
+                syn_c4_nxy = x_c4[:, 4:6] * full_std_v[:, 4:6] + full_mean_v[:, 4:6]
+                ref_c4_nxy = r_c4_raw[:, 4:6]
+                l_c4_nrm = (
+                    l2_charbonnier_loss(syn_c4_nxy[:, :, :, 1:] - syn_c4_nxy[:, :, :, :-1], ref_c4_nxy[:, :, :, 1:] - ref_c4_nxy[:, :, :, :-1], 8e-4)
+                    + l2_charbonnier_loss(syn_c4_nxy[:, :, 1:, :] - syn_c4_nxy[:, :, :-1, :], ref_c4_nxy[:, :, 1:, :] - ref_c4_nxy[:, :, :-1, :], 8e-4)
+                )
+                l_c4 = (
+                    l2_charbonnier_loss(syn_c4_alb, ref_c4_alb, eps=4e-4)
+                    + (0.95 * hf_boost) * (l2_charbonnier_loss(dx_s, dx_r, 4e-4) + l2_charbonnier_loss(dy_s, dy_r, 4e-4))
+                    + (0.60 * hf_boost) * l_c4_lap
+                    + (0.35 * hf_boost) * l_c4_nrm
+                    + (0.35 * ssim_single_scale(syn_c4_alb, ref_c4_alb) if st.run_ssim else 0.0)
+                )
+                d_loss = 0.78 * (l_ph_norm + 2.5 * l_ph_alb) + 0.34 * l_c4
+            else:
+                la, lb = lights[st.li_a], lights[st.li_b]
+                x_syn = ntc_model.eval_ntc_pack(z0, z1, pack_full, qat_mlp=st.qat_mlp)
+                d_loss = aligned_pbr_loss_v6(
+                    x_syn, full_1024, ref_norm_1024, ntc_model, meta_info, vgg_loss, la, lb,
+                    run_vgg=st.run_vgg, run_ssim=st.run_ssim, detail_gate_tgt=g_tgt_full,
+                    ref_dec_pre=ref_dec_full, lit_r_a_pre=lit_day_full[st.li_a], lit_r_b_pre=lit_alt_full[st.li_b],
+                    q_slice=st.q_slice, vgg_sub_slice=st.vgg_sub_slice, hf_boost=hf_boost,
+                )
+
+            if (not ntc_model.grids_frozen) and ((it & 1) == 0):
+                r_bits = rd_model(u0, u1)
+                est_total_bytes = float(r_bits.detach().item()) / 8.0 + overhead_bytes
+                bpp = r_bits / total_syms
+                last_bpp_val = float(bpp.detach().item())
+                loss = d_loss + lam_rd * bpp
+                if it > 16 and (it % 16) == 0:
+                    ratio = est_total_bytes / tgt_bytes
+                    if ratio > 1.02:
+                        lam_rd = min(max_lam_rd, lam_rd * math.exp(0.35 * (ratio - 1.0)))
+                    elif ratio < 0.85:
+                        lam_rd = max(0.0004, lam_rd * 0.90)
+            else:
+                loss = d_loss
 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(ntc_model.parameters(), 2.5)
@@ -1791,21 +2445,43 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             ntc_model.clamp_latent_params_()
         sched1.step()
 
+        if (duty_ratio > 0.0 or sleep_per_step > 0.0) and ((it & 3) == 3):
+            if device == "cuda":
+                torch.cuda.synchronize()
+            dt_c = time.perf_counter() - t_pace_chunk
+            t_sleep = dt_c * duty_ratio + 4.0 * sleep_per_step
+            if t_sleep > 0.0:
+                time.sleep(min(t_sleep, 1.5))
+            t_pace_chunk = time.perf_counter()
+
     if not ntc_model.grids_frozen:
-        ntc_model.freeze_integer_grids()
+        snap_stats = ntc_model.freeze_integer_grids(return_snap_stats=True)
+        stage_telemetry["deadzoneSnapChangedG0Pct"] = snap_stats["deadzoneSnapChangedG0Pct"]
+        stage_telemetry["deadzoneSnapChangedG1Pct"] = snap_stats["deadzoneSnapChangedG1Pct"]
+    if use_4k_supervision:
+        stage_telemetry["postPolishCenter512"] = _probe_4k_center512("ste", True)
 
     # -------------------------------------------------------------------------
-    # Stage 2 (Tier 2 Blueprint Only): Frozen Blueprint + H=24 L=2 [1,1] Fine Micro-NCA (< 28 ms GPU 1K BC7!)
+    # Stage 2: Frozen NTC + Fine Micro-NCA Residual Synthesizer
+    #   - Sharp-4K / NTC-4K (Pillar 2): H=32 (~4.8 KiB), L=2 [2,2], maxRes=0.65, 160 steps on 1:1 4096^2 crops with RDP Loss!
+    #   - Tier 2 Blueprint: H=24, L=2 [1,1], 55 steps
     # -------------------------------------------------------------------------
     fine_nca = None
     fine_nca_bytes = b""
-    fine_steps_pair = (1, 1)
-    if is_blueprint and enable_fine_nca and stage2_steps > 0:
-        init_ns = torch.full((2, 16), 0.020, device=device)
-        init_ns[:, 12:15] = 0.035
-        init_ns[:, 15] = 0.0
+    use_rdp_4k_stage2 = bool(sharp_4k or (not is_blueprint and train_4k))
+    resolved_fine_h = int(fine_h) if fine_h is not None else (32 if use_rdp_4k_stage2 else 24)
+    resolved_steps_pair = tuple(fine_steps_pair) if fine_steps_pair is not None else ((2, 2) if use_rdp_4k_stage2 else (1, 1))
+    if enable_fine_nca and stage2_steps > 0:
+        if use_rdp_4k_stage2:
+            init_ns = torch.full((2, 16), 0.22, device=device)
+            init_ns[:, 12:15] = 0.08
+            init_ns[:, 15] = 0.0
+        else:
+            init_ns = torch.full((2, 16), 0.020, device=device)
+            init_ns[:, 12:15] = 0.035
+            init_ns[:, 15] = 0.0
         fine_nca = s6k_v5.MultiScalePbrNcaV5(
-            hidden_h=24,
+            hidden_h=resolved_fine_h,
             num_levels=2,
             weight_bits=7,
             out_mean=out_mean.tolist(),
@@ -1822,45 +2498,76 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             init_noise_scale=init_ns,
             device=device,
         )
-        opt2 = torch.optim.AdamW(fine_nca.parameters(), lr=4.5e-3, weight_decay=1e-4, fused=(device == "cuda"))
-        sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=stage2_steps, eta_min=1e-4)
+        lr2 = 3.5e-3 if use_rdp_4k_stage2 else 4.5e-3
+        eta2 = 3.0e-4 if use_rdp_4k_stage2 else 1.0e-4
+        opt2 = torch.optim.AdamW(fine_nca.parameters(), lr=lr2, weight_decay=1e-4, fused=(device == "cuda"))
+        sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=stage2_steps, eta_min=eta2)
         z0_f, z1_f, _, _ = ntc_model.get_active_grids()
-        t_qat2 = int(stage2_steps * 0.60)
+        t_qat2 = max(0, stage2_steps - 45) if use_rdp_4k_stage2 else int(stage2_steps * 0.60)
 
+        t_pace_s2 = time.perf_counter()
         for it2 in range(stage2_steps):
             opt2.zero_grad(set_to_none=True)
             use_qat2 = (it2 >= t_qat2)
-            m3 = it2 % 3
-            hi_sz = 1024 if m3 == 0 else (2048 if m3 == 1 else 4096)
-            src_hi = ref_pyr[hi_sz]
-            csz = 256
-            oxs = [rng.randint(0, hi_sz - csz - 1) & ~1, rng.randint(0, hi_sz - csz - 1) & ~1]
-            oys = [rng.randint(0, hi_sz - csz - 1) & ~1, rng.randint(0, hi_sz - csz - 1) & ~1]
 
-            final_st, _ = run_tier2_blueprint_with_fine_nca(
-                ntc_model, fine_nca, z0_f, z1_f, csz, hi_sz, oxs, oys,
-                qat_nca=use_qat2, detail_strength=1.0, steps_pair=fine_steps_pair,
-            )
-            r_raw = torch.cat([src_hi[:, :, oy:oy + csz, ox:ox + csz].float() for oy, ox in zip(oys, oxs)], dim=0)
-            r_nrm = (r_raw - full_mean.view(1, phys_ch, 1, 1)) / full_std.view(1, phys_ch, 1, 1)
-            la = lights[0]
-            lb = lights[2]
+            if use_rdp_4k_stage2:
+                # 100% True-4096^2 B=2 x (408->384 core, 12-px replicate halo) Rate-Distortion-Perception Synthesis!
+                core_sz = 384
+                oxs = [rng.randint(24, 4096 - core_sz - 24) & ~1, rng.randint(24, 4096 - core_sz - 24) & ~1]
+                oys = [rng.randint(24, 4096 - core_sz - 24) & ~1, rng.randint(24, 4096 - core_sz - 24) & ~1]
+                final_core, base_core = run_fine_nca_4k_crop(
+                    ntc_model, fine_nca, z0_f, z1_f, core_sz, 4096, oxs, oys, halo=12,
+                    qat_nca=use_qat2, detail_strength=1.0, steps_pair=resolved_steps_pair,
+                )
+                r_raw = torch.cat([full_4096[:, :phys_ch, oy:oy + core_sz, ox:ox + core_sz].float() for oy, ox in zip(oys, oxs)], dim=0)
+                lg_graz = lights[(it2 + 3) & 7]
+                loss2 = compute_stage2_rdp_4k_loss(
+                    final_core, base_core, r_raw, ntc_model, meta_info, vgg_loss, lg_graz,
+                    run_vgg=((it2 & 1) == 0),
+                )
+            else:
+                m3 = it2 % 3
+                hi_sz = 1024 if m3 == 0 else (2048 if m3 == 1 else 4096)
+                src_hi = ref_pyr[hi_sz]
+                csz = 256
+                oxs = [rng.randint(0, hi_sz - csz - 1) & ~1, rng.randint(0, hi_sz - csz - 1) & ~1]
+                oys = [rng.randint(0, hi_sz - csz - 1) & ~1, rng.randint(0, hi_sz - csz - 1) & ~1]
 
-            d_align2 = aligned_pbr_loss_v6(
-                final_st, r_raw, r_nrm, ntc_model, meta_info, vgg_loss, la, lb,
-                run_vgg=((it2 & 3) == 0), run_ssim=((it2 & 1) == 0), detail_gate_tgt=None,
-            )
-            v_norm = final_st[:, :phys_ch]
-            l_patch = s6k_v5.pbr_joint_swd(v_norm, r_nrm, n_proj=24, pool_batch=True, include_spatial_grad=True)
-            l_psd = s6k_v5.log_psd_loss_2d(v_norm, r_nrm, has_lattice=False, enable_polar=False)
-            loss2 = d_align2 + 0.14 * l_patch + 0.12 * l_psd
+                final_st, _ = run_tier2_blueprint_with_fine_nca(
+                    ntc_model, fine_nca, z0_f, z1_f, csz, hi_sz, oxs, oys,
+                    qat_nca=use_qat2, detail_strength=1.0, steps_pair=resolved_steps_pair,
+                )
+                r_raw = torch.cat([src_hi[:, :, oy:oy + csz, ox:ox + csz].float() for oy, ox in zip(oys, oxs)], dim=0)
+                r_nrm = (r_raw - full_mean.view(1, phys_ch, 1, 1)) / full_std.view(1, phys_ch, 1, 1)
+                la = lights[0]
+                lb = lights[2]
+
+                d_align2 = aligned_pbr_loss_v6(
+                    final_st, r_raw, r_nrm, ntc_model, meta_info, vgg_loss, la, lb,
+                    run_vgg=((it2 & 3) == 0), run_ssim=((it2 & 1) == 0), detail_gate_tgt=None,
+                )
+                v_norm = final_st[:, :phys_ch]
+                l_patch = s6k_v5.pbr_joint_swd(v_norm, r_nrm, n_proj=24, pool_batch=True, include_spatial_grad=True)
+                l_psd = s6k_v5.log_psd_loss_2d(v_norm, r_nrm, has_lattice=False, enable_polar=False)
+                loss2 = d_align2 + 0.14 * l_patch + 0.12 * l_psd
+
             loss2.backward()
             torch.nn.utils.clip_grad_norm_(fine_nca.parameters(), 2.0)
             opt2.step()
             sched2.step()
 
-        exp_nca = fine_nca.export_quantized(list(fine_steps_pair))
+            if (duty_ratio > 0.0 or sleep_per_step > 0.0) and ((it2 & 3) == 3):
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                dt_c2 = time.perf_counter() - t_pace_s2
+                t_sleep2 = dt_c2 * duty_ratio + 4.0 * sleep_per_step
+                if t_sleep2 > 0.0:
+                    time.sleep(min(t_sleep2, 1.5))
+                t_pace_s2 = time.perf_counter()
+
+        exp_nca = fine_nca.export_quantized(list(resolved_steps_pair))
         fine_nca_bytes = build_s6kraw_v5_bytes(exp_nca)
+    fine_steps_pair = resolved_steps_pair
 
     # Quick 1024^2 in-trainer PSNR check (both base Blueprint and post-Fine-NCA!)
     with torch.no_grad():
@@ -1882,7 +2589,8 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         else:
             psnr_alb_1k = psnr_base_1k
 
-    torch.cuda.synchronize()
+    if device == "cuda":
+        torch.cuda.synchronize()
     exp = ntc_model.export_quantized_ntcb(profile_id=profile_id, fine_nca_bytes=fine_nca_bytes)
     train_sec = time.perf_counter() - t0
 
@@ -1919,21 +2627,48 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
 
         s6k_bytes = _try_pack_s6k()
 
-        # Hard Byte-Cap Safeguard: if rANS coded size ever exceeds hard_cap_bytes, step down bits1 (and bits0 if needed) + 96-step MLP polish!
-        while s6k_bytes > hard_cap_bytes and (ntc_model.bits1 > 3 or ntc_model.bits0 > 3):
-            if ntc_model.bits1 > 3:
+        # Hard Byte-Cap Safeguard: if rANS coded size ever exceeds hard_cap_bytes, step down bits1 (down to Q2) or bits0 + 96-step MLP polish!
+        while s6k_bytes > hard_cap_bytes and (ntc_model.bits1 > 2 or ntc_model.bits0 > 3):
+            stage_telemetry["fallbackTriggered"] = True
+            stage_telemetry["fallbackSteps"] += 1
+            if ntc_model.bits1 > 2:
                 ntc_model.bits1 -= 1
                 ntc_model.Q1_max = (1 << ntc_model.bits1) - 1
             else:
                 ntc_model.bits0 -= 1
                 ntc_model.Q0_max = (1 << ntc_model.bits0) - 1
+            print(
+                f"  [CAP-FALLBACK] {mat_meta['id']}: exceeded {hard_cap_bytes} B -> stepping down to "
+                f"G0=Q{ntc_model.bits0}, G1=Q{ntc_model.bits1} + contiguous 4K MLP polish...",
+                flush=True,
+            )
             ntc_model.grids_frozen = False
+            ntc_model.zero_points_locked = False
+            ntc_model.lock_zero_points()
             ntc_model.freeze_integer_grids()
             opt_fix = torch.optim.AdamW(mlp_params, lr=2.5e-3, fused=(device == "cuda"))
             z0_f, z1_f, _, _ = ntc_model.get_active_grids()
             for it_f in range(96):
                 opt_fix.zero_grad(set_to_none=True)
-                if use_4k_supervision:
+                if sharp_4k:
+                    # Contiguous 4x512^2 4K polish with 1-px Sobel + Laplacian + NormalXY gradients (never blind strided MSE!)
+                    ox_f = [rng.randint(0, 4096 - 512) for _ in range(4)]
+                    oy_f = [rng.randint(0, 4096 - 512) for _ in range(4)]
+                    u_pf, v_pf = ntc_model.make_uv_crop(512, 512, 4096, 4096, ox_f, oy_f, device=device)
+                    x_pf = ntc_model.eval_ntc_coords(z0_f, z1_f, u_pf, v_pf, qat_mlp=True)
+                    r_pf = torch.cat([full_4096[:, :phys_ch, oy:oy + 512, ox:ox + 512].float() for oy, ox in zip(oy_f, ox_f)], dim=0)
+                    rn_pf = (r_pf - full_mean_v) / full_std_v
+                    dn_pf = x_pf[:, :phys_ch] - rn_pf
+                    sd_pf = ntc_model.decode_pbr_v6(x_pf)
+                    ref_pa = s6k_v5.ycocg_to_srgb(r_pf[:, 0:3]).clamp(0.0, 1.0)
+                    ref_np = r_pf[:, 4:6]
+                    lf = (
+                        3.5 * (dn_pf * dn_pf).mean()
+                        + 3.0 * l2_charbonnier_loss(sd_pf["alb"], ref_pa, eps=4e-4)
+                        + 2.0 * l2_charbonnier_loss(sd_pf["nxy"], ref_np, eps=8e-4)
+                        + 0.45 * l2_charbonnier_loss(laplacian_4tap(sd_pf["alb"]), laplacian_4tap(ref_pa), eps=4e-4)
+                    )
+                elif use_4k_supervision:
                     ph16 = it_f & 15
                     py_f = (ph16 >> 2) & 3
                     px_f = ph16 & 3
@@ -1964,6 +2699,8 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             exp = ntc_model.export_quantized_ntcb(profile_id=profile_id, fine_nca_bytes=fine_nca_bytes)
             save_s6kraw_v6(exp, raw_path)
             s6k_bytes = _try_pack_s6k()
+        stage_telemetry["finalBits0"] = int(ntc_model.bits0)
+        stage_telemetry["finalBits1"] = int(ntc_model.bits1)
 
         if s6k_bytes > hard_cap_bytes or not os.path.exists(s6k_path):
             raise RuntimeError(
@@ -1974,8 +2711,16 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
 
     encode_sec = time.perf_counter() - t0
     metrics_4k = None
+    metrics_4k_stage1 = None
     if eval_4k or use_4k_supervision:
-        metrics_4k = evaluate_true_4k_vs_1k_baseline(ntc_model, mat_meta, bench_dir, meta_info, device=device)
+        if fine_nca is not None:
+            metrics_4k_stage1 = evaluate_true_4k_vs_1k_baseline(ntc_model, mat_meta, bench_dir, meta_info, device=device)
+            metrics_4k = evaluate_true_4k_vs_1k_baseline(
+                ntc_model, mat_meta, bench_dir, meta_info, device=device,
+                fine_nca=fine_nca, fine_steps_pair=fine_steps_pair,
+            )
+        else:
+            metrics_4k = evaluate_true_4k_vs_1k_baseline(ntc_model, mat_meta, bench_dir, meta_info, device=device)
 
     out_rep = {
         "id": mat_meta["id"],
@@ -1987,8 +2732,10 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         "G1": [exp["W1"], exp["H1"], exp["C1"], (exp["bitsPacked"] >> 4) & 0x0F],
         "hasFineNca": len(fine_nca_bytes) > 0,
         "trainedAt4k": use_4k_supervision,
+        "sharp4k": bool(sharp_4k),
         "adaptiveGrid": bool(adaptive_grid),
         "complexity": complexity_info,
+        "stageTelemetry": stage_telemetry,
         "estBytes": int(round(est_total_bytes)),
         "s6kBytes": int(s6k_bytes),
         "baseAlbedoPsnr1k": round(psnr_base_1k, 2),
@@ -1999,6 +2746,8 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     }
     if metrics_4k is not None:
         out_rep["audit4k"] = metrics_4k
+    if metrics_4k_stage1 is not None:
+        out_rep["audit4kStage1"] = metrics_4k_stage1
     return out_rep
 
 
@@ -2085,18 +2834,28 @@ def main():
     ap.add_argument("--train-4k", action="store_true")
     ap.add_argument("--eval-4k", action="store_true")
     ap.add_argument("--adaptive-grid", action="store_true")
+    ap.add_argument("--sharp-4k", action="store_true")
+    ap.add_argument("--no-sharp-4k", action="store_true")
     ap.add_argument("--max-kb", type=float, default=None)
     ap.add_argument("--packer-script", default="")
     ap.add_argument("--de-vignette", action="store_true")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--fine-steps", type=int, default=None)
+    ap.add_argument("--enable-fine-nca", action="store_true")
     ap.add_argument("--no-fine-nca", action="store_true")
+    ap.add_argument("--fine-h", type=int, default=None)
+    ap.add_argument("--fine-steps-pair", default="")
+    ap.add_argument("--max-residual", type=float, default=None)
     ap.add_argument("--target-kb", type=float, default=None)
     ap.add_argument("--g0-size", type=int, default=None)
     ap.add_argument("--g1-size", type=int, default=None)
     ap.add_argument("--g0-bits", type=int, default=None)
     ap.add_argument("--g1-bits", type=int, default=None)
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--duty-cycle", type=float, default=1.0, help="Target GPU duty cycle in (0.2, 1.0], e.g. 0.72 for cool/quiet fans")
+    ap.add_argument("--step-sleep-ms", type=float, default=0.0, help="Extra sleep ms per training step for thermal pacing")
+    ap.add_argument("--cpu-threads", type=int, default=None, help="Limit PyTorch CPU intra-op threads (default 4 when duty-cycle < 1.0)")
+    ap.add_argument("--cooldown-sec", type=float, default=None, help="Pause seconds between materials (default 3.0 when duty-cycle < 1.0)")
     ap.add_argument("--report-json", default="")
     args = ap.parse_args()
 
@@ -2107,6 +2866,11 @@ def main():
     packer_script = str(Path(args.packer_script) if os.path.isabs(args.packer_script) else (root_dir / args.packer_script)) if args.packer_script else str(root_dir / "tools" / "s6k-pack-nca.mjs")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if args.cpu_threads is not None:
+        torch.set_num_threads(max(1, int(args.cpu_threads)))
+    elif args.duty_cycle < 0.999 or args.step_sleep_ms > 0.0:
+        torch.set_num_threads(4)
+    cooldown_sec = float(args.cooldown_sec) if args.cooldown_sec is not None else (3.0 if (args.duty_cycle < 0.999 or args.step_sleep_ms > 0.0) else 0.0)
     man = load_v6_materials(bench_dir, args.suite, args.only)
     vgg_loss = s6k_v5.VggSwdLossV5(device)
 
@@ -2125,6 +2889,9 @@ def main():
             mat_prof = m.get("defaultProfile", "blueprint") if args.profile == "auto" else args.profile
             mat_train_4k = args.train_4k
         devig_flag = True if args.de_vignette else None
+        fine_flag = False if args.no_fine_nca else (True if args.enable_fine_nca else None)
+        sharp_flag = False if args.no_sharp_4k else (True if args.sharp_4k else None)
+        fine_pair = tuple(int(x.strip()) for x in args.fine_steps_pair.split(",")) if args.fine_steps_pair else None
         rep = train_material_v6(
             m, bench_dir, vgg_loss,
             profile=mat_prof,
@@ -2132,10 +2899,14 @@ def main():
             train_4k=mat_train_4k,
             eval_4k=args.eval_4k,
             adaptive_grid=args.adaptive_grid,
+            sharp_4k=sharp_flag,
             max_kb=args.max_kb,
             stage1_steps=args.steps,
             stage2_steps=args.fine_steps,
-            enable_fine_nca=(False if args.no_fine_nca else None),
+            enable_fine_nca=fine_flag,
+            fine_h=args.fine_h,
+            fine_steps_pair=fine_pair,
+            max_residual=args.max_residual,
             target_kb=args.target_kb,
             g0_size=args.g0_size,
             g1_size=args.g1_size,
@@ -2146,8 +2917,14 @@ def main():
             packer_script=packer_script,
             de_vignette=devig_flag,
             seed=args.seed,
+            duty_cycle=args.duty_cycle,
+            step_sleep_ms=args.step_sleep_ms,
             device=device,
         )
+        if cooldown_sec > 0.0 and (i + 1) < len(man):
+            if device == "cuda":
+                torch.cuda.synchronize()
+            time.sleep(cooldown_sec)
         kb_str = f" {rep['s6kBytes']/1024.0:6.1f} KiB ({rep['s6kBytes']:7d} B) |" if rep["s6kBytes"] else f" est={rep['estBytes']/1024.0:6.1f} KiB |"
         a4k_str = ""
         if "audit4k" in rep:
