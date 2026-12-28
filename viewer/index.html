@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v6.4 — WebGPU Neural PBR Material Studio</title>
+  <title>Synth-6K v6.5 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
       --bg: #090c12;
@@ -153,8 +153,9 @@
     }
     .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .btn-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .btn-row-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
     .btn-row-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-    .btn-row button.active, .btn-row-4 button.active, .btn-row-2 button.active {
+    .btn-row button.active, .btn-row-4 button.active, .btn-row-5 button.active, .btn-row-2 button.active {
       background: rgba(56, 217, 169, 0.18);
       border-color: var(--accent);
       color: var(--accent);
@@ -421,6 +422,35 @@
       font-size: 11px;
       white-space: nowrap;
     }
+    #hudMag {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      background: rgba(11, 14, 20, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent2);
+      backdrop-filter: blur(8px);
+      z-index: 16;
+      pointer-events: none;
+    }
+    #brushCursor {
+      position: absolute;
+      display: none;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+    }
+    #brushCursor.floored {
+      border-color: var(--warn);
+      border-style: dashed;
+    }
 
     @media (max-width: 900px) {
       body { flex-direction: column; overflow-y: auto; height: auto; }
@@ -433,7 +463,7 @@
   <aside id="sidebar">
     <div class="brand-bar">
       <div class="brand-top">
-        <h1>SYNTH-6K <span>v6.4</span></h1>
+        <h1>SYNTH-6K <span>v6.5</span></h1>
         <div class="cap-pills" id="capPills">
           <span class="cap-pill" id="capGpu">WebGPU</span>
           <span class="cap-pill" id="capBc7">BC7</span>
@@ -549,18 +579,22 @@
               <option value="7">HDR Emissive</option>
               <option value="8">Cutout Alpha (Casta&ntilde;o Mips)</option>
               <option value="9">Anisotropy (cos&theta;, sin&theta;, s)</option>
+              <option value="10">Camera Debug (Local M = 1/&sigma;_max(J))</option>
             </select>
           </label>
           <label>
             <div class="row">
-              <span>Zoom / UV Scale</span>
-              <span style="display:flex;align-items:center;gap:5px">
-                <span class="val" id="vUv">1.00&times;</span>
-                <button id="btnZoom1x" type="button" style="padding:2px 6px;font-size:10px" title="Reset to 1× view">1&times;</button>
-                <button id="btnZoom4x" type="button" class="primary" style="padding:2px 6px;font-size:10px" title="Crisp 1:1 4K pixel zoom (4×)">1:1 4K (4&times;)</button>
-              </span>
+              <span>Log Zoom (px/texel)</span>
+              <span class="val" id="vUv">1.00&times;</span>
             </div>
-            <input type="range" id="sUv" min="0.15" max="4.0" step="0.05" value="1.0" />
+            <div class="btn-row-5" id="zoomPresetBtns">
+              <button id="btnZoomFit" data-preset="fit" class="active" type="button" style="padding:4px 2px;font-size:10.5px" title="Fit full surface in viewport">Fit</button>
+              <button id="btnZoom1x" data-preset="1" type="button" style="padding:4px 2px;font-size:10.5px" title="Exact 1:1 native texel zoom (1 fb px / texel)">1:1</button>
+              <button id="btnZoom4x" data-preset="4" type="button" style="padding:4px 2px;font-size:10.5px" title="4× texel zoom">4&times;</button>
+              <button id="btnZoom16x" data-preset="16" type="button" style="padding:4px 2px;font-size:10.5px" title="16× deep close-up">16&times;</button>
+              <button id="btnZoom32x" data-preset="32" type="button" style="padding:4px 2px;font-size:10.5px" title="32× macro close-up">32&times;</button>
+            </div>
+            <input type="range" id="sZoomLog" min="-4.0" max="9.0" step="0.001" value="0.0" />
           </label>
           <div class="row">
             <label style="flex:1">
@@ -575,7 +609,7 @@
         </div>
 
         <div class="card">
-          <h2>Live Physical Weathering (0.00 ms Rebake)</h2>
+          <h2>Live Physical Weathering (No Recurring Rebake)</h2>
           <label>
             <div class="row"><span>Rain &amp; Puddles (Lekner-Dorf)</span><span class="val" id="vWet">0.00</span></div>
             <input type="range" id="sWet" min="0" max="1" step="0.01" value="0" />
@@ -629,8 +663,8 @@
             <button data-brush="scorch" type="button">Scorch Mark</button>
           </div>
           <label>
-            <div class="row"><span>Brush Radius</span><span class="val" id="vBrushR">0.06</span></div>
-            <input type="range" id="sBrushR" min="0.02" max="0.18" step="0.005" value="0.06" />
+            <div class="row"><span>Brush Radius (Screen px)</span><span class="val" id="vBrushR">24 px</span></div>
+            <input type="range" id="sBrushR" min="8" max="96" step="1" value="24" />
           </label>
           <div class="row">
             <button id="btnResetSurface" type="button" class="danger" style="flex:1">Reset Surface</button>
@@ -686,7 +720,9 @@
 
   <main id="stage">
     <canvas id="gpuCanvas"></canvas>
-    <div id="status">Initializing WebGPU Studio v6.4...</div>
+    <div id="status">Initializing WebGPU Studio v6.5...</div>
+    <div id="hudMag">M: --</div>
+    <div id="brushCursor"></div>
     <div id="splitOverlay">
       <div id="splitLine"></div>
       <div id="splitHandle" title="Drag to compare A | B">&#8596;</div>
@@ -699,7 +735,7 @@
         <div class="meta" id="badgeBMeta"></div>
       </div>
     </div>
-    <div id="hint">Drag to pan/orbit &bull; Scroll to zoom &bull; Drop .s6k or PNG/JPG PBR maps anywhere &bull; Baked once to GPU (0.00 ms/frame)</div>
+    <div id="hint">Drag to pan/orbit &bull; Scroll to zoom (Wall 512&times; / Curved 128&times;) &bull; Drop .s6k or PNG/JPG PBR maps &bull; Baked once to GPU (no recurring bake)</div>
     <div id="zoomTip">
       <span id="zoomTipText">Tip: Switch Bake Size to 4096&sup2; or Tier to NTC-4K for 1:1 4K close-up sharpness</span>
       <button id="btnBake4kNow" type="button" class="primary">Bake 4K Now</button>
@@ -715,6 +751,13 @@
       estimateBudgetBounds,
       optimiseMaterials,
     } from '../src/s6k-pack-planner.js';
+    import {
+      FRAME_U_BYTES,
+      GEO_WALL,
+      StudioCamera,
+      screenBrushToTexels,
+      subdivideWrappedStroke,
+    } from './studio-camera.mjs';
 
     const statusEl = document.getElementById('status');
     const stageEl = document.getElementById('stage');
@@ -735,16 +778,19 @@
     }
 
     // Unified A | B Split WebGPU PBR Fragment Shader (12 sampled textures <= 16 WebGPU min limit,
-    // 100% uniform control flow around every textureSample call, supports BOTH glTF 6-tex AND packed 2-tex!).
+    // 144-byte FrameU, camera-relative Wall derivatives, analytic dphi curved seam-free textureSampleGrad,
+    // Camera Debug M = 1/sigma_max(J) view mode, supports BOTH glTF 6-tex AND packed 2-tex!).
     const RENDER_WGSL = /* wgsl */ `
 struct FrameU {
-  viewPos: vec4f,
-  lightDir: vec4f,
-  live: vec4f,      // wet, patina, wear, roughBias
-  opts: vec4f,      // uvScale, viewMode, geoMode, aspect
-  rot: vec4f,       // yaw/panX, pitch/panY, splitX, splitActive
-  metaA: vec4f,     // emIntensityA, flagsA (bit0=opa,bit1=emi,bit2=aniso,bit3=clamp,bit4=packed2Tex), 0, 0
-  metaB: vec4f,     // emIntensityB, flagsB (bit0=opa,bit1=emi,bit2=aniso,bit3=clamp,bit4=packed2Tex), 0, 0
+  viewPos: vec4f,   // 0..15:   camX, camY, camZ, tanHalfFov
+  lightDir: vec4f,  // 16..31:  lx, ly, lz, 0
+  live: vec4f,      // 32..47:  wet, patina, wear, roughBias
+  opts: vec4f,      // 48..63:  uvScale, viewMode, geoMode, aspect
+  cam: vec4f,       // 64..79:  yaw, pitch, splitX, splitActive
+  curvedCam: vec4f, // 80..95:  frustumX, frustumY, dist, debugMode
+  wallCam: vec4f,   // 96..111: camFracU, camFracV, fbWidth, fbHeight
+  metaA: vec4f,     // 112..127:emIntensityA, flagsA, bakedWA, bakedHA
+  metaB: vec4f,     // 128..143:emIntensityB, flagsB, bakedWB, bakedHB
 };
 @group(0) @binding(0)  var<uniform> u: FrameU;
 @group(0) @binding(1)  var sampA: sampler;
@@ -796,6 +842,23 @@ fn lekner_wet(rho: vec3f, W: f32) -> vec3f {
   let r_int = 0.58;
   let sat = ((1.0 - 0.020059) * (1.0 - r_int) * rho) / max(1.0 - r_int * rho, vec3f(0.05));
   return clamp(mix(rho, sat, W), vec3f(0.0), vec3f(1.0));
+}
+fn camera_debug_color(localM: f32, validFp: bool) -> vec4f {
+  if (!validFp) { return vec4f(1.0, 0.0, 0.85, 1.0); }
+  let z = log2(clamp(localM, 0.0625, 512.0)); // [-4..9]
+  let t = clamp((z + 2.0) / 11.0, 0.0, 1.0);
+  var col = vec3f(0.08, 0.24, 0.72);
+  if (t < 0.25) {
+    col = mix(vec3f(0.08, 0.24, 0.72), vec3f(0.10, 0.75, 0.62), t / 0.25);
+  } else if (t < 0.50) {
+    col = mix(vec3f(0.10, 0.75, 0.62), vec3f(0.85, 0.86, 0.20), (t - 0.25) / 0.25);
+  } else if (t < 0.75) {
+    col = mix(vec3f(0.85, 0.86, 0.20), vec3f(0.95, 0.34, 0.16), (t - 0.50) / 0.25);
+  } else {
+    col = mix(vec3f(0.95, 0.34, 0.16), vec3f(0.96, 0.88, 1.00), (t - 0.75) / 0.25);
+  }
+  let octLine = select(1.0, 0.35, fract(z + 16.0) < 0.045);
+  return vec4f(col * octLine, 1.0);
 }
 
 fn shade_pbr(
@@ -916,15 +979,22 @@ fn shade_pbr(
   let aspect = u.opts.w;
   let ndc = vec2f((in.uv.x * 2.0 - 1.0) * aspect, (in.uv.y * 2.0 - 1.0));
   let geo = i32(round(u.opts.z));
-  let yaw = u.rot.x;
-  let pitch = u.rot.y;
-  let splitX = u.rot.z;
-  let splitOn = u.rot.w > 0.5;
+  let splitX = u.cam.z;
+  let splitOn = u.cam.w > 0.5;
   let useB = splitOn && (in.uv.x >= splitX);
-  let fbitsActive = u32(round(select(u.metaA.y, u.metaB.y, useB)));
+  let activeMeta = select(u.metaA, u.metaB, useB);
+  let fbitsActive = u32(round(activeMeta.y));
   let isClamp = (fbitsActive & 8u) != 0u;
 
+  // Compute small camera-relative Wall deltaUv & screen derivatives in uniform control flow
+  // so 512x deep-zoom Wall derivatives never collapse even when panned past u = 128.5
+  let wallDeltaUv = vec2f((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y)) * u.opts.x;
+  let dWallDx = dpdx(wallDeltaUv);
+  let dWallDy = dpdy(wallDeltaUv);
+
   var uv = vec2f(0.0);
+  var dUvDx = dWallDx;
+  var dUvDy = dWallDy;
   var N = vec3f(0.0, 0.0, 1.0);
   var T = vec3f(1.0, 0.0, 0.0);
   var B = vec3f(0.0, -1.0, 0.0);
@@ -932,21 +1002,27 @@ fn shade_pbr(
   var hit = true;
 
   if (geo == 1) {
-    let puv = vec2f((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y)) * u.opts.x + vec2f(0.5 - yaw * 0.25, 0.5 + pitch * 0.25);
-    uv = puv;
+    uv = vec2f(u.wallCam.x, u.wallCam.y) + wallDeltaUv;
     if (isClamp && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) {
       hit = false;
     }
   } else {
-    let cy = cos(yaw); let sy = sin(yaw);
-    let cp = cos(pitch); let sp = sin(pitch);
-    let dist = clamp(2.35 * u.opts.x, 1.35, 4.5);
-    let ro = vec3f(dist * sy * cp, dist * sp, dist * cy * cp);
+    let ro = u.viewPos.xyz;
+    let tanHalfFov = max(u.viewPos.w, 1e-6);
     let fwd = normalize(-ro);
     let right = normalize(cross(fwd, vec3f(0.0, 1.0, 0.0)));
     let up = cross(right, fwd);
-    let rd = normalize(fwd * 1.85 + right * ndc.x + up * ndc.y);
+    let D = fwd + right * (ndc.x * tanHalfFov + u.curvedCam.x) + up * (ndc.y * tanHalfFov + u.curvedCam.y);
+    let invLen = 1.0 / max(length(D), 1e-6);
+    let rd = D * invLen;
     V = -rd;
+
+    let fbH = max(u.wallCam.w, 1.0);
+    let dStep = (2.0 * tanHalfFov) / fbH;
+    let dDdx = right * dStep;
+    let dDdy = -up * dStep;
+    let drdDx = (dDdx - rd * dot(rd, dDdx)) * invLen;
+    let drdDy = (dDdy - rd * dot(rd, dDdy)) * invLen;
 
     if (geo == 0) {
       let b_t = dot(ro, rd);
@@ -955,14 +1031,29 @@ fn shade_pbr(
       if (disc < 0.0) { hit = false; }
       else {
         let t = -b_t - sqrt(disc);
-        let p = ro + rd * t;
-        N = normalize(p);
-        let phi = atan2(N.z, N.x);
-        let theta = acos(clamp(N.y, -1.0, 1.0));
-        let tile = select(2.0, 1.0, isClamp);
-        uv = vec2f(phi / 6.2831853 + 0.5, theta / 3.14159265) * tile;
-        T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
-        B = cross(N, T);
+        if (t <= 1e-5) { hit = false; }
+        else {
+          let p = ro + rd * t;
+          N = normalize(p);
+          let phi = atan2(N.z, N.x);
+          let theta = acos(clamp(N.y, -1.0, 1.0));
+          let tile = select(2.0, 1.0, isClamp);
+          uv = vec2f(phi / 6.28318530718 + 0.5, theta / 3.14159265359) * tile;
+          T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
+          B = cross(N, T);
+
+          let ndr = min(dot(N, rd), -1e-4);
+          let dpDx = t * (drdDx - rd * (dot(N, drdDx) / ndr));
+          let dpDy = t * (drdDy - rd * (dot(N, drdDy) / ndr));
+          let r2 = max(N.x * N.x + N.z * N.z, 1e-6);
+          let sinTheta = sqrt(max(1.0 - N.y * N.y, 1e-6));
+          let duDx = tile * (N.x * dpDx.z - N.z * dpDx.x) / (6.28318530718 * r2);
+          let duDy = tile * (N.x * dpDy.z - N.z * dpDy.x) / (6.28318530718 * r2);
+          let dvDx = -tile * dpDx.y / (3.14159265359 * max(sinTheta, 1e-3));
+          let dvDy = -tile * dpDy.y / (3.14159265359 * max(sinTheta, 1e-3));
+          dUvDx = vec2f(duDx, dvDx);
+          dUvDy = vec2f(duDy, dvDy);
+        }
       }
     } else {
       let a_c = rd.x * rd.x + rd.z * rd.z;
@@ -973,38 +1064,67 @@ fn shade_pbr(
       else {
         let t = (-b_c - sqrt(disc)) / max(2.0 * a_c, 1e-5);
         let p = ro + rd * t;
-        if (abs(p.y) > 1.05) { hit = false; }
+        if (t <= 1e-5 || abs(p.y) > 1.05) { hit = false; }
         else {
           N = normalize(vec3f(p.x, 0.0, p.z));
           let phi = atan2(N.z, N.x);
           let tile = select(2.0, 1.0, isClamp);
-          uv = vec2f(phi / 6.2831853 + 0.5, (1.05 - p.y) / 2.1) * tile;
+          uv = vec2f(phi / 6.28318530718 + 0.5, (1.05 - p.y) / 2.1) * tile;
           T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
           B = vec3f(0.0, -1.0, 0.0);
+
+          let ndr = min(dot(N, rd), -1e-4);
+          let dpDx = t * (drdDx - rd * (dot(N, drdDx) / ndr));
+          let dpDy = t * (drdDy - rd * (dot(N, drdDy) / ndr));
+          let dNdx = vec3f(dpDx.x, 0.0, dpDx.z) / 0.85;
+          let dNdy = vec3f(dpDy.x, 0.0, dpDy.z) / 0.85;
+          let r2 = max(N.x * N.x + N.z * N.z, 1e-6);
+          let duDx = tile * (N.x * dNdx.z - N.z * dNdx.x) / (6.28318530718 * r2);
+          let duDy = tile * (N.x * dNdy.z - N.z * dNdy.x) / (6.28318530718 * r2);
+          let dvDx = -tile * dpDx.y / 2.1;
+          let dvDy = -tile * dpDy.y / 2.1;
+          dUvDx = vec2f(duDx, dvDx);
+          dUvDy = vec2f(duDy, dvDy);
         }
       }
     }
   }
 
-  // Unconditional sampling for 100% uniform WGSL control flow
-  let a0 = textureSample(texA0, sampA, uv);
-  let a1 = textureSample(texA1, sampA, uv);
-  let a2 = textureSample(texA2, sampA, uv);
-  let a3 = textureSample(texA3, sampA, uv);
-  let a4 = textureSample(texA4, sampA, uv);
-  let a5 = textureSample(texA5, sampA, uv);
+  // Unconditional explicit-gradient sampling (seam-free across longitude phi = +-pi & uniform control flow)
+  let a0 = textureSampleGrad(texA0, sampA, uv, dUvDx, dUvDy);
+  let a1 = textureSampleGrad(texA1, sampA, uv, dUvDx, dUvDy);
+  let a2 = textureSampleGrad(texA2, sampA, uv, dUvDx, dUvDy);
+  let a3 = textureSampleGrad(texA3, sampA, uv, dUvDx, dUvDy);
+  let a4 = textureSampleGrad(texA4, sampA, uv, dUvDx, dUvDy);
+  let a5 = textureSampleGrad(texA5, sampA, uv, dUvDx, dUvDy);
 
-  let b0 = textureSample(texB0, sampB, uv);
-  let b1 = textureSample(texB1, sampB, uv);
-  let b2 = textureSample(texB2, sampB, uv);
-  let b3 = textureSample(texB3, sampB, uv);
-  let b4 = textureSample(texB4, sampB, uv);
-  let b5 = textureSample(texB5, sampB, uv);
+  let b0 = textureSampleGrad(texB0, sampB, uv, dUvDx, dUvDy);
+  let b1 = textureSampleGrad(texB1, sampB, uv, dUvDx, dUvDy);
+  let b2 = textureSampleGrad(texB2, sampB, uv, dUvDx, dUvDy);
+  let b3 = textureSampleGrad(texB3, sampB, uv, dUvDx, dUvDy);
+  let b4 = textureSampleGrad(texB4, sampB, uv, dUvDx, dUvDy);
+  let b5 = textureSampleGrad(texB5, sampB, uv, dUvDx, dUvDy);
 
   let bg = mix(vec3f(0.032, 0.042, 0.062), vec3f(0.070, 0.090, 0.125), in.uv.y);
   if (!hit) { return vec4f(lin_to_srgb(bg), 1.0); }
 
   let mode = i32(round(u.opts.y));
+  if (mode == 10) {
+    let bakedSize = max(activeMeta.zw, vec2f(1.0));
+    let aJ = dUvDx * bakedSize;
+    let bJ = dUvDy * bakedSize;
+    let g00 = dot(aJ, aJ);
+    let g11 = dot(bJ, bJ);
+    let g01 = dot(aJ, bJ);
+    let traceJ = g00 + g11;
+    let diffJ = g00 - g11;
+    let lambdaMax = 0.5 * (traceJ + sqrt(diffJ * diffJ + 4.0 * g01 * g01));
+    let sigmaMax = sqrt(max(lambdaMax, 1e-20));
+    let localM = 1.0 / sigmaMax;
+    let detJ = abs(aJ.x * bJ.y - aJ.y * bJ.x);
+    let validFp = (detJ > 1e-4 * traceJ) && (traceJ > 1e-20);
+    return camera_debug_color(localM, validFp);
+  }
   if (useB) {
     return shade_pbr(b0, b1, b2, b3, b4, b5, u.metaB, N, T, B, V, geo, mode, in.pos.xy);
   }
@@ -1157,7 +1277,7 @@ fn shade_pbr(
       });
       const sampRep = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 16 });
       const sampClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 16 });
-      const uBuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const uBuf = device.createBuffer({ size: FRAME_U_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
       const dummyAlb = mkDummyTex(device, 128, 128, 128, 255);
       const dummyNrm = mkDummyTex(device, 128, 128, 255, 255);
@@ -1178,6 +1298,15 @@ fn shade_pbr(
         } catch { /* ignore already destroyed */ }
       }
 
+      const camera = new StudioCamera({
+        geoMode: GEO_WALL,
+        fbW: Math.max(1, Math.floor(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2))),
+        fbH: Math.max(1, Math.floor(canvas.clientHeight * Math.min(window.devicePixelRatio || 1, 2))),
+        bakedW: default4kSize,
+        bakedH: default4kSize,
+        isClamp: false,
+      });
+
       let slotA = null;
       let slotB = null;
       let droppedS6k = null;     // { name, bytes } when user drops a custom .s6k
@@ -1185,12 +1314,27 @@ fn shade_pbr(
       let bindGroup = null;
       let detailSeed = 101;
       let splitX = 0.5;
-      let geoMode = 1;
-      let yaw = 0.0, pitch = 0.0;
       let bakeGen = 0;
       let activeBrush = 'puddle';
       let paintStampCount = 0;
       let paintQueue = Promise.resolve();
+      let activeZoomPreset = 'fit';
+
+      const zoomLogSlider = document.getElementById('sZoomLog');
+      const brushCursorEl = document.getElementById('brushCursor');
+      const hudMagEl = document.getElementById('hudMag');
+
+      function syncZoomUi() {
+        const minZ = Math.log2(camera.minM);
+        const maxZ = Math.log2(camera.maxM);
+        zoomLogSlider.min = minZ.toFixed(4);
+        zoomLogSlider.max = maxZ.toFixed(4);
+        zoomLogSlider.value = camera.z.toFixed(4);
+        document.querySelectorAll('#zoomPresetBtns button').forEach((b) => {
+          const p = b.dataset.preset;
+          b.classList.toggle('active', activeZoomPreset !== null && String(activeZoomPreset) === p);
+        });
+      }
 
       function slotTextures(slot) {
         if (!slot) {
@@ -1373,6 +1517,8 @@ fn shade_pbr(
           bakeMs,
           usedWorker,
           size,
+          bakedW: size,
+          bakedH: size,
           gpuFmt,
           fmtBadge,
           residentMiB,
@@ -1521,6 +1667,8 @@ fn shade_pbr(
         slotA = nextA;
         slotB = nextB;
         paintStampCount = 0;
+        camera.setBakedSize(slotA.bakedW, slotA.bakedH, slotA.isClamp);
+        syncZoomUi();
         rebuildBindGroup();
 
         document.getElementById('mBytes').textContent = fmtBytes(slotA.bytes);
@@ -1543,7 +1691,7 @@ fn shade_pbr(
           slotA.astcInfo ? 'warn' : 'ok',
         );
         window.__s6kStudioReady = {
-          version: '6.3.0',
+          version: '6.5.0',
           title: slotA.title,
           bytes: slotA.bytes,
           size: sz,
@@ -1659,6 +1807,8 @@ fn shade_pbr(
           const nextSrc = {
             title: `Source PBR (${assigned.albedo.name})`,
             subtitle: `${fmtBytes(totalBytes)} · ${alb.w}×${alb.h} RGBA8 · ${vramMiB.toFixed(2)} MiB VRAM`,
+            bakedW: alb.w,
+            bakedH: alb.h,
             isClamp: false,
             emIntensity: emi ? 2.0 : 1.0,
             flags: emi ? 2 : 0,
@@ -1764,92 +1914,130 @@ fn shade_pbr(
         updateSplitOverlay(activeB);
       });
 
-      // Flat Wall UV calculation matching the exact fragment shader formula (for 1:1 Click-to-Paint!)
-      function pointerToWallUv(clientX, clientY) {
+      // Pointer coordinates -> normalized viewport fractions (fx in [0,1], fy = 1 - y/h)
+      function pointerToViewportFrac(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
         const fx = (clientX - rect.left) / Math.max(rect.width, 1);
-        const fy = 1.0 - (clientY - rect.top) / Math.max(rect.height, 1); // matches vs_main in.uv.y
-        const aspect = rect.width / Math.max(rect.height, 1);
-        const uvScale = Number(document.getElementById('sUv').value);
-        let u = (fx - 0.5) * aspect * uvScale + (0.5 - yaw * 0.25);
-        let v = (0.5 - fy) * uvScale + (0.5 + pitch * 0.25);
-        if (!slotA?.isClamp) {
-          u = ((u % 1) + 1) % 1;
-          v = ((v % 1) + 1) % 1;
-        }
-        return { u, v };
+        const fy = 1.0 - (clientY - rect.top) / Math.max(rect.height, 1);
+        return { fx, fy, rect };
       }
 
-      function enqueueSpotStamp(u0, v0, u1 = null, v1 = null) {
+      function updateBrushCursorUi(clientX = null, clientY = null) {
+        const paintOn = document.getElementById('chkPaintMode').checked && camera.geoMode === GEO_WALL;
+        const screenPx = Number(document.getElementById('sBrushR').value);
+        const { radiusTexels, effectiveCursorPx, clampedToTexelFloor } = screenBrushToTexels(screenPx, camera.M);
+        document.getElementById('vBrushR').textContent = clampedToTexelFloor
+          ? `${screenPx}px (1.0 tex min)`
+          : `${screenPx}px (${radiusTexels.toFixed(1)} tex)`;
+        if (!paintOn || clientX === null || clientY === null) {
+          brushCursorEl.style.display = 'none';
+          return;
+        }
+        const stageRect = stageEl.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const diaCss = Math.max(4, (2 * effectiveCursorPx) / dpr);
+        brushCursorEl.style.display = 'block';
+        brushCursorEl.style.left = `${clientX - stageRect.left}px`;
+        brushCursorEl.style.top = `${clientY - stageRect.top}px`;
+        brushCursorEl.style.width = `${diaCss}px`;
+        brushCursorEl.style.height = `${diaCss}px`;
+        brushCursorEl.classList.toggle('floored', clampedToTexelFloor);
+      }
+
+      function enqueueSpotSegment(p0, p1 = null) {
         if (!slotA || !slotA.packed2Tex || !slotA.baked?.tex0 || !slotA.baked?.tex1) return;
         const targetSlot = slotA;
         const brush = BRUSH_PRESETS[activeBrush] || BRUSH_PRESETS.puddle;
-        const radius = Number(document.getElementById('sBrushR').value);
-        const edit = {
-          ...brush,
-          x: u0, y: v0,
-          ...(u1 !== null && v1 !== null ? { shape: 'capsule', x2: u1, y2: v1 } : null),
-          normalized: true,
-          radius,
-          wrap: !targetSlot.isClamp,
-        };
-        paintQueue = paintQueue.then(async () => {
-          if (slotA !== targetSlot) return; // slot was replaced
-          const res = await s6k.applySurfaceEdit(targetSlot.baked.tex0, targetSlot.baked.tex1, edit);
-          paintStampCount++;
-          document.getElementById('paintTelemetry').innerHTML =
-            `Stamp #${paintStampCount} (${activeBrush}): <strong>${res.dirtyTiles} / ${res.totalTiles}</strong> tiles (<strong>${(res.touchedFraction * 100).toFixed(1)}%</strong>) in <strong>${res.editMs.toFixed(2)} ms</strong> on ${targetSlot.gpuFmt}`;
-        }).catch((e) => setStatus(`Spot edit error: ${e.message}`, 'err'));
+        const screenPx = Number(document.getElementById('sBrushR').value);
+        const { radiusTexels } = screenBrushToTexels(screenPx, camera.M);
+        const texW = targetSlot.baked.tex0.width;
+        const texH = targetSlot.baked.tex0.height;
+        const maxStep = Math.max(32, Math.min(texW, texH) * 0.25);
+        const segs = p1 ? subdivideWrappedStroke(p0, p1, maxStep) : [{ x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y, isPoint: true }];
+
+        for (const seg of segs) {
+          const edit = {
+            ...brush,
+            x: seg.x0, y: seg.y0,
+            ...(seg.isPoint ? null : { shape: 'capsule', x2: seg.x1, y2: seg.y1 }),
+            normalized: false,
+            radius: radiusTexels,
+            wrap: !targetSlot.isClamp,
+          };
+          paintQueue = paintQueue.then(async () => {
+            if (slotA !== targetSlot) return; // slot was replaced
+            const res = await s6k.applySurfaceEdit(targetSlot.baked.tex0, targetSlot.baked.tex1, edit);
+            paintStampCount++;
+            document.getElementById('paintTelemetry').innerHTML =
+              `Stamp #${paintStampCount} (${activeBrush}, r=${radiusTexels.toFixed(1)} tex): <strong>${res.dirtyTiles} / ${res.totalTiles}</strong> tiles (<strong>${(res.touchedFraction * 100).toFixed(1)}%</strong>) in <strong>${res.editMs.toFixed(2)} ms</strong> on ${targetSlot.gpuFmt}`;
+          }).catch((e) => setStatus(`Spot edit error: ${e.message}`, 'err'));
+        }
       }
 
-      // Canvas Pan / Orbit / Click-to-Paint pointer interactions
-      let dragging = false, painting = false, lx = 0, ly = 0, lastPaintUv = null;
+      // Canvas Pan / Orbit / Click-to-Paint pointer interactions (unwrapped f64 texels + coalesced strokes!)
+      let dragging = false, painting = false, lx = 0, ly = 0, lastPaintTex = null;
       canvas.addEventListener('pointerdown', (e) => {
         if (draggingSplit) return;
         const paintOn = document.getElementById('chkPaintMode').checked;
-        if (paintOn && geoMode === 1 && e.button === 0) {
+        if (paintOn && camera.geoMode === GEO_WALL && e.button === 0) {
           painting = true;
-          const pt = pointerToWallUv(e.clientX, e.clientY);
-          lastPaintUv = pt;
-          enqueueSpotStamp(pt.u, pt.v);
+          const { fx, fy } = pointerToViewportFrac(e.clientX, e.clientY);
+          const pt = camera.pointerToWallTexel(fx, fy);
+          lastPaintTex = pt;
+          enqueueSpotSegment(pt);
+          updateBrushCursorUi(e.clientX, e.clientY);
           return;
         }
         dragging = true;
         lx = e.clientX; ly = e.clientY;
       });
-      window.addEventListener('pointerup', () => { dragging = false; painting = false; lastPaintUv = null; });
+      window.addEventListener('pointerup', () => { dragging = false; painting = false; lastPaintTex = null; });
+      canvas.addEventListener('pointerleave', () => { brushCursorEl.style.display = 'none'; });
       window.addEventListener('pointermove', (e) => {
-        if (painting && document.getElementById('chkPaintMode').checked && geoMode === 1) {
-          const pt = pointerToWallUv(e.clientX, e.clientY);
-          if (lastPaintUv) {
-            const dist = Math.hypot(pt.u - lastPaintUv.u, pt.v - lastPaintUv.v);
-            if (dist >= 0.015 && dist < 0.35) {
-              enqueueSpotStamp(lastPaintUv.u, lastPaintUv.v, pt.u, pt.v);
-              lastPaintUv = pt;
+        const paintOn = document.getElementById('chkPaintMode').checked && camera.geoMode === GEO_WALL;
+        if (paintOn) updateBrushCursorUi(e.clientX, e.clientY);
+        if (painting && paintOn) {
+          const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+          const samples = events.length > 0 ? events : [e];
+          const minStepTex = Math.max(0.25, screenBrushToTexels(Number(document.getElementById('sBrushR').value), camera.M).radiusTexels * 0.25);
+          for (const ev of samples) {
+            const { fx, fy } = pointerToViewportFrac(ev.clientX, ev.clientY);
+            const pt = camera.pointerToWallTexel(fx, fy);
+            if (lastPaintTex && Math.hypot(pt.x - lastPaintTex.x, pt.y - lastPaintTex.y) >= minStepTex) {
+              enqueueSpotSegment(lastPaintTex, pt);
+              lastPaintTex = pt;
             }
           }
           return;
         }
         if (!dragging) return;
-        const sens = geoMode === 1 ? 0.004 * Number(document.getElementById('sUv').value) : 0.008;
-        yaw += (e.clientX - lx) * sens;
-        pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - ly) * sens));
+        const rect = canvas.getBoundingClientRect();
+        camera.drag(e.clientX - lx, e.clientY - ly, Math.max(rect.width, 1), Math.max(rect.height, 1));
         lx = e.clientX; ly = e.clientY;
       });
       canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        const sUv = document.getElementById('sUv');
-        const next = Math.max(0.15, Math.min(4.0, Number(sUv.value) * (e.deltaY > 0 ? 1.12 : 0.89)));
-        sUv.value = next.toFixed(2);
+        const { fx, fy } = pointerToViewportFrac(e.clientX, e.clientY);
+        activeZoomPreset = null;
+        camera.wheelZoom(e.deltaY, fx, fy);
+        syncZoomUi();
+        updateBrushCursorUi(e.clientX, e.clientY);
       }, { passive: false });
 
-      // Quick 1× & Crisp 1:1 4K (4×) zoom controls + 1-click "Bake 4K Now" sharpness upgrade
+      // Continuous Logarithmic Zoom Slider & Preset Bar (Fit, 1:1, 4x, 16x, 32x)
       const zoomTipEl = document.getElementById('zoomTip');
-      document.getElementById('btnZoom1x').addEventListener('click', () => {
-        document.getElementById('sUv').value = '1.00';
+      zoomLogSlider.addEventListener('input', () => {
+        activeZoomPreset = null;
+        camera.setLogZoom(Number(zoomLogSlider.value), 0.5, 0.5);
+        syncZoomUi();
       });
-      document.getElementById('btnZoom4x').addEventListener('click', () => {
-        document.getElementById('sUv').value = '0.25';
+      document.querySelectorAll('#zoomPresetBtns button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.preset;
+          activeZoomPreset = p === 'fit' ? 'fit' : Number(p);
+          camera.applyPreset(activeZoomPreset);
+          syncZoomUi();
+        });
       });
       document.getElementById('btnBake4kNow').addEventListener('click', () => {
         const curId = matSel.value;
@@ -1863,9 +2051,11 @@ fn shade_pbr(
 
       // Geometry, Surface Lab, Anti-Repeat, and Paint Mode controls
       function setGeoMode(g) {
-        geoMode = g;
+        camera.setGeoMode(g);
+        activeZoomPreset = 'fit';
+        syncZoomUi();
         document.querySelectorAll('#geoBtns button').forEach((b) => b.classList.toggle('active', Number(b.dataset.geo) === g));
-        if (g === 1) { yaw = 0; pitch = 0; }
+        if (g !== GEO_WALL) brushCursorEl.style.display = 'none';
       }
       document.querySelectorAll('#geoBtns button').forEach((btn) => {
         btn.addEventListener('click', () => setGeoMode(Number(btn.dataset.geo)));
@@ -1895,8 +2085,8 @@ fn shade_pbr(
           activeBrush = btn.dataset.brush;
         });
       });
-      document.getElementById('sBrushR').addEventListener('input', (e) => {
-        document.getElementById('vBrushR').textContent = Number(e.target.value).toFixed(2);
+      document.getElementById('sBrushR').addEventListener('input', () => {
+        updateBrushCursorUi();
       });
       document.getElementById('btnResetSurface').addEventListener('click', () => {
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
@@ -2060,13 +2250,17 @@ fn shade_pbr(
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
         const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          camera.setViewport(w, h);
+          syncZoomUi();
+        }
 
         const wet = Number(document.getElementById('sWet').value);
         const pat = Number(document.getElementById('sPat').value);
         const wear = Number(document.getElementById('sWear').value);
         const rgh = Number(document.getElementById('sRgh').value);
-        const uvSc = Number(document.getElementById('sUv').value);
         const az = Number(document.getElementById('sAz').value) * Math.PI / 180;
         const el = Number(document.getElementById('sEl').value) * Math.PI / 180;
         const viewMode = Number(document.getElementById('viewSelect').value);
@@ -2075,26 +2269,35 @@ fn shade_pbr(
         document.getElementById('vPat').textContent = pat.toFixed(2);
         document.getElementById('vWear').textContent = wear.toFixed(2);
         document.getElementById('vRgh').textContent = (rgh >= 0 ? '+' : '') + rgh.toFixed(2);
-        const zoomFactor = 1 / Math.max(uvSc, 1e-4);
-        document.getElementById('vUv').textContent = `${zoomFactor.toFixed(2)}×`;
-        const show4kTip = Boolean(slotA) && slotA.size < default4kSize && zoomFactor > 2.0;
-        zoomTipEl.classList.toggle('active', show4kTip);
         document.getElementById('vAz').textContent = `${Math.round(az * 180 / Math.PI)}°`;
         document.getElementById('vEl').textContent = `${Math.round(el * 180 / Math.PI)}°`;
 
         const lx = Math.cos(el) * Math.cos(az), ly = Math.sin(el), lz = Math.cos(el) * Math.sin(az);
         const activeB = splitModeSel.value === 'source' ? droppedSource : (splitModeSel.value === 'off' ? null : slotB);
-        const splitActive = (splitModeSel.value !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1.0 : 0.0;
+        const splitActive = (splitModeSel.value !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1 : 0;
 
-        const f32 = new Float32Array([
-          0, 0, 2.35, 0,
-          lx, ly, lz, 0,
-          wet, pat, wear, rgh,
-          uvSc, viewMode, geoMode, w / h,
-          yaw, pitch, splitX, splitActive,
-          slotA?.emIntensity ?? 1.0, slotA?.flags ?? 0, 0, 0,
-          activeB?.emIntensity ?? 1.0, activeB?.flags ?? 0, 0, 0,
-        ]);
+        const mA = camera.getMeasuredM(0.5, 0.5, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH, slotA?.isClamp ?? false);
+        const fmtM = (m) => (m >= 100 ? `${m.toFixed(0)}×` : (m >= 10 ? `${m.toFixed(1)}×` : `${m.toFixed(2)}×`));
+        document.getElementById('vUv').textContent = fmtM(mA);
+        if (splitActive && activeB && (activeB.bakedW !== slotA.bakedW || activeB.bakedH !== slotA.bakedH)) {
+          const mB = camera.getMeasuredM(0.5, 0.5, activeB.bakedW, activeB.bakedH, activeB.isClamp);
+          hudMagEl.textContent = `M_A: ${fmtM(mA)} | M_B: ${fmtM(mB)} (${w}×${h})`;
+        } else {
+          hudMagEl.textContent = `M: ${fmtM(mA)} (${w}×${h})`;
+        }
+        const show4kTip = Boolean(slotA) && slotA.size < default4kSize && mA >= 2.0;
+        zoomTipEl.classList.toggle('active', show4kTip);
+
+        const f32 = camera.packFrameUniforms({
+          lightDir: [lx, ly, lz],
+          live: [wet, pat, wear, rgh],
+          viewMode,
+          splitX,
+          splitActive,
+          debugMode: viewMode === 10 ? 1 : 0,
+          metaA: [slotA?.emIntensity ?? 1.0, slotA?.flags ?? 0, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH],
+          metaB: [activeB?.emIntensity ?? 1.0, activeB?.flags ?? 0, activeB?.bakedW ?? camera.bakedW, activeB?.bakedH ?? camera.bakedH],
+        });
         device.queue.writeBuffer(uBuf, 0, f32);
 
         if (bindGroup) {

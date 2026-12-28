@@ -104,7 +104,7 @@ print(json.dumps(out))
     assert.equal(data.expectedSha256, EXPECTED_SHA256);
     assert.equal(data.metricName, 'vgg19_uncalibrated_feature_cosine_distance');
     assert.equal(data.metricVersion, '1.0.0');
-    assert.equal(data.preprocessing, 'srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4');
+    assert.equal(data.preprocessing, 'srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1');
 
     // Missing path checks
     assert.equal(data.missingStrictRaised, true);
@@ -208,7 +208,7 @@ print(json.dumps({
   assert.equal(meta.calibrated, false);
   assert.equal(meta.legacyKey, 'lpips');
   assert.equal(meta.weightsSha256, EXPECTED_SHA256);
-  assert.equal(meta.preprocessing, 'srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4');
+  assert.equal(meta.preprocessing, 'srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1');
   assert.equal(meta.status, 'verified');
 });
 
@@ -260,4 +260,73 @@ print(json.dumps(res))
   assert.equal(scored.perceptualMetric.version, '1.0.0');
   assert.equal(scored.perceptualMetric.calibrated, false);
   assert.equal(scored.perceptualMetric.weightsSha256, EXPECTED_SHA256);
+});
+
+test('4. Pure-Python VGG-19 tap-index audit: features[:30] indices {3, 6, 11, 20} map to (relu1_2, relu2_1, relu3_1, relu4_1)', () => {
+  assert.ok(PY_EXE, 'Python 3 is required to audit VGG-19 tap layer mapping');
+  const script = `
+import ast, importlib.util, json, sys
+
+worker_path = sys.argv[1]
+with open(worker_path, "r", encoding="utf-8") as f:
+    tree = ast.parse(f.read(), filename=worker_path)
+
+cfg_val = None
+taps_val = None
+for node in ast.walk(tree):
+    if isinstance(node, ast.FunctionDef) and node.name == "_get_v6_vgg":
+        for stmt in ast.walk(node):
+            if isinstance(stmt, ast.Assign):
+                for target in stmt.targets:
+                    if isinstance(target, ast.Name) and target.id == "cfg":
+                        cfg_val = ast.literal_eval(stmt.value)
+    elif isinstance(node, ast.FunctionDef) and node.name == "compute_vgg19_feature_distance":
+        for stmt in ast.walk(node):
+            if isinstance(stmt, ast.Assign):
+                for target in stmt.targets:
+                    if isinstance(target, ast.Name) and target.id == "taps":
+                        taps_val = sorted(ast.literal_eval(stmt.value))
+
+assert cfg_val is not None, "Could not locate VGG-19 cfg in _get_v6_vgg"
+assert taps_val is not None, "Could not locate taps set in compute_vgg19_feature_distance"
+
+# Reconstruct exact nn.Sequential(*layers[:30]) layer names from cfg (matching _get_v6_vgg)
+layer_names = []
+block = 1
+conv_in_block = 0
+for v in cfg_val:
+    if v == "A":
+        layer_names.append(f"pool{block}")
+        block += 1
+        conv_in_block = 0
+    else:
+        conv_in_block += 1
+        layer_names.append(f"conv{block}_{conv_in_block}")
+        layer_names.append(f"relu{block}_{conv_in_block}")
+layer_names = layer_names[:30]
+
+mapped = {str(i): layer_names[i] for i in taps_val}
+
+spec = importlib.util.spec_from_file_location("verify_s6k_worker", worker_path)
+vw = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vw)
+
+print(json.dumps({
+    "taps": taps_val,
+    "mapped": mapped,
+    "preprocessing": vw.PERCEPTUAL_PREPROCESSING,
+}))
+`;
+  const res = spawnSync(PY_EXE, ['-c', script, WORKER_PY], { encoding: 'utf8' });
+  assert.equal(res.status, 0, `VGG-19 tap-index audit failed (exit=${res.status}):\n${res.stderr}\n${res.stdout}`);
+  const data = JSON.parse(res.stdout);
+
+  assert.deepEqual(data.taps, [3, 6, 11, 20]);
+  assert.deepEqual(data.mapped, {
+    '3': 'relu1_2',
+    '6': 'relu2_1',
+    '11': 'relu3_1',
+    '20': 'relu4_1',
+  });
+  assert.equal(data.preprocessing, 'srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1');
 });

@@ -105,7 +105,7 @@ function measureWarmJsDecode(bytes, iters = 5) {
     dec = decodeS6k(bytes);
     times.push(performance.now() - t0);
   }
-  return { dec, decodeMs: +median(times).toFixed(2) };
+  return { dec, decodeMs: +median(times).toFixed(2), decodeMode: 'sync_main_thread' };
 }
 
 async function loadBasisWasm(wasmDir) {
@@ -714,7 +714,7 @@ async function main() {
 
     // 1. Synth-6K v6.4 Sharp-4K
     const s6kBin = readFileSync(m.s6kPath);
-    const { dec, decodeMs: jsDecodeMs } = measureWarmJsDecode(s6kBin, 5);
+    const { dec, decodeMs: jsDecodeMs, decodeMode } = measureWarmJsDecode(s6kBin, 5);
 
     const tR0 = performance.now();
     const mRaw = await s6k.bakeMaterial(dec, { size: SIZE, mode: 'tiled', format: 'rgba8', generateMips: false });
@@ -782,7 +782,10 @@ async function main() {
         downloadBytes: m.s6kBytes,
         downloadMiB: +(m.s6kBytes / 1048576).toFixed(3),
         residentVramMippedBc7MiB: vram2TexBc7MiB,
+        packed2TexMippedBc7MiB: vram2TexBc7MiB,
+        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
         textureCount: 2,
+        decodeMode,
         jsDecodeMs,
         gpuBakeRgba8Ms,
         gpuBakeBc7Ms,
@@ -795,6 +798,9 @@ async function main() {
         downloadMiB: +(p1.avif_shared_matched.downloadBytes / 1048576).toFixed(3),
         perMapBytes: p1.avif_shared_matched.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
+        packed2TexMippedBc7MiB: vram2TexBc7MiB,
+        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
+        timedBc7Layout: 'packed_2_tex_42.67_MiB',
         residentVramMippedRgba8MiB: vram3TexRgba8MiB,
         residentVramMip0Rgba8MiB: vram3TexRgba8Mip0MiB,
         textureCount: 3,
@@ -811,6 +817,9 @@ async function main() {
         downloadMiB: +(p1.avif_normal_tuned_matched.downloadBytes / 1048576).toFixed(3),
         perMapBytes: p1.avif_normal_tuned_matched.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
+        packed2TexMippedBc7MiB: vram2TexBc7MiB,
+        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
+        timedBc7Layout: 'packed_2_tex_42.67_MiB',
         residentVramMippedRgba8MiB: vram3TexRgba8MiB,
         residentVramMip0Rgba8MiB: vram3TexRgba8Mip0MiB,
         textureCount: 3,
@@ -824,6 +833,8 @@ async function main() {
         downloadMiB: +(p1.ktx2_etc1s_q160.totalBytes / 1048576).toFixed(3),
         perMapBytes: p1.ktx2_etc1s_q160.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
+        packed2TexMippedBc7MiB: vram2TexBc7MiB,
+        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
         textureCount: 3,
         wasmTranscodeMs: kEtcTr.wasmTranscodeMs,
         gpuBc7UploadMs: kEtcGpu.gpuBc7UploadMs,
@@ -834,6 +845,8 @@ async function main() {
         downloadMiB: +(p1.ktx2_uastc_rdo2.totalBytes / 1048576).toFixed(3),
         perMapBytes: p1.ktx2_uastc_rdo2.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
+        packed2TexMippedBc7MiB: vram2TexBc7MiB,
+        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
         textureCount: 3,
         wasmTranscodeMs: kUasTr.wasmTranscodeMs,
         gpuBc7UploadMs: kUasGpu.gpuBc7UploadMs,
@@ -899,6 +912,9 @@ async function main() {
       totalDownloadMiB: +(totalBytes / 1048576).toFixed(2),
       medianDownloadMiB: +median(list.map((x) => x.meta.downloadMiB)).toFixed(3),
       residentVramMippedBc7MiB: list[0].meta.residentVramMippedBc7MiB,
+      packed2TexMippedBc7MiB: list[0].meta.packed2TexMippedBc7MiB,
+      conventionalGltf3MapMippedBc7MiB: list[0].meta.conventionalGltf3MapMippedBc7MiB,
+      ...(stage === 'bc7' && list[0].meta.timedBc7Layout ? { timedBc7Layout: list[0].meta.timedBc7Layout } : {}),
       ...(list[0].meta.residentVramMippedRgba8MiB ? {
         residentVramMippedRgba8MiB: list[0].meta.residentVramMippedRgba8MiB,
         residentVramMip0Rgba8MiB: list[0].meta.residentVramMip0Rgba8MiB,
@@ -914,6 +930,7 @@ async function main() {
       medianCenter512Vgg19FeatureCosine: +median(list.map((x) => x.sc.center512Vgg19FeatureCosine)).toFixed(4),
     };
     if (cKey === 's6k_ntc_4k') {
+      out.decodeMode = list[0].meta.decodeMode;
       out.medianJsDecodeMs = +median(list.map((x) => x.meta.jsDecodeMs)).toFixed(2);
       out.medianGpuBakeBc7Ms = +median(list.map((x) => x.meta.gpuBakeBc7Ms)).toFixed(2);
       out.medianTotalDecodeBakeBc7Ms = +median(list.map((x) => x.meta.totalDecodeBakeBc7Ms)).toFixed(2);
