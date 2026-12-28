@@ -29,7 +29,7 @@ StructuredBuffer<float > srcA_0 : register(t0);
 #line 6
 struct FilterBank_0
 {
-    float4  taps_0[int(12)];
+    float4  taps_0[12L];
 };
 
 
@@ -219,7 +219,7 @@ void cs_dwt_row_ana(uint3 gid_0 : SV_DispatchThreadID)
     uint _S9 = u_dwt_0.aux_0.x + gid_0.y * W_0;
     float _S10 = u_dwt_0.faux_0.x;
 
-    int _S11 = int((gid_0.x) << 1U) - int(2);
+    int _S11 = int((gid_0.x) << 1U) - 2L;
 
 #line 55
     uint m_2 = 0U;

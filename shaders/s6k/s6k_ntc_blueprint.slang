@@ -11,9 +11,9 @@ struct NtcCfg {
                   // cs_ntc_init_fine:     (gridW, gridH, levelIdx, seed)
                   // cs_ntc_fuse_residual: (gridW, gridH, blurRadius[1|2], fuseFlags[bit0=outResOnly,bit1=borderClamp,bit2=tiledClamp])
     uint4 flags;  // cs_ntc_decode:        (W0, H0, W1, H1)
-                  // cs_ntc_init_fine:     (hasPrevRes, 0, fullW, fullH)
+                  // cs_ntc_init_fine:     (hasPrevRes, borderClamp, fullW, fullH)
                   // cs_ntc_fuse_residual: (fullW, fullH, 0, 0)
-    float4 aux;   // cs_ntc_decode:        (0, 0, 0, 0)
+    float4 aux;   // cs_ntc_decode:        (borderClamp, 0, 0, 0)
                   // cs_ntc_init_fine:     (noiseMult, srcOffX, srcOffY, srcSpanPx)
                   // cs_ntc_fuse_residual: (detailStrength, maxResidual, 0, 0)
     int4 tile;    // all 3 kernels:        (originX, originY, dstOffX, dstOffY)
@@ -120,9 +120,16 @@ void cs_ntc_decode(uint3 gid : SV_DispatchThreadID) {
     uint outH = u_cfg.dims.y;
     if (gid.x >= outW || gid.y >= outH) return;
 
-    float fullW = float(max(u_cfg.dims.z, 1u));
-    float fullH = float(max(u_cfg.dims.w, 1u));
-    float2 uv = (float2(float(int(gid.x) + u_cfg.tile.x), float(int(gid.y) + u_cfg.tile.y)) + 0.5) / float2(fullW, fullH);
+    int fullWi = int(max(u_cfg.dims.z, 1u));
+    int fullHi = int(max(u_cfg.dims.w, 1u));
+    bool borderClamp = u_cfg.aux.x > 0.5;
+    int gx_i = int(gid.x) + u_cfg.tile.x;
+    int gy_i = int(gid.y) + u_cfg.tile.y;
+    if (borderClamp) {
+        gx_i = clamp(gx_i, 0, fullWi - 1);
+        gy_i = clamp(gy_i, 0, fullHi - 1);
+    }
+    float2 uv = (float2(float(gx_i), float(gy_i)) + 0.5) / float2(float(fullWi), float(fullHi));
 
     float w1f = float(max(u_cfg.flags.z, 1u));
     float h1f = float(max(u_cfg.flags.w, 1u));
@@ -231,12 +238,19 @@ void cs_ntc_init_fine(uint3 gid : SV_DispatchThreadID) {
     uint level = min(u_cfg.dims.z, 7u);
     uint seed  = u_cfg.dims.w;
     bool hasPrevRes = u_cfg.flags.x != 0u;
+    bool borderClamp = u_cfg.flags.y != 0u;
     int fullW = int(max(u_cfg.flags.z, W));
     int fullH = int(max(u_cfg.flags.w, H));
     float noiseMult = u_cfg.aux.x;
 
-    uint gx = uint(int(gid.x) + u_cfg.tile.x + fullW * 4) % uint(fullW);
-    uint gy = uint(int(gid.y) + u_cfg.tile.y + fullH * 4) % uint(fullH);
+    int gx_i = int(gid.x) + u_cfg.tile.x;
+    int gy_i = int(gid.y) + u_cfg.tile.y;
+    uint gx = borderClamp
+        ? uint(clamp(gx_i, 0, fullW - 1))
+        : uint(((gx_i % fullW) + fullW) % fullW);
+    uint gy = borderClamp
+        ? uint(clamp(gy_i, 0, fullH - 1))
+        : uint(((gy_i % fullH) + fullH) % fullH);
 
     float2 uv;
     if (u_cfg.aux.w > 0.0) {

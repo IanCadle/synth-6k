@@ -178,7 +178,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
                 {
 
 #line 308
-                    targetSlot_0 = int(-1);
+                    targetSlot_0 = -1L;
 
 #line 308
                 }
@@ -197,7 +197,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 313
-        _S1 = targetSlot_0 < int(4);
+        _S1 = targetSlot_0 < 4L;
 
 #line 313
     }
@@ -217,7 +217,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
     if(_S1)
     {
 
-        float raw_0 = pick_f4_0(u_weights_0.Load(44U) + u_weights_0.Load(45U) * srcState_0.Load(int4(sx_0, sy_0, int(2), int(0))), uint(targetSlot_0));
+        float raw_0 = pick_f4_0(u_weights_0.Load(44U) + u_weights_0.Load(45U) * srcState_0.Load(int4(sx_0, sy_0, 2L, int(0))), uint(targetSlot_0));
         if(targetSlot_0 == opaSlot_0)
         {
 
@@ -331,7 +331,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 336
-                base_0[int(1)] = auxVal_0;
+                base_0[1L] = auxVal_0;
 
 #line 336
             }
@@ -343,7 +343,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
                 {
 
 #line 337
-                    base_0[int(2)] = auxVal_0;
+                    base_0[2L] = auxVal_0;
 
 #line 337
                 }
@@ -355,7 +355,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
                     {
 
 #line 338
-                        base_0[int(3)] = auxVal_0;
+                        base_0[3L] = auxVal_0;
 
 #line 338
                     }
@@ -375,7 +375,7 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 339
-            base_0[int(3)] = 1.0f;
+            base_0[3L] = 1.0f;
 
 #line 339
         }

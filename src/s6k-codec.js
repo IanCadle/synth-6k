@@ -1522,7 +1522,11 @@ export function rans4EncodeRgbaGroup(planes4, W, H, bits) {
   return out;
 }
 
-export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOffset = 0) {
+function unorm8ExpandMul(bits) {
+  return (bits >= 1 && bits <= 7) ? Math.floor(255 / ((1 << bits) - 1)) : 1;
+}
+
+export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOffset = 0, byteMul = 1) {
   const slice = toUint8View(sliceInput, 'rANS32 RGBA group');
   if (!Number.isInteger(W) || !Number.isInteger(H) || W < 1 || H < 1
     || W > S6K_NTCB_LIMITS.MAX_GRID_DIM || H > S6K_NTCB_LIMITS.MAX_GRID_DIM
@@ -1536,6 +1540,10 @@ export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOff
     || ((dstRgba.byteOffset + dstByteOffset) & 3) !== 0
     || dstByteOffset + W * H * 4 > dstRgba.byteLength) {
     throw new S6kFormatError('Invalid rANS32 destination RGBA buffer or alignment', 'INVALID_RANS_DST');
+  }
+  const mul = byteMul | 0;
+  if (!Number.isInteger(byteMul) || mul < 1 || (((1 << bits) - 1) * mul) > 255) {
+    throw new S6kFormatError(`Invalid rANS32 UNORM8 byte multiplier: ${byteMul} for bits=${bits}`, 'INVALID_RANS_BITS');
   }
 
   const Q = 1 << bits;
@@ -1874,6 +1882,15 @@ export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOff
   if (s0 !== RANS_L || s1 !== RANS_L || s2 !== RANS_L || s3 !== RANS_L) {
     throw new S6kFormatError('rANS32 terminal state mismatch (corrupt bitstream)', 'INVALID_RANS_TERMINAL');
   }
+  // Expand low-bit quantized symbols across full [0..255] UNORM8 dynamic range AFTER 2D-MED completes
+  // (zero carry across byte lanes since qMask * mul <= 255; prevents 8-bit integer bilinear starvation
+  // on Mesa Lavapipe and mobile UNORM8 TMUs while staying 0-ULP identical on desktop float TMUs).
+  if (mul > 1) {
+    const totalPx = W * H;
+    for (let i = 0; i < totalPx; i++) {
+      u32[i] = Math.imul(u32[i], mul);
+    }
+  }
   return { endStates: [s0, s1, s2, s3], bytesRead: ptr };
 }
 
@@ -1909,16 +1926,18 @@ function buildNtcbPbrWeightsF32({
   return w;
 }
 
-function buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 }) {
+function buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, mul0 = 1, mul1 = 1, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 }) {
   const u = new Float32Array(S6K_NTCB_LIMITS.GPU_WORDS);
-  // v[0..3]: 255 * g0Scale, v[4..7]: g0Min
+  // v[0..3]: (255 / mul0) * g0Scale, v[4..7]: g0Min
+  const scale0Factor = 255.0 / mul0;
   for (let i = 0; i < 16; i++) {
-    u[0 + i] = g0Scale[i] * 255.0;
+    u[0 + i] = g0Scale[i] * scale0Factor;
     u[16 + i] = g0Min[i];
   }
-  // v[8..9]: 255 * g1Scale, v[10..11]: g1Min
+  // v[8..9]: (255 / mul1) * g1Scale, v[10..11]: g1Min
+  const scale1Factor = 255.0 / mul1;
   for (let i = 0; i < 8; i++) {
-    u[32 + i] = g1Scale[i] * 255.0;
+    u[32 + i] = g1Scale[i] * scale1Factor;
     u[40 + i] = g1Min[i];
   }
   // v[12..15]: b2
@@ -2303,19 +2322,22 @@ export function decodeNtcbSection(sliceInput) {
     { len: 16 * 64, bits: 8, unsigned: false },
   ]);
 
+  const mul0 = unorm8ExpandMul(bits0);
+  const mul1 = unorm8ExpandMul(bits1);
+
   const g0Rgba = new Uint8Array(4 * g0LayerBytes);
   for (let grp = 0; grp < 4; grp++) {
     const { off, len } = g0Specs[grp];
-    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W0, H0, bits0, g0Rgba, grp * g0LayerBytes);
+    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W0, H0, bits0, g0Rgba, grp * g0LayerBytes, mul0);
   }
 
   const g1Rgba = new Uint8Array(2 * g1LayerBytes);
   for (let grp = 0; grp < 2; grp++) {
     const { off, len } = g1Specs[grp];
-    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W1, H1, bits1, g1Rgba, grp * g1LayerBytes);
+    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W1, H1, bits1, g1Rgba, grp * g1LayerBytes, mul1);
   }
 
-  const uNtcF32 = buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 });
+  const uNtcF32 = buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, mul0, mul1, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 });
   const pbrWeightsF32 = buildNtcbPbrWeightsF32({
     outMean, outStd, extMean, extStd, slots,
     emissiveIntensity, emissiveRamp, alphaCutoff, alphaSlope, alphaCoverage0,

@@ -48,11 +48,11 @@ void astc_sign_align_aniso_block_0(inout vec4  px_0[16])
 {
 
 #line 571
-    vec2 refV_0 = vec2(px_0[0].x * 0.00784313771873713 - 1.0, px_0[0].y * 0.00784313771873713 - 1.0);
+    vec2 refV_0 = vec2(px_0[0].x * 0.0078431377187371254 - 1.0, px_0[0].y * 0.0078431377187371254 - 1.0);
 
 #line 571
     vec2 refV_1;
-    if((dot(refV_0, refV_0)) < 0.00009999999747379)
+    if((dot(refV_0, refV_0)) < 9.9999997473787516e-05)
     {
 
 #line 572
@@ -84,12 +84,16 @@ void astc_sign_align_aniso_block_0(inout vec4  px_0[16])
 #line 573
             break;
         }
-        if((dot(vec2(px_0[i_0].x * 0.00784313771873713 - 1.0, px_0[i_0].y * 0.00784313771873713 - 1.0), refV_1)) < 0.0)
+
+#line 573
+        uint _S1 = i_0;
+
+        if((dot(vec2(px_0[_S1].x * 0.0078431377187371254 - 1.0, px_0[_S1].y * 0.0078431377187371254 - 1.0), refV_1)) < 0.0)
         {
 
 #line 576
-            px_0[i_0][0] = 255.0 - px_0[i_0].x;
-            px_0[i_0][1] = 255.0 - px_0[i_0].y;
+            px_0[_S1][0] = 255.0 - px_0[_S1].x;
+            px_0[_S1][1] = 255.0 - px_0[_S1].y;
 
 #line 575
         }
@@ -118,13 +122,13 @@ AstcCand_0 astc_encode_void_extent_0(vec4  px_1[16], vec4 chW_0)
 {
 
 #line 268
-    const vec4 _S1 = vec4(0.0, 0.0, 0.0, 0.0);
+    const vec4 _S2 = vec4(0.0, 0.0, 0.0, 0.0);
 
 #line 268
     uint i_1 = 0U;
 
 #line 268
-    vec4 avg_0 = _S1;
+    vec4 avg_0 = _S2;
     for(;;)
     {
 
@@ -155,7 +159,7 @@ AstcCand_0 astc_encode_void_extent_0(vec4  px_1[16], vec4 chW_0)
     uint g_0 = uint(clamp(round(avg_2.y), 0.0, 255.0));
     uint b_0 = uint(clamp(round(avg_2.z), 0.0, 255.0));
     uint a_0 = uint(clamp(round(avg_2.w), 0.0, 255.0));
-    vec4 _S2 = vec4(float(r_0), float(g_0), float(b_0), float(a_0));
+    vec4 _S3 = vec4(float(r_0), float(g_0), float(b_0), float(a_0));
 
 #line 275
     i_1 = 0U;
@@ -178,7 +182,7 @@ AstcCand_0 astc_encode_void_extent_0(vec4  px_1[16], vec4 chW_0)
         }
 
 #line 278
-        vec4 d_0 = (px_1[i_1] - _S2) * chW_0;
+        vec4 d_0 = (px_1[i_1] - _S3) * chW_0;
         float err_2 = err_1 + dot(d_0, d_0);
 
 #line 277
@@ -205,20 +209,20 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
 
 #line 206
     vec4 acc_0;
-    const vec4 _S3 = vec4(0.0, 0.0, 0.0, 0.0);
-    const vec4 _S4 = vec4(255.0, 255.0, 255.0, 255.0);
+    const vec4 _S4 = vec4(0.0, 0.0, 0.0, 0.0);
+    const vec4 _S5 = vec4(255.0, 255.0, 255.0, 255.0);
 
 #line 208
-    vec4 cMin_0 = _S4;
+    vec4 cMin_0 = _S5;
 
 #line 208
-    vec4 cMax_0 = _S3;
+    vec4 cMax_0 = _S4;
 
 #line 208
     uint i_2 = 0U;
 
 #line 208
-    vec4 mu_0 = _S3;
+    vec4 mu_0 = _S4;
 
     for(;;)
     {
@@ -236,20 +240,20 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
 
 #line 211
         vec4 mu_1 = mu_0 + px_2[i_2];
-        vec4 _S5 = min(cMin_0, px_2[i_2]);
-        vec4 _S6 = max(cMax_0, px_2[i_2]);
+        vec4 _S6 = min(cMin_0, px_2[i_2]);
+        vec4 _S7 = max(cMax_0, px_2[i_2]);
 
 #line 210
-        uint _S7 = i_2 + 1U;
+        uint _S8 = i_2 + 1U;
 
 #line 210
-        cMin_0 = _S5;
+        cMin_0 = _S6;
 
 #line 210
-        cMax_0 = _S6;
+        cMax_0 = _S7;
 
 #line 210
-        i_2 = _S7;
+        i_2 = _S8;
 
 #line 210
         mu_0 = mu_1;
@@ -305,7 +309,7 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
         i_2 = 0U;
 
 #line 220
-        acc_0 = _S3;
+        acc_0 = _S4;
 
         for(;;)
         {
@@ -378,40 +382,40 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
 
 #line 233
         float t_0 = dot((px_2[i_2] - mu_2) * chW_1, dir_1);
-        float _S8 = min(tMin_0, t_0);
-        float _S9 = max(tMax_0, t_0);
+        float _S9 = min(tMin_0, t_0);
+        float _S10 = max(tMax_0, t_0);
 
 #line 232
-        uint _S10 = i_2 + 1U;
+        uint _S11 = i_2 + 1U;
 
 #line 232
-        tMin_0 = _S8;
+        tMin_0 = _S9;
 
 #line 232
-        tMax_0 = _S9;
+        tMax_0 = _S10;
 
 #line 232
-        i_2 = _S10;
+        i_2 = _S11;
 
 #line 232
     }
 
 #line 237
-    vec4 invW_0 = vec4(1.0, 1.0, 1.0, 1.0) / max(chW_1, vec4(0.00009999999747379, 0.00009999999747379, 0.00009999999747379, 0.00009999999747379));
-    ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S3, _S4);
-    vec4 _S11 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S3, _S4);
+    vec4 invW_0 = vec4(1.0, 1.0, 1.0, 1.0) / max(chW_1, vec4(9.9999997473787516e-05, 9.9999997473787516e-05, 9.9999997473787516e-05, 9.9999997473787516e-05));
+    ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S4, _S5);
+    vec4 _S12 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S4, _S5);
 
 #line 239
-    ep1_0 = _S11;
+    ep1_0 = _S12;
 
 
-    vec4 dSpan_0 = (_S11 - ep0_0) * chW_1;
+    vec4 dSpan_0 = (_S12 - ep0_0) * chW_1;
     float dLen2_0 = dot(dSpan_0, dSpan_0);
-    if(dLen2_0 > 0.00009999999747379)
+    if(dLen2_0 > 9.9999997473787516e-05)
     {
 
 
-        float _S12 = 1.0 / dLen2_0;
+        float _S13 = 1.0 / dLen2_0;
 
 #line 248
         i_2 = 0U;
@@ -426,10 +430,10 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
         float a11_0 = 0.0;
 
 #line 248
-        acc_0 = _S3;
+        acc_0 = _S4;
 
 #line 248
-        vec4 b1_0 = _S3;
+        vec4 b1_0 = _S4;
         for(;;)
         {
 
@@ -444,7 +448,7 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
                 break;
             }
 
-            float w1_0 = ASTC_W4_0[uint(clamp(round(clamp(dot((px_2[i_2] - ep0_0) * chW_1, dSpan_0) * _S12, 0.0, 1.0) * 15.0), 0.0, 15.0))] * 0.015625;
+            float w1_0 = ASTC_W4_0[uint(clamp(round(clamp(dot((px_2[i_2] - ep0_0) * chW_1, dSpan_0) * _S13, 0.0, 1.0) * 15.0), 0.0, 15.0))] * 0.015625;
             float w0_0 = 1.0 - w1_0;
             float a00_1 = a00_0 + w0_0 * w0_0;
 
@@ -481,13 +485,13 @@ void astc_pca_endpoints4_0(vec4  px_2[16], vec4 chW_1, out vec4 ep0_0, out vec4 
 
 #line 257
         float det_0 = a00_0 * a11_0 - a01_0 * a01_0;
-        if(det_0 > 0.00009999999747379)
+        if(det_0 > 9.9999997473787516e-05)
         {
 
 #line 259
             float invD_0 = 1.0 / det_0;
-            ep0_0 = clamp((acc_0 * a11_0 - b1_0 * a01_0) * invD_0, _S3, _S4);
-            ep1_0 = clamp((b1_0 * a00_0 - acc_0 * a01_0) * invD_0, _S3, _S4);
+            ep0_0 = clamp((acc_0 * a11_0 - b1_0 * a01_0) * invD_0, _S4, _S5);
+            ep1_0 = clamp((b1_0 * a00_0 - acc_0 * a01_0) * invD_0, _S4, _S5);
 
 #line 258
         }
@@ -573,7 +577,7 @@ uvec3 astc_quant192_0(float xf_0)
 
 #line 106
     }
-    int _S13 = clamp(int(round(float(xFold_0) * 0.75396823883056641)), 0, 95);
+    int _S14 = clamp(int(round(float(xFold_0) * 0.75396823883056641)), 0, 95);
 
 #line 107
     uint bestErr_0 = 9999U;
@@ -604,11 +608,11 @@ uvec3 astc_quant192_0(float xf_0)
 #line 113
             break;
         }
-        uint _S14 = uint(clamp(_S13 + d_2, 0, 95));
+        uint _S15 = uint(clamp(_S14 + d_2, 0, 95));
 
 #line 115
-        uint u_0 = _S14 / 3U;
-        uint tr_0 = _S14 - u_0 * 3U;
+        uint u_0 = _S15 / 3U;
+        uint tr_0 = _S15 - u_0 * 3U;
         uint m_0 = (u_0 << 1U) | a_1;
         uint uq_0 = astc_unq192_0(tr_0, m_0);
 
@@ -662,17 +666,17 @@ uvec3 astc_quant192_0(float xf_0)
 #line 63
 uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
 {
-    bool _S15 = t2_0 == 2U;
+    bool _S16 = t2_0 == 2U;
 
 #line 65
-    bool _S16;
+    bool _S17;
 
 #line 65
-    if(_S15)
+    if(_S16)
     {
 
 #line 65
-        _S16 = t1_0 == 2U;
+        _S17 = t1_0 == 2U;
 
 #line 65
     }
@@ -680,7 +684,7 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     {
 
 #line 65
-        _S16 = false;
+        _S17 = false;
 
 #line 65
     }
@@ -689,7 +693,7 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     uint C_0;
 
 #line 65
-    if(_S16)
+    if(_S17)
     {
 
 #line 65
@@ -701,7 +705,7 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     {
 
 #line 67
-        if(_S15)
+        if(_S16)
         {
 
 #line 67
@@ -722,14 +726,14 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     }
 
 #line 73
-    bool _S17 = t4_0 == 2U;
+    bool _S18 = t4_0 == 2U;
 
 #line 73
-    if(_S17)
+    if(_S18)
     {
 
 #line 73
-        _S16 = t3_0 == 2U;
+        _S17 = t3_0 == 2U;
 
 #line 73
     }
@@ -737,13 +741,13 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     {
 
 #line 73
-        _S16 = false;
+        _S17 = false;
 
 #line 73
     }
 
 #line 73
-    if(_S16)
+    if(_S17)
     {
 
 #line 74
@@ -753,7 +757,7 @@ uint astc_encode_trit5_0(uint t0_0, uint t1_0, uint t2_0, uint t3_0, uint t4_0)
     {
 
 #line 75
-        if(_S17)
+        if(_S18)
         {
 
 #line 76
@@ -962,19 +966,19 @@ AstcCand_0 astc_encode_rgb_4b_192_0(vec4  px_3[16], vec4 ep0_1, vec4 ep1_1, vec4
 #line 300
     vec3 c0_0 = vec3(float(qr0_1.z), float(qg0_1.z), float(qb0_1.z));
     vec3 c1_0 = vec3(float(qr1_1.z), float(qg1_1.z), float(qb1_1.z));
-    vec3 _S18 = chW_2.xyz;
+    vec3 _S19 = chW_2.xyz;
 
 #line 302
-    vec3 dSpan_1 = (c1_0 - c0_0) * _S18;
+    vec3 dSpan_1 = (c1_0 - c0_0) * _S19;
     float dLen2_1 = dot(dSpan_1, dSpan_1);
 
 #line 303
-    float _S19;
+    float _S20;
     if(dLen2_1 > 9.99999997475242708e-07)
     {
 
 #line 304
-        _S19 = 1.0 / dLen2_1;
+        _S20 = 1.0 / dLen2_1;
 
 #line 304
     }
@@ -982,7 +986,7 @@ AstcCand_0 astc_encode_rgb_4b_192_0(vec4  px_3[16], vec4 ep0_1, vec4 ep1_1, vec4
     {
 
 #line 304
-        _S19 = 0.0;
+        _S20 = 0.0;
 
 #line 304
     }
@@ -1014,7 +1018,7 @@ AstcCand_0 astc_encode_rgb_4b_192_0(vec4  px_3[16], vec4 ep0_1, vec4 ep1_1, vec4
 #line 308
             break;
         }
-        uint q_0 = uint(clamp(round(clamp(dot((px_3[i_3].xyz - c0_0) * _S18, dSpan_1) * _S19, 0.0, 1.0) * 15.0), 0.0, 15.0));
+        uint q_0 = uint(clamp(round(clamp(dot((px_3[i_3].xyz - c0_0) * _S19, dSpan_1) * _S20, 0.0, 1.0) * 15.0), 0.0, 15.0));
 
 
         vec4 diff_0 = (px_3[i_3] - vec4(floor((c0_0 * (64.0 - ASTC_W4_0[q_0]) + c1_0 * ASTC_W4_0[q_0] + 32.0) * 0.015625), 255.0)) * chW_2;
@@ -1200,12 +1204,12 @@ AstcCand_0 astc_encode_rgba_3b_192_0(vec4  px_4[16], vec4 ep0_2, vec4 ep1_2, vec
     float dLen2_2 = dot(dSpan_2, dSpan_2);
 
 #line 349
-    float _S20;
+    float _S21;
     if(dLen2_2 > 9.99999997475242708e-07)
     {
 
 #line 350
-        _S20 = 1.0 / dLen2_2;
+        _S21 = 1.0 / dLen2_2;
 
 #line 350
     }
@@ -1213,7 +1217,7 @@ AstcCand_0 astc_encode_rgba_3b_192_0(vec4  px_4[16], vec4 ep0_2, vec4 ep1_2, vec
     {
 
 #line 350
-        _S20 = 0.0;
+        _S21 = 0.0;
 
 #line 350
     }
@@ -1242,7 +1246,7 @@ AstcCand_0 astc_encode_rgba_3b_192_0(vec4  px_4[16], vec4 ep0_2, vec4 ep1_2, vec
 #line 354
             break;
         }
-        uint q_1 = uint(clamp(round(clamp(dot((px_4[i_4] - c0_1) * chW_3, dSpan_2) * _S20, 0.0, 1.0) * 7.0), 0.0, 7.0));
+        uint q_1 = uint(clamp(round(clamp(dot((px_4[i_4] - c0_1) * chW_3, dSpan_2) * _S21, 0.0, 1.0) * 7.0), 0.0, 7.0));
 
 
         vec4 diff_1 = (px_4[i_4] - floor((c0_1 * (64.0 - ASTC_W3_0[q_1]) + c1_1 * ASTC_W3_0[q_1] + 32.0) * 0.015625)) * chW_3;
@@ -1385,7 +1389,7 @@ uvec3 astc_quant48_0(float xf_1)
 
 #line 134
     }
-    int _S21 = clamp(int(round(float(xFold_1) * 0.18548387289047241)), 0, 23);
+    int _S22 = clamp(int(round(float(xFold_1) * 0.18548387289047241)), 0, 23);
 
 #line 135
     uint bestErr_1 = 9999U;
@@ -1416,11 +1420,11 @@ uvec3 astc_quant48_0(float xf_1)
 #line 141
             break;
         }
-        uint _S22 = uint(clamp(_S21 + d_3, 0, 23));
+        uint _S23 = uint(clamp(_S22 + d_3, 0, 23));
 
 #line 143
-        uint u_1 = _S22 / 3U;
-        uint tr_1 = _S22 - u_1 * 3U;
+        uint u_1 = _S23 / 3U;
+        uint tr_1 = _S23 - u_1 * 3U;
         uint m_1 = (u_1 << 1U) | a_2;
         uint uq_1 = astc_unq48_0(tr_1, m_1);
 
@@ -1583,12 +1587,12 @@ AstcCand_0 astc_encode_rgba_4b_48_0(vec4  px_5[16], vec4 ep0_3, vec4 ep1_3, vec4
     float dLen2_3 = dot(dSpan_3, dSpan_3);
 
 #line 401
-    float _S23;
+    float _S24;
     if(dLen2_3 > 9.99999997475242708e-07)
     {
 
 #line 402
-        _S23 = 1.0 / dLen2_3;
+        _S24 = 1.0 / dLen2_3;
 
 #line 402
     }
@@ -1596,7 +1600,7 @@ AstcCand_0 astc_encode_rgba_4b_48_0(vec4  px_5[16], vec4 ep0_3, vec4 ep1_3, vec4
     {
 
 #line 402
-        _S23 = 0.0;
+        _S24 = 0.0;
 
 #line 402
     }
@@ -1628,7 +1632,7 @@ AstcCand_0 astc_encode_rgba_4b_48_0(vec4  px_5[16], vec4 ep0_3, vec4 ep1_3, vec4
 #line 406
             break;
         }
-        uint q_2 = uint(clamp(round(clamp(dot((px_5[i_5] - c0_2) * chW_4, dSpan_3) * _S23, 0.0, 1.0) * 15.0), 0.0, 15.0));
+        uint q_2 = uint(clamp(round(clamp(dot((px_5[i_5] - c0_2) * chW_4, dSpan_3) * _S24, 0.0, 1.0) * 15.0), 0.0, 15.0));
 
 
         vec4 diff_2 = (px_5[i_5] - floor((c0_2 * (64.0 - ASTC_W4_0[q_2]) + c1_2 * ASTC_W4_0[q_2] + 32.0) * 0.015625)) * chW_4;
@@ -1749,8 +1753,8 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
 
     vec4 p0W_0 = astc_set_ch_0(chW_5, ccs_0, 0.0);
-    const vec4 _S24 = vec4(0.0, 0.0, 0.0, 0.0);
-    const vec4 _S25 = vec4(255.0, 255.0, 255.0, 255.0);
+    const vec4 _S25 = vec4(0.0, 0.0, 0.0, 0.0);
+    const vec4 _S26 = vec4(255.0, 255.0, 255.0, 255.0);
 
 #line 450
     float sMin_0 = 255.0;
@@ -1759,16 +1763,16 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
     float sMax_0 = 0.0;
 
 #line 450
-    vec4 cMin_1 = _S25;
+    vec4 cMin_1 = _S26;
 
 #line 450
-    vec4 cMax_1 = _S24;
+    vec4 cMax_1 = _S25;
 
 #line 450
     uint i_6 = 0U;
 
 #line 450
-    vec4 mu_3 = _S24;
+    vec4 mu_3 = _S25;
 
     for(;;)
     {
@@ -1786,29 +1790,29 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
 #line 453
         float s_0 = astc_pick_ch_0(px_6[i_6], ccs_0);
-        float _S26 = min(sMin_0, s_0);
-        float _S27 = max(sMax_0, s_0);
+        float _S27 = min(sMin_0, s_0);
+        float _S28 = max(sMax_0, s_0);
         vec4 mu_4 = mu_3 + px_6[i_6];
-        vec4 _S28 = min(cMin_1, px_6[i_6]);
-        vec4 _S29 = max(cMax_1, px_6[i_6]);
+        vec4 _S29 = min(cMin_1, px_6[i_6]);
+        vec4 _S30 = max(cMax_1, px_6[i_6]);
 
 #line 452
-        uint _S30 = i_6 + 1U;
+        uint _S31 = i_6 + 1U;
 
 #line 452
-        sMin_0 = _S26;
+        sMin_0 = _S27;
 
 #line 452
-        sMax_0 = _S27;
+        sMax_0 = _S28;
 
 #line 452
-        cMin_1 = _S28;
+        cMin_1 = _S29;
 
 #line 452
-        cMax_1 = _S29;
+        cMax_1 = _S30;
 
 #line 452
-        i_6 = _S30;
+        i_6 = _S31;
 
 #line 452
         mu_3 = mu_4;
@@ -1864,7 +1868,7 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
         i_6 = 0U;
 
 #line 465
-        acc_2 = _S24;
+        acc_2 = _S25;
 
         for(;;)
         {
@@ -1937,28 +1941,28 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
 #line 476
         float t_1 = dot((px_6[i_6] - mu_5) * p0W_0, dir_3);
-        float _S31 = min(tMin_1, t_1);
-        float _S32 = max(tMax_1, t_1);
+        float _S32 = min(tMin_1, t_1);
+        float _S33 = max(tMax_1, t_1);
 
 #line 475
-        uint _S33 = i_6 + 1U;
+        uint _S34 = i_6 + 1U;
 
 #line 475
-        tMin_1 = _S31;
+        tMin_1 = _S32;
 
 #line 475
-        tMax_1 = _S32;
+        tMax_1 = _S33;
 
 #line 475
-        i_6 = _S33;
+        i_6 = _S34;
 
 #line 475
     }
 
 #line 480
-    vec4 invW_1 = vec4(1.0, 1.0, 1.0, 1.0) / max(p0W_0, vec4(0.00009999999747379, 0.00009999999747379, 0.00009999999747379, 0.00009999999747379));
-    vec4 ep0_4 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S24, _S25);
-    vec4 ep1_4 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S24, _S25);
+    vec4 invW_1 = vec4(1.0, 1.0, 1.0, 1.0) / max(p0W_0, vec4(9.9999997473787516e-05, 9.9999997473787516e-05, 9.9999997473787516e-05, 9.9999997473787516e-05));
+    vec4 ep0_4 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S25, _S26);
+    vec4 ep1_4 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S25, _S26);
 
 
     vec4 dRef_0 = (ep1_4 - ep0_4) * p0W_0;
@@ -1972,11 +1976,11 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
 #line 486
     vec4 ep1_5;
-    if(dRef2_0 > 0.00009999999747379)
+    if(dRef2_0 > 9.9999997473787516e-05)
     {
 
 
-        float _S34 = 1.0 / dRef2_0;
+        float _S35 = 1.0 / dRef2_0;
 
 #line 491
         i_6 = 0U;
@@ -1991,10 +1995,10 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
         float a11_2 = 0.0;
 
 #line 491
-        acc_2 = _S24;
+        acc_2 = _S25;
 
 #line 491
-        vec4 b1_2 = _S24;
+        vec4 b1_2 = _S25;
         for(;;)
         {
 
@@ -2009,7 +2013,7 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
                 break;
             }
 
-            float w1_1 = ASTC_W2_0[uint(clamp(round(clamp(dot((px_6[i_6] - ep0_4) * p0W_0, dRef_0) * _S34, 0.0, 1.0) * 3.0), 0.0, 3.0))] * 0.015625;
+            float w1_1 = ASTC_W2_0[uint(clamp(round(clamp(dot((px_6[i_6] - ep0_4) * p0W_0, dRef_0) * _S35, 0.0, 1.0) * 3.0), 0.0, 3.0))] * 0.015625;
             float w0_1 = 1.0 - w1_1;
             float a00_2 = err_7 + w0_1 * w0_1;
 
@@ -2046,19 +2050,19 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
 #line 500
         float det_1 = err_7 * a11_2 - a01_2 * a01_2;
-        if(det_1 > 0.00009999999747379)
+        if(det_1 > 9.9999997473787516e-05)
         {
 
 #line 502
             float invD_1 = 1.0 / det_1;
 
-            vec4 _S35 = clamp((b1_2 * err_7 - acc_2 * a01_2) * invD_1, _S24, _S25);
+            vec4 _S36 = clamp((b1_2 * err_7 - acc_2 * a01_2) * invD_1, _S25, _S26);
 
 #line 504
-            ep0_5 = clamp((acc_2 * a11_2 - b1_2 * a01_2) * invD_1, _S24, _S25);
+            ep0_5 = clamp((acc_2 * a11_2 - b1_2 * a01_2) * invD_1, _S25, _S26);
 
 #line 504
-            ep1_5 = _S35;
+            ep1_5 = _S36;
 
 #line 501
         }
@@ -2216,9 +2220,9 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
 
     float s0_0 = astc_pick_ch_0(c0_3, ccs_0);
     float s1_0 = astc_pick_ch_0(c1_3, ccs_0);
-    float _S36 = astc_pick_ch_0(chW_5, ccs_0);
+    float _S37 = astc_pick_ch_0(chW_5, ccs_0);
     float sSpan_0 = s1_0 - s0_0;
-    if((abs(sSpan_0)) > 0.00009999999747379)
+    if((abs(sSpan_0)) > 9.9999997473787516e-05)
     {
 
 #line 532
@@ -2272,7 +2276,7 @@ AstcCand_0 astc_encode_dual_2b_48_0(vec4  px_6[16], uint ccs_0, vec4 chW_5)
         uint q1_0 = uint(clamp(round(clamp((sv_0 - s0_0) * sMax_0, 0.0, 1.0) * 3.0), 0.0, 3.0));
 
 
-        float ds_0 = (sv_0 - floor((s0_0 * (64.0 - ASTC_W2_0[q1_0]) + s1_0 * ASTC_W2_0[q1_0] + 32.0) * 0.015625)) * _S36;
+        float ds_0 = (sv_0 - floor((s0_0 * (64.0 - ASTC_W2_0[q1_0]) + s1_0 * ASTC_W2_0[q1_0] + 32.0) * 0.015625)) * _S37;
 
         float err_8 = err_7 + (dot(diff0_0, diff0_0) + ds_0 * ds_0);
         uint pair4_0 = q0_0 | (q1_0 << 2U);
@@ -2323,7 +2327,7 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
 
 #line 583
     AstcCand_0 best_0 = astc_encode_void_extent_0(px_7, chW_6);
-    if((best_0.err_0) <= 0.00009999999747379)
+    if((best_0.err_0) <= 9.9999997473787516e-05)
     {
 
 #line 584
@@ -2355,23 +2359,23 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
         }
 
 #line 588
-        float _S37 = px_7[i_7].w;
+        float _S38 = px_7[i_7].w;
 
 #line 588
-        float _S38 = min(minA_0, _S37);
-        float _S39 = max(maxA_0, _S37);
+        float _S39 = min(minA_0, _S38);
+        float _S40 = max(maxA_0, _S38);
 
 #line 587
-        uint _S40 = i_7 + 1U;
+        uint _S41 = i_7 + 1U;
 
 #line 587
-        minA_0 = _S38;
+        minA_0 = _S39;
 
 #line 587
-        maxA_0 = _S39;
+        maxA_0 = _S40;
 
 #line 587
-        i_7 = _S40;
+        i_7 = _S41;
 
 #line 587
     }
@@ -2385,13 +2389,13 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
     vec4 resSq_1 = vec4(0.0, 0.0, 0.0, 0.0);
 
 #line 594
-    bool _S41;
+    bool _S42;
 
     if(minA_0 >= 254.5)
     {
 
 #line 596
-        _S41 = maxA_0 >= 254.5;
+        _S42 = maxA_0 >= 254.5;
 
 #line 596
     }
@@ -2399,7 +2403,7 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
     {
 
 #line 596
-        _S41 = false;
+        _S42 = false;
 
 #line 596
     }
@@ -2408,7 +2412,7 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
     AstcCand_0 best_1;
 
 #line 596
-    if(_S41)
+    if(_S42)
     {
 
 #line 597
@@ -2470,7 +2474,7 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
     {
 
 #line 606
-        _S41 = true;
+        _S42 = true;
 
 #line 606
     }
@@ -2478,13 +2482,13 @@ uvec4 astc_encode_block_0(vec4  px_7[16], vec4 chW_6, bool tryDualA_0, bool tryD
     {
 
 #line 606
-        _S41 = tryDualB_0;
+        _S42 = tryDualB_0;
 
 #line 606
     }
 
 #line 606
-    if(_S41)
+    if(_S42)
     {
 
 #line 606
@@ -2579,7 +2583,7 @@ void main()
     uint srcW_0 = u_astc_0.dims_0.x;
     uint srcH_0 = u_astc_0.dims_0.y;
 
-    uint _S42 = max((srcH_0 + 3U) >> 2U, 1U);
+    uint _S43 = max((srcH_0 + 3U) >> 2U, 1U);
 
 #line 629
     bool tex0DualA_0;
@@ -2595,7 +2599,7 @@ void main()
     {
 
 #line 630
-        tex0DualA_0 = (gl_GlobalInvocationID.y) >= _S42;
+        tex0DualA_0 = (gl_GlobalInvocationID.y) >= _S43;
 
 #line 630
     }
@@ -2634,8 +2638,8 @@ void main()
 #line 635
         return;
     }
-    ivec2 _S43 = ivec2(int(srcW_0) - 1, int(srcH_0) - 1);
-    ivec2 _S44 = ivec2(gl_GlobalInvocationID.xy * 4U);
+    ivec2 _S44 = ivec2(int(srcW_0) - 1, int(srcH_0) - 1);
+    ivec2 _S45 = ivec2(gl_GlobalInvocationID.xy * 4U);
     uint outIdx_0 = gl_GlobalInvocationID.y * u_astc_0.dims_0.z + gl_GlobalInvocationID.x;
     bool uniW_0 = (flags_0 & 16U) != 0U;
 
@@ -2685,10 +2689,10 @@ void main()
 #line 645
                     break;
                 }
-                ivec3 _S45 = ivec3(min(_S44 + ivec2(int(dx_0), int(dy_0)), _S43), 0);
+                ivec3 _S46 = ivec3(min(_S45 + ivec2(int(dx_0), int(dy_0)), _S44), 0);
 
 #line 647
-                px0_0[dy_0 * 4U + dx_0] = round(clamp((texelFetch((src0_0), ((_S45)).xy, ((_S45)).z)), vec4(0.0, 0.0, 0.0, 0.0), vec4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                px0_0[dy_0 * 4U + dx_0] = round(clamp((texelFetch((src0_0), ((_S46)).xy, ((_S46)).z)), vec4(0.0, 0.0, 0.0, 0.0), vec4(1.0, 1.0, 1.0, 1.0)) * 255.0);
 
 #line 645
                 dx_0 = dx_0 + 1U;
@@ -2711,10 +2715,10 @@ void main()
 
 #line 650
         }
-        bool _S46 = (flags_0 & 32U) != 0U;
+        bool _S47 = (flags_0 & 32U) != 0U;
 
 #line 651
-        if(_S46)
+        if(_S47)
         {
 
 #line 651
@@ -2742,11 +2746,11 @@ void main()
         {
 
 #line 652
-            if(_S46)
+            if(_S47)
             {
 
 #line 652
-                w1_2 = vec4(1.0, 1.25, 0.85000002384185791, 2.20000004768371582);
+                w1_2 = vec4(1.0, 1.25, 0.85000002384185791, 2.2000000476837158);
 
 #line 652
             }
@@ -2754,7 +2758,7 @@ void main()
             {
 
 #line 652
-                w1_2 = vec4(1.0, 1.25, 0.85000002384185791, 1.14999997615814209);
+                w1_2 = vec4(1.0, 1.25, 0.85000002384185791, 1.1499999761581421);
 
 #line 652
             }
@@ -2804,10 +2808,10 @@ void main()
 #line 659
                     break;
                 }
-                ivec3 _S47 = ivec3(min(_S44 + ivec2(int(dx_0), int(dy_0)), _S43), 0);
+                ivec3 _S48 = ivec3(min(_S45 + ivec2(int(dx_0), int(dy_0)), _S44), 0);
 
 #line 661
-                px1_0[dy_0 * 4U + dx_0] = round(clamp((texelFetch((src1_0), ((_S47)).xy, ((_S47)).z)), vec4(0.0, 0.0, 0.0, 0.0), vec4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                px1_0[dy_0 * 4U + dx_0] = round(clamp((texelFetch((src1_0), ((_S48)).xy, ((_S48)).z)), vec4(0.0, 0.0, 0.0, 0.0), vec4(1.0, 1.0, 1.0, 1.0)) * 255.0);
 
 #line 659
                 dx_0 = dx_0 + 1U;
@@ -2843,7 +2847,7 @@ void main()
         {
 
 #line 666
-            w1_2 = vec4(1.45000004768371582, 1.45000004768371582, 1.0, 0.85000002384185791);
+            w1_2 = vec4(1.4500000476837158, 1.4500000476837158, 1.0, 0.85000002384185791);
 
 #line 666
         }

@@ -187,7 +187,7 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
     float4 p7_0;
 
 #line 201
-    nca_perceive_slice_0(px_1, u_1, v_2, int(1), cur1_0, p4_0, p5_0, p6_0, p7_0);
+    nca_perceive_slice_0(px_1, u_1, v_2, 1L, cur1_0, p4_0, p5_0, p6_0, p7_0);
 
 #line 194
     float4 cur2_0;
@@ -205,7 +205,7 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
     float4 p11_0;
 
 #line 202
-    nca_perceive_slice_0(px_1, u_1, v_2, int(2), cur2_0, p8_0, p9_0, p10_0, p11_0);
+    nca_perceive_slice_0(px_1, u_1, v_2, 2L, cur2_0, p8_0, p9_0, p10_0, p11_0);
 
 #line 194
     float4 cur3_0;
@@ -224,7 +224,7 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
     float4 p15_0;
 
 #line 203
-    nca_perceive_slice_0(px_1, u_1, v_2, int(3), cur3_0, p12_0, p13_0, p14_0, p15_0);
+    nca_perceive_slice_0(px_1, u_1, v_2, 3L, cur3_0, p12_0, p13_0, p14_0, p15_0);
 
     uint H4_0 = H_0 >> 2U;
 

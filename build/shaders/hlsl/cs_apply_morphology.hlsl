@@ -39,7 +39,7 @@ StructuredBuffer<uint > tileExtra_0 : register(t1);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -82,10 +82,10 @@ float3 linear_to_oklab_0(float3 rgb_in_0)
     float _S3 = rgb_0.z;
 
 #line 250
-    float l_0 = cbrt_safe_0(0.41222146153450012f * _S1 + 0.53633254766464233f * _S2 + 0.05144599452614784f * _S3);
+    float l_0 = cbrt_safe_0(0.41222146153450012f * _S1 + 0.53633254766464233f * _S2 + 0.051445994526147842f * _S3);
     float m_0 = cbrt_safe_0(0.21190349757671356f * _S1 + 0.68069952726364136f * _S2 + 0.10739696025848389f * _S3);
-    float s_0 = cbrt_safe_0(0.08830246329307556f * _S1 + 0.28171885013580322f * _S2 + 0.6299787163734436f * _S3);
-    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.00407204683870077f * s_0, 1.97799849510192871f * l_0 - 2.42859220504760742f * m_0 + 0.45059370994567871f * s_0, 0.02590403705835342f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
+    float s_0 = cbrt_safe_0(0.088302463293075562f * _S1 + 0.28171885013580322f * _S2 + 0.6299787163734436f * _S3);
+    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.0040720468387007713f * s_0, 1.9779984951019287f * l_0 - 2.4285922050476074f * m_0 + 0.45059370994567871f * s_0, 0.025904037058353424f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
 }
 
 
@@ -144,12 +144,12 @@ float3 oklab_to_linear_0(float3 lab_0)
 
 #line 261
     float l_1 = _S5 + 0.39633777737617493f * _S6 + 0.21580375730991364f * _S7;
-    float m_1 = _S5 - 0.10556134581565857f * _S6 - 0.06385417282581329f * _S7;
-    float s_1 = _S5 - 0.08948417752981186f * _S6 - 1.29148554801940918f * _S7;
+    float m_1 = _S5 - 0.10556134581565857f * _S6 - 0.063854172825813293f * _S7;
+    float s_1 = _S5 - 0.089484177529811859f * _S6 - 1.2914855480194092f * _S7;
     float l_2 = l_1 * l_1 * l_1;
     float m_2 = m_1 * m_1 * m_1;
     float s_2 = s_1 * s_1 * s_1;
-    return clamp(float3(4.07674169540405273f * l_2 - 3.30771160125732422f * m_2 + 0.23096993565559387f * s_2, -1.26843798160552979f * l_2 + 2.60975742340087891f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327848f * l_2 - 0.70341861248016357f * m_2 + 1.70761466026306152f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
+    return clamp(float3(4.0767416954040527f * l_2 - 3.3077116012573242f * m_2 + 0.23096993565559387f * s_2, -1.2684379816055298f * l_2 + 2.6097574234008789f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327847958f * l_2 - 0.70341861248016357f * m_2 + 1.7076146602630615f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
 }
 
 
@@ -217,15 +217,15 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
     float _S10 = _S9 * p_f32_0(670U) * coarseMac_0[idx_1].y;
 
 #line 170
-    lab_1[int(1)] = lab_1[int(1)] + _S10 * c_th_0;
-    lab_1[int(2)] = lab_1[int(2)] + _S10 * s_th_0;
+    lab_1[1L] = lab_1[1L] + _S10 * c_th_0;
+    lab_1[2L] = lab_1[2L] + _S10 * s_th_0;
     float rgh_1 = rgh_0 + _S9 * p_f32_0(671U) * coarseMac_0[idx_1].z;
 
     float morphGain_0 = clamp(p_f32_0(2150U), 0.0f, 1.0f);
 
 #line 174
     float rgh_2;
-    if(morphGain_0 > 0.00009999999747379f)
+    if(morphGain_0 > 9.9999997473787516e-05f)
     {
 
 #line 176
@@ -241,7 +241,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 181
-            int _S11 = pmod_i32_0(tx_0 - int(1), tw_0);
+            int _S11 = pmod_i32_0(tx_0 - 1L, tw_0);
 
 #line 181
             xm1_0 = _S11;
@@ -252,7 +252,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 181
-            xm1_0 = clamp(tx_0 - int(1), int(0), tw_0 - int(1));
+            xm1_0 = clamp(tx_0 - 1L, int(0), tw_0 - 1L);
 
 #line 181
         }
@@ -263,7 +263,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 182
-            int _S12 = pmod_i32_0(tx_0 + int(1), tw_0);
+            int _S12 = pmod_i32_0(tx_0 + 1L, tw_0);
 
 #line 182
             xp1_0 = _S12;
@@ -274,7 +274,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 182
-            xp1_0 = clamp(tx_0 + int(1), int(0), tw_0 - int(1));
+            xp1_0 = clamp(tx_0 + 1L, int(0), tw_0 - 1L);
 
 #line 182
         }
@@ -285,7 +285,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 183
-            int _S13 = pmod_i32_0(ty_0 - int(1), tw_0);
+            int _S13 = pmod_i32_0(ty_0 - 1L, tw_0);
 
 #line 183
             ym1_0 = _S13;
@@ -296,7 +296,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 183
-            ym1_0 = clamp(ty_0 - int(1), int(0), tw_0 - int(1));
+            ym1_0 = clamp(ty_0 - 1L, int(0), tw_0 - 1L);
 
 #line 183
         }
@@ -307,7 +307,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 184
-            int _S14 = pmod_i32_0(ty_0 + int(1), tw_0);
+            int _S14 = pmod_i32_0(ty_0 + 1L, tw_0);
 
 #line 184
             yp1_0 = _S14;
@@ -318,7 +318,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 184
-            yp1_0 = clamp(ty_0 + int(1), int(0), tw_0 - int(1));
+            yp1_0 = clamp(ty_0 + 1L, int(0), tw_0 - 1L);
 
 #line 184
         }
@@ -329,7 +329,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 185
-            int _S15 = pmod_i32_0(tx_0 - int(4), tw_0);
+            int _S15 = pmod_i32_0(tx_0 - 4L, tw_0);
 
 #line 185
             xm4_0 = _S15;
@@ -340,7 +340,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 185
-            xm4_0 = clamp(tx_0 - int(4), int(0), tw_0 - int(1));
+            xm4_0 = clamp(tx_0 - 4L, int(0), tw_0 - 1L);
 
 #line 185
         }
@@ -351,7 +351,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 186
-            int _S16 = pmod_i32_0(tx_0 + int(4), tw_0);
+            int _S16 = pmod_i32_0(tx_0 + 4L, tw_0);
 
 #line 186
             xp4_0 = _S16;
@@ -362,7 +362,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 186
-            xp4_0 = clamp(tx_0 + int(4), int(0), tw_0 - int(1));
+            xp4_0 = clamp(tx_0 + 4L, int(0), tw_0 - 1L);
 
 #line 186
         }
@@ -373,7 +373,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 187
-            int _S17 = pmod_i32_0(ty_0 - int(4), tw_0);
+            int _S17 = pmod_i32_0(ty_0 - 4L, tw_0);
 
 #line 187
             ym4_0 = _S17;
@@ -384,7 +384,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 187
-            ym4_0 = clamp(ty_0 - int(4), int(0), tw_0 - int(1));
+            ym4_0 = clamp(ty_0 - 4L, int(0), tw_0 - 1L);
 
 #line 187
         }
@@ -395,7 +395,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 188
-            int _S18 = pmod_i32_0(ty_0 + int(4), tw_0);
+            int _S18 = pmod_i32_0(ty_0 + 4L, tw_0);
 
 #line 188
             yp4_0 = _S18;
@@ -406,7 +406,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 188
-            yp4_0 = clamp(ty_0 + int(4), int(0), tw_0 - int(1));
+            yp4_0 = clamp(ty_0 + 4L, int(0), tw_0 - 1L);
 
 #line 188
         }
@@ -425,7 +425,7 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         float hd1_0 = tileH_0[uint(yp1_0) * tileW_0 + _S20] * inv_sc_0;
 
 #line 202
-        float _S21 = max(p_f32_0(5U), 0.00499999988824129f);
+        float _S21 = max(p_f32_0(5U), 0.004999999888241291f);
         float hx_0 = clamp((hr1_0 - hl1_0) * 0.5f * _S21 * 6.0f, -3.0f, 3.0f);
         float hy_0 = clamp((hd1_0 - hu1_0) * 0.5f * _S21 * 6.0f, -3.0f, 3.0f);
         float _S22 = hx_0 * hx_0;
@@ -440,23 +440,23 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
         float hNorm_0 = clamp(hc_0, -3.0f, 3.0f);
 
 
-        float  phi_0[int(16)];
+        float  phi_0[16L];
         phi_0[int(0)] = 1.0f;
-        phi_0[int(1)] = hNorm_0;
-        phi_0[int(2)] = gradMag_0;
-        phi_0[int(3)] = lap1_0;
-        phi_0[int(4)] = lap4_0;
-        phi_0[int(5)] = max(lap1_0, 0.0f);
-        phi_0[int(6)] = max(- lap1_0, 0.0f);
-        phi_0[int(7)] = max(lap4_0, 0.0f);
-        phi_0[int(8)] = max(- lap4_0, 0.0f);
-        phi_0[int(9)] = hx_0;
-        phi_0[int(10)] = hy_0;
-        phi_0[int(11)] = _S22 - _S23;
-        phi_0[int(12)] = 2.0f * hx_0 * hy_0;
-        phi_0[int(13)] = tanh(2.0f * hNorm_0);
-        phi_0[int(14)] = ext_0.x;
-        phi_0[int(15)] = ext_0.y;
+        phi_0[1L] = hNorm_0;
+        phi_0[2L] = gradMag_0;
+        phi_0[3L] = lap1_0;
+        phi_0[4L] = lap4_0;
+        phi_0[5L] = max(lap1_0, 0.0f);
+        phi_0[6L] = max(- lap1_0, 0.0f);
+        phi_0[7L] = max(lap4_0, 0.0f);
+        phi_0[8L] = max(- lap4_0, 0.0f);
+        phi_0[9L] = hx_0;
+        phi_0[10L] = hy_0;
+        phi_0[11L] = _S22 - _S23;
+        phi_0[12L] = 2.0f * hx_0 * hy_0;
+        phi_0[13L] = tanh(2.0f * hNorm_0);
+        phi_0[14L] = ext_0.x;
+        phi_0[15L] = ext_0.y;
 
         float4 _S24 = float4(0.0f, 0.0f, 0.0f, 0.0f);
 
@@ -496,8 +496,8 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
 
         float4 delta_2 = clamp(delta_0 * morphGain_0, float4(-0.34999999403953552f, -0.18000000715255737f, -0.18000000715255737f, -0.34999999403953552f), float4(0.34999999403953552f, 0.18000000715255737f, 0.18000000715255737f, 0.34999999403953552f));
         lab_1[int(0)] = lab_1[int(0)] + delta_2.x;
-        lab_1[int(1)] = lab_1[int(1)] + delta_2.y;
-        lab_1[int(2)] = lab_1[int(2)] + delta_2.z;
+        lab_1[1L] = lab_1[1L] + delta_2.y;
+        lab_1[2L] = lab_1[2L] + delta_2.z;
 
 #line 237
         rgh_2 = rgh_1 + delta_2.w;
@@ -514,11 +514,11 @@ void cs_apply_morphology(uint3 gid_0 : SV_DispatchThreadID)
     }
 
 #line 241
-    float3 alb_out_0 = oklab_to_linear_0(float3(clamp(lab_1.x, 0.00999999977648258f, 0.99000000953674316f), clamp(lab_1.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_1.z, -0.37999999523162842f, 0.37999999523162842f)));
+    float3 alb_out_0 = oklab_to_linear_0(float3(clamp(lab_1.x, 0.0099999997764825821f, 0.99000000953674316f), clamp(lab_1.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_1.z, -0.37999999523162842f, 0.37999999523162842f)));
 
 
     tileAlbR0_0[idx_1] = pack2f16_0(float2(alb_out_0.x, alb_out_0.y));
-    tileAlbR1_0[idx_1] = pack2f16_0(float2(alb_out_0.z, clamp(rgh_2, 0.04500000178813934f, 0.98000001907348633f)));
+    tileAlbR1_0[idx_1] = pack2f16_0(float2(alb_out_0.z, clamp(rgh_2, 0.045000001788139343f, 0.98000001907348633f)));
     return;
 }
 

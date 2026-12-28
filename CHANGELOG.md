@@ -2,6 +2,22 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.4.1] - 2026-12-28
+
+### Fixed
+- **Cross-GPU `UNORM8` bilinear precision fix (`src/s6k-codec.js`, `test/codec-fuzz.test.mjs`):** caught directly by the new CC0 4K visual-regression CI test on Mesa Lavapipe (`llvmpipe`) — expanded decoded NTCB `g0Rgba`/`g1Rgba` symbols to full `[0..255]` `UNORM8` range (`Q2 -> {0,85,170,255}`, `Q3 -> {0..252}`, `Q4 -> {0..255}`, `Q6 -> {0..252}`) with matching `255.0 / mul` GPU dequant scale (eliminating `-2.8 dB` 8-bit integer bilinear staircase rounding on Mesa Lavapipe & mobile `UNORM8` TMUs with zero `.s6k` wire-format change and `0` ULP change on desktop GPUs).
+- **Full-`4096²` `danger_sign` `borderClamp` Mode-Q outer-rim parity (`shaders/s6k/s6k_ntc_blueprint.slang`, `src/s6k-baker.js`):** fixed negative-halo modulo wrap in `cs_ntc_init_fine` (`u_cfg.flags.y != 0u`) and border clamping in `cs_ntc_decode` + padded Mode-Q tile domains so `borderClamp=true` + `hasFineNca=true` achieves **`0` differing bytes across 100% of all `4096×4096` pixels (including outer 16px rim)** in both RGBA8 (`134,217,728` bytes) and mipped BC7 (`33,554,432` bytes) on `4/4` hero and `10/10` unseen scans; recompiled all 41/41 Slang kernels with pinned `slangc 2026.24.2` (`0` errors/warnings across WGSL, SPIR-V, GLSL 450, and HLSL).
+- **Reproducible, SHA-256-verified perceptual scoring (`tools/verify-s6k-worker.py`, `tools/bench-vs-codecs-worker.py`, `test/perceptual-scorer.test.mjs`):** pinned `tools/s6k_vgg19_feat.pt` SHA-256 (`b341e00f40bb1da47321fb591903d369879a09d95ee2aed4fa82b0deeb964ec0`), eliminated silent random-weight fallback (`verify_vgg_weights()` raises `RuntimeError` in strict mode or returns `status: "unavailable"` when `allow_missing=True`), and added `compute_vgg19_feature_distance()` emitting explicit metadata (`metricName: "vgg19_uncalibrated_feature_cosine_distance"`, `version: "1.0.0"`, `calibrated: false`, `legacyKey: "lpips"`, `weightsSha256`, `preprocessing`).
+
+### Added
+- **Pinned Slang `v2026.24.2` Shader Freshness & Rebuild CI Guard (`tools/compile-portable-shaders.mjs`, `tools/check-shader-freshness.mjs`, `test/shader-freshness.test.mjs`, `.github/workflows/ci.yml`):** added `SLANGC_BIN`/`SPIRV_VAL_BIN`/`DXC_BIN`, `--wgsl-only`, LF (`\r\n -> \n`) normalization, `slangVersion`/`pinnedSlangRelease`/`sourceHashes`/`wgslHashes`/`compiledWgslJsSha256` in `build/shaders/compile-report.json`, and automated CI `--rebuild` byte-exact verification across all 15 `.slang` sources, 13 WGSL modules, and `src/compiled-wgsl.js`.
+- **Committed CC0-1.0 4K Visual-Regression & Blur-Control CI Suite (`test/fixtures/cc0-crops/`, `test/visual-regression-4k.test.mjs`):** added `132.1 KiB` of committed lossless `64×64` 1:1 native-4K CC0 crops (`red_brick`, `ornate_mosaic`, `danger_sign` at 2 spatial locations each) with an active `sigma=2.0` Gaussian blur negative control (rejects `6/6` blurred crops), live `4096²` RGBA8/BC7 visual gates, full-`4096²` tiled-vs-monolithic 0-byte seam verification, and `0 B` GPU leak assertions.
+- **Paced Native-4K (`4096²`) Matched-Bytes Codec Benchmark (`tools/bench-native-4k-codecs.mjs`, `evidence/benchmark-v64-native-4k-codecs.json`):** benchmarks all 4 hero materials at native `4096²` comparing Synth-6K `v6.4` Sharp-4K against AVIF Shared-Q, AVIF Normal-Tuned (`4:4:4` normal map), KTX2 ETC1S `q=160`, and KTX2 UASTC+Zstd `rdo=2.0` with strictly separated wire size, resident GPU VRAM, load-to-BC7 time, and verified uncalibrated VGG-19 feature cosine metadata.
+- **Contributor Importer Preflight & `--allow-cpu` Opt-In (`tools/s6k-import-material.mjs`, `test/import-material.test.mjs`):** added `checkImportPrerequisites()` probing Python, Pillow, NumPy, PyTorch, and CUDA availability before preprocessing/training, failing fast with actionable instructions when CUDA is absent unless `--allow-cpu` is explicitly passed.
+
+### Changed
+- **Trust-First `README.md`, `BENCHMARK_REPORT.md` & `package.json` `test:unit`:** refactored `README.md` to lead with a budget-bounded PBR pack example, strict Wire/VRAM/Bake separation, Visual Evidence, Native-4K Codec Benchmark, and Hardware Support Matrix up front; wired `test/shader-freshness.test.mjs` and `test/perceptual-scorer.test.mjs` into `npm run test:unit`.
+
 ## [6.4.0] - 2026-12-28
 
 ### Added

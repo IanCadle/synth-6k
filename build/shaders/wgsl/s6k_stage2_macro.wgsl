@@ -31,13 +31,13 @@ fn cs_pack_coarse_mac(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var W_0 : u32 = u_mac_0.params_0.y;
     var _S1 : u32 = gid_0.x;
     var _S2 : bool;
-    if(_S1 >= W_0)
+    if((_S1 >= W_0))
     {
         _S2 = true;
     }
     else
     {
-        _S2 = (gid_0.y) >= W_0;
+        _S2 = ((gid_0.y) >= W_0);
     }
     if(_S2)
     {
@@ -47,9 +47,9 @@ fn cs_pack_coarse_mac(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var _S4 : array<f32, i32(5)> = array<f32, i32(5)>( 0.125f, 0.25f, 0.25f, 0.25f, 0.125f );
     var dy_0 : u32 = u32(0);
     var v_0 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(dy_0 < u32(5))
+        if((dy_0 < u32(5)))
         {
         }
         else
@@ -59,9 +59,9 @@ fn cs_pack_coarse_mac(@builtin(global_invocation_id) gid_0 : vec3<u32>)
         var _S5 : u32 = (((gid_0.y + W_0 + dy_0 - u32(2)) & (_S3))) * W_0;
         var dx_0 : u32 = u32(0);
         var rs_0 : f32 = 0.0f;
-        for(;;)
+        loop
         {
-            if(dx_0 < u32(5))
+            if((dx_0 < u32(5)))
             {
             }
             else
@@ -109,7 +109,7 @@ fn pmod_i32_0( v_2 : i32,  p_0 : i32) -> i32
 {
     var r_0 : i32 = v_2 % p_0;
     var _S6 : i32;
-    if(r_0 < i32(0))
+    if((r_0 < i32(0)))
     {
         _S6 = r_0 + p_0;
     }
@@ -144,10 +144,10 @@ fn linear_to_oklab_0( rgb_in_0 : vec3<f32>) -> vec3<f32>
     var _S7 : f32 = rgb_0.x;
     var _S8 : f32 = rgb_0.y;
     var _S9 : f32 = rgb_0.z;
-    var l_0 : f32 = cbrt_safe_0(0.41222146153450012f * _S7 + 0.53633254766464233f * _S8 + 0.05144599452614784f * _S9);
+    var l_0 : f32 = cbrt_safe_0(0.41222146153450012f * _S7 + 0.53633254766464233f * _S8 + 0.051445994526147842f * _S9);
     var m_0 : f32 = cbrt_safe_0(0.21190349757671356f * _S7 + 0.68069952726364136f * _S8 + 0.10739696025848389f * _S9);
-    var s_0 : f32 = cbrt_safe_0(0.08830246329307556f * _S7 + 0.28171885013580322f * _S8 + 0.6299787163734436f * _S9);
-    return vec3<f32>(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.00407204683870077f * s_0, 1.97799849510192871f * l_0 - 2.42859220504760742f * m_0 + 0.45059370994567871f * s_0, 0.02590403705835342f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
+    var s_0 : f32 = cbrt_safe_0(0.088302463293075562f * _S7 + 0.28171885013580322f * _S8 + 0.6299787163734436f * _S9);
+    return vec3<f32>(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.0040720468387007713f * s_0, 1.9779984951019287f * l_0 - 2.4285922050476074f * m_0 + 0.45059370994567871f * s_0, 0.025904037058353424f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
 }
 
 fn p_f32_0( idx_1 : u32) -> f32
@@ -161,12 +161,12 @@ fn oklab_to_linear_0( lab_0 : vec3<f32>) -> vec3<f32>
     var _S11 : f32 = lab_0.y;
     var _S12 : f32 = lab_0.z;
     var l_1 : f32 = _S10 + 0.39633777737617493f * _S11 + 0.21580375730991364f * _S12;
-    var m_1 : f32 = _S10 - 0.10556134581565857f * _S11 - 0.06385417282581329f * _S12;
-    var s_1 : f32 = _S10 - 0.08948417752981186f * _S11 - 1.29148554801940918f * _S12;
+    var m_1 : f32 = _S10 - 0.10556134581565857f * _S11 - 0.063854172825813293f * _S12;
+    var s_1 : f32 = _S10 - 0.089484177529811859f * _S11 - 1.2914855480194092f * _S12;
     var l_2 : f32 = l_1 * l_1 * l_1;
     var m_2 : f32 = m_1 * m_1 * m_1;
     var s_2 : f32 = s_1 * s_1 * s_1;
-    return clamp(vec3<f32>(4.07674169540405273f * l_2 - 3.30771160125732422f * m_2 + 0.23096993565559387f * s_2, -1.26843798160552979f * l_2 + 2.60975742340087891f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327848f * l_2 - 0.70341861248016357f * m_2 + 1.70761466026306152f * s_2), vec3<f32>(0.0f, 0.0f, 0.0f), vec3<f32>(1.0f, 1.0f, 1.0f));
+    return clamp(vec3<f32>(4.0767416954040527f * l_2 - 3.3077116012573242f * m_2 + 0.23096993565559387f * s_2, -1.2684379816055298f * l_2 + 2.6097574234008789f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327847958f * l_2 - 0.70341861248016357f * m_2 + 1.7076146602630615f * s_2), vec3<f32>(0.0f, 0.0f, 0.0f), vec3<f32>(1.0f, 1.0f, 1.0f));
 }
 
 fn pack2f16_0( v_3 : vec2<f32>) -> u32
@@ -181,13 +181,13 @@ fn cs_add_coarse_field(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var tileW_0 : u32 = u32(u_mac_0.origin_0.z);
     var _S13 : u32 = gid_1.x;
     var _S14 : bool;
-    if(_S13 >= tileW_0)
+    if((_S13 >= tileW_0))
     {
         _S14 = true;
     }
     else
     {
-        _S14 = (gid_1.y) >= tileW_0;
+        _S14 = ((gid_1.y) >= tileW_0);
     }
     if(_S14)
     {
@@ -222,9 +222,9 @@ fn cs_add_coarse_field(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     const _S22 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
     var oy_0 : i32 = i32(0);
     var mac_0 : vec4<f32> = _S22;
-    for(;;)
+    loop
     {
-        if(oy_0 < i32(4))
+        if((oy_0 < i32(4)))
         {
         }
         else
@@ -234,9 +234,9 @@ fn cs_add_coarse_field(@builtin(global_invocation_id) gid_1 : vec3<u32>)
         var _S23 : u32 = u32(((iy_0 + oy_0 - i32(1)) & (_S15))) * macW_0;
         var ox_0 : i32 = i32(0);
         var row_0 : vec4<f32> = _S22;
-        for(;;)
+        loop
         {
-            if(ox_0 < i32(4))
+            if((ox_0 < i32(4)))
             {
             }
             else
@@ -261,13 +261,13 @@ fn cs_add_coarse_field(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var _S24 : f32 = mac_0.y;
     var _S25 : f32 = mac_0.z;
     var _S26 : f32 = mac_0.w;
-    if((abs(_S24) + abs(_S25) + abs(_S26)) > 9.99999997475242708e-07f)
+    if(((abs(_S24) + abs(_S25) + abs(_S26)) > 9.99999997475242708e-07f))
     {
         var ar0_0 : vec2<f32> = unpack2f16_0(tileAlbR0_0[idx_2]);
         var ar1_0 : vec2<f32> = unpack2f16_0(tileAlbR1_0[idx_2]);
         var lab0_0 : vec3<f32> = linear_to_oklab_0(clamp(vec3<f32>(ar0_0.x, ar0_0.y, ar1_0.x), vec3<f32>(0.0f, 0.0f, 0.0f), vec3<f32>(1.0f, 1.0f, 1.0f)));
-        var alb_out_0 : vec3<f32> = oklab_to_linear_0(vec3<f32>(clamp(lab0_0.x + _S24, 0.00999999977648258f, 0.99000000953674316f), clamp(lab0_0.y + _S25 * p_f32_0(u32(656)), -0.37999999523162842f, 0.37999999523162842f), clamp(lab0_0.z + _S25 * p_f32_0(u32(657)), -0.37999999523162842f, 0.37999999523162842f)));
-        var rgh_out_0 : f32 = clamp(ar1_0.y + _S26, 0.04500000178813934f, 0.98000001907348633f);
+        var alb_out_0 : vec3<f32> = oklab_to_linear_0(vec3<f32>(clamp(lab0_0.x + _S24, 0.0099999997764825821f, 0.99000000953674316f), clamp(lab0_0.y + _S25 * p_f32_0(u32(656)), -0.37999999523162842f, 0.37999999523162842f), clamp(lab0_0.z + _S25 * p_f32_0(u32(657)), -0.37999999523162842f, 0.37999999523162842f)));
+        var rgh_out_0 : f32 = clamp(ar1_0.y + _S26, 0.045000001788139343f, 0.98000001907348633f);
         tileAlbR0_0[idx_2] = pack2f16_0(vec2<f32>(alb_out_0.x, alb_out_0.y));
         tileAlbR1_0[idx_2] = pack2f16_0(vec2<f32>(alb_out_0.z, rgh_out_0));
     }
@@ -281,13 +281,13 @@ fn cs_pack_micro(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var W_1 : u32 = u32(u_mac_0.origin_0.z);
     var _S27 : u32 = gid_2.x;
     var _S28 : bool;
-    if(_S27 >= W_1)
+    if((_S27 >= W_1))
     {
         _S28 = true;
     }
     else
     {
-        _S28 = (gid_2.y) >= W_1;
+        _S28 = ((gid_2.y) >= W_1);
     }
     if(_S28)
     {
@@ -339,13 +339,13 @@ fn cs_apply_morphology(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var tileW_1 : u32 = u32(u_mac_0.origin_0.z);
     var _S31 : u32 = gid_3.x;
     var _S32 : bool;
-    if(_S31 >= tileW_1)
+    if((_S31 >= tileW_1))
     {
         _S32 = true;
     }
     else
     {
-        _S32 = (gid_3.y) >= tileW_1;
+        _S32 = ((gid_3.y) >= tileW_1);
     }
     if(_S32)
     {
@@ -369,7 +369,7 @@ fn cs_apply_morphology(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var rgh_1 : f32 = rgh_0 + _S34 * p_f32_0(u32(671)) * coarseMac_0[idx_4].z;
     var morphGain_0 : f32 = clamp(p_f32_0(u32(2150)), 0.0f, 1.0f);
     var rgh_2 : f32;
-    if(morphGain_0 > 0.00009999999747379f)
+    if((morphGain_0 > 9.9999997473787516e-05f))
     {
         var tw_0 : i32 = i32(tileW_1);
         var tx_0 : i32 = i32(_S31);
@@ -463,7 +463,7 @@ fn cs_apply_morphology(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         var _S45 : u32 = u32(tx_0);
         var hu1_0 : f32 = tileH_0[u32(ym1_0) * tileW_1 + _S45] * inv_sc_0;
         var hd1_0 : f32 = tileH_0[u32(yp1_0) * tileW_1 + _S45] * inv_sc_0;
-        var _S46 : f32 = max(p_f32_0(u32(5)), 0.00499999988824129f);
+        var _S46 : f32 = max(p_f32_0(u32(5)), 0.004999999888241291f);
         var hx_0 : f32 = clamp((hr1_0 - hl1_0) * 0.5f * _S46 * 6.0f, -3.0f, 3.0f);
         var hy_0 : f32 = clamp((hd1_0 - hu1_0) * 0.5f * _S46 * 6.0f, -3.0f, 3.0f);
         var _S47 : f32 = hx_0 * hx_0;
@@ -492,9 +492,9 @@ fn cs_apply_morphology(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         const _S49 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
         var b_0 : u32 = u32(0);
         var delta_0 : vec4<f32> = _S49;
-        for(;;)
+        loop
         {
-            if(b_0 < u32(16))
+            if((b_0 < u32(16)))
             {
             }
             else
@@ -516,9 +516,9 @@ fn cs_apply_morphology(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     {
         rgh_2 = rgh_1;
     }
-    var alb_out_1 : vec3<f32> = oklab_to_linear_0(vec3<f32>(clamp(lab_1.x, 0.00999999977648258f, 0.99000000953674316f), clamp(lab_1.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_1.z, -0.37999999523162842f, 0.37999999523162842f)));
+    var alb_out_1 : vec3<f32> = oklab_to_linear_0(vec3<f32>(clamp(lab_1.x, 0.0099999997764825821f, 0.99000000953674316f), clamp(lab_1.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_1.z, -0.37999999523162842f, 0.37999999523162842f)));
     tileAlbR0_0[idx_4] = pack2f16_0(vec2<f32>(alb_out_1.x, alb_out_1.y));
-    tileAlbR1_0[idx_4] = pack2f16_0(vec2<f32>(alb_out_1.z, clamp(rgh_2, 0.04500000178813934f, 0.98000001907348633f)));
+    tileAlbR1_0[idx_4] = pack2f16_0(vec2<f32>(alb_out_1.z, clamp(rgh_2, 0.045000001788139343f, 0.98000001907348633f)));
     return;
 }
 
@@ -529,13 +529,13 @@ fn cs_box_height512(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var subW_0 : u32 = u_mac_0.params_0.x;
     var _S50 : u32 = gid_4.x;
     var _S51 : bool;
-    if(_S50 >= subW_0)
+    if((_S50 >= subW_0))
     {
         _S51 = true;
     }
     else
     {
-        _S51 = (gid_4.y) >= subW_0;
+        _S51 = ((gid_4.y) >= subW_0);
     }
     if(_S51)
     {
@@ -549,9 +549,9 @@ fn cs_box_height512(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var _S55 : u32 = halo_1 + _S54 * stepN_0;
     var dy_1 : u32 = u32(0);
     var acc_0 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(dy_1 < stepN_0)
+        if((dy_1 < stepN_0))
         {
         }
         else
@@ -560,9 +560,9 @@ fn cs_box_height512(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         }
         var _S56 : u32 = (_S55 + dy_1) * _S52 + _S53;
         var dx_1 : u32 = u32(0);
-        for(;;)
+        loop
         {
-            if(dx_1 < stepN_0)
+            if((dx_1 < stepN_0))
             {
             }
             else

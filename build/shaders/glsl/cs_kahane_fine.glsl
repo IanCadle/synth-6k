@@ -130,7 +130,7 @@ vec4 hash4_u32_0(uint x_0, uint y_0, uint seed_0)
 vec2 box_muller_0(vec2 h_2)
 {
     float r_1 = sqrt(-2.0 * log(max(h_2.x, 9.99999997475242708e-07)));
-    float th_0 = 6.28318548202514648 * h_2.y;
+    float th_0 = 6.2831854820251465 * h_2.y;
     return vec2(r_1 * cos(th_0), r_1 * sin(th_0));
 }
 
@@ -634,7 +634,7 @@ void main()
             pIm_0[l_5] = refOrScafW_0._data[uint(baseS_0 + (_S33 + 1U) * _S20 + _S19)];
 
 
-            pLogU_0[l_5] = sqrt(clamp(p_f32_0(714U + l_5), 0.0, 2.20000004768371582)) * box_muller_0(hash4_u32_0(_S29, _S30, _S31 + l_5 * 131U).xy).x;
+            pLogU_0[l_5] = sqrt(clamp(p_f32_0(714U + l_5), 0.0, 2.2000000476837158)) * box_muller_0(hash4_u32_0(_S29, _S30, _S31 + l_5 * 131U).xy).x;
 
 #line 112
         }
@@ -751,7 +751,7 @@ void main()
         uLogOut_0._data[uint(l_5 * _S20 + _S19)] = u_raw_0;
 
 
-        float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -2.20000004768371582, 2.20000004768371582) - cas_lam2_0(l_5));
+        float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -2.2000000476837158, 2.2000000476837158) - cas_lam2_0(l_5));
 
         uint _S39 = 990U + _S36 + _S37;
         float  gRe_0[3];
@@ -805,7 +805,7 @@ void main()
 
 
 
-        float z_ang_0 = h_rng_0.z * 6.28318548202514648;
+        float z_ang_0 = h_rng_0.z * 6.2831854820251465;
         vec2 z_fb_1 = vec2(cos(z_ang_0), sin(z_ang_0));
         vec2 _S44 = sqrt(max(0.0, 1.0 - min(gNorm2_0 * _S43 * _S43, 0.99002498388290405))) * z_fb_1;
 
@@ -843,7 +843,7 @@ void main()
             float _S46 = dp_0.y;
 
 #line 173
-            vec2 V_ph_1 = V_ph_0 + clamp(pow(max(length(pz_0), 1.00000001168609742e-07) / max(fine_rms_0(ch_2, min(_S34 + 1U, 8U), lp_1, _S28), 0.00000999999974738), _S26), 0.0, 2.5) * vec2(gr_0 * _S45 - gi_0 * _S46, gr_0 * _S46 + gi_0 * _S45);
+            vec2 V_ph_1 = V_ph_0 + clamp(pow(max(length(pz_0), 1.00000001168609742e-07) / max(fine_rms_0(ch_2, min(_S34 + 1U, 8U), lp_1, _S28), 9.9999997473787516e-06), _S26), 0.0, 2.5) * vec2(gr_0 * _S45 - gi_0 * _S46, gr_0 * _S46 + gi_0 * _S45);
 
 #line 165
             d_1 = d_1 + 1U;

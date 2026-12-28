@@ -18,16 +18,11 @@ struct PresetCore_std140_0
 
 @binding(4) @group(0) var<storage, read_write> outAoVar_0 : array<u32>;
 
-fn rsqrt_0( x_0 : f32) -> f32
-{
-    return 1.0f / sqrt(x_0);
-}
-
 fn pmod_i32_0( v_0 : i32,  p_0 : i32) -> i32
 {
     var r_0 : i32 = v_0 % p_0;
     var _S1 : i32;
-    if(r_0 < i32(0))
+    if((r_0 < i32(0)))
     {
         _S1 = r_0 + p_0;
     }
@@ -144,13 +139,13 @@ fn cs_horizon_ao(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var span_0 : u32 = u_ao_0.params_0.x;
     var _S26 : u32 = gid_0.x;
     var wrap_1 : bool;
-    if(_S26 >= span_0)
+    if((_S26 >= span_0))
     {
         wrap_1 = true;
     }
     else
     {
-        wrap_1 = (gid_0.y) >= span_0;
+        wrap_1 = ((gid_0.y) >= span_0);
     }
     if(wrap_1)
     {
@@ -230,8 +225,8 @@ fn cs_horizon_ao(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var h_dl_0 : f32 = tileH_0[_S36 + xm_0];
     var h_d_0 : f32 = tileH_0[_S36 + tx_0];
     var h_dr_0 : f32 = tileH_0[_S36 + xp_0];
-    var _S37 : f32 = max(p_f32_0(u32(5)), 0.00499999988824129f);
-    var _S38 : f32 = 1.0f / max(_S37, 0.00009999999747379f);
+    var _S37 : f32 = max(p_f32_0(u32(5)), 0.004999999888241291f);
+    var _S38 : f32 = 1.0f / max(_S37, 9.9999997473787516e-05f);
     var _S39 : f32 = 3.0f * h_ur_0;
     var _S40 : f32 = 3.0f * h_dr_0;
     var _S41 : f32 = 3.0f * h_ul_0;
@@ -243,39 +238,39 @@ fn cs_horizon_ao(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var dyy_0 : f32 = (h_ul_0 + 2.0f * h_u_0 + h_ur_0 - 2.0f * (h_l_0 + _S43 + h_r_0) + (h_dl_0 + 2.0f * h_d_0 + h_dr_0)) * 0.25f * _S37;
     var dxy_0 : f32 = (h_dr_0 - h_dl_0 - (h_ur_0 - h_ul_0)) * 0.25f * _S37;
     var sigma_g2_0 : f32 = 0.25f * (dxx_0 * dxx_0 + dyy_0 * dyy_0 + 2.0f * dxy_0 * dxy_0);
-    var inv_n_0 : f32 = rsqrt_0(1.0f + hx_0 * hx_0 + hy_0 * hy_0);
+    var inv_n_0 : f32 = inverseSqrt(1.0f + hx_0 * hx_0 + hy_0 * hy_0);
     var _S44 : f32 = fullSz_1 / max(f32(u_ao_0.params_0.z), 1.0f);
     var _S45 : f32 = max(fullSz_1 / 1024.0f, 1.0f);
     var _S46 : f32 = max(p_f32_0(u32(6)), 12.0f) * _S45;
     var _S47 : f32 = clamp(p_f32_0(u32(1230)), 0.0f, 2.0f);
     var _S48 : f32 = clamp(p_f32_0(u32(1231)), 0.0f, 2.0f);
-    var _S49 : f32 = fract(52.98291778564453125f * fract(0.06711056083440781f * gx_0 + 0.00583714991807938f * gy_0));
-    var _S50 : f32 = min(_S45, 1.27999997138977051f);
-    var _S51 : array<f32, i32(6)> = array<f32, i32(6)>( 1.35000002384185791f, 2.5f, 4.30000019073486328f, 6.80000019073486328f, 9.69999980926513672f, 12.5f );
+    var _S49 : f32 = fract(52.982917785644531f * fract(0.067110560834407806f * gx_0 + 0.0058371499180793762f * gy_0));
+    var _S50 : f32 = min(_S45, 1.2799999713897705f);
+    var _S51 : array<f32, i32(6)> = array<f32, i32(6)>( 1.3500000238418579f, 2.5f, 4.3000001907348633f, 6.8000001907348633f, 9.6999998092651367f, 12.5f );
     var _S52 : array<f32, i32(7)> = array<f32, i32(7)>( 6.5f, 11.0f, 17.0f, 26.0f, 40.0f, 62.0f, 96.0f );
     var _S53 : array<u32, i32(7)> = array<u32, i32(7)>( u32(0), u32(0), u32(0), u32(1), u32(1), u32(2), u32(3) );
     var _S54 : u32 = max(u_ao_0.params_0.w, u32(1));
     var inv_dirs_0 : f32 = 1.0f / f32(_S54);
     var d_0 : u32 = u32(0);
     var v_sum_0 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(d_0 < _S54)
+        if((d_0 < _S54))
         {
         }
         else
         {
             break;
         }
-        var ang_0 : f32 = 6.28318548202514648f * inv_dirs_0 * (f32(d_0) + _S49);
+        var ang_0 : f32 = 6.2831854820251465f * inv_dirs_0 * (f32(d_0) + _S49);
         var cd_0 : f32 = cos(ang_0);
         var sd_0 : f32 = sin(ang_0);
         var g_d_dir_0 : f32 = hx_0 * cd_0 + hy_0 * sd_0;
         var max_m_0 : f32 = max(0.0f, g_d_dir_0);
         var s_0 : u32 = u32(0);
-        for(;;)
+        loop
         {
-            if(s_0 < u32(6))
+            if((s_0 < u32(6)))
             {
             }
             else
@@ -285,16 +280,16 @@ fn cs_horizon_ao(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var r_1 : f32 = _S51[s_0] * _S50;
             var w_fall_0 : f32 = clamp(1.0f - r_1 * r_1 / (_S46 * _S46), 0.0f, 1.0f);
             var hs_0 : f32 = sample_tile_h_off_0(_S28, _S29, cd_0 * r_1, sd_0 * r_1, _S27, wrap_1);
-            var _S55 : f32 = max(max_m_0, _S47 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S38, 0.00000999999974738f));
+            var _S55 : f32 = max(max_m_0, _S47 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S38, 9.9999997473787516e-06f));
             var _S56 : u32 = s_0 + u32(1);
             max_m_0 = _S55;
             s_0 = _S56;
         }
         var max_m_1 : f32 = max_m_0;
         var s_1 : u32 = u32(0);
-        for(;;)
+        loop
         {
-            if(s_1 < u32(7))
+            if((s_1 < u32(7)))
             {
             }
             else
@@ -302,22 +297,22 @@ fn cs_horizon_ao(@builtin(global_invocation_id) gid_0 : vec3<u32>)
                 break;
             }
             var r_2 : f32 = _S52[s_1] * _S45;
-            if(r_2 <= (12.5f * _S50))
+            if((r_2 <= (12.5f * _S50)))
             {
                 s_1 = s_1 + u32(1);
                 continue;
             }
-            if(r_2 > _S46)
+            if((r_2 > _S46))
             {
                 break;
             }
             var w_fall_1 : f32 = clamp(1.0f - r_2 * r_2 / (_S46 * _S46), 0.0f, 1.0f);
             var _S57 : f32 = sample_coarse_max_0(gx_0 + cd_0 * r_2, gy_0 + sd_0 * r_2, fullSz_1, _S53[s_1]);
-            max_m_1 = max(max_m_1, _S48 * w_fall_1 * (_S57 * _S44 - hc_0) / max(r_2 * _S38, 0.00000999999974738f));
+            max_m_1 = max(max_m_1, _S48 * w_fall_1 * (_S57 * _S44 - hc_0) / max(r_2 * _S38, 9.9999997473787516e-06f));
             s_1 = s_1 + u32(1);
         }
         var inv_1m2_0 : f32 = 1.0f / (1.0f + max_m_1 * max_m_1);
-        var v_sum_1 : f32 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.57079637050628662f - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0f);
+        var v_sum_1 : f32 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.5707963705062866f - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0f);
         d_0 = d_0 + u32(1);
         v_sum_0 = v_sum_1;
     }

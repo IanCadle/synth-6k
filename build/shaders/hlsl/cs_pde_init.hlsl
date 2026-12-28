@@ -27,7 +27,7 @@ StructuredBuffer<float > bufIn_0 : register(t0);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 

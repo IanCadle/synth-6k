@@ -133,7 +133,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 180
-        found_0 = c0_0 > 0.00009999999747379f;
+        found_0 = c0_0 > 9.9999997473787516e-05f;
 
 #line 180
     }
@@ -175,7 +175,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
         float _S1 = c0_0 * float(totalN_0);
 
 #line 181
-        int b_0 = int(255);
+        int b_0 = 255L;
 
 #line 181
         float cum_0 = 0.0f;
@@ -185,7 +185,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 184
-            if(b_0 >= int(1))
+            if(b_0 >= 1L)
             {
             }
             else
@@ -232,7 +232,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
 #line 189
                 }
 
-                float a_q_1 = clamp((float(b_0) + 0.5f - a_q_0) / 255.0f, 0.00392156885936856f, 1.0f);
+                float a_q_1 = clamp((float(b_0) + 0.5f - a_q_0) / 255.0f, 0.0039215688593685627f, 1.0f);
                 float _S3 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
 
 #line 192
@@ -248,7 +248,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
             }
 
 #line 184
-            b_0 = b_0 - int(1);
+            b_0 = b_0 - 1L;
 
 #line 184
             cum_0 = cum_1;
@@ -264,7 +264,7 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
             s_m_0 = maxSc_0;
 
 #line 197
-            a_q_0 = 0.00392156885936856f;
+            a_q_0 = 0.0039215688593685627f;
 
 #line 197
         }

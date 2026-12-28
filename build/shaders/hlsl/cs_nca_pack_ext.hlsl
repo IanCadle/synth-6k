@@ -126,7 +126,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
     uint2 dstXY_0 = uint2(uint(int(gid_0.x) + u_cfg_0.tile_0.z), uint(int(gid_0.y) + u_cfg_0.tile_0.w));
 
 
-    float4 extVal_0 = u_weights_0.Load(44U) + u_weights_0.Load(45U) * srcState_0.Load(int4(int(gid_0.x) + u_cfg_0.tile_0.x, int(gid_0.y) + u_cfg_0.tile_0.y, int(2), int(0)));
+    float4 extVal_0 = u_weights_0.Load(44U) + u_weights_0.Load(45U) * srcState_0.Load(int4(int(gid_0.x) + u_cfg_0.tile_0.x, int(gid_0.y) + u_cfg_0.tile_0.y, 2L, int(0)));
 
     float4 slotsA_0 = u_weights_0.Load(46U);
     float4 slotsB_0 = u_weights_0.Load(47U);
@@ -197,7 +197,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 381
-            _S1 = aniSlot_0 <= int(2);
+            _S1 = aniSlot_0 <= 2L;
 
 #line 381
         }
@@ -218,7 +218,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 382
-            float2 a2_0 = float2(pick_f4_0(extVal_0, uint(aniSlot_0)), pick_f4_0(extVal_0, uint(aniSlot_0 + int(1))));
+            float2 a2_0 = float2(pick_f4_0(extVal_0, uint(aniSlot_0)), pick_f4_0(extVal_0, uint(aniSlot_0 + 1L)));
             float al_0 = length(a2_0);
             if(al_0 > 1.0f)
             {
@@ -252,19 +252,19 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
         }
 
 #line 388
-        float  outCh_0[int(4)];
+        float  outCh_0[4L];
 
 #line 388
         outCh_0[int(0)] = 1.0f;
 
 #line 388
-        outCh_0[int(1)] = 1.0f;
+        outCh_0[1L] = 1.0f;
 
 #line 388
-        outCh_0[int(2)] = 1.0f;
+        outCh_0[2L] = 1.0f;
 
 #line 388
-        outCh_0[int(3)] = 1.0f;
+        outCh_0[3L] = 1.0f;
 
 #line 388
         int s_0 = int(0);
@@ -272,7 +272,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 389
-            if(s_0 < int(4))
+            if(s_0 < 4L)
             {
             }
             else
@@ -344,7 +344,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
                         {
 
 #line 397
-                            _S11 = s_0 == (aniSlot_0 + int(1));
+                            _S11 = s_0 == (aniSlot_0 + 1L);
 
 #line 397
                         }
@@ -377,13 +377,13 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
             }
 
 #line 389
-            s_0 = s_0 + int(1);
+            s_0 = s_0 + 1L;
 
 #line 389
         }
 
 #line 401
-        outAlbedoRough_0[dstXY_0] = float4(outCh_0[int(0)], outCh_0[int(1)], outCh_0[int(2)], outCh_0[int(3)]);
+        outAlbedoRough_0[dstXY_0] = float4(outCh_0[int(0)], outCh_0[1L], outCh_0[2L], outCh_0[3L]);
 
 #line 374
     }
@@ -416,7 +416,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 406
-            _S1 = emSlot_0 < int(4);
+            _S1 = emSlot_0 < 4L;
 
 #line 406
         }
@@ -504,7 +504,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 418
-                _S1 = emSlot_0 <= int(1);
+                _S1 = emSlot_0 <= 1L;
 
 #line 418
             }
@@ -523,7 +523,7 @@ void cs_nca_pack_ext(uint3 gid_0 : SV_DispatchThreadID)
 
 
 
-                float3 rgb_raw_0 = nca_ycocg_to_srgb_0(pick_f4_0(extVal_0, uint(emSlot_0)), pick_f4_0(extVal_0, uint(emSlot_0 + int(1))), pick_f4_0(extVal_0, uint(emSlot_0 + int(2))));
+                float3 rgb_raw_0 = nca_ycocg_to_srgb_0(pick_f4_0(extVal_0, uint(emSlot_0)), pick_f4_0(extVal_0, uint(emSlot_0 + 1L)), pick_f4_0(extVal_0, uint(emSlot_0 + 2L)));
                 float _S13 = max(rgb_raw_0.x, max(rgb_raw_0.y, rgb_raw_0.z));
                 if(_S13 > 0.02500000037252903f)
                 {

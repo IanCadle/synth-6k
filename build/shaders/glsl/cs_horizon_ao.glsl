@@ -469,8 +469,8 @@ void main()
 #line 97
     float h_dr_0 = tileH_0._data[uint(_S35 + xp_0)];
 
-    float _S36 = max(p_f32_0(5U), 0.00499999988824129);
-    float _S37 = 1.0 / max(_S36, 0.00009999999747379);
+    float _S36 = max(p_f32_0(5U), 0.004999999888241291);
+    float _S37 = 1.0 / max(_S36, 9.9999997473787516e-05);
     float _S38 = 3.0 * h_ur_0;
 
 #line 101
@@ -501,11 +501,11 @@ void main()
     float _S45 = max(p_f32_0(6U), 12.0) * _S44;
     float _S46 = clamp(p_f32_0(1230U), 0.0, 2.0);
     float _S47 = clamp(p_f32_0(1231U), 0.0, 2.0);
-    float _S48 = fract(52.98291778564453125 * fract(0.06711056083440781 * gx_0 + 0.00583714991807938 * gy_0));
+    float _S48 = fract(52.982917785644531 * fract(0.067110560834407806 * gx_0 + 0.0058371499180793762 * gy_0));
 
 
-    float _S49 = min(_S44, 1.27999997138977051);
-    const float  _S50[6] = float[](1.35000002384185791, 2.5, 4.30000019073486328, 6.80000019073486328, 9.69999980926513672, 12.5);
+    float _S49 = min(_S44, 1.2799999713897705);
+    const float  _S50[6] = float[](1.3500000238418579, 2.5, 4.3000001907348633, 6.8000001907348633, 9.6999998092651367, 12.5);
     const float  _S51[7] = float[](6.5, 11.0, 17.0, 26.0, 40.0, 62.0, 96.0);
     const uint  _S52[7] = uint[](0U, 0U, 0U, 1U, 1U, 2U, 3U);
 
@@ -533,7 +533,7 @@ void main()
         }
 
 #line 128
-        float ang_0 = 6.28318548202514648 * inv_dirs_0 * (float(d_0) + _S48);
+        float ang_0 = 6.2831854820251465 * inv_dirs_0 * (float(d_0) + _S48);
         float cd_0 = cos(ang_0);
         float sd_0 = sin(ang_0);
         float g_d_dir_0 = hx_0 * cd_0 + hy_0 * sd_0;
@@ -564,7 +564,7 @@ void main()
             float w_fall_0 = clamp(1.0 - r_1 * r_1 / (_S45 * _S45), 0.0, 1.0);
             float hs_0 = sample_tile_h_off_0(_S27, _S28, cd_0 * r_1, sd_0 * r_1, _S26, wrap_1);
 
-            float _S54 = max(max_m_0, _S46 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S37, 0.00000999999974738));
+            float _S54 = max(max_m_0, _S46 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S37, 9.9999997473787516e-06));
 
 #line 134
             uint _S55 = s_0 + 1U;
@@ -623,7 +623,7 @@ void main()
             float _S56 = sample_coarse_max_0(gx_0 + cd_0 * r_2, gy_0 + sd_0 * r_2, fullSz_1, _S52[s_1]);
 
 #line 146
-            max_m_1 = max(max_m_1, _S47 * w_fall_1 * (_S56 * _S43 - hc_0) / max(r_2 * _S37, 0.00000999999974738));
+            max_m_1 = max(max_m_1, _S47 * w_fall_1 * (_S56 * _S43 - hc_0) / max(r_2 * _S37, 9.9999997473787516e-06));
 
 #line 141
             s_1 = s_1 + 1U;
@@ -634,7 +634,7 @@ void main()
 #line 152
         float inv_1m2_0 = 1.0 / (1.0 + max_m_1 * max_m_1);
 
-        float v_sum_1 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.57079637050628662 - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0);
+        float v_sum_1 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.5707963705062866 - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0);
 
 #line 127
         d_0 = d_0 + 1U;

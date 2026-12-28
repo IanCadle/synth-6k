@@ -41,7 +41,7 @@ RWStructuredBuffer<uint > tileAlbR1_0 : register(u3);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -125,10 +125,10 @@ float3 linear_to_oklab_0(float3 rgb_in_0)
     float _S4 = rgb_0.z;
 
 #line 250
-    float l_0 = cbrt_safe_0(0.41222146153450012f * _S2 + 0.53633254766464233f * _S3 + 0.05144599452614784f * _S4);
+    float l_0 = cbrt_safe_0(0.41222146153450012f * _S2 + 0.53633254766464233f * _S3 + 0.051445994526147842f * _S4);
     float m_0 = cbrt_safe_0(0.21190349757671356f * _S2 + 0.68069952726364136f * _S3 + 0.10739696025848389f * _S4);
-    float s_0 = cbrt_safe_0(0.08830246329307556f * _S2 + 0.28171885013580322f * _S3 + 0.6299787163734436f * _S4);
-    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.00407204683870077f * s_0, 1.97799849510192871f * l_0 - 2.42859220504760742f * m_0 + 0.45059370994567871f * s_0, 0.02590403705835342f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
+    float s_0 = cbrt_safe_0(0.088302463293075562f * _S2 + 0.28171885013580322f * _S3 + 0.6299787163734436f * _S4);
+    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.0040720468387007713f * s_0, 1.9779984951019287f * l_0 - 2.4285922050476074f * m_0 + 0.45059370994567871f * s_0, 0.025904037058353424f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
 }
 
 
@@ -156,12 +156,12 @@ float3 oklab_to_linear_0(float3 lab_0)
 
 #line 261
     float l_1 = _S5 + 0.39633777737617493f * _S6 + 0.21580375730991364f * _S7;
-    float m_1 = _S5 - 0.10556134581565857f * _S6 - 0.06385417282581329f * _S7;
-    float s_1 = _S5 - 0.08948417752981186f * _S6 - 1.29148554801940918f * _S7;
+    float m_1 = _S5 - 0.10556134581565857f * _S6 - 0.063854172825813293f * _S7;
+    float s_1 = _S5 - 0.089484177529811859f * _S6 - 1.2914855480194092f * _S7;
     float l_2 = l_1 * l_1 * l_1;
     float m_2 = m_1 * m_1 * m_1;
     float s_2 = s_1 * s_1 * s_1;
-    return clamp(float3(4.07674169540405273f * l_2 - 3.30771160125732422f * m_2 + 0.23096993565559387f * s_2, -1.26843798160552979f * l_2 + 2.60975742340087891f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327848f * l_2 - 0.70341861248016357f * m_2 + 1.70761466026306152f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
+    return clamp(float3(4.0767416954040527f * l_2 - 3.3077116012573242f * m_2 + 0.23096993565559387f * s_2, -1.2684379816055298f * l_2 + 2.6097574234008789f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327847958f * l_2 - 0.70341861248016357f * m_2 + 1.7076146602630615f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
 }
 
 
@@ -251,8 +251,8 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
     int iy_0 = int(floor(fy_0));
     float4 wx_0 = bspline_w_0(fx_0 - float(ix_0));
     float4 wy_0 = bspline_w_0(fy_0 - float(iy_0));
-    float  _S13[int(4)] = { wx_0.x, wx_0.y, wx_0.z, wx_0.w };
-    float  _S14[int(4)] = { wy_0.x, wy_0.y, wy_0.z, wy_0.w };
+    float  _S13[4L] = { wx_0.x, wx_0.y, wx_0.z, wx_0.w };
+    float  _S14[4L] = { wy_0.x, wy_0.y, wy_0.z, wy_0.w };
 
     float4 _S15 = float4(0.0f, 0.0f, 0.0f, 0.0f);
 
@@ -265,7 +265,7 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 90
-        if(oy_0 < int(4))
+        if(oy_0 < 4L)
         {
         }
         else
@@ -276,7 +276,7 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
         }
 
 #line 91
-        uint _S16 = uint((iy_0 + oy_0 - int(1)) & _S9) * macW_0;
+        uint _S16 = uint((iy_0 + oy_0 - 1L) & _S9) * macW_0;
 
 #line 91
         int ox_0 = int(0);
@@ -288,7 +288,7 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 93
-            if(ox_0 < int(4))
+            if(ox_0 < 4L)
             {
             }
             else
@@ -297,10 +297,10 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
 #line 93
                 break;
             }
-            float4 row_1 = row_0 + _S13[ox_0] * coarseMac_0[_S16 + uint((ix_0 + ox_0 - int(1)) & _S9)];
+            float4 row_1 = row_0 + _S13[ox_0] * coarseMac_0[_S16 + uint((ix_0 + ox_0 - 1L) & _S9)];
 
 #line 93
-            ox_0 = ox_0 + int(1);
+            ox_0 = ox_0 + 1L;
 
 #line 93
             row_0 = row_1;
@@ -313,7 +313,7 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
         float4 mac_1 = mac_0 + _S14[oy_0] * row_0;
 
 #line 90
-        oy_0 = oy_0 + int(1);
+        oy_0 = oy_0 + 1L;
 
 #line 90
         mac_0 = mac_1;
@@ -349,8 +349,8 @@ void cs_add_coarse_field(uint3 gid_0 : SV_DispatchThreadID)
         float3 lab0_0 = linear_to_oklab_0(clamp(float3(ar0_0.x, ar0_0.y, ar1_0.x), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f)));
 
 #line 120
-        float3 alb_out_0 = oklab_to_linear_0(float3(clamp(lab0_0.x + _S17, 0.00999999977648258f, 0.99000000953674316f), clamp(lab0_0.y + _S18 * p_f32_0(656U), -0.37999999523162842f, 0.37999999523162842f), clamp(lab0_0.z + _S18 * p_f32_0(657U), -0.37999999523162842f, 0.37999999523162842f)));
-        float rgh_out_0 = clamp(ar1_0.y + _S19, 0.04500000178813934f, 0.98000001907348633f);
+        float3 alb_out_0 = oklab_to_linear_0(float3(clamp(lab0_0.x + _S17, 0.0099999997764825821f, 0.99000000953674316f), clamp(lab0_0.y + _S18 * p_f32_0(656U), -0.37999999523162842f, 0.37999999523162842f), clamp(lab0_0.z + _S18 * p_f32_0(657U), -0.37999999523162842f, 0.37999999523162842f)));
+        float rgh_out_0 = clamp(ar1_0.y + _S19, 0.045000001788139343f, 0.98000001907348633f);
         tileAlbR0_0[idx_1] = pack2f16_0(float2(alb_out_0.x, alb_out_0.y));
         tileAlbR1_0[idx_1] = pack2f16_0(float2(alb_out_0.z, rgh_out_0));
 

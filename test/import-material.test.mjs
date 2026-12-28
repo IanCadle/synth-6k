@@ -19,11 +19,13 @@ import { fileURLToPath } from 'node:url';
 
 import {
   ImportValidationError,
+  checkImportPrerequisites,
   discoverPbrMaps,
   parseCliArgs,
   preprocessPbrMaps,
   resolveImportPlan,
   resolveTier,
+  runImport,
   sanitizeSlug,
 } from '../tools/s6k-import-material.mjs';
 
@@ -337,6 +339,104 @@ test('9. Substance Normal_OpenGL, --no-normal-dx override & --help CLI exit 0', 
   assert.equal(helpRes.status, 0);
   assert.match(helpRes.stdout, /--dry-run/);
   assert.match(helpRes.stdout, /--normal-dx/);
+  assert.match(helpRes.stdout, /--allow-cpu/);
+
+  assert.equal(parseCliArgs(['--input', './mat']).allowCpu, false);
+  assert.equal(parseCliArgs(['--input', './mat', '--allow-cpu']).allowCpu, true);
+});
+
+test('11. checkImportPrerequisites: missing Python, missing packages, CUDA guard & --allow-cpu', () => {
+  // 11a. Missing Python executable
+  assert.throws(
+    () => checkImportPrerequisites({
+      pythonExe: 'nonexistent-python-bin',
+      runner: () => ({ error: new Error('spawn ENOENT'), status: null, stdout: '', stderr: '' }),
+    }),
+    (err) => {
+      assert.ok(err instanceof ImportValidationError);
+      assert.equal(err.details.code, 'MISSING_PYTHON');
+      assert.match(err.message, /requirements\.txt/);
+      return true;
+    },
+  );
+
+  // 11b. Missing Pillow / torch packages
+  assert.throws(
+    () => checkImportPrerequisites({
+      pythonExe: 'python3',
+      runner: () => ({
+        status: 0,
+        stdout: JSON.stringify({ python: '3.12.0', missing: ['Pillow', 'torch'], cudaAvailable: false, torchVersion: null }),
+        stderr: '',
+      }),
+    }),
+    (err) => {
+      assert.ok(err instanceof ImportValidationError);
+      assert.equal(err.details.code, 'MISSING_PACKAGES');
+      assert.deepEqual(err.details.missing, ['Pillow', 'torch']);
+      assert.match(err.message, /Pillow, torch/);
+      assert.match(err.message, /pip install -r requirements\.txt/);
+      return true;
+    },
+  );
+
+  // 11c. CUDA unavailable without --allow-cpu -> fails immediately!
+  const cpuOnlyRunner = () => ({
+    status: 0,
+    stdout: JSON.stringify({ python: '3.12.0', missing: [], cudaAvailable: false, torchVersion: '2.5.0+cpu' }),
+    stderr: '',
+  });
+  assert.throws(
+    () => checkImportPrerequisites({ pythonExe: 'python3', allowCpu: false, runner: cpuOnlyRunner }),
+    (err) => {
+      assert.ok(err instanceof ImportValidationError);
+      assert.equal(err.details.code, 'CUDA_UNAVAILABLE');
+      assert.match(err.message, /CUDA/i);
+      assert.match(err.message, /--allow-cpu/);
+      assert.match(err.message, /hours/i);
+      return true;
+    },
+  );
+
+  // 11d. CUDA unavailable WITH --allow-cpu -> succeeds with explicit warning!
+  const cpuOk = checkImportPrerequisites({ pythonExe: 'python3', allowCpu: true, runner: cpuOnlyRunner });
+  assert.equal(cpuOk.ok, true);
+  assert.equal(cpuOk.cudaAvailable, false);
+  assert.equal(cpuOk.allowCpu, true);
+  assert.equal(cpuOk.warnings.length, 1);
+  assert.match(cpuOk.warnings[0], /--allow-cpu/);
+
+  // 11e. CUDA available -> succeeds cleanly with 0 warnings
+  const cudaOk = checkImportPrerequisites({
+    pythonExe: 'python3',
+    allowCpu: false,
+    runner: () => ({
+      status: 0,
+      stdout: JSON.stringify({ python: '3.12.0', missing: [], cudaAvailable: true, torchVersion: '2.5.0+cu124', cudaDevice: 'RTX 3060' }),
+      stderr: '',
+    }),
+  });
+  assert.equal(cudaOk.ok, true);
+  assert.equal(cudaOk.cudaAvailable, true);
+  assert.equal(cudaOk.cudaDevice, 'RTX 3060');
+  assert.deepEqual(cudaOk.warnings, []);
+
+  // 11f. runImport (non-dry-run) fails immediately via prereq check BEFORE preprocessing or spawning trainer
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-import-prereq-'));
+  try {
+    writeFileSync(path.join(tmpDir, 'stone_albedo.png'), Buffer.from('not-a-real-png'));
+    writeFileSync(path.join(tmpDir, 'stone_NormalDX.png'), Buffer.from('not-a-real-png'));
+    assert.throws(
+      () => runImport({ input: tmpDir, allowCpu: false, prereqRunner: cpuOnlyRunner }),
+      (err) => {
+        assert.ok(err instanceof ImportValidationError);
+        assert.equal(err.details.code, 'CUDA_UNAVAILABLE');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('10. Real Pillow preprocessing: separate AO+Roughness+Metallic ARM synthesis & DX normal Y-flip', (t) => {

@@ -168,7 +168,9 @@ def score_maps_vs_gt(alb_u8, nxy_u8, rgh_u8, d_gt, n_gt, a_gt, opa_gt, vgg_dev="
     gt_f = d_c.astype(np.float32) / 255.0
     psnr = vw.compute_psnr_f(alb_f, gt_f, mask=fg_mask)
     ms_ssim = vw.compute_ms_ssim(alb_c, d_c)
-    vgg_lpips, _ = vw.compute_vgg19_lpips(alb_c, d_c, device=vgg_dev)
+    vgg_res = vw.compute_vgg19_feature_distance(alb_c, d_c, device=vgg_dev)
+    vgg_lpips = vgg_res["vgg19FeatureCosine"]
+    vgg_l1 = vgg_res["vggL1"]
     de_mean, _ = vw.compute_oklab_delta_e(alb_c, d_c, mask=fg_mask)
 
     nx_s = (nxy_u8[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
@@ -193,6 +195,9 @@ def score_maps_vs_gt(alb_u8, nxy_u8, rgh_u8, d_gt, n_gt, a_gt, opa_gt, vgg_dev="
         "roughnessMae": round(rgh_mae, 4),
         "msSsim": round(ms_ssim, 4),
         "vggLpips": round(vgg_lpips, 4),
+        "vgg19FeatureCosine": round(vgg_lpips, 4),
+        "vggL1": round(vgg_l1, 4),
+        "perceptualMetric": vgg_res["perceptualMetric"],
         "deltaEMean": round(de_mean, 2),
     }
 

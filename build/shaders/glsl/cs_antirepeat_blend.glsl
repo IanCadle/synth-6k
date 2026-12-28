@@ -116,12 +116,12 @@ vec3 srgb_to_linear_0(vec3 s_in_0)
 
 #line 236
     vec3 s_0 = clamp(s_in_0, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0));
-    vec3 hi_0 = pow(max((s_0 + 0.05499999970197678) / 1.0549999475479126, vec3(1.00000001168609742e-07, 1.00000001168609742e-07, 1.00000001168609742e-07)), vec3(2.40000009536743164, 2.40000009536743164, 2.40000009536743164));
-    vec3 lo_0 = s_0 / 12.92000007629394531;
+    vec3 hi_0 = pow(max((s_0 + 0.054999999701976776) / 1.0549999475479126, vec3(1.00000001168609742e-07, 1.00000001168609742e-07, 1.00000001168609742e-07)), vec3(2.4000000953674316, 2.4000000953674316, 2.4000000953674316));
+    vec3 lo_0 = s_0 / 12.920000076293945;
 
 #line 238
     float _S1;
-    if((s_0.x) <= 0.04044999927282333)
+    if((s_0.x) <= 0.040449999272823334)
     {
 
 #line 239
@@ -140,7 +140,7 @@ vec3 srgb_to_linear_0(vec3 s_in_0)
 
 #line 239
     float _S2;
-    if((s_0.y) <= 0.04044999927282333)
+    if((s_0.y) <= 0.040449999272823334)
     {
 
 #line 240
@@ -159,7 +159,7 @@ vec3 srgb_to_linear_0(vec3 s_in_0)
 
 #line 240
     float _S3;
-    if((s_0.z) <= 0.04044999927282333)
+    if((s_0.z) <= 0.040449999272823334)
     {
 
 #line 241
@@ -220,12 +220,12 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 
 #line 227
     vec3 c_0 = clamp(c_in_0, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0));
-    vec3 hi_1 = 1.0549999475479126 * pow(max(c_0, vec3(1.00000001168609742e-07, 1.00000001168609742e-07, 1.00000001168609742e-07)), vec3(0.4166666567325592, 0.4166666567325592, 0.4166666567325592)) - 0.05499999970197678;
-    vec3 lo_1 = c_0 * 12.92000007629394531;
+    vec3 hi_1 = 1.0549999475479126 * pow(max(c_0, vec3(1.00000001168609742e-07, 1.00000001168609742e-07, 1.00000001168609742e-07)), vec3(0.4166666567325592, 0.4166666567325592, 0.4166666567325592)) - 0.054999999701976776;
+    vec3 lo_1 = c_0 * 12.920000076293945;
 
 #line 229
     float _S4;
-    if((c_0.x) <= 0.00313080009073019)
+    if((c_0.x) <= 0.0031308000907301903)
     {
 
 #line 230
@@ -244,7 +244,7 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 
 #line 230
     float _S5;
-    if((c_0.y) <= 0.00313080009073019)
+    if((c_0.y) <= 0.0031308000907301903)
     {
 
 #line 231
@@ -263,7 +263,7 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 
 #line 231
     float _S6;
-    if((c_0.z) <= 0.00313080009073019)
+    if((c_0.z) <= 0.0031308000907301903)
     {
 
 #line 232
@@ -285,7 +285,7 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 }
 
 
-#line 2825 2
+#line 3022 2
 vec4 ar_bilerp_tex_0(vec2 _S7, uint _S8, uint _S9)
 {
 
@@ -463,14 +463,14 @@ void main()
     vec2 tileOff_0 = u_live_0.p1_0.zw;
     vec3 meanAlb_0 = u_live_0.p2_0.xyz;
     float contrastAmt_0 = clamp(u_live_0.p2_0.w, 0.0, 1.0);
-    float meanRgh_0 = clamp(u_live_0.p3_0.x, 0.04500000178813934, 0.98000001907348633);
+    float meanRgh_0 = clamp(u_live_0.p3_0.x, 0.045000001788139343, 0.98000001907348633);
     uint rotFlags_0 = uint(max(u_live_0.p3_0.y, 0.0));
     int wrapPeriod_0 = int(round(max(u_live_0.p3_0.z, 0.0)));
     float heightSharp_0 = clamp(u_live_0.p3_0.w, 0.0, 1.0);
 
 #line 304
     float uvRepeat_0;
-    if((u_live_0.p4_0.x) > 0.00009999999747379)
+    if((u_live_0.p4_0.x) > 9.9999997473787516e-05)
     {
 
 #line 305
@@ -758,15 +758,15 @@ void main()
     float _S49 = _S45.w;
 
 #line 353
-    float _S50 = max(w0_0 + _S48 * (_S49 - 0.5), 0.00009999999747379);
+    float _S50 = max(w0_0 + _S48 * (_S49 - 0.5), 9.9999997473787516e-05);
     float _S51 = _S46.w;
 
 #line 354
-    float _S52 = max(w1_0 + _S48 * (_S51 - 0.5), 0.00009999999747379);
+    float _S52 = max(w1_0 + _S48 * (_S51 - 0.5), 9.9999997473787516e-05);
     float _S53 = _S47.w;
 
 #line 355
-    float _S54 = max(_S38 + _S48 * (_S53 - 0.5), 0.00009999999747379);
+    float _S54 = max(_S38 + _S48 * (_S53 - 0.5), 9.9999997473787516e-05);
     float p0_1 = _S50 * _S50 * _S50;
     float p1_1 = _S52 * _S52 * _S52;
     float p2_1 = _S54 * _S54 * _S54;
@@ -777,7 +777,7 @@ void main()
 
 
 
-    float invVar_0 = mix(1.0, min(1.0 / sqrt(max(W0_0 * W0_0 + W1_0 * W1_0 + W2_0 * W2_0, 0.34000000357627869)), 1.54999995231628418), contrastAmt_0);
+    float invVar_0 = mix(1.0, min(1.0 / sqrt(max(W0_0 * W0_0 + W1_0 * W1_0 + W2_0 * W2_0, 0.34000000357627869)), 1.5499999523162842), contrastAmt_0);
 
 #line 377
     vec2 nx0_0 = ar_rot_nxy_0(_S45.xy * 2.0 - 1.0, r0_0);
@@ -786,12 +786,12 @@ void main()
 
 
 
-    vec3 Nout_0 = normalize(W0_0 * normalize(vec3(nx0_0, sqrt(max(1.0 - dot(nx0_0, nx0_0), 0.00999999977648258)))) + W1_0 * normalize(vec3(nx1_0, sqrt(max(1.0 - dot(nx1_0, nx1_0), 0.00999999977648258)))) + W2_0 * normalize(vec3(nx2_0, sqrt(max(1.0 - dot(nx2_0, nx2_0), 0.00999999977648258)))));
+    vec3 Nout_0 = normalize(W0_0 * normalize(vec3(nx0_0, sqrt(max(1.0 - dot(nx0_0, nx0_0), 0.0099999997764825821)))) + W1_0 * normalize(vec3(nx1_0, sqrt(max(1.0 - dot(nx1_0, nx1_0), 0.0099999997764825821)))) + W2_0 * normalize(vec3(nx2_0, sqrt(max(1.0 - dot(nx2_0, nx2_0), 0.0099999997764825821)))));
 
     float aoOut_0 = clamp(W0_0 * _S45.z + W1_0 * _S46.z + W2_0 * _S47.z, 0.0, 1.0);
     float hOut_0 = clamp(W0_0 * _S49 + W1_0 * _S51 + W2_0 * _S53, 0.0, 1.0);
 
-    imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(linear_to_srgb_0(clamp(meanAlb_0 + (W0_0 * srgb_to_linear_0(_S42.xyz) + W1_0 * srgb_to_linear_0(_S43.xyz) + W2_0 * srgb_to_linear_0(_S44.xyz) - meanAlb_0) * invVar_0, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))), clamp(meanRgh_0 + (W0_0 * _S42.w + W1_0 * _S43.w + W2_0 * _S44.w - meanRgh_0) * invVar_0, 0.04500000178813934, 0.98000001907348633)));
+    imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(linear_to_srgb_0(clamp(meanAlb_0 + (W0_0 * srgb_to_linear_0(_S42.xyz) + W1_0 * srgb_to_linear_0(_S43.xyz) + W2_0 * srgb_to_linear_0(_S44.xyz) - meanAlb_0) * invVar_0, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))), clamp(meanRgh_0 + (W0_0 * _S42.w + W1_0 * _S43.w + W2_0 * _S44.w - meanRgh_0) * invVar_0, 0.045000001788139343, 0.98000001907348633)));
     imageStore((outTex1_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(0.5 + 0.5 * Nout_0.x, 0.5 + 0.5 * Nout_0.y, aoOut_0, hOut_0));
     return;
 }
