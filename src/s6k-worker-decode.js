@@ -3,7 +3,7 @@
 // - Zero external dependencies, zero static `node:*` imports (Vite / Rolldown / browser ESM bundle safe!).
 // - Transfers decoded TypedArray ArrayBuffers zero-copy back to the main thread for bit-identical output.
 
-import { decodeS6k } from './s6k-codec.js';
+import { S6kFormatError, decodeS6k } from './s6k-codec.js';
 
 function collectTransferables(value, outSet = new Set()) {
   if (!value || typeof value !== 'object') return outSet;
@@ -34,8 +34,19 @@ function serializeError(err) {
 }
 
 function deserializeError(info) {
-  const err = new Error(info?.message || 'Synth-6K worker decode failed');
-  err.name = info?.name || 'Error';
+  const name = info?.name || 'Error';
+  const message = info?.message || 'Synth-6K worker decode failed';
+  let err;
+  if (name === 'S6kFormatError') {
+    err = new S6kFormatError(message, info?.code ?? 'S6K_FORMAT_ERROR');
+  } else if (name === 'TypeError') {
+    err = new TypeError(message);
+  } else if (name === 'RangeError') {
+    err = new RangeError(message);
+  } else {
+    err = new Error(message);
+    err.name = name;
+  }
   if (info?.code !== null && info?.code !== undefined) err.code = info.code;
   return err;
 }

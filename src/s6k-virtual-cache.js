@@ -30,6 +30,7 @@ export class S6kVirtualTileCache {
     this.bc5Normals = bc5Normals;
 
     this.presets = new Array(maxMaterials).fill(null);
+    this.matGen = new Uint32Array(maxMaterials);
     this.materialCount = 0;
 
     // LRU page table: key = matId * 16 + qy * 4 + qx
@@ -87,10 +88,51 @@ export class S6kVirtualTileCache {
     }, 'vcache-meta');
   }
 
+  _validateMatId(matId) {
+    if (!Number.isInteger(matId) || matId < 0 || matId >= this.maxMaterials) {
+      throw new RangeError(
+        `[S6kVirtualTileCache] matId ${matId} out of range (expected integer 0..${this.maxMaterials - 1})`,
+      );
+    }
+  }
+
+  _validateQuadrant(matId, qx, qy) {
+    this._validateMatId(matId);
+    if (!Number.isInteger(qx) || qx < 0 || qx > 3) {
+      throw new RangeError(`[S6kVirtualTileCache] qx ${qx} out of range (expected integer 0..3)`);
+    }
+    if (!Number.isInteger(qy) || qy < 0 || qy > 3) {
+      throw new RangeError(`[S6kVirtualTileCache] qy ${qy} out of range (expected integer 0..3)`);
+    }
+  }
+
+  _evictMaterialPages(matId) {
+    const baseKey = matId * 16;
+    for (let q = 0; q < 16; q++) {
+      const key = baseKey + q;
+      const slotIdx = this.pageToSlot.get(key);
+      if (slotIdx !== undefined) {
+        this.pageToSlot.delete(key);
+        const sm = this.slotMeta[slotIdx];
+        if (sm && !sm.pending && sm.key === key) {
+          sm.key = -1;
+          sm.lastUsedFrame = -1;
+          sm.fade = 0;
+        }
+      }
+      this.pageTableCpu[key] = 0x0000ffff;
+      this.inFlight.delete(key);
+    }
+    this.device.queue.writeBuffer(this.pageTableBuf, baseKey * 4, this.pageTableCpu, baseKey, 16);
+  }
+
   // Register material and immediately populate its pinned 512^2 Tier-0 coarse BC7/ASTC layer
   async registerMaterial(matId, presetInput) {
     this.baker._assertNotLost?.();
-    if (matId < 0 || matId >= this.maxMaterials) throw new Error(`matId ${matId} out of range`);
+    if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+    this._validateMatId(matId);
+    this.matGen[matId] = (this.matGen[matId] + 1) >>> 0;
+    this._evictMaterialPages(matId);
     this.presets[matId] = presetInput;
     this.materialCount = Math.max(this.materialCount, matId + 1);
     const res = await this.baker.bakeMaterial(presetInput, {
@@ -137,8 +179,10 @@ export class S6kVirtualTileCache {
   async ensureQuadrant(matId, qx, qy) {
     this.baker._assertNotLost?.();
     if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+    this._validateQuadrant(matId, qx, qy);
     this.frameIndex++;
     const key = matId * 16 + qy * 4 + qx;
+    const gen = this.matGen[matId];
 
     const hitSlot = this.pageToSlot.get(key);
     if (hitSlot !== undefined) {
@@ -168,6 +212,9 @@ export class S6kVirtualTileCache {
         while (!victim) {
           this.baker._assertNotLost?.();
           if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+          if (this.matGen[matId] !== gen) {
+            return { hit: false, slot: -1, stale: true, bakeMs: 0 };
+          }
 
           const nowSlot = this.pageToSlot.get(key);
           if (nowSlot !== undefined) {
@@ -198,6 +245,14 @@ export class S6kVirtualTileCache {
 
         if (this._disposed) {
           throw new Error('S6kVirtualTileCache has been disposed');
+        }
+
+        if (this.matGen[matId] !== gen) {
+          victim.pending = false;
+          victim.key = -1;
+          victim.lastUsedFrame = -1;
+          victim.fade = 0;
+          return { hit: false, slot: -1, stale: true, bakeMs: res.bakeMs };
         }
 
         victim.pending = false;
@@ -293,7 +348,7 @@ export class S6kVirtualTileCache {
         const matId = pageId >> 4;
         const q = pageId & 15;
         const res = await this.ensureQuadrant(matId, q & 3, q >> 2);
-        if (!res.hit) {
+        if (!res.hit && !res.stale) {
           streamed.push(res);
         }
       }

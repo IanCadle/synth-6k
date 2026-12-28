@@ -1445,6 +1445,46 @@ fn shade_pbr(
       const microStrengthSlider = document.getElementById('sMicroStrength');
       const microTelemetryEl = document.getElementById('microTelemetry');
       let pendingBake = false;
+      let droppedS6kSeq = 0;
+
+      function desiredSlotAKey() {
+        const srcKey = droppedS6k ? `drop:${droppedS6k.seq}` : `preset:${tierSel.value}/${matSel.value}`;
+        const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
+        const uvRepeat = antiRepeatOn ? Number(document.getElementById('sArRepeat').value) : 0;
+        const paintOn = document.getElementById('chkPaintMode').checked;
+        return `${srcKey}|${sizeSel.value}|${fmtSel.value}|ar:${antiRepeatOn ? uvRepeat : 0}|paint:${paintOn ? 1 : 0}|seed:${detailSeed}`;
+      }
+
+      function syncDropStatusUi() {
+        const row = document.getElementById('dropStatusRow');
+        const txt = document.getElementById('dropStatusText');
+        const parts = [];
+        if (droppedS6k) {
+          parts.push(`Custom .s6k: ${droppedS6k.fileName || `${droppedS6k.name}.s6k`} (${fmtBytes(droppedS6k.bytes.byteLength)})`);
+        }
+        if (droppedSource) {
+          parts.push(droppedSource.sourceSummary || `Source loaded (${droppedSource.bakedW}×${droppedSource.bakedH})`);
+        }
+        if (parts.length === 0) {
+          row.style.display = 'none';
+          txt.textContent = '';
+        } else {
+          row.style.display = 'flex';
+          txt.textContent = parts.join(' | ');
+        }
+      }
+
+      function setLiveStatusForSlot(slot) {
+        if (!slot) return;
+        const workerTag = slot.usedWorker ? 'Worker' : 'JS';
+        const astcNote = slot.astcInfo
+          ? ` | ASTC 4×4 GPU Compute: ${slot.astcInfo.blocks.toLocaleString()} blocks in ${slot.astcInfo.encodeMs} ms (~${slot.astcInfo.compressedMiB} MiB, desktop RGBA8 preview)`
+          : '';
+        setStatus(
+          `LIVE: ${slot.title} | ${fmtBytes(slot.bytes)} -> ${slot.size}² ${slot.gpuFmt} | ${workerTag} ${slot.decMs.toFixed(1)} ms + GPU ${slot.bakeMs.toFixed(1)} ms${astcNote}`,
+          slot.astcInfo ? 'warn' : 'ok',
+        );
+      }
 
       function hashSlotSeed(name, seed) {
         let h = 2166136261 >>> 0;
@@ -1529,7 +1569,11 @@ fn shade_pbr(
       }
 
       function rebuildBindGroup() {
-        if (!slotA) return;
+        if (!slotA) {
+          bindGroup = null;
+          updateSplitOverlay(null);
+          return;
+        }
         const a = slotTextures(slotA);
         const activeB = resolveActiveSideB();
         const b = slotTextures(activeB);
@@ -1772,122 +1816,122 @@ fn shade_pbr(
       async function rebakeAll() {
         const gen = ++bakeGen;
         pendingBake = true;
-        try {
-        const sz = Number(sizeSel.value);
-        const fmt = fmtSel.value;
-        const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
-        const uvRepeat = Number(document.getElementById('sArRepeat').value);
-        const paintOn = document.getElementById('chkPaintMode').checked;
-
-        let bytesA, titleA, tierA;
-        if (droppedS6k) {
-          bytesA = droppedS6k.bytes;
-          titleA = droppedS6k.name;
-          tierA = 'DROPPED .S6K';
-        } else {
-          const opt = matSel.selectedOptions[0];
-          if (!opt) return;
-          const p = presetLookup.get(`${tierSel.value}/${opt.value}`);
-          titleA = p ? p.id : opt.value;
-          tierA = presetsByTier[tierSel.value]?.shortName || tierSel.value.toUpperCase();
-          setStatus(`Fetching & worker-decoding ${titleA} (${tierA}) @ ${sz}² ${fmt.toUpperCase()}...`);
-          const resp = await fetch(opt.dataset.url);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${opt.dataset.url}`);
-          bytesA = new Uint8Array(await resp.arrayBuffer());
-        }
-
-        const nextA = await bakeBytesToSlot(bytesA, {
-          title: titleA,
-          tierLabel: tierA,
-          size: sz,
-          requestedFmt: fmt,
-          antiRepeatOn,
-          uvRepeat,
-          paintOn,
-        });
-        if (gen !== bakeGen) { disposeSlot(nextA); return; }
-
+        let nextA = null;
         let nextB = null;
-        const splitMode = splitModeSel.value;
-        if (splitMode === 'tier' && !droppedS6k) {
-          const tidB = splitTierBSel.value;
-          const pB = tidB ? presetLookup.get(`${tidB}/${matSel.value}`) : null;
-          if (pB) {
-            setStatus(`Baking Side B (${presetsByTier[tidB].shortName}) for A|B split...`);
-            const respB = await fetch(pB.path);
-            if (respB.ok) {
-              const bytesB = new Uint8Array(await respB.arrayBuffer());
-              nextB = await bakeBytesToSlot(bytesB, {
-                title: pB.id,
-                tierLabel: presetsByTier[tidB].shortName,
-                size: sz,
-                requestedFmt: fmt,
-                antiRepeatOn,
-                uvRepeat,
-                paintOn: false,
-              });
-            }
+        let committed = false;
+        try {
+          const slotAKey = desiredSlotAKey();
+          const sz = Number(sizeSel.value);
+          const fmt = fmtSel.value;
+          const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
+          const uvRepeat = Number(document.getElementById('sArRepeat').value);
+          const paintOn = document.getElementById('chkPaintMode').checked;
+
+          let bytesA, titleA, tierA;
+          if (droppedS6k) {
+            bytesA = droppedS6k.bytes;
+            titleA = droppedS6k.name;
+            tierA = 'DROPPED .S6K';
+          } else {
+            const opt = matSel.selectedOptions[0];
+            if (!opt) return;
+            const p = presetLookup.get(`${tierSel.value}/${opt.value}`);
+            titleA = p ? p.id : opt.value;
+            tierA = presetsByTier[tierSel.value]?.shortName || tierSel.value.toUpperCase();
+            setStatus(`Fetching & worker-decoding ${titleA} (${tierA}) @ ${sz}² ${fmt.toUpperCase()}...`);
+            const resp = await fetch(opt.dataset.url);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${opt.dataset.url}`);
+            bytesA = new Uint8Array(await resp.arrayBuffer());
           }
-        } else if (splitMode === 'format') {
-          const fmtB = splitFmtBSel.value;
-          setStatus(`Baking Side B (${fmtB.toUpperCase()}) for format A|B split...`);
-          nextB = await bakeBytesToSlot(bytesA, {
+
+          nextA = await bakeBytesToSlot(bytesA, {
             title: titleA,
-            tierLabel: `${tierA} ${fmtB.toUpperCase()}`,
+            tierLabel: tierA,
             size: sz,
-            requestedFmt: fmtB,
+            requestedFmt: fmt,
             antiRepeatOn,
             uvRepeat,
-            paintOn: false,
+            paintOn,
           });
-        }
+          nextA.slotKey = slotAKey;
+          if (gen !== bakeGen) return;
 
-        if (gen !== bakeGen) {
-          disposeSlot(nextA);
-          disposeSlot(nextB);
-          return;
-        }
+          const splitMode = splitModeSel.value;
+          if (splitMode === 'tier' && !droppedS6k) {
+            const tidB = splitTierBSel.value;
+            const pB = tidB ? presetLookup.get(`${tidB}/${matSel.value}`) : null;
+            if (pB) {
+              setStatus(`Baking Side B (${presetsByTier[tidB].shortName}) for A|B split...`);
+              const respB = await fetch(pB.path);
+              if (respB.ok) {
+                const bytesB = new Uint8Array(await respB.arrayBuffer());
+                nextB = await bakeBytesToSlot(bytesB, {
+                  title: pB.id,
+                  tierLabel: presetsByTier[tidB].shortName,
+                  size: sz,
+                  requestedFmt: fmt,
+                  antiRepeatOn,
+                  uvRepeat,
+                  paintOn: false,
+                });
+              }
+            }
+          } else if (splitMode === 'format') {
+            const fmtB = splitFmtBSel.value;
+            setStatus(`Baking Side B (${fmtB.toUpperCase()}) for format A|B split...`);
+            nextB = await bakeBytesToSlot(bytesA, {
+              title: titleA,
+              tierLabel: `${tierA} ${fmtB.toUpperCase()}`,
+              size: sz,
+              requestedFmt: fmtB,
+              antiRepeatOn,
+              uvRepeat,
+              paintOn: false,
+            });
+          }
 
-        disposeSlot(slotA);
-        if (slotB && slotB !== slotA) disposeSlot(slotB);
-        slotA = nextA;
-        slotB = nextB;
-        paintStampCount = 0;
-        camera.setBakedSize(slotA.bakedW, slotA.bakedH, slotA.isClamp);
-        syncZoomUi();
-        syncMicroUi();
-        rebuildBindGroup();
+          if (gen !== bakeGen) return;
 
-        document.getElementById('mBytes').textContent = fmtBytes(slotA.bytes);
-        document.getElementById('mMs').textContent = `${slotA.decMs.toFixed(0)}+${slotA.bakeMs.toFixed(0)}ms`;
-        document.getElementById('mVram').textContent = `${slotA.residentMiB.toFixed(2)} MiB`;
-        renderChannelPills(slotA);
+          const oldA = slotA;
+          const oldB = (slotB && slotB !== slotA) ? slotB : null;
+          slotA = nextA;
+          slotB = nextB;
+          committed = true;
+          paintStampCount = 0;
+          camera.setBakedSize(slotA.bakedW, slotA.bakedH, slotA.isClamp);
+          syncZoomUi();
+          syncMicroUi();
+          rebuildBindGroup();
+          disposeSlot(oldA);
+          disposeSlot(oldB);
 
-        if (antiRepeatOn) {
-          document.getElementById('arTelemetry').innerHTML = `Anti-Repeat ACTIVE (<strong>${uvRepeat.toFixed(1)}&times;</strong> tile scale, seed=${detailSeed}) &bull; GPU bake: <strong>${slotA.bakeMs.toFixed(1)} ms</strong>`;
-        } else {
-          document.getElementById('arTelemetry').textContent = 'Breaks up periodic wall/terrain tiling on GPU via height-modulated hex/tri stochastic blending.';
-        }
+          document.getElementById('mBytes').textContent = fmtBytes(slotA.bytes);
+          document.getElementById('mMs').textContent = `${slotA.decMs.toFixed(0)}+${slotA.bakeMs.toFixed(0)}ms`;
+          document.getElementById('mVram').textContent = `${slotA.residentMiB.toFixed(2)} MiB`;
+          renderChannelPills(slotA);
 
-        const workerTag = slotA.usedWorker ? 'Worker' : 'JS';
-        const astcNote = slotA.astcInfo
-          ? ` | ASTC 4×4 GPU Compute: ${slotA.astcInfo.blocks.toLocaleString()} blocks in ${slotA.astcInfo.encodeMs} ms (~${slotA.astcInfo.compressedMiB} MiB, desktop RGBA8 preview)`
-          : '';
-        setStatus(
-          `LIVE: ${slotA.title} | ${fmtBytes(slotA.bytes)} -> ${sz}² ${slotA.gpuFmt} | ${workerTag} ${slotA.decMs.toFixed(1)} ms + GPU ${slotA.bakeMs.toFixed(1)} ms${astcNote}`,
-          slotA.astcInfo ? 'warn' : 'ok',
-        );
-        window.__s6kStudioReady = {
-          version: '6.6.0',
-          title: slotA.title,
-          bytes: slotA.bytes,
-          size: sz,
-          format: slotA.gpuFmt,
-          decMs: slotA.decMs,
-          bakeMs: slotA.bakeMs,
-          uncapturedErrors,
-        };
+          if (antiRepeatOn) {
+            document.getElementById('arTelemetry').innerHTML = `Anti-Repeat ACTIVE (<strong>${uvRepeat.toFixed(1)}&times;</strong> tile scale, seed=${detailSeed}) &bull; GPU bake: <strong>${slotA.bakeMs.toFixed(1)} ms</strong>`;
+          } else {
+            document.getElementById('arTelemetry').textContent = 'Breaks up periodic wall/terrain tiling on GPU via height-modulated hex/tri stochastic blending.';
+          }
+
+          setLiveStatusForSlot(slotA);
+          window.__s6kStudioReady = {
+            version: '6.6.1',
+            title: slotA.title,
+            bytes: slotA.bytes,
+            size: sz,
+            format: slotA.gpuFmt,
+            decMs: slotA.decMs,
+            bakeMs: slotA.bakeMs,
+            uncapturedErrors,
+          };
         } finally {
+          if (!committed) {
+            disposeSlot(nextA);
+            if (nextB && nextB !== nextA) disposeSlot(nextB);
+          }
           if (gen === bakeGen) pendingBake = false;
         }
       }
@@ -2007,16 +2051,17 @@ fn shade_pbr(
             emIntensity: emi ? 2.0 : 1.0,
             flags: (emi ? 2 : 0) | 32, // bit 5 = isSource (never micro-detail enhanced)
             ownedTextures,
+            sourceSummary: `Source loaded: ${imgFiles.length} map(s) (${alb.w}×${alb.h})`,
             t0: alb.tex, t1: nrm, t2: orm, t3: hgt, t4: emi, t5: null,
           };
-          disposeSlot(droppedSource);
+          const oldSource = droppedSource;
           droppedSource = nextSrc;
 
-          document.getElementById('dropStatusRow').style.display = 'flex';
-          document.getElementById('dropStatusText').textContent = `Source loaded: ${imgFiles.length} map(s) (${alb.w}×${alb.h})`;
+          syncDropStatusUi();
           splitModeSel.value = 'source';
           syncSplitUi();
           rebuildBindGroup();
+          disposeSlot(oldSource);
           setStatus(`Source PBR loaded (${alb.w}×${alb.h}) — drag the A|B handle to compare against ${slotA?.title || 'baked .s6k'}`);
         } catch (err) {
           for (const t of ownedTextures) t.destroy();
@@ -2030,11 +2075,25 @@ fn shade_pbr(
         const s6kFile = files.find((f) => f.name.toLowerCase().endsWith('.s6k'));
         const imgFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
         if (s6kFile) {
+          const prevDropped = droppedS6k;
           const bytes = new Uint8Array(await s6kFile.arrayBuffer());
-          droppedS6k = { name: s6kFile.name.replace(/\.s6k$/i, ''), bytes };
-          document.getElementById('dropStatusRow').style.display = 'flex';
-          document.getElementById('dropStatusText').textContent = `Custom .s6k: ${s6kFile.name} (${fmtBytes(bytes.byteLength)})`;
-          await rebakeAll();
+          const candidate = {
+            name: s6kFile.name.replace(/\.s6k$/i, ''),
+            fileName: s6kFile.name,
+            bytes,
+            seq: ++droppedS6kSeq,
+          };
+          droppedS6k = candidate;
+          syncDropStatusUi();
+          try {
+            await rebakeAll();
+          } catch (err) {
+            if (droppedS6k === candidate) {
+              droppedS6k = prevDropped;
+              syncDropStatusUi();
+            }
+            throw err;
+          }
         }
         if (imgFiles.length > 0) {
           await loadDroppedSourceImages(imgFiles);
@@ -2063,13 +2122,14 @@ fn shade_pbr(
       }
       document.getElementById('btnClearDrop').addEventListener('click', () => {
         const hadS6k = Boolean(droppedS6k);
+        const oldSource = droppedSource;
         droppedS6k = null;
-        disposeSlot(droppedSource);
         droppedSource = null;
-        document.getElementById('dropStatusRow').style.display = 'none';
+        syncDropStatusUi();
         if (splitModeSel.value === 'source') { splitModeSel.value = 'off'; syncSplitUi(); }
+        rebuildBindGroup();
+        disposeSlot(oldSource);
         if (hadS6k) rebakeAll().catch((e) => setStatus(e.message, 'err'));
-        else rebuildBindGroup();
       });
 
       // Tabs
@@ -2093,14 +2153,23 @@ fn shade_pbr(
         syncSplitUi();
         const mode = splitModeSel.value;
         if (mode === 'off' || mode === 'micro' || mode === 'source') {
-          // Non-owning shared-texture split: NEVER rebake slotA, allocate 0 textures, cancel stale in-flight Side B!
-          if (pendingBake && slotA) bakeGen++;
-          if (slotB && slotB !== slotA) {
-            disposeSlot(slotB);
-            slotB = null;
-          }
+          const oldB = (slotB && slotB !== slotA) ? slotB : null;
+          slotB = null;
           syncMicroUi();
           rebuildBindGroup();
+          disposeSlot(oldB);
+          const sideAMatches = Boolean(slotA) && slotA.slotKey === desiredSlotAKey();
+          if (!sideAMatches) {
+            rebakeAll().catch((e) => setStatus(e.message, 'err'));
+            return;
+          }
+          // Non-owning shared-texture split: NEVER rebake up-to-date slotA, allocate 0 textures,
+          // preserve painted stamps, and cancel any stale in-flight Side-B split bake cleanly!
+          if (pendingBake) {
+            bakeGen++;
+            pendingBake = false;
+            setLiveStatusForSlot(slotA);
+          }
           return;
         }
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
@@ -2304,11 +2373,13 @@ fn shade_pbr(
 
       tierSel.addEventListener('change', () => {
         droppedS6k = null;
+        syncDropStatusUi();
         populateMaterials(matSel.value);
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
       });
       matSel.addEventListener('change', () => {
         droppedS6k = null;
+        syncDropStatusUi();
         populateSplitTierBOptions();
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
       });
@@ -2396,6 +2467,7 @@ fn shade_pbr(
             btn.title = `Click to load ${sel.id} (${sel.tier.toUpperCase()}) in viewport`;
             btn.addEventListener('click', () => {
               droppedS6k = null;
+              syncDropStatusUi();
               tierSel.value = sel.tier;
               populateMaterials(sel.id);
               rebakeAll().catch((e) => setStatus(e.message, 'err'));
@@ -2438,12 +2510,12 @@ fn shade_pbr(
         terminateDefaultDecodePool();
       });
 
-      // Initial boot: populate default hero material & load planner JSON asynchronously
+      // Initial boot: populate default hero material & start render loop BEFORE first bake
+      // so an initial preset download error never leaves Studio permanently blank!
       populateMaterials('ornate_mosaic');
       loadPlannerDataset('v60').catch((err) => {
         document.getElementById('plannerNote').textContent = `Planner unavailable: ${err.message}`;
       });
-      await rebakeAll();
 
       // Render loop with real rolling FPS meter
       let fpsFrames = 0;
@@ -2545,6 +2617,13 @@ fn shade_pbr(
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
+
+      try {
+        await rebakeAll();
+      } catch (err) {
+        setStatus(`Initial load failed: ${err.message} — pick another preset or drop a .s6k`, 'err');
+        console.error(err);
+      }
     }
 
     boot().catch((e) => { setStatus(`Error: ${e.message}`, 'err'); console.error(e); });

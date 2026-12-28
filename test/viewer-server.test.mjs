@@ -301,3 +301,76 @@ test('viewer/index.html: valid browser ESM imports, valid static asset refs, zer
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('viewer/index.html v6.6.1 lifecycle guards (D12-D16): mid-bake split switch, bindGroup-before-dispose, resilient boot, Side-A cleanup & dropped .s6k rollback', () => {
+  const html = readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\s+type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  const js = scripts[0];
+
+  // D12: splitMode change restarts rebakeAll() when Side A is stale/in-flight, while skipping rebake when Side A matches
+  assert.match(js, /function\s+desiredSlotAKey\s*\(\)/, 'D12: desiredSlotAKey() must track active Side A configuration');
+  assert.match(js, /nextA\.slotKey\s*=\s*slotAKey;/, 'D12: rebakeAll() must stamp slotKey onto committed slotA');
+  const splitHandlerMatch = js.match(/splitModeSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{([\s\S]*?)\n      \}\);/);
+  assert.ok(splitHandlerMatch, 'D12: splitModeSel change handler must exist');
+  const splitBody = splitHandlerMatch[1];
+  assert.match(splitBody, /const\s+sideAMatches\s*=\s*Boolean\(slotA\)\s*&&\s*slotA\.slotKey\s*===\s*desiredSlotAKey\(\);/, 'D12: must check whether slotA already matches desired selection');
+  assert.match(splitBody, /if\s*\(!sideAMatches\)\s*\{\s*rebakeAll\(\)/, 'D12: must restart rebakeAll() when Side A bake was stale or in-flight');
+  assert.match(splitBody, /if\s*\(pendingBake\)\s*\{[\s\S]*?bakeGen\+\+;[\s\S]*?pendingBake\s*=\s*false;[\s\S]*?setLiveStatusForSlot\(slotA\);/, 'D12: cancelling stale Side-B split must restore LIVE status without rebaking matching slotA');
+  assert.ok(
+    splitBody.indexOf('rebuildBindGroup();') < splitBody.indexOf('disposeSlot(oldB);'),
+    'D12/D13: splitMode handler must rebuildBindGroup() before disposing oldB',
+  );
+
+  // D13: btnClearDrop & loadDroppedSourceImages MUST clear/swap droppedSource and rebuildBindGroup() BEFORE disposeSlot(oldSource)
+  assert.match(js, /function\s+rebuildBindGroup\s*\(\)\s*\{\s*if\s*\(!slotA\)\s*\{\s*bindGroup\s*=\s*null;/, 'D13: rebuildBindGroup() must null bindGroup when slotA is absent');
+  const clearMatch = js.match(/document\.getElementById\('btnClearDrop'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{([\s\S]*?)\n      \}\);/);
+  assert.ok(clearMatch, 'D13: btnClearDrop click handler must exist');
+  const clearBody = clearMatch[1];
+  const idxNullSrc = clearBody.indexOf('droppedSource = null;');
+  const idxRebuild = clearBody.indexOf('rebuildBindGroup();');
+  const idxDispose = clearBody.indexOf('disposeSlot(oldSource);');
+  const idxRebake = clearBody.indexOf('if (hadS6k) rebakeAll(');
+  assert.ok(idxNullSrc >= 0 && idxRebuild > idxNullSrc, 'D13: btnClearDrop must null droppedSource before rebuildBindGroup()');
+  assert.ok(idxDispose > idxRebuild, 'D13: btnClearDrop must rebuildBindGroup() BEFORE disposeSlot(oldSource)');
+  assert.ok(idxRebake > idxDispose, 'D13: btnClearDrop must rebuildBindGroup() unconditionally before async rebakeAll()');
+
+  const srcLoadMatch = js.match(/async function loadDroppedSourceImages\([\s\S]*?\n      \}/);
+  assert.ok(srcLoadMatch, 'D13: loadDroppedSourceImages must exist');
+  assert.ok(
+    srcLoadMatch[0].indexOf('rebuildBindGroup();') < srcLoadMatch[0].indexOf('disposeSlot(oldSource);'),
+    'D13: loadDroppedSourceImages must rebuildBindGroup() BEFORE disposing previous droppedSource',
+  );
+
+  // D14: boot() starts requestAnimationFrame(frame) BEFORE initial await rebakeAll() and catches initial load failure
+  const idxRafBoot = js.lastIndexOf('requestAnimationFrame(frame);');
+  const idxInitRebake = js.indexOf('await rebakeAll();', idxRafBoot);
+  assert.ok(idxRafBoot > 0 && idxInitRebake > idxRafBoot, 'D14: requestAnimationFrame(frame) must start BEFORE initial await rebakeAll()');
+  const bootTail = js.slice(idxRafBoot);
+  assert.match(
+    bootTail,
+    /try\s*\{\s*await\s+rebakeAll\(\);\s*\}\s*catch\s*\(err\)\s*\{[\s\S]*?setStatus\(/,
+    'D14: initial await rebakeAll() must be guarded by try/catch so Studio recovers on subsequent preset picks',
+  );
+
+  // D15: rebakeAll() frees nextA (and nextB) in finally whenever commit did not complete (e.g. Side B fetch/bake failure)
+  const rebakeMatch = js.match(/async function rebakeAll\(\)\s*\{([\s\S]*?)\n      \}/);
+  assert.ok(rebakeMatch, 'D15: rebakeAll() must exist');
+  const rebakeBody = rebakeMatch[1];
+  assert.match(rebakeBody, /let\s+nextA\s*=\s*null;[\s\S]*?let\s+nextB\s*=\s*null;[\s\S]*?let\s+committed\s*=\s*false;/, 'D15: rebakeAll() must track nextA, nextB, and committed');
+  assert.match(rebakeBody, /finally\s*\{\s*if\s*\(!committed\)\s*\{\s*disposeSlot\(nextA\);\s*if\s*\(nextB\s*&&\s*nextB\s*!==\s*nextA\)\s*disposeSlot\(nextB\);/, 'D15: rebakeAll() finally block must dispose uncommitted nextA/nextB on any Side B error or cancellation');
+  assert.ok(
+    rebakeBody.indexOf('rebuildBindGroup();') < rebakeBody.indexOf('disposeSlot(oldA);'),
+    'D13/D15: rebakeAll() must rebuildBindGroup() before disposing oldA/oldB',
+  );
+
+  // D16: handleDroppedFiles rolls back droppedS6k & UI on error; preset selectors clear droppedS6k + syncDropStatusUi()
+  const dropMatch = js.match(/async function handleDroppedFiles\([\s\S]*?\n      \}/);
+  assert.ok(dropMatch, 'D16: handleDroppedFiles must exist');
+  const dropBody = dropMatch[0];
+  assert.match(dropBody, /const\s+prevDropped\s*=\s*droppedS6k;/, 'D16: handleDroppedFiles must snapshot prevDropped before replacing droppedS6k');
+  assert.match(dropBody, /catch\s*\(err\)\s*\{\s*if\s*\(droppedS6k\s*===\s*candidate\)\s*\{\s*droppedS6k\s*=\s*prevDropped;\s*syncDropStatusUi\(\);\s*\}\s*throw\s+err;/, 'D16: failed dropped .s6k must restore prevDropped and update drop status UI');
+  assert.match(js, /tierSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: tierSel change must clear Custom .s6k label via syncDropStatusUi()');
+  assert.match(js, /matSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: matSel change must clear Custom .s6k label via syncDropStatusUi()');
+  assert.match(js, /btn\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: planner preset click must clear Custom .s6k label via syncDropStatusUi()');
+});
