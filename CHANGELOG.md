@@ -2,6 +2,24 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.4.0] - 2026-12-28
+
+### Added
+- **Sharp-4K True-4K Neural Texture Compression (`tools/s6k-train-ntc.py`, `presets/ntc-4k/*.s6k`, `evidence/v64-sharp-4k-hero.json`, `evidence/benchmark-v64-unseen-10-4k.json`):**
+  - Upgraded True-4K `ntc-4k` to `G1=1536²` (`Q2`/`Q3`) + **Pillar 2 RDP (`HAS_FINE_NCA` `H=32`, `steps=(2,2)`)** full-resolution `4096²` micro-detail synthesis (`3.63–4.49 MiB`, `9.5×–11.8×` smaller than `42.67 MiB` 4K mipped BC7).
+  - Lifted median 4K Fine Contrast Ratio (`FC`) on the 10 brand-new unseen 4K CC0 scans from **`0.26×`** (`0.256×` BC7 / `0.248×` RGBA8 in `v6.2`) to **`0.923×`** (`0.909×` off-center 4-quadrant mean) and on the 4 hero materials from `0.365×` to **`0.933×`** (`0.899×` off-center), beating 1K-bicubic on **`4/4` hero** (`30.70 dB` med BC7, `+2.60 dB` med, `0.172` LPIPS) and **`9/10` unseen** (`31.95 dB` med BC7, `+1.49 dB` med, **`10/10` beating 1K-bilinear**; only ultra-smooth `rough_stucco` trails 1K-bicubic by `-0.34 dB` BC7 while beating 1K-bilinear by `+0.05 dB`).
+  - Added **shuffled 100%-coverage contiguous 4K crop** supervision eliminating center-crop overfitting, **scaled deadzone snap** (`< 0.50`) for tighter `Q2`/`Q3` grid quantization, and **thermal pacing flags** (`--duty-cycle`, `--step-sleep-ms`, `--cpu-threads`, `--cooldown-sec`) for sustained multi-hour 4K training runs.
+- **WebGPU Material Studio `v6.4.0` Close-Up Inspection Upgrade (`viewer/index.html`, `viewer/presets-manifest.json`, `test/viewer-server.test.mjs`):**
+  - Defaulted initial Studio load and the `ntc-4k` tier to native **`4096²`** baking (with automatic safe `2048²` fallback when `device.limits.maxTextureDimension2D < 4096`).
+  - Upgraded PBR samplers to **`16×` anisotropic filtering** (`maxAnisotropy: 16`), added **`1×` & `1:1 4K (4×)`** zoom preset controls and a floating 1-click **`Bake 4K Now`** tip bar when inspecting `ntc-4k` below `4096²`, and synced `viewer/presets-manifest.json` (`v6.4.0`) with all 4 refreshed Hero Sharp-4K presets.
+- **Refreshed 2-Column Sharp-4K Visual Showcase & 1080p60 Zoom Video (`evidence/`):**
+  - Regenerated strictly 2-column Original 4K Source vs. Synth-6K `v6.4` Sharp-4K comparisons (`evidence/source-vs-latest-hero-4k.png`, `evidence/source-vs-latest-unseen-10-4k.png`) and 1080p 60 FPS 1:1 native 4K zoom preview & release MP4 (`evidence/synth6k-vs-real-4k-zoom-preview.webp`, covering `ornate_mosaic`, `red_brick`, `pebbles`, `forest_floor`, and `fine_gravel`).
+
+### Fixed
+- **Fine-NCA channel-7 `+0.25` initialization bug (`tools/s6k-train-ntc.py`):** fixed ch7 bias initialization in `HAS_FINE_NCA` so residual 4K micro-detail synthesis starts neutral.
+- **CPU device guard in trainer (`tools/s6k-train-ntc.py`):** guarded `torch.cuda.synchronize()` with `if device == "cuda":` so `--device cpu` runs cleanly without CUDA errors.
+- **Decoupled `isBlueprint` and `hasFineNca` in GPU baker (`src/s6k-baker.js`):** decoupled Blueprint tier routing from the `HAS_FINE_NCA` feature flag so Tier 3 `NTC` / `NTC-4K` presets execute `cs_ntc_init_fine` and fine-NCA detail passes cleanly with `0/255` Mode-Q tile seam error on `10/10` unseen scans and `4/4` hero interior pixels (`danger_sign` with `borderMode=clamp` + `hasFineNca` retains an outer `<=16 px` canvas rim diff of max `48/255` with `0/984,064` interior diff pixels).
+
 ## [6.3.0] - 2026-12-27
 
 ### Added

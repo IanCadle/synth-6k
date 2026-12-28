@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v6.3 — WebGPU Neural PBR Material Studio</title>
+  <title>Synth-6K v6.4 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
       --bg: #090c12;
@@ -399,6 +399,29 @@
     .split-badge .title { font-weight: 700; color: var(--text); }
     .split-badge .meta { color: var(--muted); font-size: 10px; }
 
+    #zoomTip {
+      position: absolute;
+      bottom: 12px;
+      right: 14px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--warn);
+      background: rgba(17, 22, 34, 0.92);
+      border: 1px solid rgba(255, 212, 59, 0.45);
+      padding: 6px 10px;
+      border-radius: 7px;
+      backdrop-filter: blur(8px);
+      z-index: 22;
+    }
+    #zoomTip.active { display: flex; }
+    #zoomTip button {
+      padding: 4px 8px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
     @media (max-width: 900px) {
       body { flex-direction: column; overflow-y: auto; height: auto; }
       #sidebar { width: 100%; min-width: 0; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
@@ -410,7 +433,7 @@
   <aside id="sidebar">
     <div class="brand-bar">
       <div class="brand-top">
-        <h1>SYNTH-6K <span>v6.3</span></h1>
+        <h1>SYNTH-6K <span>v6.4</span></h1>
         <div class="cap-pills" id="capPills">
           <span class="cap-pill" id="capGpu">WebGPU</span>
           <span class="cap-pill" id="capBc7">BC7</span>
@@ -434,9 +457,9 @@
         <label style="flex:1">Bake Size
           <select id="sizeSelect">
             <option value="512">512&sup2;</option>
-            <option value="1024" selected>1024&sup2;</option>
+            <option value="1024">1024&sup2;</option>
             <option value="2048">2048&sup2; (2K)</option>
-            <option value="4096">4096&sup2; (4K Mode-Q)</option>
+            <option value="4096" selected>4096&sup2; (4K Mode-Q)</option>
           </select>
         </label>
         <label style="flex:1">GPU Format
@@ -529,8 +552,15 @@
             </select>
           </label>
           <label>
-            <div class="row"><span>Zoom / UV Scale</span><span class="val" id="vUv">1.00&times;</span></div>
-            <input type="range" id="sUv" min="0.25" max="4.0" step="0.05" value="1.0" />
+            <div class="row">
+              <span>Zoom / UV Scale</span>
+              <span style="display:flex;align-items:center;gap:5px">
+                <span class="val" id="vUv">1.00&times;</span>
+                <button id="btnZoom1x" type="button" style="padding:2px 6px;font-size:10px" title="Reset to 1× view">1&times;</button>
+                <button id="btnZoom4x" type="button" class="primary" style="padding:2px 6px;font-size:10px" title="Crisp 1:1 4K pixel zoom (4×)">1:1 4K (4&times;)</button>
+              </span>
+            </div>
+            <input type="range" id="sUv" min="0.15" max="4.0" step="0.05" value="1.0" />
           </label>
           <div class="row">
             <label style="flex:1">
@@ -656,7 +686,7 @@
 
   <main id="stage">
     <canvas id="gpuCanvas"></canvas>
-    <div id="status">Initializing WebGPU Studio v6.3...</div>
+    <div id="status">Initializing WebGPU Studio v6.4...</div>
     <div id="splitOverlay">
       <div id="splitLine"></div>
       <div id="splitHandle" title="Drag to compare A | B">&#8596;</div>
@@ -670,6 +700,10 @@
       </div>
     </div>
     <div id="hint">Drag to pan/orbit &bull; Scroll to zoom &bull; Drop .s6k or PNG/JPG PBR maps anywhere &bull; Baked once to GPU (0.00 ms/frame)</div>
+    <div id="zoomTip">
+      <span id="zoomTipText">Tip: Switch Bake Size to 4096&sup2; or Tier to NTC-4K for 1:1 4K close-up sharpness</span>
+      <button id="btnBake4kNow" type="button" class="primary">Bake 4K Now</button>
+    </div>
   </main>
 
   <script type="module">
@@ -1109,9 +1143,11 @@ fn shade_pbr(
           presetLookup.set(`${tid}/${p.id}`, p);
         }
       }
-      tierSel.value = presetsByTier['ntc'] ? 'ntc' : manifest.tierOrder[0];
+      const default4kSize = (device.limits?.maxTextureDimension2D ?? 4096) >= 4096 ? 4096 : 2048;
+      tierSel.value = presetsByTier['ntc-4k'] ? 'ntc-4k' : (presetsByTier['ntc'] ? 'ntc' : manifest.tierOrder[0]);
+      sizeSel.value = tierSel.value === 'ntc-4k' ? String(default4kSize) : '1024';
 
-      // Build WebGPU render pipeline & static dummy textures
+      // Build WebGPU render pipeline & static dummy textures (16× anisotropic filtering for crisp grazing angles)
       const mod = device.createShaderModule({ code: RENDER_WGSL });
       const pipe = device.createRenderPipeline({
         layout: 'auto',
@@ -1119,8 +1155,8 @@ fn shade_pbr(
         fragment: { module: mod, entryPoint: 'fs_main', targets: [{ format: prefFmt }] },
         primitive: { topology: 'triangle-list' },
       });
-      const sampRep = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
-      const sampClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 8 });
+      const sampRep = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 16 });
+      const sampClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 16 });
       const uBuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
       const dummyAlb = mkDummyTex(device, 128, 128, 128, 255);
@@ -1366,8 +1402,8 @@ fn shade_pbr(
         if (preferredId && tInfo.presets.some((p) => p.id === preferredId)) {
           matSel.value = preferredId;
         }
-        if (tier === 'ntc-4k' && Number(sizeSel.value) < 2048) {
-          sizeSel.value = '2048';
+        if (tier === 'ntc-4k') {
+          sizeSel.value = String(default4kSize);
         }
         populateSplitTierBOptions();
       }
@@ -1803,9 +1839,27 @@ fn shade_pbr(
       canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
         const sUv = document.getElementById('sUv');
-        const next = Math.max(0.25, Math.min(4.0, Number(sUv.value) * (e.deltaY > 0 ? 1.12 : 0.89)));
+        const next = Math.max(0.15, Math.min(4.0, Number(sUv.value) * (e.deltaY > 0 ? 1.12 : 0.89)));
         sUv.value = next.toFixed(2);
       }, { passive: false });
+
+      // Quick 1× & Crisp 1:1 4K (4×) zoom controls + 1-click "Bake 4K Now" sharpness upgrade
+      const zoomTipEl = document.getElementById('zoomTip');
+      document.getElementById('btnZoom1x').addEventListener('click', () => {
+        document.getElementById('sUv').value = '1.00';
+      });
+      document.getElementById('btnZoom4x').addEventListener('click', () => {
+        document.getElementById('sUv').value = '0.25';
+      });
+      document.getElementById('btnBake4kNow').addEventListener('click', () => {
+        const curId = matSel.value;
+        if (!droppedS6k && tierSel.value !== 'ntc-4k' && presetLookup.has(`ntc-4k/${curId}`)) {
+          tierSel.value = 'ntc-4k';
+          populateMaterials(curId);
+        }
+        sizeSel.value = String(default4kSize);
+        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+      });
 
       // Geometry, Surface Lab, Anti-Repeat, and Paint Mode controls
       function setGeoMode(g) {
@@ -2021,7 +2075,10 @@ fn shade_pbr(
         document.getElementById('vPat').textContent = pat.toFixed(2);
         document.getElementById('vWear').textContent = wear.toFixed(2);
         document.getElementById('vRgh').textContent = (rgh >= 0 ? '+' : '') + rgh.toFixed(2);
-        document.getElementById('vUv').textContent = `${(1 / uvSc).toFixed(2)}×`;
+        const zoomFactor = 1 / Math.max(uvSc, 1e-4);
+        document.getElementById('vUv').textContent = `${zoomFactor.toFixed(2)}×`;
+        const show4kTip = Boolean(slotA) && slotA.size < default4kSize && zoomFactor > 2.0;
+        zoomTipEl.classList.toggle('active', show4kTip);
         document.getElementById('vAz').textContent = `${Math.round(az * 180 / Math.PI)}°`;
         document.getElementById('vEl').textContent = `${Math.round(el * 180 / Math.PI)}°`;
 
