@@ -88,7 +88,9 @@ export function f16ToF32(h) {
 }
 
 export function f32ToF16(val) {
-  if (!Number.isFinite(val)) return 0;
+  if (!Number.isFinite(val)) {
+    throw new S6kFormatError(`Non-finite float value in F16 encoder: ${val}`, 'NON_FINITE_FLOAT');
+  }
   _f32[0] = val;
   const x = _u32[0];
   const sign = (x >>> 16) & 0x8000;
@@ -273,7 +275,13 @@ export function abac32Decode(packedInput, rawLen) {
 function encodeF16PlaneBytes(f32Arr, isCore) {
   const n = f32Arr.length;
   const u16 = new Uint16Array(n);
-  for (let i = 0; i < n; i++) u16[i] = f32ToF16(f32Arr[i]);
+  for (let i = 0; i < n; i++) {
+    const v = f32Arr[i];
+    if (!Number.isFinite(v)) {
+      throw new S6kFormatError(`Non-finite float in F16 section at word ${i}: ${v}`, 'NON_FINITE_FLOAT');
+    }
+    u16[i] = f32ToF16(v);
+  }
   if (isCore && n >= W.OT_KNOTS2 + 336) {
     // Delta-encode monotone OT knots (14 curves x 48 knots) in mod-65536
     for (let t = 0; t < 14; t++) {
@@ -2389,26 +2397,71 @@ export function encodeS6k({
   useAbac = true,
 }) {
   if (!(coreF32 instanceof Float32Array) || coreF32.length !== CORE_WORDS) {
-    throw new Error(`coreF32 must be Float32Array(${CORE_WORDS}), got ${coreF32?.length}`);
+    throw new S6kFormatError(`coreF32 must be Float32Array(${CORE_WORDS}), got ${coreF32?.length}`, 'INVALID_CORE_WORDS');
+  }
+  if (!Number.isInteger(profile) || profile < 0 || profile > S6K_PROFILE.NTC_1536K) {
+    throw new S6kFormatError(`Invalid .s6k profile: ${profile}`, 'INVALID_PROFILE');
+  }
+  if (!Number.isInteger(flags) || flags < 0 || flags > 0xffff) {
+    throw new S6kFormatError(`Invalid .s6k flags: ${flags}`, 'INVALID_HEADER');
+  }
+  if (!Number.isInteger(nativeResLog2) || nativeResLog2 < 0 || nativeResLog2 > S6K_CODEC_LIMITS.MAX_NATIVE_RES_LOG2) {
+    throw new S6kFormatError(`Invalid .s6k nativeResLog2: ${nativeResLog2}`, 'INVALID_HEADER');
+  }
+  if (!Number.isInteger(haloPx) || haloPx < 0 || haloPx > S6K_CODEC_LIMITS.MAX_HALO_PX) {
+    throw new S6kFormatError(`Invalid .s6k haloPx: ${haloPx}`, 'INVALID_HEADER');
+  }
+  if (typeof physSizeM !== 'number' || !Number.isFinite(physSizeM)) {
+    throw new S6kFormatError(`Invalid .s6k non-finite physSizeM: ${physSizeM}`, 'NON_FINITE_FLOAT');
+  }
+  if (physSizeM <= 0) {
+    throw new S6kFormatError(`Invalid .s6k physSizeM: ${physSizeM} (must be > 0)`, 'INVALID_HEADER');
+  }
+  if (typeof heightScaleM !== 'number' || !Number.isFinite(heightScaleM)) {
+    throw new S6kFormatError(`Invalid .s6k non-finite heightScaleM: ${heightScaleM}`, 'NON_FINITE_FLOAT');
+  }
+  if (heightScaleM < 0) {
+    throw new S6kFormatError(`Invalid .s6k heightScaleM: ${heightScaleM} (must be >= 0)`, 'INVALID_HEADER');
   }
 
-  const secSpecs = [{ fourcc: S6K_FOURCC.CORE, data: coreF32, kind: 'core' }];
+  const secSpecs = [{ name: 'CORE', fourcc: S6K_FOURCC.CORE, data: coreF32, kind: 'core' }];
   for (const [name, payload] of Object.entries(extraSections)) {
     if (!payload) continue;
-    const fourcc = S6K_FOURCC[name];
-    if (!fourcc) throw new Error(`Unknown .s6k section: ${name}`);
-    if (name === 'NCAP') {
-      secSpecs.push({ fourcc, data: payload, kind: 'ncap' });
-    } else if (name === 'NTCB') {
-      secSpecs.push({ fourcc, data: payload, kind: 'ntcb' });
-    } else if (payload.length > 0) {
-      secSpecs.push({ fourcc, data: payload, kind: 'f32' });
+    if (name === 'CORE') {
+      throw new S6kFormatError('Duplicate CORE section in extraSections', 'DUPLICATE_SECTION');
     }
+    const fourcc = S6K_FOURCC[name];
+    if (!fourcc) throw new S6kFormatError(`Unknown .s6k section: ${name}`, 'UNKNOWN_SECTION');
+    if (name === 'NCAP') {
+      secSpecs.push({ name, fourcc, data: payload, kind: 'ncap' });
+    } else if (name === 'NTCB') {
+      secSpecs.push({ name, fourcc, data: payload, kind: 'ntcb' });
+    } else if (payload.length > 0) {
+      if (!Number.isInteger(payload.length) || payload.length > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS || payload.length > 0xffff) {
+        throw new S6kFormatError(
+          `Section ${name} word count ${payload.length} exceeds limit ${S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS}`,
+          'INVALID_SECTION_WORDS',
+        );
+      }
+      secSpecs.push({ name, fourcc, data: payload, kind: 'f32' });
+    }
+  }
+  if (secSpecs.length > S6K_CODEC_LIMITS.MAX_SECTIONS) {
+    throw new S6kFormatError(
+      `Section count ${secSpecs.length} exceeds limit ${S6K_CODEC_LIMITS.MAX_SECTIONS}`,
+      'INVALID_SECTION_COUNT',
+    );
   }
 
   const encodedSecs = secSpecs.map((s) => {
     if (s.kind === 'ncap') {
       const { bytes, gpuWords } = encodeNcapSection(s.data);
+      if (!Number.isInteger(gpuWords) || gpuWords < 0 || gpuWords > S6K_CODEC_LIMITS.MAX_SECTION_WORDS || gpuWords > 0xffff) {
+        throw new S6kFormatError(
+          `NCAP gpuWords ${gpuWords} exceeds limit ${S6K_CODEC_LIMITS.MAX_SECTION_WORDS}`,
+          'INVALID_SECTION_WORDS',
+        );
+      }
       return { fourcc: s.fourcc, codec: S6K_CODEC.ABAC32_NCAP, words: gpuWords, bytes };
     }
     if (s.kind === 'ntcb') {
@@ -2428,8 +2481,19 @@ export function encodeS6k({
   const headerBytes = 64;
   const dirBytes = encodedSecs.length * 16;
   let payloadTotal = 0;
-  for (const s of encodedSecs) payloadTotal += s.bytes.length;
+  for (const s of encodedSecs) {
+    if (!s.bytes || s.bytes.length === 0) {
+      throw new S6kFormatError(`Encoded section 0x${s.fourcc.toString(16)} is empty`, 'INVALID_SECTION_LENGTH');
+    }
+    payloadTotal += s.bytes.length;
+  }
   const totalBytes = headerBytes + dirBytes + payloadTotal;
+  if (totalBytes > S6K_CODEC_LIMITS.MAX_FILE_BYTES) {
+    throw new S6kFormatError(
+      `Encoded .s6k size ${totalBytes} B exceeds ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B limit`,
+      'FILE_TOO_LARGE',
+    );
+  }
 
   const buf = new ArrayBuffer(totalBytes);
   const dv = new DataView(buf);
@@ -2450,8 +2514,8 @@ export function encodeS6k({
   dv.setUint16(0x1e, CORE_WORDS, true);
   dv.setFloat32(0x20, physSizeM, true);
   dv.setFloat32(0x24, heightScaleM, true);
-  const slugBytes = new TextEncoder().encode(slug.slice(0, 23));
-  u8.set(slugBytes, 0x28);
+  const slugBytes = new TextEncoder().encode(String(slug ?? 'material').slice(0, 23));
+  u8.set(slugBytes.length > 23 ? slugBytes.subarray(0, 23) : slugBytes, 0x28);
 
   // Directory + Payload
   let dataOff = headerBytes + dirBytes;

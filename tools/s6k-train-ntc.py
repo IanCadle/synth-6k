@@ -134,6 +134,41 @@ def sample_grid_webgpu_exact(z_grid: torch.Tensor, u_hw: torch.Tensor, v_hw: tor
 # -----------------------------------------------------------------------------
 # Full-Square 4K 12-Channel Physical PBR Loader (1:1 Aligned Pyramid 4096..256)
 # -----------------------------------------------------------------------------
+def _pil_image_to_u8(im: Image.Image, gray: bool = False) -> np.ndarray:
+    """Convert any Pillow Image (including 16-bit I;16*/I/uint16/int32 and float F) to uint8 without clipping."""
+    mode = im.mode
+    if mode.startswith("I;16") or mode == "I":
+        arr = np.asarray(im, dtype=np.float32)
+        u8 = np.clip(np.rint(arr * (255.0 / 65535.0)), 0.0, 255.0).astype(np.uint8)
+        if u8.ndim == 2:
+            return u8[:, :, None] if gray else np.repeat(u8[:, :, None], 3, axis=2)
+        if gray:
+            return np.asarray(Image.fromarray(u8[:, :, :3], mode="RGB").convert("L"), dtype=np.uint8)[:, :, None]
+        return u8[:, :, :3]
+    if mode == "F":
+        arr = np.asarray(im, dtype=np.float32)
+        scale = 255.0 if (arr.size > 0 and float(arr.max()) <= 1.001 and float(arr.min()) >= -0.001) else 1.0
+        u8 = np.clip(np.rint(arr * scale), 0.0, 255.0).astype(np.uint8)
+        if u8.ndim == 2:
+            return u8[:, :, None] if gray else np.repeat(u8[:, :, None], 3, axis=2)
+        if gray:
+            return u8[:, :, :1]
+        return u8[:, :, :3]
+    raw = np.asarray(im)
+    if raw.dtype in (np.uint16, np.int32):
+        u8 = np.clip(np.rint(raw.astype(np.float32) * (255.0 / 65535.0)), 0.0, 255.0).astype(np.uint8)
+        if u8.ndim == 2:
+            return u8[:, :, None] if gray else np.repeat(u8[:, :, None], 3, axis=2)
+        if gray:
+            return np.asarray(Image.fromarray(u8[:, :, :3], mode="RGB").convert("L"), dtype=np.uint8)[:, :, None]
+        return u8[:, :, :3]
+    conv = im.convert("L" if gray else "RGB")
+    arr = np.asarray(conv, dtype=np.uint8)
+    if arr.ndim == 2:
+        arr = arr[:, :, None]
+    return arr
+
+
 def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bool = None):
     files = mat_meta["files"]
     has_opa = "opacity" in files
@@ -170,13 +205,12 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         try:
             mode = tvio.ImageReadMode.GRAY if gray else tvio.ImageReadMode.RGB
             im_u8 = tvio.read_image(str(p), mode=mode)
+            if im_u8.dtype != torch.uint8:
+                im_u8 = torch.clamp(torch.round(im_u8.float() * (255.0 / 65535.0)), 0.0, 255.0).to(torch.uint8)
             return _fix_tall_rect_u8(im_u8, is_normal_gl=(is_normal_gl and not gray))
         except Exception:
             with Image.open(p) as im:
-                im = im.convert("L" if gray else "RGB")
-                arr = np.asarray(im, dtype=np.uint8)
-                if arr.ndim == 2:
-                    arr = arr[:, :, None]
+                arr = _pil_image_to_u8(im, gray=gray)
                 t_u8 = torch.from_numpy(arr).permute(2, 0, 1)
                 return _fix_tall_rect_u8(t_u8, is_normal_gl=(is_normal_gl and not gray))
 
@@ -1643,7 +1677,9 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
         with Image.open(p) as im:
-            im = im.convert(mode)
+            gray = (mode == "L")
+            arr = _pil_image_to_u8(im, gray=gray)
+            im = Image.fromarray(arr[:, :, 0] if gray else arr, mode="L" if gray else "RGB")
             w, h = im.size
             sq = min(w, h)
             im = im.crop((0, 0, sq, sq))

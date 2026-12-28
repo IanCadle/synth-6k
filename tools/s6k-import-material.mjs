@@ -142,15 +142,36 @@ function isTrailingMetaToken(tok) {
 // Ordered pattern table matched against token spans; right-most suffix alignment breaks prefix
 // collisions like `metal_plate_diff_4k.jpg` (albedo) or `rough_plaster_nor_gl_4k.jpg` (normal).
 const PBR_PATTERNS = [
-  // Packed ARM / ORM (checked with high specificity over single channel words)
-  { seq: ['occlusion', 'roughness', 'metallic'], slot: 'arm', specificity: 110, convention: 'arm' },
-  { seq: ['occlusion', 'roughness', 'metalness'], slot: 'arm', specificity: 110, convention: 'arm' },
-  { seq: ['ao', 'roughness', 'metallic'], slot: 'arm', specificity: 110, convention: 'arm' },
-  { seq: ['ao', 'rough', 'metal'], slot: 'arm', specificity: 108, convention: 'arm' },
+  // Packed ARM / ORM / RMA / MRA / glTF Metallic-Roughness (checked with higher specificity than single channels)
+  { seq: ['occlusion', 'roughness', 'metallic'], slot: 'arm', specificity: 112, convention: 'arm' },
+  { seq: ['occlusion', 'roughness', 'metalness'], slot: 'arm', specificity: 112, convention: 'arm' },
+  { seq: ['ao', 'roughness', 'metallic'], slot: 'arm', specificity: 112, convention: 'arm' },
+  { seq: ['ao', 'rough', 'metal'], slot: 'arm', specificity: 110, convention: 'arm' },
+  { seq: ['roughness', 'metallic', 'occlusion'], slot: 'arm', specificity: 112, convention: 'rma' },
+  { seq: ['roughness', 'metalness', 'occlusion'], slot: 'arm', specificity: 112, convention: 'rma' },
+  { seq: ['roughness', 'metallic', 'ao'], slot: 'arm', specificity: 112, convention: 'rma' },
+  { seq: ['roughness', 'metalness', 'ao'], slot: 'arm', specificity: 112, convention: 'rma' },
+  { seq: ['metallic', 'roughness', 'occlusion'], slot: 'arm', specificity: 112, convention: 'mra' },
+  { seq: ['metalness', 'roughness', 'occlusion'], slot: 'arm', specificity: 112, convention: 'mra' },
+  { seq: ['metallic', 'roughness', 'ao'], slot: 'arm', specificity: 112, convention: 'mra' },
+  { seq: ['metalness', 'roughness', 'ao'], slot: 'arm', specificity: 112, convention: 'mra' },
+  { seq: ['metallic', 'roughness'], slot: 'arm', specificity: 108, convention: 'gltf-mr' },
+  { seq: ['metalness', 'roughness'], slot: 'arm', specificity: 108, convention: 'gltf-mr' },
+  { seq: ['metallicroughness'], slot: 'arm', specificity: 108, convention: 'gltf-mr' },
+  { seq: ['metalnessroughness'], slot: 'arm', specificity: 108, convention: 'gltf-mr' },
+  { seq: ['roughness', 'metallic'], slot: 'arm', specificity: 106, convention: 'gltf-mr' },
+  { seq: ['roughness', 'metalness'], slot: 'arm', specificity: 106, convention: 'gltf-mr' },
+  { seq: ['roughnessmetallic'], slot: 'arm', specificity: 106, convention: 'gltf-mr' },
+  { seq: ['roughnessmetalness'], slot: 'arm', specificity: 106, convention: 'gltf-mr' },
+  { seq: ['metal', 'rough'], slot: 'arm', specificity: 104, convention: 'gltf-mr' },
+  { seq: ['metalrough'], slot: 'arm', specificity: 104, convention: 'gltf-mr' },
+  { seq: ['rough', 'metal'], slot: 'arm', specificity: 104, convention: 'gltf-mr' },
+  { seq: ['roughmetal'], slot: 'arm', specificity: 104, convention: 'gltf-mr' },
   { seq: ['arm'], slot: 'arm', specificity: 105, convention: 'arm' },
   { seq: ['orm'], slot: 'arm', specificity: 105, convention: 'arm' },
-  { seq: ['rma'], slot: 'arm', specificity: 85, convention: 'packed-other' },
-  { seq: ['mra'], slot: 'arm', specificity: 85, convention: 'packed-other' },
+  { seq: ['rma'], slot: 'arm', specificity: 102, convention: 'rma' },
+  { seq: ['mra'], slot: 'arm', specificity: 102, convention: 'mra' },
+  { seq: ['mr'], slot: 'arm', specificity: 84, convention: 'gltf-mr' },
 
   // Emissive (compound forms beat plain 'color')
   { seq: ['emissive', 'color'], slot: 'emissive', specificity: 105 },
@@ -254,11 +275,19 @@ function classifyPbrFile(filePath) {
     if (!matchesAtCoreEnd) continue;
     const rank = pat.specificity * 10 + plen * 5;
     if (!best || rank > best.rank) {
-      best = { pat, rank };
+      best = { pat, rank, startIdx };
     }
   }
 
   if (!best) return null;
+
+  // Extract material prefix tokens preceding the matched PBR map suffix (stripping format/res metadata tokens
+  // such as `4k`, `jpg`, `png`, `lod0` that appear before the suffix in AmbientCG/Megascans/Substance names).
+  let prefixEnd = best.startIdx;
+  while (prefixEnd > 0 && isTrailingMetaToken(tokens[prefixEnd - 1])) {
+    prefixEnd--;
+  }
+  const materialPrefix = tokens.slice(0, prefixEnd).join('_');
 
   const resBonus = resolutionScore(tokens);
   const extBonus = EXT_PRIORITY[ext] ?? 0;
@@ -266,6 +295,7 @@ function classifyPbrFile(filePath) {
     slot: best.pat.slot,
     specificity: best.pat.specificity,
     score: best.pat.specificity * 10 + resBonus * 5 + extBonus,
+    materialPrefix,
     ...(best.pat.normalConvention ? { normalConvention: best.pat.normalConvention } : null),
     ...(best.pat.convention ? { convention: best.pat.convention } : null),
   };
@@ -335,15 +365,21 @@ export function discoverPbrMaps(inputDirOrFiles, explicitMaps = {}) {
     opacity: null,
     emissive: null,
   };
+  const chosenMetaBySlot = {};
   let detectedNormalConvention = 'unknown';
+  let detectedArmConvention = 'none';
 
   for (const slot of Object.keys(candidatesBySlot)) {
     const list = candidatesBySlot[slot];
     if (list.length === 0) continue;
     list.sort((a, b) => (b.score - a.score) || a.path.localeCompare(b.path));
     maps[slot] = list[0].path;
+    chosenMetaBySlot[slot] = list[0];
     if (slot === 'normal' && list[0].normalConvention) {
       detectedNormalConvention = list[0].normalConvention;
+    }
+    if (slot === 'arm' && list[0].convention) {
+      detectedArmConvention = list[0].convention;
     }
   }
 
@@ -359,28 +395,80 @@ export function discoverPbrMaps(inputDirOrFiles, explicitMaps = {}) {
         const cls = classifyPbrFile(resolved);
         detectedNormalConvention = cls?.normalConvention ?? 'unknown';
       }
+      if (slot === 'arm') {
+        const cls = classifyPbrFile(resolved);
+        detectedArmConvention = cls?.convention ?? 'arm';
+      }
     }
   }
 
   // Determine ARM source mode:
-  // - If explicit --arm was provided: use packed ARM directly.
-  // - Else if any explicit separate channel (--roughness/--ao/--metallic) was provided: synthesize packed ARM from separate channels.
-  // - Else if an auto-discovered packed ARM exists: use it directly.
-  // - Else if any auto-discovered separate channel exists: synthesize packed ARM from separate channels.
+  // - If explicit --arm was provided: use it (repacking automatically if gltf-mr / rma / mra, or combining explicit --ao).
+  // - Else if explicit --roughness or --metallic was provided: synthesize packed ARM from separate channels.
+  // - Else if an auto-discovered packed ARM/ORM/RMA/MRA/glTF-metallicRoughness exists: use it (repacking when convention != 'arm',
+  //   and combining separate AO map when convention === 'gltf-mr' or explicit --ao is provided).
+  // - Else if any separate channel (roughness/ao/metallic) exists: synthesize packed ARM from separate channels.
   // - Else: synthesize neutral default ARM (AO=255, Roughness=128, Metallic=0).
-  const hasExplicitSeparateArm = explicitSlots.has('roughness') || explicitSlots.has('ao') || explicitSlots.has('metallic');
+  const hasExplicitRM = explicitSlots.has('roughness') || explicitSlots.has('metallic');
   const hasAnySeparateArm = Boolean(maps.roughness || maps.ao || maps.metallic);
   let armMode;
   if (explicitSlots.has('arm')) {
-    armMode = 'packed';
-  } else if (hasExplicitSeparateArm) {
+    if (detectedArmConvention === 'gltf-mr') armMode = 'repack-gltf-mr';
+    else if (detectedArmConvention === 'rma') armMode = 'repack-rma';
+    else if (detectedArmConvention === 'mra') armMode = 'repack-mra';
+    else if (explicitSlots.has('ao')) armMode = 'repack-arm-ao';
+    else armMode = 'packed';
+  } else if (hasExplicitRM) {
     armMode = 'synthesize-separate';
   } else if (maps.arm) {
-    armMode = 'packed';
+    if (detectedArmConvention === 'gltf-mr') armMode = 'repack-gltf-mr';
+    else if (detectedArmConvention === 'rma') armMode = 'repack-rma';
+    else if (detectedArmConvention === 'mra') armMode = 'repack-mra';
+    else if (explicitSlots.has('ao')) armMode = 'repack-arm-ao';
+    else armMode = 'packed';
   } else if (hasAnySeparateArm) {
     armMode = 'synthesize-separate';
   } else {
     armMode = 'synthesize-default';
+  }
+
+  // D9: Guard against silently mixing auto-discovered maps from two different materials in one folder.
+  // Only inspect auto-discovered active maps (explicit CLI overrides intentionally bypass this check).
+  const activeSlotsForPrefix = ['albedo', 'normal', 'opacity', 'emissive'];
+  if (armMode === 'packed' || armMode === 'repack-rma' || armMode === 'repack-mra' || armMode === 'repack-arm-ao') {
+    activeSlotsForPrefix.push('arm');
+  } else if (armMode === 'repack-gltf-mr') {
+    activeSlotsForPrefix.push('arm');
+    if (maps.ao) activeSlotsForPrefix.push('ao');
+  } else if (armMode === 'synthesize-separate') {
+    activeSlotsForPrefix.push('ao', 'roughness', 'metallic');
+  }
+
+  const prefixGroups = new Map(); // prefix -> [{ slot, file }]
+  for (const slot of activeSlotsForPrefix) {
+    if (explicitSlots.has(slot) || !maps[slot]) continue;
+    const prefix = chosenMetaBySlot[slot]?.materialPrefix ?? '';
+    if (!prefix) continue;
+    if (!prefixGroups.has(prefix)) prefixGroups.set(prefix, []);
+    prefixGroups.get(prefix).push({ slot, file: path.basename(maps[slot]), path: maps[slot] });
+  }
+  if (prefixGroups.size > 1) {
+    const conflicts = [...prefixGroups.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([prefix, entries]) => ({ prefix, entries }));
+    const summaryLines = conflicts.map(
+      ({ prefix, entries }) => `  - prefix "${prefix}": ${entries.map((e) => `${e.slot}=${e.file}`).join(', ')}`,
+    );
+    throw new ImportValidationError(
+      `Conflicting material prefixes detected in folder — refusing to mix maps from different materials:\n`
+      + `${summaryLines.join('\n')}\n`
+      + 'How to fix: place one material per folder, or pass explicit map overrides (--albedo, --normal, --arm / --roughness, etc.).',
+      {
+        code: 'MIXED_MATERIAL_PREFIXES',
+        prefixes: conflicts.map((c) => c.prefix),
+        conflicts,
+      },
+    );
   }
 
   return {
@@ -391,6 +479,7 @@ export function discoverPbrMaps(inputDirOrFiles, explicitMaps = {}) {
     candidatesBySlot,
     explicitSlots: [...explicitSlots],
     detectedNormalConvention,
+    detectedArmConvention,
     armMode,
   };
 }
@@ -615,10 +704,17 @@ export function resolveImportPlan(options = {}) {
 
   const warnings = [];
   const notes = [];
+  let armChannels = null;
   if (discovery.armMode === 'synthesize-default') {
     warnings.push(
       'No ARM, Roughness, AO, or Metallic map found; synthesizing neutral ARM (AO=1.0, Roughness=0.5, Metallic=0.0).',
     );
+    armChannels = {
+      convention: 'default',
+      rAo: 'default:255',
+      gRoughness: 'default:128',
+      bMetallic: 'default:0',
+    };
   } else if (discovery.armMode === 'synthesize-separate') {
     const srcParts = [
       `R=AO(${discovery.maps.ao ? path.basename(discovery.maps.ao) : 'default 1.0'})`,
@@ -626,6 +722,55 @@ export function resolveImportPlan(options = {}) {
       `B=Metallic(${discovery.maps.metallic ? path.basename(discovery.maps.metallic) : 'default 0.0'})`,
     ];
     notes.push(`Synthesizing packed ARM map: ${srcParts.join(', ')}`);
+    armChannels = {
+      convention: 'separate',
+      rAo: discovery.maps.ao || 'default:255',
+      gRoughness: discovery.maps.roughness || 'default:128',
+      bMetallic: discovery.maps.metallic || 'default:0',
+    };
+  } else if (discovery.armMode === 'repack-gltf-mr') {
+    const srcName = path.basename(discovery.maps.arm);
+    const aoLabel = discovery.maps.ao ? path.basename(discovery.maps.ao) : 'default 1.0';
+    notes.push(`Repacking glTF metallicRoughness (${srcName}) into ARM: R=AO(${aoLabel}), G=Roughness(${srcName}#G), B=Metallic(${srcName}#B)`);
+    armChannels = {
+      convention: 'gltf-mr',
+      packedSrc: discovery.maps.arm,
+      rAo: discovery.maps.ao || 'default:255',
+      gRoughness: `${discovery.maps.arm}#G`,
+      bMetallic: `${discovery.maps.arm}#B`,
+    };
+  } else if (discovery.armMode === 'repack-rma') {
+    const srcName = path.basename(discovery.maps.arm);
+    const hasExplicitAo = discovery.explicitSlots.includes('ao') && Boolean(discovery.maps.ao);
+    notes.push(`Swizzling RMA (${srcName}) -> ARM: R=AO(${hasExplicitAo ? path.basename(discovery.maps.ao) : `${srcName}#B`}), G=Roughness(${srcName}#R), B=Metallic(${srcName}#G)`);
+    armChannels = {
+      convention: 'rma',
+      packedSrc: discovery.maps.arm,
+      rAo: hasExplicitAo ? discovery.maps.ao : `${discovery.maps.arm}#B`,
+      gRoughness: `${discovery.maps.arm}#R`,
+      bMetallic: `${discovery.maps.arm}#G`,
+    };
+  } else if (discovery.armMode === 'repack-mra') {
+    const srcName = path.basename(discovery.maps.arm);
+    const hasExplicitAo = discovery.explicitSlots.includes('ao') && Boolean(discovery.maps.ao);
+    notes.push(`Swizzling MRA (${srcName}) -> ARM: R=AO(${hasExplicitAo ? path.basename(discovery.maps.ao) : `${srcName}#B`}), G=Roughness(${srcName}#G), B=Metallic(${srcName}#R)`);
+    armChannels = {
+      convention: 'mra',
+      packedSrc: discovery.maps.arm,
+      rAo: hasExplicitAo ? discovery.maps.ao : `${discovery.maps.arm}#B`,
+      gRoughness: `${discovery.maps.arm}#G`,
+      bMetallic: `${discovery.maps.arm}#R`,
+    };
+  } else if (discovery.armMode === 'repack-arm-ao') {
+    const srcName = path.basename(discovery.maps.arm);
+    notes.push(`Combining explicit AO (${path.basename(discovery.maps.ao)}) with packed ARM (${srcName}#G,#B)`);
+    armChannels = {
+      convention: 'arm-ao',
+      packedSrc: discovery.maps.arm,
+      rAo: discovery.maps.ao,
+      gRoughness: `${discovery.maps.arm}#G`,
+      bMetallic: `${discovery.maps.arm}#B`,
+    };
   }
   if (needsNormalFlipY && normalFlipReason) {
     notes.push(normalFlipReason);
@@ -710,17 +855,12 @@ export function resolveImportPlan(options = {}) {
     sourceDir: discovery.sourceDir,
     maps: discovery.maps,
     armMode: discovery.armMode,
+    detectedArmConvention: discovery.detectedArmConvention,
     detectedNormalConvention: discovery.detectedNormalConvention,
     preprocessing: {
       needsArmSynthesis,
       armOutputName: needsArmSynthesis ? synthArmFilename : null,
-      armChannels: needsArmSynthesis
-        ? {
-            rAo: discovery.maps.ao || 'default:255',
-            gRoughness: discovery.maps.roughness || 'default:128',
-            bMetallic: discovery.maps.metallic || 'default:0',
-          }
-        : null,
+      armChannels: needsArmSynthesis ? armChannels : null,
       needsNormalFlipY,
       normalOutputName: needsNormalFlipY ? synthNorFilename : null,
       normalFlipReason,
@@ -743,19 +883,54 @@ from PIL import Image
 
 cfg = json.loads(sys.argv[1])
 
+def _scale_16_to_u8(arr):
+    return np.clip(np.rint(arr.astype(np.float32) * (255.0 / 65535.0)), 0.0, 255.0).astype(np.uint8)
+
 def load_gray_u8(path, target_size=None):
     with Image.open(path) as im:
-        if im.mode in ("I;16", "I;16B", "I;16L", "I"):
+        if im.mode.startswith("I;16") or im.mode == "I":
             arr = np.asarray(im, dtype=np.float32)
-            scale = 257.0 if arr.max() > 255.0 else 1.0
-            im = Image.fromarray(np.clip(np.rint(arr / scale), 0, 255).astype(np.uint8), mode="L")
+            im = Image.fromarray(_scale_16_to_u8(arr), mode="L")
         elif im.mode == "F":
             arr = np.asarray(im, dtype=np.float32)
-            if arr.max() <= 1.001:
+            if arr.size > 0 and float(arr.max()) <= 1.001 and float(arr.min()) >= -0.001:
                 arr = arr * 255.0
-            im = Image.fromarray(np.clip(np.rint(arr), 0, 255).astype(np.uint8), mode="L")
+            im = Image.fromarray(np.clip(np.rint(arr), 0.0, 255.0).astype(np.uint8), mode="L")
         else:
-            im = im.convert("L")
+            raw = np.asarray(im)
+            if raw.dtype in (np.uint16, np.int32):
+                u8 = _scale_16_to_u8(raw)
+                im = Image.fromarray(u8 if u8.ndim == 2 else u8[:, :, :3]).convert("L")
+            else:
+                im = im.convert("L")
+        if target_size is not None and im.size != target_size:
+            im = im.resize(target_size, Image.Resampling.BILINEAR)
+        return np.asarray(im, dtype=np.uint8)
+
+def load_rgb_u8(path, target_size=None):
+    with Image.open(path) as im:
+        if im.mode.startswith("I;16") or im.mode == "I":
+            u8 = _scale_16_to_u8(np.asarray(im, dtype=np.float32))
+            if u8.ndim == 2:
+                u8 = np.repeat(u8[:, :, None], 3, axis=2)
+            im = Image.fromarray(u8[:, :, :3], mode="RGB")
+        elif im.mode == "F":
+            arr = np.asarray(im, dtype=np.float32)
+            if arr.size > 0 and float(arr.max()) <= 1.001 and float(arr.min()) >= -0.001:
+                arr = arr * 255.0
+            u8 = np.clip(np.rint(arr), 0.0, 255.0).astype(np.uint8)
+            if u8.ndim == 2:
+                u8 = np.repeat(u8[:, :, None], 3, axis=2)
+            im = Image.fromarray(u8[:, :, :3], mode="RGB")
+        else:
+            raw = np.asarray(im)
+            if raw.dtype in (np.uint16, np.int32):
+                u8 = _scale_16_to_u8(raw)
+                if u8.ndim == 2:
+                    u8 = np.repeat(u8[:, :, None], 3, axis=2)
+                im = Image.fromarray(u8[:, :, :3], mode="RGB")
+            else:
+                im = im.convert("RGB")
         if target_size is not None and im.size != target_size:
             im = im.resize(target_size, Image.Resampling.BILINEAR)
         return np.asarray(im, dtype=np.uint8)
@@ -763,15 +938,15 @@ def load_gray_u8(path, target_size=None):
 if cfg.get("flipNormal"):
     src = cfg["flipNormal"]["src"]
     dst = cfg["flipNormal"]["dst"]
-    with Image.open(src) as im:
-        arr = np.asarray(im.convert("RGB"), dtype=np.uint8).copy()
+    arr = load_rgb_u8(src).copy()
     arr[:, :, 1] = 255 - arr[:, :, 1]
     Image.fromarray(arr, mode="RGB").save(dst, format="PNG")
 
 if cfg.get("packArm"):
     spec = cfg["packArm"]
+    conv = spec.get("convention", "separate")
     sizes = []
-    for k in ("ao", "roughness", "metallic"):
+    for k in ("packedSrc", "ao", "roughness", "metallic"):
         if spec.get(k):
             with Image.open(spec[k]) as im:
                 sizes.append(im.size)
@@ -782,9 +957,28 @@ if cfg.get("packArm"):
         with Image.open(spec["fallbackSizeSrc"]) as im:
             w, h = im.size
     sz = (w, h)
-    r = load_gray_u8(spec["ao"], sz) if spec.get("ao") else np.full((h, w), 255, dtype=np.uint8)
-    g = load_gray_u8(spec["roughness"], sz) if spec.get("roughness") else np.full((h, w), 128, dtype=np.uint8)
-    b = load_gray_u8(spec["metallic"], sz) if spec.get("metallic") else np.full((h, w), 0, dtype=np.uint8)
+    if conv in ("gltf-mr", "rma", "mra", "arm-ao") and spec.get("packedSrc"):
+        packed = load_rgb_u8(spec["packedSrc"], sz)
+        if conv == "gltf-mr":
+            r = load_gray_u8(spec["ao"], sz) if spec.get("ao") else np.full((h, w), 255, dtype=np.uint8)
+            g = packed[:, :, 1]
+            b = packed[:, :, 2]
+        elif conv == "rma":
+            r = load_gray_u8(spec["ao"], sz) if spec.get("ao") else packed[:, :, 2]
+            g = packed[:, :, 0]
+            b = packed[:, :, 1]
+        elif conv == "mra":
+            r = load_gray_u8(spec["ao"], sz) if spec.get("ao") else packed[:, :, 2]
+            g = packed[:, :, 1]
+            b = packed[:, :, 0]
+        else:  # arm-ao (explicit --ao overriding R of packed ARM)
+            r = load_gray_u8(spec["ao"], sz)
+            g = packed[:, :, 1]
+            b = packed[:, :, 2]
+    else:
+        r = load_gray_u8(spec["ao"], sz) if spec.get("ao") else np.full((h, w), 255, dtype=np.uint8)
+        g = load_gray_u8(spec["roughness"], sz) if spec.get("roughness") else np.full((h, w), 128, dtype=np.uint8)
+        b = load_gray_u8(spec["metallic"], sz) if spec.get("metallic") else np.full((h, w), 0, dtype=np.uint8)
     arm = np.stack([r, g, b], axis=-1)
     Image.fromarray(arm, mode="RGB").save(spec["dst"], format="PNG")
 `;
@@ -909,13 +1103,29 @@ export function preprocessPbrMaps(plan, workDir) {
   }
   if (plan.preprocessing.needsArmSynthesis) {
     armPath = path.join(workDir, plan.preprocessing.armOutputName);
-    prepCfg.packArm = {
-      ao: plan.maps.ao,
-      roughness: plan.maps.roughness,
-      metallic: plan.maps.metallic,
-      fallbackSizeSrc: plan.maps.albedo,
-      dst: armPath,
-    };
+    const ch = plan.preprocessing.armChannels || {};
+    const conv = ch.convention || 'separate';
+    if (conv === 'gltf-mr' || conv === 'rma' || conv === 'mra' || conv === 'arm-ao') {
+      const aoPath = (typeof ch.rAo === 'string' && !ch.rAo.startsWith('default:') && !ch.rAo.includes('#'))
+        ? ch.rAo
+        : null;
+      prepCfg.packArm = {
+        convention: conv,
+        packedSrc: ch.packedSrc || plan.maps.arm,
+        ao: aoPath,
+        fallbackSizeSrc: plan.maps.albedo,
+        dst: armPath,
+      };
+    } else {
+      prepCfg.packArm = {
+        convention: 'separate',
+        ao: plan.maps.ao,
+        roughness: plan.maps.roughness,
+        metallic: plan.maps.metallic,
+        fallbackSizeSrc: plan.maps.albedo,
+        dst: armPath,
+      };
+    }
   }
   const prepRes = spawnSync(
     plan.commands.trainer.executable,

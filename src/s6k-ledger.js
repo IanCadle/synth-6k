@@ -1,5 +1,5 @@
 // Honest GPU Resource Ledger for Synth-6K v2
-// Tracks exact allocated, steady, peak, and post-dispose bytes for RGBA8, F32, BC7, BC5, and BC4 textures & buffers.
+// Tracks exact allocated, steady, peak, and post-dispose bytes for RGBA8, F32, BC7, BC5, BC4, and ASTC textures & buffers.
 
 function textureBytes(desc) {
   const w = desc.size.width ?? desc.size[0] ?? 1;
@@ -9,17 +9,21 @@ function textureBytes(desc) {
   const mips = desc.mipLevelCount ?? 1;
   let total = 0;
 
+  const astcMatch = /^astc-(\d+)x(\d+)-/.exec(fmt);
   const isBc16 = /^(bc7|bc5|bc3|bc2|bc6h)/.test(fmt);
   const isBc8 = /^(bc4|bc1)/.test(fmt);
+  const blockW = astcMatch ? Number(astcMatch[1]) : ((isBc16 || isBc8) ? 4 : 1);
+  const blockH = astcMatch ? Number(astcMatch[2]) : ((isBc16 || isBc8) ? 4 : 1);
+  const blockBytes = astcMatch ? 16 : (isBc16 ? 16 : (isBc8 ? 8 : 0));
   const bpp = /rgba32/.test(fmt) ? 16 : /rgba16|rg32/.test(fmt) ? 8 : /r8/.test(fmt) ? 1 : 4;
 
   for (let m = 0; m < mips; m++) {
     const mw = Math.max(1, w >> m);
     const mh = Math.max(1, h >> m);
-    if (isBc16 || isBc8) {
-      const bw = Math.max(1, (mw + 3) >> 2);
-      const bh = Math.max(1, (mh + 3) >> 2);
-      total += bw * bh * d * (isBc16 ? 16 : 8);
+    if (blockBytes > 0) {
+      const bw = Math.max(1, Math.ceil(mw / blockW));
+      const bh = Math.max(1, Math.ceil(mh / blockH));
+      total += bw * bh * d * blockBytes;
     } else {
       total += mw * mh * d * bpp;
     }

@@ -1,4 +1,4 @@
-# Synth-6K v6.6.0
+# Synth-6K v6.6.1
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -129,7 +129,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.6.0`, clean **`1.96 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.6.0.tgz`).
+> **Package availability:** `synth-6k` (`v6.6.1`, clean **`1.97 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.6.1.tgz`).
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
@@ -146,7 +146,7 @@ npm run viewer
 
 ```bash
 npm ci                 # Installs webgpu, @webgpu/types, typescript from package-lock.json
-npm run test:unit      # Runs all 12 pure-CPU suites (micro-detail 132-preset AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
+npm run test:unit      # Runs all 13 pure-CPU suites (v6.6.1 defect regressions, micro-detail 132-preset AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
 npm run typecheck      # Strict tsc --noEmit across all 10 typed entry points
 npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn WebGPU + 4K visual regression)
 ```
@@ -192,9 +192,9 @@ const wall = await s6k.bakeMaterial(redBrickBlueprintBytes, {
 });
 
 // Localized scorch / wet-puddle / wear stamp in-place on BC7, ASTC, or RGBA8 (0 untouched pixels outside dirty tiles)
-await s6k.applySurfaceEdit(wall, {
-  centerU: 0.5, centerV: 0.5, radius: 0.08,
-  wetness: 0.85, roughnessDelta: -0.5, heightDelta: -0.1,
+await s6k.applySurfaceEdit(wall.tex0, wall.tex1, {
+  x: 0.5, y: 0.5, normalized: true, radius: 0.08,
+  wetness: 0.85, roughBias: -0.5, heightDelta: -0.1,
 });
 ```
 

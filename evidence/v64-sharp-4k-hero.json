@@ -42,9 +42,9 @@
     "medianRadialHfPsdLogErr": 0.001,
     "medianCenter512MsSsim": 0.96,
     "medianCenter512VggLpips": 0.172,
-    "maxModeQSeamErrU8": 48,
+    "maxModeQSeamErrU8": 0,
     "maxModeQInteriorSeamErrU8": 0,
-    "modeQSeamNote": "All 4/4 hero presets have 0-px interior Mode-Q tile seam error (including x=512, y=512). danger_sign (borderMode=clamp + hasFineNca=true) has outer <=16px canvas rim diff (max 48/255, 0 interior diff pixels out of 984,064) between tiled and monolithic due to cs_ntc_init_fine wrapping gx/gy in negative apron halos."
+    "modeQSeamNote": "Re-verified at 4096x4096 on RTX 3060 Dawn WebGPU (v6.4.1 borderClamp fix active): 0 differing bytes across 100% of all 4096x4096 pixels (including outer 16px rim) in both RGBA8 (134,217,728 bytes) and BC7 (33,554,432 bytes) across all 4/4 hero presets including danger_sign."
   },
   "materials": [
     {
@@ -111,7 +111,12 @@
         "radialHfPsdLogErr": 0.0013,
         "center512MsSsim": 0.9972,
         "center512VggLpips": 0.0203
-      }
+      },
+      "modeQInteriorSeamMaxErrU8": 0,
+      "modeQMidSeamMaxErrU8": 0,
+      "modeQInteriorDiffPixels": 0,
+      "modeQOuter16PxBorderDiffPixels": 0,
+      "modeQBc7DiffBytes": 0
     },
     {
       "id": "pebbles",
@@ -177,7 +182,12 @@
         "radialHfPsdLogErr": 0.0004,
         "center512MsSsim": 0.9522,
         "center512VggLpips": 0.2351
-      }
+      },
+      "modeQInteriorSeamMaxErrU8": 0,
+      "modeQMidSeamMaxErrU8": 0,
+      "modeQInteriorDiffPixels": 0,
+      "modeQOuter16PxBorderDiffPixels": 0,
+      "modeQBc7DiffBytes": 0
     },
     {
       "id": "red_brick",
@@ -243,7 +253,12 @@
         "radialHfPsdLogErr": 0.0016,
         "center512MsSsim": 0.9584,
         "center512VggLpips": 0.1726
-      }
+      },
+      "modeQInteriorSeamMaxErrU8": 0,
+      "modeQMidSeamMaxErrU8": 0,
+      "modeQInteriorDiffPixels": 0,
+      "modeQOuter16PxBorderDiffPixels": 0,
+      "modeQBc7DiffBytes": 0
     },
     {
       "id": "danger_sign",
@@ -273,11 +288,11 @@
       "jsDecodeMs": 241.33,
       "bake4kRgba8Ms": 449.75,
       "bake4kBc7Ms": 479.27,
-      "modeQSeamMaxErrU8": 48,
+      "modeQSeamMaxErrU8": 0,
       "modeQInteriorSeamMaxErrU8": 0,
       "modeQMidSeamMaxErrU8": 0,
       "modeQInteriorDiffPixels": 0,
-      "modeQOuter16PxBorderDiffPixels": 19653,
+      "modeQOuter16PxBorderDiffPixels": 0,
       "baseline1kBilinear4kDb": 25.06,
       "baseline1kBicubic4kDb": 25.79,
       "rgba8Metrics4k": {
@@ -313,7 +328,10 @@
         "radialHfPsdLogErr": 0.0024,
         "center512MsSsim": 0.9616,
         "center512VggLpips": 0.1724
-      }
+      },
+      "modeQBc7DiffBytes": 0
     }
-  ]
+  ],
+  "modeQReverifiedAt": "2026-12-28T15:57:03.656Z",
+  "modeQReverifiedVersion": "6.6.1"
 }

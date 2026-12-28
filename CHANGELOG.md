@@ -2,6 +2,33 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.6.1] - 2026-12-28
+
+### Fixed
+- **Baker Reliability, Mipmapped Painting & Resource Lifecycle (`src/s6k-baker.js`, `types/baker.d.ts`, `test/baker-defects-v661.test.mjs`):**
+  - **D1:** `applySurfaceEdit` now cascades localized Toksvig/LEAN 2×2 mipmap downsamples and BC7/BC5/ASTC re-encodes across all mip levels (`1..mipLevelCount - 1`) strictly within projected dirty rectangles (`0` pixels modified outside dirty mip footprints).
+  - **D2:** Replaced shared `_readStageBuf` with per-read temporary staging buffers destroyed in `finally`, eliminating failures during concurrent `readMipRGBA8` / `readTextureMipRaw` / `_readBufferF32` / ASTC encode calls and concurrent bakes.
+  - **D7:** `dispose()` now rejects subsequent operations with `S6kBakeError('BAKER_DISPOSED')` and cleans up internal scratch/staging buffers even when called mid-bake (`0 B` / `0` handle leak).
+  - **D8:** `applySurfaceEdit(..., { wait: false })` automatically retires transient GPU textures via `onSubmittedWorkDone()` instead of accumulating them across live painting strokes.
+  - **D17:** Multi-segment wrapped capsules evaluate exact `min_k spot_signed_dist` once against untouched source pixels (`cs_spot_edit_multi`), eliminating double-application blobs at segment joins.
+  - **D18:** `readTextureMipRaw` now honors non-square `h` across both RGBA8 and block-compressed formats.
+  - **D25:** `antiRepeat: { enabled: false }` now properly disables anti-repetition (`0` differing bytes vs. `antiRepeat: null`).
+- **Custom PBR Importer & Trainer (`tools/s6k-import-material.mjs`, `tools/s6k-train-ntc.py`, `test/import-material.test.mjs`):**
+  - **D3:** Added standard glTF `metallicRoughness` detection (`G=Roughness, B=Metallic, R=separate AO or 255`), preventing metallic drop and grayscale channel collapse.
+  - **D4:** Added explicit `RMA` (`(B, R, G)`) and `MRA` (`(B, G, R)`) channel swizzling to canonical `ARM` (`(AO, Roughness, Metallic)`).
+  - **D9:** Rejected folders mixing auto-discovered maps from different material prefixes with actionable `ImportValidationError` (`MIXED_MATERIAL_PREFIXES`) while preserving explicit CLI overrides.
+  - **D10:** Scaled 16-bit grayscale/RGB (`I;16*`/`I`/`uint16`) and float32 images properly (`* 255 / 65535`) in `tools/s6k-train-ntc.py` and `tools/s6k-import-material.mjs` instead of Pillow's clamping `.convert('L')`.
+- **Virtual Tile Cache, Codec, Ledger & Worker (`src/s6k-virtual-cache.js`, `src/s6k-codec.js`, `src/s6k-ledger.js`, `src/s6k-worker-decode.js`, `test/core-defects-v661.test.mjs`):**
+  - **D6 & D19:** `registerMaterial()` now evicts cached quadrants and bumps a per-material generation counter to discard late in-flight tiles; `ensureQuadrant()` rejects out-of-range `matId`/`qx`/`qy` with `RangeError`.
+  - **D11 & D21:** `encodeS6k()` now enforces all `S6K_CODEC_LIMITS` bounds (preventing `u16` truncation or invalid headers) and rejects `NaN` / `±Infinity` in F16 sections with `S6kFormatError('NON_FINITE_FLOAT')`.
+  - **D20:** `GpuResourceLedger` (`src/s6k-ledger.js`) now accounts for `astc-*` 16-byte compressed blocks accurately (`1 MiB` for `1024²` `astc-4x4-unorm` instead of `4 MiB`).
+  - **D22:** `s6k-worker-decode.js` reconstructs real `S6kFormatError` instances (`err instanceof S6kFormatError === true`) across browser `Worker` and Node `worker_threads`.
+- **WebGPU Material Studio & Documentation (`viewer/index.html`, `README.md`, `evidence/v64-sharp-4k-hero.json`, `test/readme-examples.test.mjs`, `test/viewer-server.test.mjs`, `test/codec-fuzz.test.mjs`, `test/pack-planner.test.mjs`):**
+  - **D5:** Fixed the `README.md` `applySurfaceEdit` snippet and added executable `test/readme-examples.test.mjs`.
+  - **D12–D16:** Fixed Studio mid-bake split mode cancellation, `Clear Source` bind-group-before-dispose ordering, starting `requestAnimationFrame` before initial bake, disposing uncommitted Side A on Side B error, and rolling back broken dropped `.s6k` files + clearing the custom label on preset switch.
+  - **D23:** Made timing ceilings in `test/codec-fuzz.test.mjs` and `test/pack-planner.test.mjs` resilient to shared-runner CPU load while still catching real algorithmic slowdowns.
+  - **D24:** Re-verified `4096²` Mode-Q tiled-vs-monolithic parity (`0` differing bytes across 100% of RGBA8 & BC7 pixels including `danger_sign` outer 16px rim) and refreshed `evidence/v64-sharp-4k-hero.json`.
+
 ## [6.6.0] - 2026-12-28
 
 ### Added

@@ -34,6 +34,7 @@ export interface S6kEnsureReadyOptions {
 }
 
 export interface S6kAntiRepeatOptions {
+  enabled?: boolean;
   outW?: number;
   outH?: number;
   scale?: number;
@@ -77,6 +78,7 @@ export interface S6kSurfaceEditResult {
   dirtyTiles: number;
   totalTiles: number;
   touchedFraction: number;
+  updatedMips?: number;
 }
 
 export interface S6kAstcEncodeOptions {
