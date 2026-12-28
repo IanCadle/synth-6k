@@ -1,0 +1,354 @@
+{
+  "schemaVersion": 1,
+  "format": "gzipped-raw-planar-u8-64x64x7 (albedoRGB[12288] + normalRGB[12288] + roughnessL[4096])",
+  "cropSize": 64,
+  "sourceResolution": 4096,
+  "license": "CC0-1.0",
+  "materials": [
+    {
+      "id": "red_brick",
+      "role": "rough_masonry",
+      "label": "Red Castle Brick Wall",
+      "source": "polyhaven:castle_brick_02_red",
+      "sourcePageUrl": "https://polyhaven.com/a/castle_brick_02_red",
+      "license": "CC0-1.0",
+      "borderMode": "wrap",
+      "preset": "presets/ntc-4k/red_brick.s6k",
+      "presetBytes": 4488009,
+      "maxPresetBytes": 4718592,
+      "sourceFiles": {
+        "diff": {
+          "name": "red_brick_diff.jpg",
+          "sha256": "0018c23f99775b1150097c10e0b50717395c71813e4c9974e97ccd1d16d6ed37",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_diff_4k.jpg"
+        },
+        "nor": {
+          "name": "red_brick_nor.jpg",
+          "sha256": "6cfac31ae44b2600960ea5d712a1d216cab66eef541910ea53ada63ecb4eb866",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_nor_gl_4k.jpg"
+        },
+        "arm": {
+          "name": "red_brick_arm.jpg",
+          "sha256": "865373c173bb715c4098a659d9612af41b2c0316b43eaf25cd94867c9d648f98",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/castle_brick_02_red/castle_brick_02_red_arm_4k.jpg"
+        }
+      },
+      "crops": [
+        {
+          "loc": "center",
+          "x": 2016,
+          "y": 2016,
+          "size": 64,
+          "file": "red_brick_center.bin.gz",
+          "gzBytes": 24667,
+          "rawBytes": 28672,
+          "gzSha256": "ead840273b9547977f153198126c419d033682f84da9a437e49a8869d939632c",
+          "rawSha256": "4b41e8896a8b46a6d567af6cd65fb452dd6b361da057fb225d046e4e0a6d9dac",
+          "goldenRgba8": {
+            "albedoPsnrDb": 30.23,
+            "fineContrastRatio4k": 1.057,
+            "fineDetailCorr": 0.358,
+            "fineDetailRmse": 5.85,
+            "normalAngDeg": 5.83,
+            "roughnessMae": 0.0069
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 30.11,
+            "fineContrastRatio4k": 1.056,
+            "fineDetailCorr": 0.354,
+            "fineDetailRmse": 5.86,
+            "normalAngDeg": 5.98,
+            "roughnessMae": 0.0067
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.104,
+            "fineDetailCorr": 0.324,
+            "fineDetailRmse": 4.87
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.916,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.274,
+            "maxFineDetailRmse": 7.11,
+            "minAlbedoPsnrDb": 28.61,
+            "maxNormalAngDeg": 7.48,
+            "maxRoughnessMae": 0.0189
+          }
+        },
+        {
+          "loc": "offcenter",
+          "x": 3008,
+          "y": 1024,
+          "size": 64,
+          "file": "red_brick_offcenter.bin.gz",
+          "gzBytes": 25664,
+          "rawBytes": 28672,
+          "gzSha256": "ccf4469b0722a14d1c785a164692dd8fd5b64e5940564a5de62e2b206764e65d",
+          "rawSha256": "63a457d6e21c8100960b28ff257beb3d6bc78cbe951834017d641123edf0224a",
+          "goldenRgba8": {
+            "albedoPsnrDb": 28.78,
+            "fineContrastRatio4k": 0.835,
+            "fineDetailCorr": 0.396,
+            "fineDetailRmse": 6.45,
+            "normalAngDeg": 6.55,
+            "roughnessMae": 0.0044
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 28.72,
+            "fineContrastRatio4k": 0.836,
+            "fineDetailCorr": 0.395,
+            "fineDetailRmse": 6.46,
+            "normalAngDeg": 6.77,
+            "roughnessMae": 0.0044
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.113,
+            "fineDetailCorr": 0.351,
+            "fineDetailRmse": 6.12
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.695,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.315,
+            "maxFineDetailRmse": 7.71,
+            "minAlbedoPsnrDb": 27.22,
+            "maxNormalAngDeg": 8.27,
+            "maxRoughnessMae": 0.0164
+          }
+        }
+      ]
+    },
+    {
+      "id": "ornate_mosaic",
+      "role": "smooth_glazed_detail",
+      "label": "Ornate Glazed Azulejo Ceramic Mosaic",
+      "source": "ambientcg:Tiles103",
+      "sourcePageUrl": "https://ambientcg.com/view?id=Tiles103",
+      "license": "CC0-1.0",
+      "borderMode": "wrap",
+      "preset": "presets/ntc-4k/ornate_mosaic.s6k",
+      "presetBytes": 3802199,
+      "maxPresetBytes": 4718592,
+      "sourceFiles": {
+        "diff": {
+          "name": "ornate_mosaic_diff.jpg",
+          "sha256": "01d0441b102c37fd508e312e967cd863f5953a47d79d82186c59520b8e8d84ad",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "ornate_mosaic_nor.jpg",
+          "sha256": "821e86f3c996b0ca04c75f72a13da783d335dc6d6223d8a8d65784b12a06c174",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "ornate_mosaic_arm.jpg",
+          "sha256": "d05cb177d9dc23aba077d528611007d5385161fb90ad115e6d3bb6e904507de6",
+          "url": "https://ambientcg.com/get?file=Tiles103_4K-JPG.zip"
+        }
+      },
+      "crops": [
+        {
+          "loc": "center",
+          "x": 2016,
+          "y": 2016,
+          "size": 64,
+          "file": "ornate_mosaic_center.bin.gz",
+          "gzBytes": 18263,
+          "rawBytes": 28672,
+          "gzSha256": "f4f3e82e65957f82b7cba37d8ed1872349619c068e3a307c93c86ae4f154cf5a",
+          "rawSha256": "a7734f90d9d450610247ea8bc5b6c2cea00346c669633fe10ac454bd742945ff",
+          "goldenRgba8": {
+            "albedoPsnrDb": 32.17,
+            "fineContrastRatio4k": 0.941,
+            "fineDetailCorr": 0.806,
+            "fineDetailRmse": 3.99,
+            "normalAngDeg": 5.14,
+            "roughnessMae": 0.0189
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 32.22,
+            "fineContrastRatio4k": 0.922,
+            "fineDetailCorr": 0.807,
+            "fineDetailRmse": 3.96,
+            "normalAngDeg": 5.22,
+            "roughnessMae": 0.0203
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.2,
+            "fineDetailCorr": 0.438,
+            "fineDetailRmse": 6.11
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.782,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.726,
+            "maxFineDetailRmse": 5.24,
+            "minAlbedoPsnrDb": 30.67,
+            "maxNormalAngDeg": 6.72,
+            "maxRoughnessMae": 0.0323
+          }
+        },
+        {
+          "loc": "offcenter",
+          "x": 1024,
+          "y": 1024,
+          "size": 64,
+          "file": "ornate_mosaic_offcenter.bin.gz",
+          "gzBytes": 14527,
+          "rawBytes": 28672,
+          "gzSha256": "67f1ac0bd55cd673bc50347f24b2f05410106345e3f6d53477bceef660ba4e4e",
+          "rawSha256": "0eb7ca75e6198c04289c0b0a945426a9aa1b49f41d7ca621fb21a05deb944821",
+          "goldenRgba8": {
+            "albedoPsnrDb": 35.88,
+            "fineContrastRatio4k": 0.966,
+            "fineDetailCorr": 0.883,
+            "fineDetailRmse": 2.89,
+            "normalAngDeg": 3.09,
+            "roughnessMae": 0.0117
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 36.11,
+            "fineContrastRatio4k": 0.979,
+            "fineDetailCorr": 0.883,
+            "fineDetailRmse": 2.9,
+            "normalAngDeg": 3.16,
+            "roughnessMae": 0.0125
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.217,
+            "fineDetailCorr": 0.514,
+            "fineDetailRmse": 5.49
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.826,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.803,
+            "maxFineDetailRmse": 4.15,
+            "minAlbedoPsnrDb": 34.38,
+            "maxNormalAngDeg": 4.66,
+            "maxRoughnessMae": 0.0245
+          }
+        }
+      ]
+    },
+    {
+      "id": "danger_sign",
+      "role": "fine_lettering_clamped_border",
+      "label": "Weathered Painted Metal Danger Sign (4K Typography)",
+      "source": "ambientcg:PaintedMetal017",
+      "sourcePageUrl": "https://ambientcg.com/view?id=PaintedMetal017",
+      "license": "CC0-1.0",
+      "borderMode": "clamp",
+      "preset": "presets/ntc-4k/danger_sign.s6k",
+      "presetBytes": 4465496,
+      "maxPresetBytes": 4718592,
+      "sourceFiles": {
+        "diff": {
+          "name": "v6-hero/danger_sign_diff.jpg",
+          "sha256": "4618ee3df144daabeaedc2892644282481a606aa7617b7f8e9a08361c046e86d",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "nor": {
+          "name": "v6-hero/danger_sign_nor.jpg",
+          "sha256": "552db37addcf1a1cac35b56ac454e27a5850a9deea831752e589cf0384090021",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        },
+        "arm": {
+          "name": "v6-hero/danger_sign_arm.jpg",
+          "sha256": "f29611d2bf3fadb50ec89b3d6262f6f2aac117788d54ffee80c89f394bdf453e",
+          "url": "https://ambientcg.com/get?file=PaintedMetal017_4K-JPG.zip"
+        }
+      },
+      "crops": [
+        {
+          "loc": "center",
+          "x": 2016,
+          "y": 2016,
+          "size": 64,
+          "file": "danger_sign_center.bin.gz",
+          "gzBytes": 18080,
+          "rawBytes": 28672,
+          "gzSha256": "003d13799cf9dc353ef547aee80282df28c20f5c5c0d4b03482bd59f819ebb2b",
+          "rawSha256": "ccbd27195f3a3235bd4814df74e0352481f6d2caa925f1ef07596b8af59b1d12",
+          "goldenRgba8": {
+            "albedoPsnrDb": 30.14,
+            "fineContrastRatio4k": 0.661,
+            "fineDetailCorr": 0.819,
+            "fineDetailRmse": 3.87,
+            "normalAngDeg": 4.14,
+            "roughnessMae": 0.0129
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 30.14,
+            "fineContrastRatio4k": 0.665,
+            "fineDetailCorr": 0.816,
+            "fineDetailRmse": 3.88,
+            "normalAngDeg": 4.19,
+            "roughnessMae": 0.0127
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.151,
+            "fineDetailCorr": 0.369,
+            "fineDetailRmse": 6.21
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.521,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.736,
+            "maxFineDetailRmse": 5.13,
+            "minAlbedoPsnrDb": 28.64,
+            "maxNormalAngDeg": 5.69,
+            "maxRoughnessMae": 0.0249
+          }
+        },
+        {
+          "loc": "offcenter",
+          "x": 3008,
+          "y": 2016,
+          "size": 64,
+          "file": "danger_sign_offcenter.bin.gz",
+          "gzBytes": 20114,
+          "rawBytes": 28672,
+          "gzSha256": "d6f44611dbfdebc9f4713d7351e1f4e851c9619f904b64da0ff55c4f39570acb",
+          "rawSha256": "588aacd69096ca1a60a7f39da96d46f5b080cff616e5678f0dbf637247c5cf57",
+          "goldenRgba8": {
+            "albedoPsnrDb": 29.81,
+            "fineContrastRatio4k": 0.717,
+            "fineDetailCorr": 0.781,
+            "fineDetailRmse": 4.12,
+            "normalAngDeg": 5.31,
+            "roughnessMae": 0.0134
+          },
+          "goldenBc7": {
+            "albedoPsnrDb": 29.83,
+            "fineContrastRatio4k": 0.721,
+            "fineDetailCorr": 0.778,
+            "fineDetailRmse": 4.14,
+            "normalAngDeg": 5.41,
+            "roughnessMae": 0.0132
+          },
+          "blurControlSigma2": {
+            "sigma": 2,
+            "fineContrastRatio4k": 0.149,
+            "fineDetailCorr": 0.368,
+            "fineDetailRmse": 6.26
+          },
+          "floors": {
+            "minFineContrastRatio4k": 0.577,
+            "maxFineContrastRatio4k": 1.35,
+            "minFineDetailCorr": 0.698,
+            "maxFineDetailRmse": 5.39,
+            "minAlbedoPsnrDb": 28.31,
+            "maxNormalAngDeg": 6.91,
+            "maxRoughnessMae": 0.0254
+          }
+        }
+      ]
+    }
+  ]
+}

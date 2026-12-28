@@ -30,7 +30,7 @@ cbuffer u_cas_0 : register(b1)
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -122,7 +122,7 @@ float4 hash4_u32_0(uint x_0, uint y_0, uint seed_0)
 float2 box_muller_0(float2 h_2)
 {
     float r_1 = sqrt(-2.0f * log(max(h_2.x, 9.99999997475242708e-07f)));
-    float th_0 = 6.28318548202514648f * h_2.y;
+    float th_0 = 6.2831854820251465f * h_2.y;
     return float2(r_1 * cos(th_0), r_1 * sin(th_0));
 }
 
@@ -520,7 +520,7 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 85
-        gx_0 = uint(u_cas_0.origin_0.x + int(gid_0.x) + int(1048576));
+        gx_0 = uint(u_cas_0.origin_0.x + int(gid_0.x) + 1048576L);
 
 #line 85
     }
@@ -542,7 +542,7 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 86
-        gy_0 = uint(u_cas_0.origin_0.y + int(gid_0.y) + int(1048576));
+        gy_0 = uint(u_cas_0.origin_0.y + int(gid_0.y) + 1048576L);
 
 #line 86
     }
@@ -572,9 +572,9 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
     uint fullSz_0 = fullW_0 << level_0;
     float _S28 = float(fullSz_0) * 0.000244140625f;
 
-    float  pRe_0[int(6)];
-    float  pIm_0[int(6)];
-    float  pLogU_0[int(6)];
+    float  pRe_0[6L];
+    float  pIm_0[6L];
+    float  pLogU_0[6L];
     uint _S29 = gx_0 >> 1U;
     uint _S30 = gy_0 >> 1U;
     uint _S31 = _S14 + 3988U;
@@ -626,7 +626,7 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
             pIm_0[l_5] = refOrScafW_0.Load(baseS_0 + (_S33 + 1U) * _S20 + _S19);
 
 
-            pLogU_0[l_5] = sqrt(clamp(p_f32_0(714U + l_5), 0.0f, 2.20000004768371582f)) * box_muller_0(hash4_u32_0(_S29, _S30, _S31 + l_5 * 131U).xy).x;
+            pLogU_0[l_5] = sqrt(clamp(p_f32_0(714U + l_5), 0.0f, 2.2000000476837158f)) * box_muller_0(hash4_u32_0(_S29, _S30, _S31 + l_5 * 131U).xy).x;
 
 #line 112
         }
@@ -743,11 +743,11 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
         uLogOut_0[l_5 * _S20 + _S19] = u_raw_0;
 
 
-        float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -2.20000004768371582f, 2.20000004768371582f) - cas_lam2_0(l_5));
+        float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -2.2000000476837158f, 2.2000000476837158f) - cas_lam2_0(l_5));
 
         uint _S39 = 990U + _S36 + _S37;
-        float  gRe_0[int(3)];
-        float  gIm_0[int(3)];
+        float  gRe_0[3L];
+        float  gIm_0[3L];
 
 #line 149
         uint d_0 = 0U;
@@ -797,7 +797,7 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
 
 
 
-        float z_ang_0 = h_rng_0.z * 6.28318548202514648f;
+        float z_ang_0 = h_rng_0.z * 6.2831854820251465f;
         float2 z_fb_1 = float2(cos(z_ang_0), sin(z_ang_0));
         float2 _S44 = sqrt(max(0.0f, 1.0f - min(gNorm2_0 * _S43 * _S43, 0.99002498388290405f))) * z_fb_1;
 
@@ -835,7 +835,7 @@ void cs_kahane_fine(uint3 gid_0 : SV_DispatchThreadID)
             float _S46 = dp_0.y;
 
 #line 173
-            float2 V_ph_1 = V_ph_0 + clamp(pow(max(length(pz_0), 1.00000001168609742e-07f) / max(fine_rms_0(ch_2, min(_S34 + 1U, 8U), lp_1, _S28), 0.00000999999974738f), _S26), 0.0f, 2.5f) * float2(gr_0 * _S45 - gi_0 * _S46, gr_0 * _S46 + gi_0 * _S45);
+            float2 V_ph_1 = V_ph_0 + clamp(pow(max(length(pz_0), 1.00000001168609742e-07f) / max(fine_rms_0(ch_2, min(_S34 + 1U, 8U), lp_1, _S28), 9.9999997473787516e-06f), _S26), 0.0f, 2.5f) * float2(gr_0 * _S45 - gi_0 * _S46, gr_0 * _S46 + gi_0 * _S45);
 
 #line 165
             d_1 = d_1 + 1U;

@@ -196,12 +196,12 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
 #line 463
         uint pk_0 = u_cfg_0.flags_0.x;
 
-        int _S4 = int((pk_0 >> 4U) & 15U) - int(1);
-        int _S5 = int((pk_0 >> 8U) & 15U) - int(1);
-        int _S6 = int((pk_0 >> 12U) & 15U) - int(1);
+        int _S4 = int((pk_0 >> 4U) & 15U) - 1L;
+        int _S5 = int((pk_0 >> 8U) & 15U) - 1L;
+        int _S6 = int((pk_0 >> 12U) & 15U) - 1L;
 
 #line 467
-        metSlot_0 = int(pk_0 & 15U) - int(1);
+        metSlot_0 = int(pk_0 & 15U) - 1L;
 
 #line 467
         thkSlot_0 = _S4;
@@ -227,7 +227,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
             metSlot_0 = auxCh_0;
 
 #line 471
-            thkSlot_0 = int(-1);
+            thkSlot_0 = -1L;
 
 #line 471
         }
@@ -247,7 +247,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 472
-                metSlot_0 = int(-1);
+                metSlot_0 = -1L;
 
 #line 472
             }
@@ -256,7 +256,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
             int _S7 = metSlot_0;
 
 #line 459
-            metSlot_0 = int(-1);
+            metSlot_0 = -1L;
 
 #line 459
             thkSlot_0 = _S7;
@@ -265,10 +265,10 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
         }
 
 #line 471
-        opaSlot_0 = int(-1);
+        opaSlot_0 = -1L;
 
 #line 471
-        aniSlot_0 = int(-1);
+        aniSlot_0 = -1L;
 
 #line 462
     }
@@ -367,7 +367,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 483
-            _S2 = thkSlot_0 < int(4);
+            _S2 = thkSlot_0 < 4L;
 
 #line 483
         }
@@ -406,7 +406,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 489
-            _S2 = aniSlot_0 <= int(2);
+            _S2 = aniSlot_0 <= 2L;
 
 #line 489
         }
@@ -422,7 +422,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
 #line 489
         if(_S2)
         {
-            float2 a2_0 = float2(pick_f4_0(extPx_0, uint(aniSlot_0)) * 2.0f - 1.0f, pick_f4_0(extPx_0, uint(aniSlot_0 + int(1))) * 2.0f - 1.0f);
+            float2 a2_0 = float2(pick_f4_0(extPx_0, uint(aniSlot_0)) * 2.0f - 1.0f, pick_f4_0(extPx_0, uint(aniSlot_0 + 1L)) * 2.0f - 1.0f);
 
 
 
@@ -430,7 +430,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
 
 #line 495
             float2 u2_0;
-            if(s_0 > 0.00009999999747379f)
+            if(s_0 > 9.9999997473787516e-05f)
             {
 
 #line 496
@@ -485,16 +485,16 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
 
     float2 nxy_0 = clamp_normal_disk_0(nrmAoH_0.xy * 2.0f - 1.0f, 0.95999997854232788f);
 
-    float3 n01_0 = float3(0.5f + 0.5f * nxy_0.x, 0.5f + 0.5f * nxy_0.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_0, nxy_0), 0.00999999977648258f)));
+    float3 n01_0 = float3(0.5f + 0.5f * nxy_0.x, 0.5f + 0.5f * nxy_0.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_0, nxy_0), 0.0099999997764825821f)));
 
     float ao_0 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
-    float rgh_0 = clamp(albRgh_0.w, 0.04500000178813934f, 0.98000001907348633f);
+    float rgh_0 = clamp(albRgh_0.w, 0.045000001788139343f, 0.98000001907348633f);
     float _S12 = clamp(u_cfg_0.aux_0.x, 0.0f, 1.0f);
     if(_S9)
     {
 
 #line 513
-        _S2 = metSlot_0 < int(4);
+        _S2 = metSlot_0 < 4L;
 
 #line 513
     }
@@ -531,7 +531,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 517
-        _S2 = opaSlot_0 < int(4);
+        _S2 = opaSlot_0 < 4L;
 
 #line 517
     }

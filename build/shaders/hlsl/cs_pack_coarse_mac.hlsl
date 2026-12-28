@@ -67,7 +67,7 @@ void cs_pack_coarse_mac(uint3 gid_0 : SV_DispatchThreadID)
 
 #line 43
     uint _S2 = W_0 - 1U;
-    float  _S3[int(5)] = { 0.125f, 0.25f, 0.25f, 0.25f, 0.125f };
+    float  _S3[5L] = { 0.125f, 0.25f, 0.25f, 0.25f, 0.125f };
 
 #line 44
     uint dy_0 = 0U;
@@ -156,7 +156,7 @@ void cs_pack_coarse_mac(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 58
-            cur_0[int(1)] = v_0;
+            cur_0[1L] = v_0;
 
 #line 58
         }
@@ -168,7 +168,7 @@ void cs_pack_coarse_mac(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 59
-                cur_0[int(2)] = v_0;
+                cur_0[2L] = v_0;
 
 #line 59
             }
@@ -176,7 +176,7 @@ void cs_pack_coarse_mac(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 60
-                cur_0[int(3)] = v_0;
+                cur_0[3L] = v_0;
 
 #line 59
             }

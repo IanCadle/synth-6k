@@ -225,9 +225,44 @@ void cs_ntc_decode(uint3 gid_0 : SV_DispatchThreadID)
 #line 121
         return;
     }
+    int fullWi_0 = int(max(u_cfg_0.dims_0.z, 1U));
+    int fullHi_0 = int(max(u_cfg_0.dims_0.w, 1U));
+
+    int gx_i_0 = int(gid_0.x) + u_cfg_0.tile_0.x;
+    int gy_i_0 = int(gid_0.y) + u_cfg_0.tile_0.y;
+
+#line 127
+    int gx_i_1;
+
+#line 127
+    int gy_i_1;
+    if((u_cfg_0.aux_0.x) > 0.5f)
+    {
+        int _S5 = clamp(gy_i_0, int(0), fullHi_0 - 1L);
+
+#line 130
+        gx_i_1 = clamp(gx_i_0, int(0), fullWi_0 - 1L);
+
+#line 130
+        gy_i_1 = _S5;
+
+#line 128
+    }
+    else
+    {
+
+#line 128
+        gx_i_1 = gx_i_0;
+
+#line 128
+        gy_i_1 = gy_i_0;
+
+#line 128
+    }
 
 
-    float2 uv_0 = (float2(float(int(gid_0.x) + u_cfg_0.tile_0.x), float(int(gid_0.y) + u_cfg_0.tile_0.y)) + 0.5f) / float2(float(max(u_cfg_0.dims_0.z, 1U)), float(max(u_cfg_0.dims_0.w, 1U)));
+
+    float2 uv_0 = (float2(float(gx_i_1), float(gy_i_1)) + 0.5f) / float2(float(fullWi_0), float(fullHi_0));
 
     float w1f_0 = float(max(u_cfg_0.flags_0.z, 1U));
     float h1f_0 = float(max(u_cfg_0.flags_0.w, 1U));
@@ -240,28 +275,28 @@ void cs_ntc_decode(uint3 gid_0 : SV_DispatchThreadID)
     float4 g1b1_0 = u_ntc_0.Load(11U);
 
 
-    float _S5 = uv_0.x;
+    float _S6 = uv_0.x;
 
-#line 138
-    float _S6 = _S5 - dx1_0;
+#line 145
+    float _S7 = _S6 - dx1_0;
 
-#line 138
-    float _S7 = uv_0.y;
+#line 145
+    float _S8 = uv_0.y;
 
-#line 138
-    float _S8 = _S7 - dy1_0;
+#line 145
+    float _S9 = _S8 - dy1_0;
 
-#line 138
-    float2 uvNW_0 = float2(_S6, _S8);
-    float _S9 = _S5 + dx1_0;
+#line 145
+    float2 uvNW_0 = float2(_S7, _S9);
+    float _S10 = _S6 + dx1_0;
 
-#line 139
-    float2 uvNE_0 = float2(_S9, _S8);
-    float _S10 = _S7 + dy1_0;
+#line 146
+    float2 uvNE_0 = float2(_S10, _S9);
+    float _S11 = _S8 + dy1_0;
 
-#line 140
-    float2 uvSW_0 = float2(_S6, _S10);
-    float2 uvSE_0 = float2(_S9, _S10);
+#line 147
+    float2 uvSW_0 = float2(_S7, _S11);
+    float2 uvSE_0 = float2(_S10, _S11);
 
     float4 x0_1 = texG1_0.SampleLevel(smp_0, float3(uvNW_0, 0.0f), 0.0f) * g1s0_0 + g1b0_0;
     float4 x1_1 = texG1_0.SampleLevel(smp_0, float3(uvNW_0, 1.0f), 0.0f) * g1s1_0 + g1b1_0;
@@ -279,107 +314,107 @@ void cs_ntc_decode(uint3 gid_0 : SV_DispatchThreadID)
     float4 x11_1 = texG0_0.SampleLevel(smp_0, float3(uv_0, 3.0f), 0.0f) * u_ntc_0.Load(3U) + u_ntc_0.Load(7U);
 
 
-    float u1_0 = w1f_0 * _S5;
-    float v1_0 = h1f_0 * _S7;
+    float u1_0 = w1f_0 * _S6;
+    float v1_0 = h1f_0 * _S8;
     float4 x12_1 = float4(ntc_tri_0(u1_0), ntc_tri_0(u1_0 + 0.25f), ntc_tri_0(v1_0), ntc_tri_0(v1_0 + 0.25f));
-    float _S11 = 2.0f * u1_0;
+    float _S12 = 2.0f * u1_0;
 
-#line 162
-    float _S12 = 2.0f * v1_0;
+#line 169
+    float _S13 = 2.0f * v1_0;
 
-#line 162
-    float4 x13_1 = float4(ntc_tri_0(_S11), ntc_tri_0(_S11 + 0.25f), ntc_tri_0(_S12), ntc_tri_0(_S12 + 0.25f));
-
-
-    float4 _S13 = ntc_l0_group_0(0U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S14 = ntc_l0_group_0(1U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S15 = ntc_l0_group_0(2U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S16 = ntc_l0_group_0(3U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S17 = ntc_l0_group_0(4U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S18 = ntc_l0_group_0(5U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S19 = ntc_l0_group_0(6U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S20 = ntc_l0_group_0(7U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S21 = ntc_l0_group_0(8U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S22 = ntc_l0_group_0(9U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S23 = ntc_l0_group_0(10U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S24 = ntc_l0_group_0(11U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S25 = ntc_l0_group_0(12U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S26 = ntc_l0_group_0(13U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S27 = ntc_l0_group_0(14U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    float4 _S28 = ntc_l0_group_0(15U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+#line 169
+    float4 x13_1 = float4(ntc_tri_0(_S12), ntc_tri_0(_S12 + 0.25f), ntc_tri_0(_S13), ntc_tri_0(_S13 + 0.25f));
 
 
-    float4 _S29 = u_ntc_0.Load(12U);
-    float4 _S30 = u_ntc_0.Load(13U);
-    float4 _S31 = u_ntc_0.Load(14U);
-    float4 _S32 = u_ntc_0.Load(15U);
+    float4 _S14 = ntc_l0_group_0(0U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S15 = ntc_l0_group_0(1U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S16 = ntc_l0_group_0(2U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S17 = ntc_l0_group_0(3U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S18 = ntc_l0_group_0(4U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S19 = ntc_l0_group_0(5U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S20 = ntc_l0_group_0(6U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S21 = ntc_l0_group_0(7U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S22 = ntc_l0_group_0(8U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S23 = ntc_l0_group_0(9U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S24 = ntc_l0_group_0(10U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S25 = ntc_l0_group_0(11U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S26 = ntc_l0_group_0(12U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S27 = ntc_l0_group_0(13U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S28 = ntc_l0_group_0(14U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
+    float4 _S29 = ntc_l0_group_0(15U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
 
-#line 186
+
+    float4 _S30 = u_ntc_0.Load(12U);
+    float4 _S31 = u_ntc_0.Load(13U);
+    float4 _S32 = u_ntc_0.Load(14U);
+    float4 _S33 = u_ntc_0.Load(15U);
+
+#line 193
     uint j_0 = 0U;
 
-#line 186
-    float4 o0_0 = _S29;
+#line 193
+    float4 o0_0 = _S30;
 
-#line 186
-    float4 o1_0 = _S30;
+#line 193
+    float4 o1_0 = _S31;
 
-#line 186
-    float4 o2_0 = _S31;
+#line 193
+    float4 o2_0 = _S32;
 
-#line 186
-    float4 o3_0 = _S32;
+#line 193
+    float4 o3_0 = _S33;
 
     for(;;)
     {
 
-#line 188
+#line 195
         if(j_0 < 64U)
         {
         }
         else
         {
 
-#line 188
+#line 195
             break;
         }
 
-#line 189
+#line 196
         uint r1_0 = 928U + j_0 * 16U;
 
-#line 199
-        float a2_0 = ntc_hgelu_0(ntc_pick4_0(u_ntc_0.Load(1952U + (j_0 >> 2U)), j_0 & 3U) + dot(u_ntc_0.Load(r1_0), _S13) + dot(u_ntc_0.Load(r1_0 + 1U), _S14) + dot(u_ntc_0.Load(r1_0 + 2U), _S15) + dot(u_ntc_0.Load(r1_0 + 3U), _S16) + dot(u_ntc_0.Load(r1_0 + 4U), _S17) + dot(u_ntc_0.Load(r1_0 + 5U), _S18) + dot(u_ntc_0.Load(r1_0 + 6U), _S19) + dot(u_ntc_0.Load(r1_0 + 7U), _S20) + dot(u_ntc_0.Load(r1_0 + 8U), _S21) + dot(u_ntc_0.Load(r1_0 + 9U), _S22) + dot(u_ntc_0.Load(r1_0 + 10U), _S23) + dot(u_ntc_0.Load(r1_0 + 11U), _S24) + dot(u_ntc_0.Load(r1_0 + 12U), _S25) + dot(u_ntc_0.Load(r1_0 + 13U), _S26) + dot(u_ntc_0.Load(r1_0 + 14U), _S27) + dot(u_ntc_0.Load(r1_0 + 15U), _S28));
+#line 206
+        float a2_0 = ntc_hgelu_0(ntc_pick4_0(u_ntc_0.Load(1952U + (j_0 >> 2U)), j_0 & 3U) + dot(u_ntc_0.Load(r1_0), _S14) + dot(u_ntc_0.Load(r1_0 + 1U), _S15) + dot(u_ntc_0.Load(r1_0 + 2U), _S16) + dot(u_ntc_0.Load(r1_0 + 3U), _S17) + dot(u_ntc_0.Load(r1_0 + 4U), _S18) + dot(u_ntc_0.Load(r1_0 + 5U), _S19) + dot(u_ntc_0.Load(r1_0 + 6U), _S20) + dot(u_ntc_0.Load(r1_0 + 7U), _S21) + dot(u_ntc_0.Load(r1_0 + 8U), _S22) + dot(u_ntc_0.Load(r1_0 + 9U), _S23) + dot(u_ntc_0.Load(r1_0 + 10U), _S24) + dot(u_ntc_0.Load(r1_0 + 11U), _S25) + dot(u_ntc_0.Load(r1_0 + 12U), _S26) + dot(u_ntc_0.Load(r1_0 + 13U), _S27) + dot(u_ntc_0.Load(r1_0 + 14U), _S28) + dot(u_ntc_0.Load(r1_0 + 15U), _S29));
         if(a2_0 != 0.0f)
         {
 
-#line 201
+#line 208
             uint r2_0 = 1968U + j_0 * 4U;
 
             float4 o1_1 = o1_0 + u_ntc_0.Load(r2_0 + 1U) * a2_0;
             float4 o2_1 = o2_0 + u_ntc_0.Load(r2_0 + 2U) * a2_0;
             float4 o3_1 = o3_0 + u_ntc_0.Load(r2_0 + 3U) * a2_0;
 
-#line 205
+#line 212
             o0_0 = o0_0 + u_ntc_0.Load(r2_0) * a2_0;
 
-#line 205
+#line 212
             o1_0 = o1_1;
 
-#line 205
+#line 212
             o2_0 = o2_1;
 
-#line 205
+#line 212
             o3_0 = o3_1;
 
-#line 200
+#line 207
         }
 
-#line 188
+#line 195
         j_0 = j_0 + 1U;
 
-#line 188
+#line 195
     }
 
-#line 209
+#line 216
     uint2 dstXY_0 = uint2(uint(int(gid_0.x) + u_cfg_0.tile_0.z), uint(int(gid_0.y) + u_cfg_0.tile_0.w));
     float4 lo_0 = float4(-4.0f, -4.0f, -4.0f, -4.0f);
     float4 hi_0 = float4(4.0f, 4.0f, 4.0f, 4.0f);

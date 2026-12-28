@@ -265,7 +265,7 @@ vec4 hash4_u32_0(uint x_0, uint y_0, uint seed_0)
 vec2 box_muller_0(vec2 h_2)
 {
     float r_0 = sqrt(-2.0 * log(max(h_2.x, 9.99999997475242708e-07)));
-    float th_0 = 6.28318548202514648 * h_2.y;
+    float th_0 = 6.2831854820251465 * h_2.y;
     return vec2(r_0 * cos(th_0), r_0 * sin(th_0));
 }
 
@@ -613,7 +613,7 @@ void main()
 #line 259
             vec2 _S31 = vec2(parentW_0._data[uint(baseP_0 + _S30 * _S21 + _S23)], parentW_0._data[uint(baseP_0 + (_S30 + 1U) * _S21 + _S23)]);
 
-            float _S32 = max(coarse_rms_0(ch_2, j_glob_2 + 1U, l_5, _S17), 0.00000999999974738);
+            float _S32 = max(coarse_rms_0(ch_2, j_glob_2 + 1U, l_5, _S17), 9.9999997473787516e-06);
 
 #line 261
             p_log_0 = parentULog_0._data[uint(l_5 * _S21 + _S23)];
@@ -636,7 +636,7 @@ void main()
             p_z_0 = _S29;
 
 #line 257
-            s_par_0 = 0.00000999999974738;
+            s_par_0 = 9.9999997473787516e-06;
 
 #line 257
         }
@@ -664,7 +664,7 @@ void main()
 
 #line 277
         float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -1.5, 1.5) - cas_lam2_0(l_5));
-        float z_ang_0 = h_rng_0.z * 6.28318548202514648;
+        float z_ang_0 = h_rng_0.z * 6.2831854820251465;
         vec2 z_fb_1 = vec2(cos(z_ang_0), sin(z_ang_0));
         vec2 V_ph_0 = _S24 * z_fb_1;
         if(_S25)
@@ -706,7 +706,7 @@ void main()
             float _S37 = dp_0.y;
 
 #line 284
-            V_ph_1 = V_ph_0 + clamp(pow(max(length(p_z_0), 1.00000001168609742e-07) / s_par_0, _S19), 0.0, 2.20000004768371582) * vec2(_S34 * _S35 - _S36 * _S37, _S34 * _S37 + _S36 * _S35);
+            V_ph_1 = V_ph_0 + clamp(pow(max(length(p_z_0), 1.00000001168609742e-07) / s_par_0, _S19), 0.0, 2.2000000476837158) * vec2(_S34 * _S35 - _S36 * _S37, _S34 * _S37 + _S36 * _S35);
 
 #line 281
         }

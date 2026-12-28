@@ -48,7 +48,7 @@ fn nca_anchor_gain_0( level_0 : u32) -> f32
 {
     var _S1 : u32 = min(level_0, u32(7));
     var g_0 : vec4<f32>;
-    if(_S1 < u32(4))
+    if((_S1 < u32(4)))
     {
         g_0 = u_weights_0[u32(36)];
     }
@@ -74,13 +74,13 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var W_0 : u32 = u_cfg_0.dims_0.x;
     var _S2 : u32 = gid_0.x;
     var _S3 : bool;
-    if(_S2 >= W_0)
+    if((_S2 >= W_0))
     {
         _S3 = true;
     }
     else
     {
-        _S3 = (gid_0.y) >= W_0;
+        _S3 = ((gid_0.y) >= W_0);
     }
     if(_S3)
     {
@@ -90,7 +90,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var seed_1 : u32 = u_cfg_0.flags_0.y;
     var _S4 : bool = (u_cfg_0.flags_0.z) != u32(0);
     var _S5 : f32;
-    if((u_cfg_0.aux_0.w) > 0.0f)
+    if(((u_cfg_0.aux_0.w) > 0.0f))
     {
         _S5 = u_cfg_0.aux_0.w;
     }
@@ -99,7 +99,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
         _S5 = 1.0f;
     }
     var fullW_0 : i32;
-    if((u_cfg_0.tile_0.z) > i32(0))
+    if(((u_cfg_0.tile_0.z) > i32(0)))
     {
         fullW_0 = u_cfg_0.tile_0.z;
     }
@@ -114,7 +114,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var gx_1 : u32 = u32(gx_i_0);
     var gy_1 : u32 = u32(gy_i_0);
     var uv_0 : vec2<f32>;
-    if((u_cfg_0.tile_0.w) > i32(0))
+    if(((u_cfg_0.tile_0.w) > i32(0)))
     {
         uv_0 = (vec2<f32>(gid_0.xy) + vec2<f32>(0.5f, 0.5f) + vec2<f32>(u_cfg_0.aux_0.y, u_cfg_0.aux_0.z)) / vec2<f32>(f32(u_cfg_0.tile_0.w));
     }
@@ -126,16 +126,16 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     const _S8 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
     var anchor3_0 : vec4<f32> = _S8;
     var g_1 : u32;
-    if(aGain_0 > 0.00000999999974738f)
+    if((aGain_0 > 9.9999997473787516e-06f))
     {
         var _S9 : f32 = f32(fullW_0);
         var _S10 : f32 = (f32(gx_1) + 0.5f) / _S9 + (0.5f + 0.5f * nca_u11_0(u32(0), u32(0), u32(91), u32(0), seed_1));
         var _S11 : f32 = (f32(gy_1) + 0.5f) / _S9 + (0.5f + 0.5f * nca_u11_0(u32(0), u32(0), u32(97), u32(0), seed_1));
         var _S12 : f32 = _S9 * 0.49000000953674316f;
         g_1 = u32(0);
-        for(;;)
+        loop
         {
-            if(g_1 < u32(3))
+            if((g_1 < u32(3)))
             {
             }
             else
@@ -144,15 +144,15 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             }
             var hA_0 : vec4<f32> = u_weights_0[u32(38) + g_1];
             var _S13 : f32 = hA_0.z;
-            if(_S13 > 0.00000999999974738f)
+            if((_S13 > 9.9999997473787516e-06f))
             {
-                if((abs(hA_0.x)) > 0.5f)
+                if(((abs(hA_0.x)) > 0.5f))
                 {
                     _S3 = true;
                 }
                 else
                 {
-                    _S3 = (abs(hA_0.y)) > 0.5f;
+                    _S3 = ((abs(hA_0.y)) > 0.5f);
                 }
             }
             else
@@ -162,7 +162,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var _S14 : bool;
             if(_S3)
             {
-                _S14 = (abs(hA_0.x)) < _S12;
+                _S14 = ((abs(hA_0.x)) < _S12);
             }
             else
             {
@@ -171,7 +171,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var _S15 : bool;
             if(_S14)
             {
-                _S15 = (abs(hA_0.y)) < _S12;
+                _S15 = ((abs(hA_0.y)) < _S12);
             }
             else
             {
@@ -179,7 +179,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             }
             if(_S15)
             {
-                var ph_0 : f32 = 6.28318548202514648f * (hA_0.x * _S10 + hA_0.y * _S11) + hA_0.w;
+                var ph_0 : f32 = 6.2831854820251465f * (hA_0.x * _S10 + hA_0.y * _S11) + hA_0.w;
                 var sc_0 : f32 = aGain_0 * _S13;
                 anchor3_0[i32(0)] = anchor3_0[i32(0)] + sc_0 * cos(ph_0);
                 anchor3_0[i32(1)] = anchor3_0[i32(1)] + sc_0 * sin(ph_0);
@@ -187,15 +187,15 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var hB_0 : vec4<f32> = u_weights_0[u32(41) + g_1];
             var _S16 : f32 = hB_0.z;
             var _S17 : bool;
-            if(_S16 > 0.00000999999974738f)
+            if((_S16 > 9.9999997473787516e-06f))
             {
-                if((abs(hB_0.x)) > 0.5f)
+                if(((abs(hB_0.x)) > 0.5f))
                 {
                     _S17 = true;
                 }
                 else
                 {
-                    _S17 = (abs(hB_0.y)) > 0.5f;
+                    _S17 = ((abs(hB_0.y)) > 0.5f);
                 }
             }
             else
@@ -205,7 +205,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var _S18 : bool;
             if(_S17)
             {
-                _S18 = (abs(hB_0.x)) < _S12;
+                _S18 = ((abs(hB_0.x)) < _S12);
             }
             else
             {
@@ -214,7 +214,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             var _S19 : bool;
             if(_S18)
             {
-                _S19 = (abs(hB_0.y)) < _S12;
+                _S19 = ((abs(hB_0.y)) < _S12);
             }
             else
             {
@@ -222,7 +222,7 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             }
             if(_S19)
             {
-                var ph_1 : f32 = 6.28318548202514648f * (hB_0.x * _S10 + hB_0.y * _S11) + hB_0.w;
+                var ph_1 : f32 = 6.2831854820251465f * (hB_0.x * _S10 + hB_0.y * _S11) + hB_0.w;
                 var sc_1 : f32 = aGain_0 * _S16;
                 anchor3_0[i32(2)] = anchor3_0[i32(2)] + sc_1 * cos(ph_1);
                 anchor3_0[i32(3)] = anchor3_0[i32(3)] + sc_1 * sin(ph_1);
@@ -232,9 +232,9 @@ fn cs_nca_upsample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     }
     var _S20 : u32 = u32(4) + min(level_2, u32(7)) * u32(4);
     g_1 = u32(0);
-    for(;;)
+    loop
     {
-        if(g_1 < u32(4))
+        if((g_1 < u32(4)))
         {
         }
         else
@@ -306,13 +306,13 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var W_1 : u32 = u_cfg_0.dims_0.x;
     var _S33 : u32 = gid_1.x;
     var _S34 : bool;
-    if(_S33 >= W_1)
+    if((_S33 >= W_1))
     {
         _S34 = true;
     }
     else
     {
-        _S34 = (gid_1.y) >= W_1;
+        _S34 = ((gid_1.y) >= W_1);
     }
     if(_S34)
     {
@@ -362,9 +362,9 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var d1_0 : vec4<f32> = _S42;
     var d2_0 : vec4<f32> = _S42;
     var d3_0 : vec4<f32> = _S42;
-    for(;;)
+    loop
     {
-        if(h_3 < H_0)
+        if((h_3 < H_0))
         {
         }
         else
@@ -374,7 +374,7 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
         var h4_0 : u32 = (h_3 >> (u32(2)));
         var row1_0 : u32 = u32(64) + h_3 * u32(16);
         var _S43 : f32 = max(pick_f4_0(u_weights_0[_S40 + h4_0] + u_weights_0[_S41 + h4_0] * vec4<f32>(_S36), (h_3 & (u32(3)))) + dot(u_weights_0[row1_0], p0_0) + dot(u_weights_0[row1_0 + u32(1)], p1_0) + dot(u_weights_0[row1_0 + u32(2)], p2_0) + dot(u_weights_0[row1_0 + u32(3)], p3_0) + dot(u_weights_0[row1_0 + u32(4)], p4_0) + dot(u_weights_0[row1_0 + u32(5)], p5_0) + dot(u_weights_0[row1_0 + u32(6)], p6_0) + dot(u_weights_0[row1_0 + u32(7)], p7_0) + dot(u_weights_0[row1_0 + u32(8)], p8_0) + dot(u_weights_0[row1_0 + u32(9)], p9_0) + dot(u_weights_0[row1_0 + u32(10)], p10_0) + dot(u_weights_0[row1_0 + u32(11)], p11_0) + dot(u_weights_0[row1_0 + u32(12)], p12_0) + dot(u_weights_0[row1_0 + u32(13)], p13_0) + dot(u_weights_0[row1_0 + u32(14)], p14_0) + dot(u_weights_0[row1_0 + u32(15)], p15_0), 0.0f);
-        if(_S43 > 0.0f)
+        if((_S43 > 0.0f))
         {
             var row2_0 : u32 = _S38 + h_3 * u32(4);
             var _S44 : vec4<f32> = vec4<f32>(_S43);
@@ -414,7 +414,7 @@ fn clamp_normal_disk_0( nxy_in_0 : vec2<f32>,  lim_0 : f32) -> vec2<f32>
 {
     var l_0 : f32 = length(nxy_in_0);
     var _S49 : vec2<f32>;
-    if(l_0 > lim_0)
+    if((l_0 > lim_0))
     {
         _S49 = nxy_in_0 * vec2<f32>((lim_0 / max(l_0, 1.00000001168609742e-07f)));
     }
@@ -432,13 +432,13 @@ fn cs_nca_pack_pbr(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var W_2 : u32 = u_cfg_0.dims_0.x;
     var _S50 : u32 = gid_2.x;
     var _S51 : bool;
-    if(_S50 >= W_2)
+    if((_S50 >= W_2))
     {
         _S51 = true;
     }
     else
     {
-        _S51 = (gid_2.y) >= W_2;
+        _S51 = ((gid_2.y) >= W_2);
     }
     if(_S51)
     {
@@ -456,7 +456,7 @@ fn cs_nca_pack_pbr(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var nxy_0 : vec2<f32> = clamp_normal_disk_0(p1_1.xy, 0.95999997854232788f);
     var ao_0 : f32 = clamp(p1_1.z, 0.0f, 1.0f);
     var height_0 : f32 = clamp(p1_1.w, 0.0f, 1.0f);
-    textureStore((outAlbedoRough_0), (dstXY_0), (vec4<f32>(nca_ycocg_to_srgb_0(p0_1.x, p0_1.y, p0_1.z), clamp(p0_1.w, 0.04500000178813934f, 0.98000001907348633f))));
+    textureStore((outAlbedoRough_0), (dstXY_0), (vec4<f32>(nca_ycocg_to_srgb_0(p0_1.x, p0_1.y, p0_1.z), clamp(p0_1.w, 0.045000001788139343f, 0.98000001907348633f))));
     textureStore((outNormalAoHeight_0), (dstXY_0), (vec4<f32>(0.5f + 0.5f * nxy_0.x, 0.5f + 0.5f * nxy_0.y, ao_0, height_0)));
     return;
 }
@@ -468,13 +468,13 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var W_3 : u32 = u_cfg_0.dims_0.x;
     var _S56 : u32 = gid_3.x;
     var _S57 : bool;
-    if(_S56 >= W_3)
+    if((_S56 >= W_3))
     {
         _S57 = true;
     }
     else
     {
-        _S57 = (gid_3.y) >= W_3;
+        _S57 = ((gid_3.y) >= W_3);
     }
     if(_S57)
     {
@@ -500,19 +500,19 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     }
     else
     {
-        if(metSlot_0 >= i32(0))
+        if((metSlot_0 >= i32(0)))
         {
             targetSlot_0 = metSlot_0;
         }
         else
         {
-            if(thkSlot_0 >= i32(0))
+            if((thkSlot_0 >= i32(0)))
             {
                 targetSlot_0 = thkSlot_0;
             }
             else
             {
-                if(opaSlot_0 >= i32(0))
+                if((opaSlot_0 >= i32(0)))
                 {
                     targetSlot_0 = opaSlot_0;
                 }
@@ -523,9 +523,9 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
             }
         }
     }
-    if(targetSlot_0 >= i32(0))
+    if((targetSlot_0 >= i32(0)))
     {
-        _S57 = targetSlot_0 < i32(4);
+        _S57 = (targetSlot_0 < i32(4));
     }
     else
     {
@@ -540,7 +540,7 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         {
             var aMeta_0 : vec4<f32> = u_weights_0[u32(51)];
             var _S63 : f32 = aMeta_0.x;
-            if(_S63 > 0.0f)
+            if((_S63 > 0.0f))
             {
                 auxVal_0 = _S63;
             }
@@ -550,7 +550,7 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
             }
             var _S64 : f32 = aMeta_0.y;
             var slope_0 : f32;
-            if(_S64 > 0.0f)
+            if((_S64 > 0.0f))
             {
                 slope_0 = _S64;
             }
@@ -624,13 +624,13 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var W_4 : u32 = u_cfg_0.dims_0.x;
     var _S66 : u32 = gid_4.x;
     var _S67 : bool;
-    if(_S66 >= W_4)
+    if((_S66 >= W_4))
     {
         _S67 = true;
     }
     else
     {
-        _S67 = (gid_4.y) >= W_4;
+        _S67 = ((gid_4.y) >= W_4);
     }
     if(_S67)
     {
@@ -655,7 +655,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         var aMeta_1 : vec4<f32> = u_weights_0[u32(51)];
         var _S74 : f32 = aMeta_1.x;
         var _S75 : f32;
-        if(_S74 > 0.0f)
+        if((_S74 > 0.0f))
         {
             _S75 = _S74;
         }
@@ -665,7 +665,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         }
         var _S76 : f32 = aMeta_1.y;
         var _S77 : f32;
-        if(_S76 > 0.0f)
+        if((_S76 > 0.0f))
         {
             _S77 = _S76;
         }
@@ -674,10 +674,10 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
             _S77 = 2.5f;
         }
         const _S78 : vec2<f32> = vec2<f32>(0.5f, 0.5f);
-        var _S79 : bool = aniSlot_0 >= i32(0);
+        var _S79 : bool = (aniSlot_0 >= i32(0));
         if(_S79)
         {
-            _S67 = aniSlot_0 <= i32(2);
+            _S67 = (aniSlot_0 <= i32(2));
         }
         else
         {
@@ -688,7 +688,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         {
             var a2_0 : vec2<f32> = vec2<f32>(pick_f4_0(extVal_0, u32(aniSlot_0)), pick_f4_0(extVal_0, u32(aniSlot_0 + i32(1))));
             var al_0 : f32 = length(a2_0);
-            if(al_0 > 1.0f)
+            if((al_0 > 1.0f))
             {
                 aniso01_0 = a2_0 * vec2<f32>((1.0f / max(al_0, 1.00000001168609742e-07f)));
             }
@@ -708,9 +708,9 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         outCh_0[i32(2)] = 1.0f;
         outCh_0[i32(3)] = 1.0f;
         var s_0 : i32 = i32(0);
-        for(;;)
+        loop
         {
-            if(s_0 < i32(4))
+            if((s_0 < i32(4)))
             {
             }
             else
@@ -769,7 +769,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         const _S81 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
         if(emMode_0 == u32(1))
         {
-            _S67 = emSlot_0 >= i32(0);
+            _S67 = (emSlot_0 >= i32(0));
         }
         else
         {
@@ -777,7 +777,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         }
         if(_S67)
         {
-            _S67 = emSlot_0 < i32(4);
+            _S67 = (emSlot_0 < i32(4));
         }
         else
         {
@@ -790,13 +790,13 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
             var c2_0 : vec3<f32> = u_weights_0[u32(49)].xyz;
             var c3_0 : vec3<f32> = u_weights_0[u32(50)].xyz;
             var t_1 : f32 = clamp((pick_f4_0(extVal_0, u32(emSlot_0)) - 0.02500000037252903f) / 0.97500002384185791f, 0.0f, 1.0f) * 3.0f;
-            if(t_1 <= 1.0f)
+            if((t_1 <= 1.0f))
             {
                 em_srgb_0 = mix(_S81, c1_0, vec3<f32>(t_1));
             }
             else
             {
-                if(t_1 <= 2.0f)
+                if((t_1 <= 2.0f))
                 {
                     em_srgb_0 = mix(c1_0, c2_0, vec3<f32>((t_1 - 1.0f)));
                 }
@@ -811,7 +811,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         {
             if(emMode_0 == u32(2))
             {
-                _S67 = emSlot_0 >= i32(0);
+                _S67 = (emSlot_0 >= i32(0));
             }
             else
             {
@@ -819,7 +819,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
             }
             if(_S67)
             {
-                _S67 = emSlot_0 <= i32(1);
+                _S67 = (emSlot_0 <= i32(1));
             }
             else
             {
@@ -829,7 +829,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
             {
                 var rgb_raw_0 : vec3<f32> = nca_ycocg_to_srgb_0(pick_f4_0(extVal_0, u32(emSlot_0)), pick_f4_0(extVal_0, u32(emSlot_0 + i32(1))), pick_f4_0(extVal_0, u32(emSlot_0 + i32(2))));
                 var _S82 : f32 = max(rgb_raw_0.x, max(rgb_raw_0.y, rgb_raw_0.z));
-                if(_S82 > 0.02500000037252903f)
+                if((_S82 > 0.02500000037252903f))
                 {
                     em_srgb_0 = clamp(rgb_raw_0 * vec3<f32>(((_S82 - 0.02500000037252903f) / (0.97500002384185791f * _S82))), _S81, vec3<f32>(1.0f, 1.0f, 1.0f));
                 }
@@ -854,7 +854,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
 {
     var W_5 : u32 = u_cfg_0.dims_0.x;
     var H_1 : u32;
-    if((u_cfg_0.dims_0.y) > u32(0))
+    if(((u_cfg_0.dims_0.y) > u32(0)))
     {
         H_1 = u_cfg_0.dims_0.y;
     }
@@ -864,13 +864,13 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     }
     var _S83 : u32 = gid_5.x;
     var _S84 : bool;
-    if(_S83 >= W_5)
+    if((_S83 >= W_5))
     {
         _S84 = true;
     }
     else
     {
-        _S84 = (gid_5.y) >= H_1;
+        _S84 = ((gid_5.y) >= H_1);
     }
     if(_S84)
     {
@@ -925,14 +925,14 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
         aniSlot_1 = i32(-1);
     }
     const _S92 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
-    var _S93 : bool = metSlot_1 >= i32(0);
+    var _S93 : bool = (metSlot_1 >= i32(0));
     if(_S93)
     {
         _S84 = true;
     }
     else
     {
-        _S84 = thkSlot_1 >= i32(0);
+        _S84 = (thkSlot_1 >= i32(0));
     }
     if(_S84)
     {
@@ -940,7 +940,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     }
     else
     {
-        _S84 = opaSlot_1 >= i32(0);
+        _S84 = (opaSlot_1 >= i32(0));
     }
     if(_S84)
     {
@@ -948,7 +948,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     }
     else
     {
-        _S84 = aniSlot_1 >= i32(0);
+        _S84 = (aniSlot_1 >= i32(0));
     }
     var extPx_0 : vec4<f32>;
     if(_S84)
@@ -964,9 +964,9 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     {
         var hVal_0 : f32 = clamp(nrmAoH_0.w, 0.0f, 1.0f);
         var _S94 : f32 = clamp(u_cfg_0.aux_0.y, 0.0f, 1.0f);
-        if(thkSlot_1 >= i32(0))
+        if((thkSlot_1 >= i32(0)))
         {
-            _S84 = thkSlot_1 < i32(4);
+            _S84 = (thkSlot_1 < i32(4));
         }
         else
         {
@@ -982,9 +982,9 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
         }
         textureStore((outAlbedoRough_0), (dstXY_3), (vec4<f32>(hVal_0, hVal_0, hVal_0, 1.0f)));
         textureStore((outNormalAoHeight_0), (dstXY_3), (vec4<f32>(tVal_0, tVal_0, tVal_0, 1.0f)));
-        if(aniSlot_1 >= i32(0))
+        if((aniSlot_1 >= i32(0)))
         {
-            _S84 = aniSlot_1 <= i32(2);
+            _S84 = (aniSlot_1 <= i32(2));
         }
         else
         {
@@ -995,7 +995,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
             var a2_1 : vec2<f32> = vec2<f32>(pick_f4_0(extPx_0, u32(aniSlot_1)) * 2.0f - 1.0f, pick_f4_0(extPx_0, u32(aniSlot_1 + i32(1))) * 2.0f - 1.0f);
             var s_1 : f32 = clamp(length(a2_1), 0.0f, 1.0f);
             var u2_0 : vec2<f32>;
-            if(s_1 > 0.00009999999747379f)
+            if((s_1 > 9.9999997473787516e-05f))
             {
                 u2_0 = a2_1 / vec2<f32>(s_1);
             }
@@ -1005,7 +1005,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
             }
             var _S95 : f32 = u2_0.x;
             var cosT_0 : f32 = sqrt(max(0.5f * (1.0f + _S95), 0.0f));
-            if((u2_0.y) >= 0.0f)
+            if(((u2_0.y) >= 0.0f))
             {
                 tVal_0 = 1.0f;
             }
@@ -1022,13 +1022,13 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
         return;
     }
     var nxy_1 : vec2<f32> = clamp_normal_disk_0(nrmAoH_0.xy * vec2<f32>(2.0f) - vec2<f32>(1.0f), 0.95999997854232788f);
-    var n01_0 : vec3<f32> = vec3<f32>(0.5f + 0.5f * nxy_1.x, 0.5f + 0.5f * nxy_1.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_1, nxy_1), 0.00999999977648258f)));
+    var n01_0 : vec3<f32> = vec3<f32>(0.5f + 0.5f * nxy_1.x, 0.5f + 0.5f * nxy_1.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_1, nxy_1), 0.0099999997764825821f)));
     var ao_1 : f32 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
-    var rgh_0 : f32 = clamp(albRgh_0.w, 0.04500000178813934f, 0.98000001907348633f);
+    var rgh_0 : f32 = clamp(albRgh_0.w, 0.045000001788139343f, 0.98000001907348633f);
     var _S96 : f32 = clamp(u_cfg_0.aux_0.x, 0.0f, 1.0f);
     if(_S93)
     {
-        _S84 = metSlot_1 < i32(4);
+        _S84 = (metSlot_1 < i32(4));
     }
     else
     {
@@ -1042,9 +1042,9 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     {
         tVal_0 = _S96;
     }
-    if(opaSlot_1 >= i32(0))
+    if((opaSlot_1 >= i32(0)))
     {
-        _S84 = opaSlot_1 < i32(4);
+        _S84 = (opaSlot_1 < i32(4));
     }
     else
     {

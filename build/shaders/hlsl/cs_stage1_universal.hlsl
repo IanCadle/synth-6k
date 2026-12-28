@@ -24,7 +24,7 @@ cbuffer u_tile_0 : register(b1)
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -175,7 +175,7 @@ float2 hash_adj_t2_0(int2 k_1, int4 M_1, uint seed_1, uint unbounded_0)
     {
 
 #line 63
-        return hash2_u32_0(uint(k_1.x + int(1048576)), uint(k_1.y + int(1048576)), seed_1);
+        return hash2_u32_0(uint(k_1.x + 1048576L), uint(k_1.y + 1048576L), seed_1);
     }
     int _S10 = M_1.x;
 
@@ -187,7 +187,7 @@ float2 hash_adj_t2_0(int2 k_1, int4 M_1, uint seed_1, uint unbounded_0)
 
 #line 65
     int _S13 = M_1.z;
-    int _S14 = max(abs(_S10 * _S11 - _S12 * _S13), int(1));
+    int _S14 = max(abs(_S10 * _S11 - _S12 * _S13), 1L);
     int _S15 = k_1.x;
 
 #line 67
@@ -238,14 +238,14 @@ float3 t2_noise_grad_0(float2 uv_1, int4 M_2, uint seed_2, uint unbounded_1)
 
 #line 127
     float a_0 = _S25.x;
-    int _S26 = ix_0 + int(1);
+    int _S26 = ix_0 + 1L;
 
 #line 128
     float2 _S27 = hash_adj_t2_0(int2(_S26, iy_0), M_2, seed_2, unbounded_1);
 
 #line 128
     float b_0 = _S27.x;
-    int _S28 = iy_0 + int(1);
+    int _S28 = iy_0 + 1L;
 
 #line 129
     float2 _S29 = hash_adj_t2_0(int2(ix_0, _S28), M_2, seed_2, unbounded_1);
@@ -274,7 +274,7 @@ float grad_dot_t2_0(int2 cell_1, float2 d_0, int4 M_3, uint seed_3, uint unbound
     float2 _S34 = hash_adj_t2_0(cell_1, M_3, seed_3, unbounded_2);
 
 #line 140
-    float ang_0 = _S34.x * 6.28318548202514648f;
+    float ang_0 = _S34.x * 6.2831854820251465f;
     return cos(ang_0) * d_0.x + sin(ang_0) * d_0.y;
 }
 
@@ -288,10 +288,10 @@ float t2_pnoise_0(float2 uv_2, int4 M_4, uint seed_4, uint unbounded_3)
     float ux_1 = fx_1 * fx_1 * fx_1 * (fx_1 * (fx_1 * 6.0f - 15.0f) + 10.0f);
     float uy_1 = fy_1 * fy_1 * fy_1 * (fy_1 * (fy_1 * 6.0f - 15.0f) + 10.0f);
     float g0_0 = grad_dot_t2_0(lc_1.cell_0, lc_1.frac_0, M_4, seed_4, unbounded_3);
-    float g1_0 = grad_dot_t2_0(lc_1.cell_0 + int2(int(1), int(0)), lc_1.frac_0 - float2(1.0f, 0.0f), M_4, seed_4, unbounded_3);
-    float g2_0 = grad_dot_t2_0(lc_1.cell_0 + int2(int(0), int(1)), lc_1.frac_0 - float2(0.0f, 1.0f), M_4, seed_4, unbounded_3);
-    float g3_0 = grad_dot_t2_0(lc_1.cell_0 + int2(int(1), int(1)), lc_1.frac_0 - float2(1.0f, 1.0f), M_4, seed_4, unbounded_3);
-    return lerp(lerp(g0_0, g1_0, ux_1), lerp(g2_0, g3_0, ux_1), uy_1) * 1.41421353816986084f;
+    float g1_0 = grad_dot_t2_0(lc_1.cell_0 + int2(1L, int(0)), lc_1.frac_0 - float2(1.0f, 0.0f), M_4, seed_4, unbounded_3);
+    float g2_0 = grad_dot_t2_0(lc_1.cell_0 + int2(int(0), 1L), lc_1.frac_0 - float2(0.0f, 1.0f), M_4, seed_4, unbounded_3);
+    float g3_0 = grad_dot_t2_0(lc_1.cell_0 + int2(1L, 1L), lc_1.frac_0 - float2(1.0f, 1.0f), M_4, seed_4, unbounded_3);
+    return lerp(lerp(g0_0, g1_0, ux_1), lerp(g2_0, g3_0, ux_1), uy_1) * 1.4142135381698608f;
 }
 
 
@@ -317,7 +317,7 @@ float4 hash4_adj_t2_0(int2 k_2, int4 M_5, uint seed_6, uint unbounded_4)
     {
 
 #line 74
-        return hash4_u32_0(uint(k_2.x + int(1048576)), uint(k_2.y + int(1048576)), seed_6);
+        return hash4_u32_0(uint(k_2.x + 1048576L), uint(k_2.y + 1048576L), seed_6);
     }
     int _S35 = M_5.x;
 
@@ -329,7 +329,7 @@ float4 hash4_adj_t2_0(int2 k_2, int4 M_5, uint seed_6, uint unbounded_4)
 
 #line 76
     int _S38 = M_5.z;
-    int _S39 = max(abs(_S35 * _S36 - _S37 * _S38), int(1));
+    int _S39 = max(abs(_S35 * _S36 - _S37 * _S38), 1L);
     int _S40 = k_2.x;
 
 #line 78
@@ -382,10 +382,10 @@ float3 linear_to_oklab_0(float3 rgb_in_0)
     float _S46 = rgb_0.z;
 
 #line 250
-    float l_0 = cbrt_safe_0(0.41222146153450012f * _S44 + 0.53633254766464233f * _S45 + 0.05144599452614784f * _S46);
+    float l_0 = cbrt_safe_0(0.41222146153450012f * _S44 + 0.53633254766464233f * _S45 + 0.051445994526147842f * _S46);
     float m_0 = cbrt_safe_0(0.21190349757671356f * _S44 + 0.68069952726364136f * _S45 + 0.10739696025848389f * _S46);
-    float s_0 = cbrt_safe_0(0.08830246329307556f * _S44 + 0.28171885013580322f * _S45 + 0.6299787163734436f * _S46);
-    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.00407204683870077f * s_0, 1.97799849510192871f * l_0 - 2.42859220504760742f * m_0 + 0.45059370994567871f * s_0, 0.02590403705835342f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
+    float s_0 = cbrt_safe_0(0.088302463293075562f * _S44 + 0.28171885013580322f * _S45 + 0.6299787163734436f * _S46);
+    return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.0040720468387007713f * s_0, 1.9779984951019287f * l_0 - 2.4285922050476074f * m_0 + 0.45059370994567871f * s_0, 0.025904037058353424f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
 }
 
 
@@ -455,7 +455,7 @@ int gcd_i32_0(int a_in_0, int b_in_0)
     }
 
 #line 35
-    return max(a_1, int(1));
+    return max(a_1, 1L);
 }
 
 
@@ -512,12 +512,12 @@ float3 oklab_to_linear_0(float3 lab_0)
 
 #line 261
     float l_1 = _S50 + 0.39633777737617493f * _S51 + 0.21580375730991364f * _S52;
-    float m_1 = _S50 - 0.10556134581565857f * _S51 - 0.06385417282581329f * _S52;
-    float s_1 = _S50 - 0.08948417752981186f * _S51 - 1.29148554801940918f * _S52;
+    float m_1 = _S50 - 0.10556134581565857f * _S51 - 0.063854172825813293f * _S52;
+    float s_1 = _S50 - 0.089484177529811859f * _S51 - 1.2914855480194092f * _S52;
     float l_2 = l_1 * l_1 * l_1;
     float m_2 = m_1 * m_1 * m_1;
     float s_2 = s_1 * s_1 * s_1;
-    return clamp(float3(4.07674169540405273f * l_2 - 3.30771160125732422f * m_2 + 0.23096993565559387f * s_2, -1.26843798160552979f * l_2 + 2.60975742340087891f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327848f * l_2 - 0.70341861248016357f * m_2 + 1.70761466026306152f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
+    return clamp(float3(4.0767416954040527f * l_2 - 3.3077116012573242f * m_2 + 0.23096993565559387f * s_2, -1.2684379816055298f * l_2 + 2.6097574234008789f * m_2 - 0.34131938219070435f * s_2, -0.0041960864327847958f * l_2 - 0.70341861248016357f * m_2 + 1.7076146602630615f * s_2), float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
 }
 
 
@@ -545,7 +545,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
     float rough_acc_0;
     uint seed_7 = uint(max(p_f32_0(2U), 1.0f)) + seedOff_0;
     float h_px_0 = 1.0f / fullSz_1;
-    float aa_0 = 1.20000004768371582f * h_px_0;
+    float aa_0 = 1.2000000476837158f * h_px_0;
 
 
     float3 n0_0 = t2_noise_grad_0(uv_3, p_lat_0(0U), seed_7 + 11U, unb_0);
@@ -561,7 +561,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
     float _S55 = 0.11999999731779099f * n2_0.x;
 
 #line 57
-    float2 warp_off_0 = p_f32_0(10U) * 0.01499999966472387f * float2(0.60000002384185791f * _S53 + 0.2800000011920929f * _S54 + _S55, 0.60000002384185791f * _S54 - 0.2800000011920929f * _S53 + _S55);
+    float2 warp_off_0 = p_f32_0(10U) * 0.014999999664723873f * float2(0.60000002384185791f * _S53 + 0.2800000011920929f * _S54 + _S55, 0.60000002384185791f * _S54 - 0.2800000011920929f * _S53 + _S55);
 
     float2 w_uv_0 = uv_3 + warp_off_0;
 
@@ -584,14 +584,14 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
     float rid1_0 = 1.0f - abs(m4_0);
 
 #line 76
-    float h_acc_1 = p_f32_0(572U) * z_mac_0 + p_f32_0(573U) * (0.60000002384185791f * (rid1_0 * rid1_0 - 0.44999998807907104f) + 0.40000000596046448f * (1.0f - abs(m5_0) - 0.5f)) + p_f32_0(574U) * tanh(2.20000004768371582f * z_mac_0);
+    float h_acc_1 = p_f32_0(572U) * z_mac_0 + p_f32_0(573U) * (0.60000002384185791f * (rid1_0 * rid1_0 - 0.44999998807907104f) + 0.40000000596046448f * (1.0f - abs(m5_0) - 0.5f)) + p_f32_0(574U) * tanh(2.2000000476837158f * z_mac_0);
 
 
     float strata_amp_0 = p_f32_0(575U);
 
 #line 79
     float h_acc_2;
-    if((abs(strata_amp_0)) > 0.00000999999974738f)
+    if((abs(strata_amp_0)) > 9.9999997473787516e-06f)
     {
 
 #line 81
@@ -603,7 +603,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         float bint_0 = _S58 * uvi_0.y + sdip_0 * uvi_0.x;
 
 #line 86
-        h_acc_2 = h_acc_1 + strata_amp_0 * tanh(max(p_f32_0(584U), 0.5f) * sin(6.28318548202514648f * (_S58 * (uvf_0.y + warp_off_0.y) + sdip_0 * (uvf_0.x + warp_off_0.x) + (bint_0 - floor(bint_0)) + 0.30000001192092896f * m3_0)));
+        h_acc_2 = h_acc_1 + strata_amp_0 * tanh(max(p_f32_0(584U), 0.5f) * sin(6.2831854820251465f * (_S58 * (uvf_0.y + warp_off_0.y) + sdip_0 * (uvf_0.x + warp_off_0.x) + (bint_0 - floor(bint_0)) + 0.30000001192092896f * m3_0)));
 
 #line 80
     }
@@ -621,8 +621,8 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
     float _S59 = p_f32_0(581U) * z_mac_0;
 
 #line 92
-    lab_acc_0[int(1)] = lab_acc_0[int(1)] + _S59 * c_cos_0;
-    lab_acc_0[int(2)] = lab_acc_0[int(2)] + _S59 * c_sin_0;
+    lab_acc_0[1L] = lab_acc_0[1L] + _S59 * c_cos_0;
+    lab_acc_0[2L] = lab_acc_0[2L] + _S59 * c_sin_0;
     float rough_acc_2 = rough_acc_1 + p_f32_0(582U) * z_mac_0;
 
 #line 100
@@ -660,7 +660,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 #line 106
     int ox_0;
-    if(cell_w_0 > 0.00009999999747379f)
+    if(cell_w_0 > 9.9999997473787516e-05f)
     {
 
 #line 108
@@ -683,7 +683,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         {
 
 #line 110
-            Mb_1 = int4(int(6), int(0), int(0), int(6));
+            Mb_1 = int4(6L, int(0), int(0), 6L);
 
 #line 110
         }
@@ -698,7 +698,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
 
-        LatCoord_0 lcb_0 = eval_lat_coord_0(uv_3 + p_f32_0(86U) * 0.01499999966472387f * float2(_S53 + 0.44999998807907104f * _S54, _S54 - 0.44999998807907104f * _S53), Mb_1);
+        LatCoord_0 lcb_0 = eval_lat_coord_0(uv_3 + p_f32_0(86U) * 0.014999999664723873f * float2(_S53 + 0.44999998807907104f * _S54, _S54 - 0.44999998807907104f * _S53), Mb_1);
 
 
 
@@ -758,7 +758,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         int2 best_cell_0 = c0_0;
 
 #line 135
-        oy_0 = int(-1);
+        oy_0 = -1L;
 
 
 
@@ -766,7 +766,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         {
 
 #line 139
-            if(oy_0 <= int(1))
+            if(oy_0 <= 1L)
             {
             }
             else
@@ -796,12 +796,12 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
             int2 best_cell_1 = best_cell_0;
 
 #line 141
-            ox_0 = int(-1);
+            ox_0 = -1L;
             for(;;)
             {
 
 #line 142
-                if(ox_0 <= int(1))
+                if(ox_0 <= 1L)
                 {
                 }
                 else
@@ -822,7 +822,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 float _S74 = max(ax_0, ay_0);
 
 
-                float dist_0 = _S74 * pow(1.0f + pow(min(ax_0, ay_0) / _S74, _S65), 1.0f / _S65) + _S66 * (ax_0 * ay_0) / max(_S74, 0.00009999999747379f) - _S67 * (hc_0.z - 0.5f) * 0.34999999403953552f;
+                float dist_0 = _S74 * pow(1.0f + pow(min(ax_0, ay_0) / _S74, _S65), 1.0f / _S65) + _S66 * (ax_0 * ay_0) / max(_S74, 9.9999997473787516e-05f) - _S67 * (hc_0.z - 0.5f) * 0.34999999403953552f;
                 if(dist_0 < groove_mask_1)
                 {
 
@@ -875,13 +875,13 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 }
 
 #line 142
-                ox_0 = ox_0 + int(1);
+                ox_0 = ox_0 + 1L;
 
 #line 142
             }
 
 #line 139
-            int _S76 = oy_0 + int(1);
+            int _S76 = oy_0 + 1L;
 
 #line 139
             cav_hint_1 = groove_mask_1;
@@ -950,31 +950,31 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
 
-        float _S82 = lerp(_S77, min(_S77, min(groove_mask_1, rough_acc_3)), 1.0f - smoothstep(0.07999999821186066f, 0.31999999284744263f, jit_0)) - max(p_f32_0(75U) * (1.0f + p_f32_0(110U) * (0.60000002384185791f * m4_0 + 0.40000000596046448f * m5_0)), 1.5f * h_px_0 * _S81);
+        float _S82 = lerp(_S77, min(_S77, min(groove_mask_1, rough_acc_3)), 1.0f - smoothstep(0.079999998211860657f, 0.31999999284744263f, jit_0)) - max(p_f32_0(75U) * (1.0f + p_f32_0(110U) * (0.60000002384185791f * m4_0 + 0.40000000596046448f * m5_0)), 1.5f * h_px_0 * _S81);
 
 #line 186
-        float gm_0 = 1.0f - aa_step_0(_S82, max(aa_0 * _S81, 0.0020000000949949f));
-        float bev_t_0 = clamp(_S82 / max(p_f32_0(76U), 0.00009999999747379f), 0.0f, 1.0f);
+        float gm_0 = 1.0f - aa_step_0(_S82, max(aa_0 * _S81, 0.0020000000949949026f));
+        float bev_t_0 = clamp(_S82 / max(p_f32_0(76U), 9.9999997473787516e-05f), 0.0f, 1.0f);
 
 #line 192
         float _S83 = 1.0f - gm_0;
 
-        float h_cell_0 = p_f32_0(104U) - p_f32_0(77U) * gm_0 + p_f32_0(78U) * (pow(quintic_smooth_0(bev_t_0), max(p_f32_0(79U), 0.34999999403953552f)) + p_f32_0(109U) * sin(bev_t_0 * 3.14159274101257324f) * 0.15000000596046448f - 0.5f) * _S83 + p_f32_0(80U) * (best_h_0.z - 0.5f) * _S83 + p_f32_0(81U) * dot(cell_uv_jump_0, best_h_0.xy - 0.5f) * _S83;
+        float h_cell_0 = p_f32_0(104U) - p_f32_0(77U) * gm_0 + p_f32_0(78U) * (pow(quintic_smooth_0(bev_t_0), max(p_f32_0(79U), 0.34999999403953552f)) + p_f32_0(109U) * sin(bev_t_0 * 3.1415927410125732f) * 0.15000000596046448f - 0.5f) * _S83 + p_f32_0(80U) * (best_h_0.z - 0.5f) * _S83 + p_f32_0(81U) * dot(cell_uv_jump_0, best_h_0.xy - 0.5f) * _S83;
 
 
         float4 hb2_0 = hash4_adj_t2_0(best_cell_0, Mb_1, seed_7 + 577U, unb_0);
 
 #line 203
         float p1_0 = clamp(p_f32_0(111U), 0.05000000074505806f, 0.94999998807907104f);
-        float p2_0 = clamp(p_f32_0(112U), p1_0 + 0.01999999955296516f, 0.99000000953674316f);
+        float p2_0 = clamp(p_f32_0(112U), p1_0 + 0.019999999552965164f, 0.99000000953674316f);
         float _S84 = best_h_0.w;
 
 #line 205
-        float w1_0 = smoothstep(p1_0 - 0.07999999821186066f, p1_0 + 0.07999999821186066f, _S84);
-        float w2_0 = smoothstep(p2_0 - 0.07999999821186066f, p2_0 + 0.07999999821186066f, _S84);
+        float w1_0 = smoothstep(p1_0 - 0.079999998211860657f, p1_0 + 0.079999998211860657f, _S84);
+        float w2_0 = smoothstep(p2_0 - 0.079999998211860657f, p2_0 + 0.079999998211860657f, _S84);
 
 #line 215
-        float mixed_rgh_0 = lerp(clamp(lerp(lerp(p_f32_0(95U), p_f32_0(99U), w1_0), p_f32_0(103U), w2_0) + p_f32_0(84U) * (hb2_0.y - 0.5f) * 2.0f, 0.03999999910593033f, 0.98000001907348633f), clamp(p_f32_0(91U), 0.03999999910593033f, 0.98000001907348633f), gm_0);
+        float mixed_rgh_0 = lerp(clamp(lerp(lerp(p_f32_0(95U), p_f32_0(99U), w1_0), p_f32_0(103U), w2_0) + p_f32_0(84U) * (hb2_0.y - 0.5f) * 2.0f, 0.039999999105930328f, 0.98000001907348633f), clamp(p_f32_0(91U), 0.039999999105930328f, 0.98000001907348633f), gm_0);
 
 
         float h_acc_3 = h_acc_2 + cell_w_0 * h_cell_0;
@@ -986,7 +986,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
 
-        float _S88 = cell_rot90_0 * float((best_cell_0.x + best_cell_0.y) & int(1));
+        float _S88 = cell_rot90_0 * float((best_cell_0.x + best_cell_0.y) & 1L);
 
 #line 227
         cell_uv_jump_0 = (hb2_0.zw - 0.5f) * p_f32_0(82U) * _S83;
@@ -1095,7 +1095,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 #line 250
         float nw_0 = nyq_w_0(length(float2(mx_0, my_0)), fullSz_1);
-        if(nw_0 <= 0.00000999999974738f)
+        if(nw_0 <= 9.9999997473787516e-06f)
         {
 
 #line 251
@@ -1108,11 +1108,11 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 #line 253
         float kap_0 = p_f32_0(b_2 + 3U);
         float cyc_i_0 = mx_0 * uh_i_0.x + my_0 * uh_i_0.y;
-        float th_0 = 6.28318548202514648f * (mx_0 * _S89.x + my_0 * _S89.y + (cyc_i_0 - floor(cyc_i_0))) + p_f32_0(b_2 + 2U);
+        float th_0 = 6.2831854820251465f * (mx_0 * _S89.x + my_0 * _S89.y + (cyc_i_0 - floor(cyc_i_0))) + p_f32_0(b_2 + 2U);
         float _S90 = abs(kap_0);
 
 #line 256
-        if(_S90 > 0.07999999821186066f)
+        if(_S90 > 0.079999998211860657f)
         {
 
 #line 256
@@ -1134,8 +1134,8 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         float _S91 = ac_0 * gn_0;
 
 #line 260
-        lab_acc_0[int(1)] = lab_acc_0[int(1)] + _S91 * c_cos_0;
-        lab_acc_0[int(2)] = lab_acc_0[int(2)] + _S91 * c_sin_0;
+        lab_acc_0[1L] = lab_acc_0[1L] + _S91 * c_cos_0;
+        lab_acc_0[2L] = lab_acc_0[2L] + _S91 * c_sin_0;
         float rough_acc_4 = rough_acc_3 + ar_0 * gn_0;
 
 #line 262
@@ -1212,7 +1212,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 #line 277
             float nw_1 = nyq_w_0(length(float2(mx_1, my_1)), fullSz_1);
-            if(nw_1 <= 0.00000999999974738f)
+            if(nw_1 <= 9.9999997473787516e-06f)
             {
 
 #line 278
@@ -1225,11 +1225,11 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 #line 280
             float kap_1 = u_ultra_0.Load(b_3 + 3U);
             float cyc_i_1 = mx_1 * uh_i_0.x + my_1 * uh_i_0.y;
-            float th_1 = 6.28318548202514648f * (mx_1 * _S89.x + my_1 * _S89.y + (cyc_i_1 - floor(cyc_i_1))) + u_ultra_0.Load(b_3 + 2U);
+            float th_1 = 6.2831854820251465f * (mx_1 * _S89.x + my_1 * _S89.y + (cyc_i_1 - floor(cyc_i_1))) + u_ultra_0.Load(b_3 + 2U);
             float _S94 = abs(kap_1);
 
 #line 283
-            if(_S94 > 0.07999999821186066f)
+            if(_S94 > 0.079999998211860657f)
             {
 
 #line 283
@@ -1251,8 +1251,8 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
             float _S95 = ac_1 * gn_1;
 
 #line 287
-            lab_acc_0[int(1)] = lab_acc_0[int(1)] + _S95 * c_cos_0;
-            lab_acc_0[int(2)] = lab_acc_0[int(2)] + _S95 * c_sin_0;
+            lab_acc_0[1L] = lab_acc_0[1L] + _S95 * c_cos_0;
+            lab_acc_0[2L] = lab_acc_0[2L] + _S95 * c_sin_0;
             float rough_acc_5 = rough_acc_3 + ar_1 * gn_1;
 
 #line 289
@@ -1312,7 +1312,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
 
-        if((p_f32_0(protoBaseCore_0) + p_f32_0(protoBaseCore_0 + 12U) + p_f32_0(protoBaseCore_0 + 24U) + p_f32_0(protoBaseCore_0 + 36U) + p_f32_0(protoBaseCore_0 + 48U) + p_f32_0(protoBaseCore_0 + 60U)) < 0.00009999999747379f)
+        if((p_f32_0(protoBaseCore_0) + p_f32_0(protoBaseCore_0 + 12U) + p_f32_0(protoBaseCore_0 + 24U) + p_f32_0(protoBaseCore_0 + 36U) + p_f32_0(protoBaseCore_0 + 48U) + p_f32_0(protoBaseCore_0 + 60U)) < 9.9999997473787516e-05f)
         {
 
 #line 306
@@ -1344,7 +1344,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         int4 Ma_0 = p_lat_0(8U + s_3);
 
         float nw_a_0 = nyq_w_0(max(length(float2(float(Ma_0.x), float(Ma_0.z))), 1.0f) * 1.5f, fullSz_1);
-        if(nw_a_0 <= 0.00009999999747379f)
+        if(nw_a_0 <= 9.9999997473787516e-05f)
         {
 
 #line 311
@@ -1362,7 +1362,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         g_0 = cav_hint_1;
 
 #line 314
-        oy_0 = int(-1);
+        oy_0 = -1L;
 
 #line 314
         h_acc_0 = h_acc_2;
@@ -1374,7 +1374,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         {
 
 #line 316
-            if(oy_0 <= int(1))
+            if(oy_0 <= 1L)
             {
             }
             else
@@ -1388,7 +1388,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
             float cav_hint_2 = g_0;
 
 #line 316
-            ox_0 = int(-1);
+            ox_0 = -1L;
 
 #line 316
             float h_acc_6 = h_acc_0;
@@ -1399,7 +1399,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
             {
 
 #line 317
-                if(ox_0 <= int(1))
+                if(ox_0 <= 1L)
                 {
                 }
                 else
@@ -1569,7 +1569,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 {
 
 #line 354
-                    ox_0 = ox_0 + int(1);
+                    ox_0 = ox_0 + 1L;
 
 #line 317
                     continue;
@@ -1615,7 +1615,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 {
 
 #line 366
-                    ox_0 = ox_0 + int(1);
+                    ox_0 = ox_0 + 1L;
 
 #line 317
                     continue;
@@ -1649,13 +1649,13 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 float _S128 = m_3 * dC_0;
 
 #line 374
-                lab_acc_0[int(1)] = lab_acc_0[int(1)] + _S128 * c_cos_0;
-                lab_acc_0[int(2)] = lab_acc_0[int(2)] + _S128 * c_sin_0;
+                lab_acc_0[1L] = lab_acc_0[1L] + _S128 * c_cos_0;
+                lab_acc_0[2L] = lab_acc_0[2L] + _S128 * c_sin_0;
                 float rough_acc_7 = rough_acc_6 + m_3 * dR_0;
 
 #line 376
                 float cav_hint_3;
-                if(dH_sym_0 < -0.0020000000949949f)
+                if(dH_sym_0 < -0.0020000000949949026f)
                 {
 
 #line 377
@@ -1682,13 +1682,13 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
                 rough_acc_6 = rough_acc_7;
 
 #line 317
-                ox_0 = ox_0 + int(1);
+                ox_0 = ox_0 + 1L;
 
 #line 317
             }
 
 #line 316
-            int _S129 = oy_0 + int(1);
+            int _S129 = oy_0 + 1L;
 
 #line 316
             g_0 = cav_hint_2;
@@ -1722,7 +1722,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 #line 385
     float frac_w_0 = clamp(p_f32_0(544U), 0.0f, 1.0f);
-    if(frac_w_0 > 0.00009999999747379f)
+    if(frac_w_0 > 9.9999997473787516e-05f)
     {
 
 #line 387
@@ -1751,16 +1751,16 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         float d1_dep_0 = p_f32_0(552U);
         float d2_dep_0 = p_f32_0(553U);
         float d3_dep_0 = p_f32_0(554U);
-        float _S136 = max(p_f32_0(555U), 0.00009999999747379f);
-        float _S137 = max(p_f32_0(556U), 0.00009999999747379f);
+        float _S136 = max(p_f32_0(555U), 9.9999997473787516e-05f);
+        float _S137 = max(p_f32_0(556U), 9.9999997473787516e-05f);
         float beta_sig_0 = clamp(p_f32_0(557U), 0.80000001192092896f, 1.0f);
         float tau_min_0 = clamp(p_f32_0(558U), 0.11999999731779099f, 0.5f);
         float fw_amp_0 = p_f32_0(560U);
 
         float2 uvi_1 = floor(uv_3);
         float2 uvf_1 = uv_3 - uvi_1;
-        float warp1_0 = fw_amp_0 * (0.05499999970197678f * _S53 + 0.01799999922513962f * _S54);
-        float2 dwarp1_0 = fw_amp_0 * (0.05499999970197678f * n0_0.yz + 0.01799999922513962f * n1_0.yz);
+        float warp1_0 = fw_amp_0 * (0.054999999701976776f * _S53 + 0.017999999225139618f * _S54);
+        float2 dwarp1_0 = fw_amp_0 * (0.054999999701976776f * n0_0.yz + 0.017999999225139618f * n1_0.yz);
 
 
         float ang1_0 = p_f32_0(559U) * 0.01745329238474369f;
@@ -1802,7 +1802,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         float _S143 = floor(phi1_f_0);
 
 #line 418
-        int b1_i_0 = pmod_i32_0(int(_S141) + int(_S143), max(g1_mod_0, int(1)));
+        int b1_i_0 = pmod_i32_0(int(_S141) + int(_S143), max(g1_mod_0, 1L));
         float fr1_0 = phi1_f_0 - _S143;
         if(fr1_0 >= 0.5f)
         {
@@ -1830,7 +1830,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
         float4 hb1_0 = hash4_u32_0(uint(b1_i_0), 17U, seed_7 + 311U);
-        float ang2_0 = hb1_0.x * 3.14159274101257324f;
+        float ang2_0 = hb1_0.x * 3.1415927410125732f;
         float _S145 = round(_S131 * cos(ang2_0));
 
 #line 429
@@ -1880,10 +1880,10 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
         float _S152 = floor(p2_f_0);
 
 #line 442
-        int _S153 = pmod_i32_0(int(_S151) + int(_S152), max(g2_mod_0, int(1)));
+        int _S153 = pmod_i32_0(int(_S151) + int(_S152), max(g2_mod_0, 1L));
 
 #line 442
-        int b2_i_0 = _S153 ^ (b1_i_0 * int(73856093));
+        int b2_i_0 = _S153 ^ (b1_i_0 * 73856093L);
         float fr2_0 = p2_f_0 - _S152;
         if(fr2_0 >= 0.5f)
         {
@@ -1914,8 +1914,8 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
 
         float3 dend3_0 = t2_noise_grad_0(uv_3, p_lat_0(6U), seed_7 + 409U, unb_0);
-        float4 hb2_1 = hash4_u32_0(uint(b2_i_0 & int(65535)), uint((b2_i_0 >> int(16)) & int(65535)), seed_7 + 617U);
-        float ang3_0 = hb2_1.x * 3.14159274101257324f;
+        float4 hb2_1 = hash4_u32_0(uint(b2_i_0 & 65535L), uint((b2_i_0 >> 16L) & 65535L), seed_7 + 617U);
+        float ang3_0 = hb2_1.x * 3.1415927410125732f;
         float _S155 = round(_S132 * cos(ang3_0));
 
 #line 457
@@ -1971,7 +1971,7 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 
         float h_acc_8 = h_acc_2 + frac_w_0 * (g_0 * (d1_dep_0 * c1_0 + d2_dep_0 * c2_0 + d3_dep_0 * c3_0 + 0.2199999988079071f * d1_dep_0 * ((1.0f - quintic_smooth_0(u1_1 / _S161)) * 0.34999999403953552f * brk_0 + (1.0f - quintic_smooth_0(u2_1 / _S161)) * 0.2199999988079071f * clip1_0 * brk_0)) + p_f32_0(562U) * (hb2_1.z - 0.5f) * clip1_0 + p_f32_0(563U) * ((hb2_1.w - 0.5f) * _S144 + (hb1_0.z - 0.5f) * _S154));
         lab_acc_0 = lerp(lab_acc_0, linear_to_oklab_0(float3(p_f32_0(564U), p_f32_0(565U), p_f32_0(566U))), (float3)in_blend_0);
-        float _S162 = lerp(rough_acc_3, clamp(p_f32_0(567U), 0.03999999910593033f, 0.98000001907348633f), in_blend_0);
+        float _S162 = lerp(rough_acc_3, clamp(p_f32_0(567U), 0.039999999105930328f, 0.98000001907348633f), in_blend_0);
 
         if(g_0 < 0.0f)
         {
@@ -2009,10 +2009,10 @@ ScafOut_0 eval_universal_stage1_0(float2 uv_3, float fullSz_1, uint seedOff_0, u
 #line 499
     ScafOut_0 outS_0;
     outS_0.height_0 = h_acc_2;
-    outS_0.alb_lin_0 = oklab_to_linear_0(float3(clamp(lab_acc_0.x, 0.00999999977648258f, 0.99000000953674316f), clamp(lab_acc_0.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_acc_0.z, -0.37999999523162842f, 0.37999999523162842f)));
+    outS_0.alb_lin_0 = oklab_to_linear_0(float3(clamp(lab_acc_0.x, 0.0099999997764825821f, 0.99000000953674316f), clamp(lab_acc_0.y, -0.37999999523162842f, 0.37999999523162842f), clamp(lab_acc_0.z, -0.37999999523162842f, 0.37999999523162842f)));
 
 
-    outS_0.rough_0 = clamp(rough_acc_3, 0.04500000178813934f, 0.98000001907348633f);
+    outS_0.rough_0 = clamp(rough_acc_3, 0.045000001788139343f, 0.98000001907348633f);
     outS_0.cav_hint_0 = clamp(cav_hint_1, 0.0f, 1.0f);
     outS_0.wet_hint_0 = clamp(wet_hint_1, 0.0f, 1.0f);
     outS_0.groove_mask_0 = clamp(groove_mask_1, 0.0f, 1.0f);
@@ -2138,7 +2138,7 @@ void cs_stage1_universal(uint3 gid_0 : SV_DispatchThreadID)
 
 
     uint idx_1 = gid_0.y * tileW_0 + gid_0.x;
-    outH_0[idx_1] = s_4.height_0 * max(p_f32_0(4U), 0.00009999999747379f) * (max(p_f32_0(2151U), 0.05000000074505806f) * _S168);
+    outH_0[idx_1] = s_4.height_0 * max(p_f32_0(4U), 9.9999997473787516e-05f) * (max(p_f32_0(2151U), 0.05000000074505806f) * _S168);
     if((u_tile_0.flags_0.y) == 0U)
     {
 

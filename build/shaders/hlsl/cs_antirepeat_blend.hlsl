@@ -58,7 +58,7 @@ float3 ar_hash3_0(int2 cell_0, uint seed_0)
 {
 
 #line 262
-    uint hx_0 = (uint(cell_0.x * int(374761393)) ^ uint(cell_0.y * int(668265263))) ^ (seed_0 * 2246822519U);
+    uint hx_0 = (uint(cell_0.x * 374761393L) ^ uint(cell_0.y * 668265263L)) ^ (seed_0 * 2246822519U);
     uint hx_1 = (hx_0 ^ (hx_0 >> 13U)) * 1274126177U;
     uint hy_0 = (hx_1 ^ (hx_1 >> 16U)) * 2246822519U;
 
@@ -110,7 +110,7 @@ float4 ar_bilerp_tex_0(Texture2D<float4 > tex_0, float2 uv_1, uint w_0, uint h_0
     float2 fr_0 = p_1 - _S1;
     int x0_0 = ar_wrap_i_0(_S2.x, w_0);
     int y0_0 = ar_wrap_i_0(_S2.y, h_0);
-    int _S3 = x0_0 + int(1);
+    int _S3 = x0_0 + 1L;
 
 #line 252
     int x1_0;
@@ -132,7 +132,7 @@ float4 ar_bilerp_tex_0(Texture2D<float4 > tex_0, float2 uv_1, uint w_0, uint h_0
 
 #line 252
     }
-    int _S4 = y0_0 + int(1);
+    int _S4 = y0_0 + 1L;
 
 #line 253
     int y1_0;
@@ -169,12 +169,12 @@ float3 srgb_to_linear_0(float3 s_in_0)
 
 #line 236
     float3 s_0 = clamp(s_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
-    float3 hi_0 = pow(max((s_0 + 0.05499999970197678f) / 1.0549999475479126f, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f));
-    float3 lo_0 = s_0 / 12.92000007629394531f;
+    float3 hi_0 = pow(max((s_0 + 0.054999999701976776f) / 1.0549999475479126f, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(2.4000000953674316f, 2.4000000953674316f, 2.4000000953674316f));
+    float3 lo_0 = s_0 / 12.920000076293945f;
 
 #line 238
     float _S6;
-    if((s_0.x) <= 0.04044999927282333f)
+    if((s_0.x) <= 0.040449999272823334f)
     {
 
 #line 239
@@ -193,7 +193,7 @@ float3 srgb_to_linear_0(float3 s_in_0)
 
 #line 239
     float _S7;
-    if((s_0.y) <= 0.04044999927282333f)
+    if((s_0.y) <= 0.040449999272823334f)
     {
 
 #line 240
@@ -212,7 +212,7 @@ float3 srgb_to_linear_0(float3 s_in_0)
 
 #line 240
     float _S8;
-    if((s_0.z) <= 0.04044999927282333f)
+    if((s_0.z) <= 0.040449999272823334f)
     {
 
 #line 241
@@ -273,12 +273,12 @@ float3 linear_to_srgb_0(float3 c_in_0)
 
 #line 227
     float3 c_0 = clamp(c_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
-    float3 hi_1 = 1.0549999475479126f * pow(max(c_0, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - 0.05499999970197678f;
-    float3 lo_1 = c_0 * 12.92000007629394531f;
+    float3 hi_1 = 1.0549999475479126f * pow(max(c_0, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - 0.054999999701976776f;
+    float3 lo_1 = c_0 * 12.920000076293945f;
 
 #line 229
     float _S9;
-    if((c_0.x) <= 0.00313080009073019f)
+    if((c_0.x) <= 0.0031308000907301903f)
     {
 
 #line 230
@@ -297,7 +297,7 @@ float3 linear_to_srgb_0(float3 c_in_0)
 
 #line 230
     float _S10;
-    if((c_0.y) <= 0.00313080009073019f)
+    if((c_0.y) <= 0.0031308000907301903f)
     {
 
 #line 231
@@ -316,7 +316,7 @@ float3 linear_to_srgb_0(float3 c_in_0)
 
 #line 231
     float _S11;
-    if((c_0.z) <= 0.00313080009073019f)
+    if((c_0.z) <= 0.0031308000907301903f)
     {
 
 #line 232
@@ -380,14 +380,14 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float2 tileOff_0 = u_live_0.p1_0.zw;
     float3 meanAlb_0 = u_live_0.p2_0.xyz;
     float contrastAmt_0 = clamp(u_live_0.p2_0.w, 0.0f, 1.0f);
-    float meanRgh_0 = clamp(u_live_0.p3_0.x, 0.04500000178813934f, 0.98000001907348633f);
+    float meanRgh_0 = clamp(u_live_0.p3_0.x, 0.045000001788139343f, 0.98000001907348633f);
     uint rotFlags_0 = uint(max(u_live_0.p3_0.y, 0.0f));
     int wrapPeriod_0 = int(round(max(u_live_0.p3_0.z, 0.0f)));
     float heightSharp_0 = clamp(u_live_0.p3_0.w, 0.0f, 1.0f);
 
 #line 304
     float uvRepeat_0;
-    if((u_live_0.p4_0.x) > 0.00009999999747379f)
+    if((u_live_0.p4_0.x) > 9.9999997473787516e-05f)
     {
 
 #line 305
@@ -433,7 +433,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 317
-        v1_0 = _S16 + int2(int(1), int(0));
+        v1_0 = _S16 + int2(1L, int(0));
 
 #line 317
     }
@@ -441,11 +441,11 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 317
-        v1_0 = _S16 + int2(int(0), int(1));
+        v1_0 = _S16 + int2(int(0), 1L);
 
 #line 317
     }
-    int2 v2_0 = _S16 + int2(int(1), int(1));
+    int2 v2_0 = _S16 + int2(1L, 1L);
 
     float w0_0 = 1.0f - max(_S17, _S18);
     float w1_0 = abs(_S17 - _S18);
@@ -665,15 +665,15 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float _S24 = n0_0.w;
 
 #line 353
-    float _S25 = max(w0_0 + _S23 * (_S24 - 0.5f), 0.00009999999747379f);
+    float _S25 = max(w0_0 + _S23 * (_S24 - 0.5f), 9.9999997473787516e-05f);
     float _S26 = n1_0.w;
 
 #line 354
-    float _S27 = max(w1_0 + _S23 * (_S26 - 0.5f), 0.00009999999747379f);
+    float _S27 = max(w1_0 + _S23 * (_S26 - 0.5f), 9.9999997473787516e-05f);
     float _S28 = n2_0.w;
 
 #line 355
-    float _S29 = max(_S19 + _S23 * (_S28 - 0.5f), 0.00009999999747379f);
+    float _S29 = max(_S19 + _S23 * (_S28 - 0.5f), 9.9999997473787516e-05f);
     float p0_1 = _S25 * _S25 * _S25;
     float p1_1 = _S27 * _S27 * _S27;
     float p2_1 = _S29 * _S29 * _S29;
@@ -684,7 +684,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
 
 
 
-    float invVar_0 = lerp(1.0f, min(1.0f / sqrt(max(W0_0 * W0_0 + W1_0 * W1_0 + W2_0 * W2_0, 0.34000000357627869f)), 1.54999995231628418f), contrastAmt_0);
+    float invVar_0 = lerp(1.0f, min(1.0f / sqrt(max(W0_0 * W0_0 + W1_0 * W1_0 + W2_0 * W2_0, 0.34000000357627869f)), 1.5499999523162842f), contrastAmt_0);
 
 #line 377
     float2 nx0_0 = ar_rot_nxy_0(n0_0.xy * 2.0f - 1.0f, r0_0);
@@ -693,12 +693,12 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
 
 
 
-    float3 Nout_0 = normalize(W0_0 * normalize(float3(nx0_0, sqrt(max(1.0f - dot(nx0_0, nx0_0), 0.00999999977648258f)))) + W1_0 * normalize(float3(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.00999999977648258f)))) + W2_0 * normalize(float3(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.00999999977648258f)))));
+    float3 Nout_0 = normalize(W0_0 * normalize(float3(nx0_0, sqrt(max(1.0f - dot(nx0_0, nx0_0), 0.0099999997764825821f)))) + W1_0 * normalize(float3(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.0099999997764825821f)))) + W2_0 * normalize(float3(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.0099999997764825821f)))));
 
     float aoOut_0 = clamp(W0_0 * n0_0.z + W1_0 * n1_0.z + W2_0 * n2_0.z, 0.0f, 1.0f);
     float hOut_0 = clamp(W0_0 * _S24 + W1_0 * _S26 + W2_0 * _S28, 0.0f, 1.0f);
 
-    outTex0_0[gid_0.xy] = float4(linear_to_srgb_0(clamp(meanAlb_0 + (W0_0 * srgb_to_linear_0(a0_0.xyz) + W1_0 * srgb_to_linear_0(a1_0.xyz) + W2_0 * srgb_to_linear_0(a2_0.xyz) - meanAlb_0) * invVar_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f))), clamp(meanRgh_0 + (W0_0 * a0_0.w + W1_0 * a1_0.w + W2_0 * a2_0.w - meanRgh_0) * invVar_0, 0.04500000178813934f, 0.98000001907348633f));
+    outTex0_0[gid_0.xy] = float4(linear_to_srgb_0(clamp(meanAlb_0 + (W0_0 * srgb_to_linear_0(a0_0.xyz) + W1_0 * srgb_to_linear_0(a1_0.xyz) + W2_0 * srgb_to_linear_0(a2_0.xyz) - meanAlb_0) * invVar_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f))), clamp(meanRgh_0 + (W0_0 * a0_0.w + W1_0 * a1_0.w + W2_0 * a2_0.w - meanRgh_0) * invVar_0, 0.045000001788139343f, 0.98000001907348633f));
     outTex1_0[gid_0.xy] = float4(0.5f + 0.5f * Nout_0.x, 0.5f + 0.5f * Nout_0.y, aoOut_0, hOut_0);
     return;
 }

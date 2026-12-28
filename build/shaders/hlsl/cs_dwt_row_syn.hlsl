@@ -25,7 +25,7 @@ cbuffer u_dwt_0 : register(b1)
 #line 6
 struct FilterBank_0
 {
-    float4  taps_0[int(12)];
+    float4  taps_0[12L];
 };
 
 
@@ -223,7 +223,7 @@ void cs_dwt_row_syn(uint3 gid_0 : SV_DispatchThreadID)
     float sc_0 = u_dwt_0.faux_0.x;
 
     int x_0 = int(gid_0.x);
-    uint _S9 = uint(x_0 & int(1));
+    uint _S9 = uint(x_0 & 1L);
     uint _S10 = gid_0.y * halfW_0;
 
 #line 176
@@ -249,7 +249,7 @@ void cs_dwt_row_syn(uint3 gid_0 : SV_DispatchThreadID)
 #line 179
         uint m_2 = _S9 + t_0 * 2U;
 
-        uint gxW_0 = pmod_u32_0((x_0 + int(2) - int(m_2)) >> int(1), halfW_0);
+        uint gxW_0 = pmod_u32_0((x_0 + 2L - int(m_2)) >> 1L, halfW_0);
         uint idx_1 = _S10 + gxW_0;
         float acc_1 = acc_0 + (tap_h0_0(_S7, _S8, m_2) * srcA_0.Load(idx_1) + tap_h1_0(_S7, _S8, m_2) * srcB_0.Load(idx_1));
 

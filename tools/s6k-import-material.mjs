@@ -646,7 +646,7 @@ export function resolveImportPlan(options = {}) {
     );
   }
 
-  const pythonExe = options.pythonExe || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  const pythonExe = options.pythonExe || process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   const isNcaTier = resolvedTier === 'classic' || resolvedTier === 'ultra';
   const trainerScript = path.join(repoRoot, 'tools', isNcaTier ? 's6k-train-nca.py' : 's6k-train-ntc.py');
   const packerScript = path.join(repoRoot, 'tools', 's6k-pack-nca.mjs');
@@ -799,6 +799,100 @@ function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(1)} KiB (${bytes.toLocaleString('en-US')} B)`;
 }
 
+const PYTHON_PREREQ_PROBE = `
+import json, platform
+info = {"python": platform.python_version(), "missing": [], "cudaAvailable": False, "torchVersion": None, "cudaDevice": None}
+for mod, pkg in (("PIL", "Pillow"), ("numpy", "numpy"), ("torch", "torch")):
+    try:
+        m = __import__(mod)
+        if mod == "torch":
+            info["torchVersion"] = getattr(m, "__version__", None)
+            info["cudaAvailable"] = bool(m.cuda.is_available())
+            if info["cudaAvailable"]:
+                try:
+                    info["cudaDevice"] = m.cuda.get_device_name(0)
+                except Exception:
+                    pass
+    except Exception:
+        info["missing"].append(pkg)
+print(json.dumps(info))
+`;
+
+/**
+ * Probe Python + Pillow + NumPy + PyTorch + CUDA availability in one fast command.
+ * Throws an actionable Error if Python/packages are missing or CUDA is unavailable without allowCpu.
+ */
+export function checkImportPrerequisites({
+  pythonExe = process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+  allowCpu = false,
+  runner = spawnSync,
+} = {}) {
+  const res = runner(pythonExe, ['-c', PYTHON_PREREQ_PROBE], { encoding: 'utf8' });
+  if (res.error) {
+    throw new ImportValidationError(
+      `Python executable "${pythonExe}" could not be started (${res.error.message}). `
+      + 'Install Python 3.10+ and run `pip install -r requirements.txt` (or set the PYTHON env var).',
+      { code: 'MISSING_PYTHON', pythonExe, cause: res.error.message },
+    );
+  }
+  if (res.status !== 0) {
+    throw new ImportValidationError(
+      `Python prerequisite probe failed via "${pythonExe}" (exit ${res.status}). `
+      + `Ensure Python 3.10+ is installed and run \`pip install -r requirements.txt\`.\n${(res.stderr || res.stdout || '').trim()}`,
+      { code: 'PYTHON_PROBE_FAILED', pythonExe, exitCode: res.status },
+    );
+  }
+
+  let probe;
+  try {
+    const lines = String(res.stdout || '').trim().split(/\r?\n/).filter(Boolean);
+    probe = JSON.parse(lines[lines.length - 1]);
+  } catch (err) {
+    throw new ImportValidationError(
+      `Unable to parse prerequisite probe output from "${pythonExe}": ${err.message}. `
+      + 'Run `pip install -r requirements.txt`.',
+      { code: 'PYTHON_PROBE_INVALID', pythonExe },
+    );
+  }
+
+  const missing = Array.isArray(probe.missing) ? probe.missing : [];
+  if (missing.length > 0) {
+    throw new ImportValidationError(
+      `Missing required Python training package(s): ${missing.join(', ')}. `
+      + 'Install all training dependencies with `pip install -r requirements.txt` before importing materials.',
+      { code: 'MISSING_PACKAGES', pythonExe, missing },
+    );
+  }
+
+  const cudaAvailable = Boolean(probe.cudaAvailable);
+  const warnings = [];
+  if (!cudaAvailable) {
+    if (!allowCpu) {
+      throw new ImportValidationError(
+        `CUDA GPU not available in "${pythonExe}" (PyTorch ${probe.torchVersion || 'unknown'}). `
+        + 'Synth-6K material training requires CUDA by default because CPU training takes hours per material. '
+        + 'Install a CUDA-enabled PyTorch build (`pip install -r requirements.txt` with CUDA wheel index) '
+        + 'or pass `--allow-cpu` explicitly if you truly want to run on CPU.',
+        { code: 'CUDA_UNAVAILABLE', pythonExe, torchVersion: probe.torchVersion ?? null },
+      );
+    }
+    warnings.push(
+      `WARNING: CUDA is unavailable in "${pythonExe}" (PyTorch ${probe.torchVersion || 'unknown'}); proceeding on CPU because --allow-cpu was passed (training may take hours).`,
+    );
+  }
+
+  return {
+    ok: true,
+    pythonExe,
+    pythonVersion: probe.python ?? null,
+    torchVersion: probe.torchVersion ?? null,
+    cudaAvailable,
+    cudaDevice: probe.cudaDevice ?? null,
+    allowCpu: Boolean(allowCpu),
+    warnings,
+  };
+}
+
 /**
  * Run Python Pillow preprocessing to synthesize packed ARM and/or flip DirectX normal Y channel.
  */
@@ -849,9 +943,25 @@ export function runImport(options = {}) {
     return { ok: true, dryRun: true, plan };
   }
 
+  // Validate map discovery + fail fast on missing Python/Pillow/NumPy/PyTorch/CUDA BEFORE temp disk or preprocessing!
+  const prePlan = resolveImportPlan(options);
+  const prereq = checkImportPrerequisites({
+    pythonExe: prePlan.commands.trainer.executable,
+    allowCpu: Boolean(options.allowCpu),
+    runner: options.prereqRunner,
+  });
+  if (prereq.warnings.length > 0 && !options.json) {
+    for (const w of prereq.warnings) {
+      console.error(`[s6k-import] ${w}`);
+    }
+  }
+
   const workDir = mkdtempSync(path.join(os.tmpdir(), 's6k-import-'));
   try {
     const plan = resolveImportPlan({ ...options, workDir });
+    if (prereq.warnings.length > 0) {
+      plan.warnings.push(...prereq.warnings);
+    }
     const rawDir = path.join(workDir, 'raw');
     const packStageDir = path.join(workDir, 'packed');
     mkdirSync(rawDir, { recursive: true });
@@ -921,6 +1031,7 @@ export function parseCliArgs(argv) {
     mode: 'fast',
     out: null,
     normalDx: undefined,
+    allowCpu: false,
     dryRun: false,
     json: false,
     keepTemp: false,
@@ -984,6 +1095,7 @@ export function parseCliArgs(argv) {
     if (arg === '--json') { opts.json = true; continue; }
     if (arg === '--normal-dx') { opts.normalDx = true; continue; }
     if (arg === '--no-normal-dx') { opts.normalDx = false; continue; }
+    if (arg === '--allow-cpu') { opts.allowCpu = true; continue; }
     if (arg === '--keep-temp') { opts.keepTemp = true; continue; }
 
     let flag = arg;
@@ -1040,6 +1152,7 @@ Options:
   --border <mode>             wrap | clamp (default: wrap)
   --out, -o <dir-or-file.s6k> Output directory or exact .s6k file path (default: ./<slug>.s6k)
   --normal-dx                 Flip normal green channel (DirectX -> OpenGL); auto-enabled on *_nor_dx / *NormalDX
+  --allow-cpu                 Allow CPU-only PyTorch training when CUDA is unavailable (slow; disabled by default)
   --mode <fast|quality>       Tier 1 NCA training mode (default: fast)
   --dry-run                   Inspect detected maps, temp manifest, and commands without running Python/CUDA
   --json                      Emit machine-readable JSON output

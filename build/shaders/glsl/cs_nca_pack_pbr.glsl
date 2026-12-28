@@ -145,7 +145,7 @@ void main()
     ivec2 _S5 = ivec2(uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w)));
 
 #line 279
-    imageStore((outAlbedoRough_0), (_S5), vec4(nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z), clamp(p0_0.w, 0.04500000178813934, 0.98000001907348633)));
+    imageStore((outAlbedoRough_0), (_S5), vec4(nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z), clamp(p0_0.w, 0.045000001788139343, 0.98000001907348633)));
     imageStore((outNormalAoHeight_0), (_S5), vec4(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, ao_0, height_0));
     return;
 }

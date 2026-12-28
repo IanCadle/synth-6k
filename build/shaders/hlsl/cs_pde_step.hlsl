@@ -31,7 +31,7 @@ StructuredBuffer<float > bufIn_0 : register(t0);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -162,7 +162,7 @@ void cs_pde_step(uint3 gid_0 : SV_DispatchThreadID)
     float _S11 = max(concavity_0, 0.0f);
 
 #line 104
-    float W_next_0 = clamp(lerp(_S10, wcAvg_0.x, clamp(p_f32_0(1207U), 0.05000000074505806f, 0.23999999463558197f)) + clamp(length(float2(rgx_0, rgy_0)) * 0.2199999988079071f, 0.0f, 0.25f) * (unpack2f16_0(weathIn_0.Load(uint((int(y_0) - int(round(float(sign(rgy_0)))) + _S8) & _S9) * N_0 + uint((int(x_0) - int(round(float(sign(rgx_0)))) + _S8) & _S9)).x).x - _S10) + 0.11999999731779099f * clamp(p_f32_0(1203U), 0.0f, 1.0f) * _S11 - 0.03999999910593033f * max(- concavity_0, 0.0f), 0.0f, 1.0f);
+    float W_next_0 = clamp(lerp(_S10, wcAvg_0.x, clamp(p_f32_0(1207U), 0.05000000074505806f, 0.23999999463558197f)) + clamp(length(float2(rgx_0, rgy_0)) * 0.2199999988079071f, 0.0f, 0.25f) * (unpack2f16_0(weathIn_0.Load(uint((int(y_0) - int(round(float(sign(rgy_0)))) + _S8) & _S9) * N_0 + uint((int(x_0) - int(round(float(sign(rgx_0)))) + _S8) & _S9)).x).x - _S10) + 0.11999999731779099f * clamp(p_f32_0(1203U), 0.0f, 1.0f) * _S11 - 0.039999999105930328f * max(- concavity_0, 0.0f), 0.0f, 1.0f);
 
     float _S12 = btC_0.x;
 

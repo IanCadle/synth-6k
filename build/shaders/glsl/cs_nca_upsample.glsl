@@ -237,7 +237,7 @@ void main()
 
 #line 112
     uint g_1;
-    if(aGain_0 > 0.00000999999974738)
+    if(aGain_0 > 9.9999997473787516e-06)
     {
 
         float _S8 = float(fullW_0);
@@ -269,7 +269,7 @@ void main()
             float _S12 = hA_0.z;
 
 #line 122
-            if(_S12 > 0.00000999999974738)
+            if(_S12 > 9.9999997473787516e-06)
             {
 
 #line 122
@@ -348,7 +348,7 @@ void main()
             {
 
 #line 123
-                float ph_0 = 6.28318548202514648 * (hA_0.x * _S9 + hA_0.y * _S10) + hA_0.w;
+                float ph_0 = 6.2831854820251465 * (hA_0.x * _S9 + hA_0.y * _S10) + hA_0.w;
                 float sc_0 = aGain_0 * _S12;
                 anchor3_0[0] = anchor3_0[0] + sc_0 * cos(ph_0);
                 anchor3_0[1] = anchor3_0[1] + sc_0 * sin(ph_0);
@@ -364,7 +364,7 @@ void main()
             bool _S16;
 
 #line 129
-            if(_S15 > 0.00000999999974738)
+            if(_S15 > 9.9999997473787516e-06)
             {
 
 #line 129
@@ -443,7 +443,7 @@ void main()
             {
 
 #line 130
-                float ph_1 = 6.28318548202514648 * (hB_0.x * _S9 + hB_0.y * _S10) + hB_0.w;
+                float ph_1 = 6.2831854820251465 * (hB_0.x * _S9 + hB_0.y * _S10) + hB_0.w;
                 float sc_1 = aGain_0 * _S15;
                 anchor3_0[2] = anchor3_0[2] + sc_1 * cos(ph_1);
                 anchor3_0[3] = anchor3_0[3] + sc_1 * sin(ph_1);

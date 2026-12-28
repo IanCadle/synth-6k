@@ -6,18 +6,30 @@ Synth-6K v2 Independent Verification & Relighting Board Worker (tools/verify-s6k
   512^2 64-Dir Independent Horizon AO R^2, White-Furnace Hemispherical Reflectance,
   All-Mip Normal Hemisphere & Mod-4 Beat / Outer Seam audits, plus PBR Multi-Light Relighting Boards!
 """
+import hashlib
 import json
 import math
 import sys
 from pathlib import Path
-import numpy as np
-from PIL import Image, ImageDraw
+try:
+    import numpy as np
+except ImportError:
+    np = None
+try:
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = None
+    ImageDraw = None
 
-SRGB_LUT = np.where(
-    np.arange(256) / 255.0 <= 0.04045,
-    (np.arange(256) / 255.0) / 12.92,
-    ((np.arange(256) / 255.0 + 0.055) / 1.055) ** 2.4,
-).astype(np.float32)
+SRGB_LUT = (
+    np.where(
+        np.arange(256) / 255.0 <= 0.04045,
+        (np.arange(256) / 255.0) / 12.92,
+        ((np.arange(256) / 255.0 + 0.055) / 1.055) ** 2.4,
+    ).astype(np.float32)
+    if np is not None
+    else None
+)
 
 
 def lin_to_srgb_u8(c):
@@ -750,19 +762,102 @@ def handle_audit_v5_channels(req):
 
 
 # =============================================================================
-# Synth-6K v6.0 Near-1:1 Photographic PBR Verification Ops
+# Synth-6K v6.0+ Verified Perceptual Scoring (Uncalibrated VGG-19 Feature Cosine)
 # =============================================================================
+EXPECTED_VGG19_SHA256 = "b341e00f40bb1da47321fb591903d369879a09d95ee2aed4fa82b0deeb964ec0"
+DEFAULT_VGG19_WEIGHTS_PATH = Path(__file__).resolve().parent / "s6k_vgg19_feat.pt"
+PERCEPTUAL_METRIC_NAME = "vgg19_uncalibrated_feature_cosine_distance"
+PERCEPTUAL_METRIC_VERSION = "1.0.0"
+PERCEPTUAL_PREPROCESSING = "srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4"
+
 _V6_VGG_MODEL = None
-_V6_VGG_DEVICE = None
+_V6_VGG_CACHE_KEY = None
 
 
-def _get_v6_vgg(device="cpu"):
-    global _V6_VGG_MODEL, _V6_VGG_DEVICE
-    if _V6_VGG_MODEL is not None and _V6_VGG_DEVICE == device:
+def _sha256_file(path_obj):
+    h = hashlib.sha256()
+    with open(path_obj, "rb") as f:
+        while True:
+            chunk = f.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _build_perceptual_metadata(status="verified", weights_sha256=None, reason=None):
+    meta = {
+        "metricName": PERCEPTUAL_METRIC_NAME,
+        "version": PERCEPTUAL_METRIC_VERSION,
+        "calibrated": False,
+        "legacyKey": "lpips",
+        "weightsSha256": weights_sha256,
+        "preprocessing": PERCEPTUAL_PREPROCESSING,
+        "status": status,
+    }
+    if reason is not None:
+        meta["reason"] = reason
+    return meta
+
+
+def verify_vgg_weights(weights_path=None, expected_sha256=EXPECTED_VGG19_SHA256, allow_missing=False):
+    """Verify VGG-19 feature weights exist and match the pinned SHA-256 BEFORE loading PyTorch."""
+    p = Path(weights_path) if weights_path is not None else DEFAULT_VGG19_WEIGHTS_PATH
+    if not p.exists() or not p.is_file():
+        reason = (
+            f"Verified VGG-19 feature weights not found at {p}. "
+            f"Expected SHA-256: {expected_sha256}. "
+            "Export verified torchvision VGG19_Weights.IMAGENET1K_V1 features[:30] state_dict to "
+            "tools/s6k_vgg19_feat.pt before running perceptual scoring; Synth-6K never scores with random weights."
+        )
+        if allow_missing:
+            return {
+                "ok": False,
+                "status": "unavailable",
+                "path": str(p),
+                "expectedSha256": expected_sha256,
+                "actualSha256": None,
+                "reason": reason,
+            }
+        raise RuntimeError(reason)
+
+    actual_sha256 = _sha256_file(p)
+    if expected_sha256 and actual_sha256.lower() != expected_sha256.lower():
+        reason = (
+            f"VGG-19 feature weights SHA-256 mismatch at {p}: "
+            f"expected {expected_sha256}, got {actual_sha256}. "
+            "Refusing to score with unverified or tampered weights; regenerate verified "
+            "tools/s6k_vgg19_feat.pt from torchvision VGG19_Weights.IMAGENET1K_V1."
+        )
+        if allow_missing:
+            return {
+                "ok": False,
+                "status": "unavailable",
+                "path": str(p),
+                "expectedSha256": expected_sha256,
+                "actualSha256": actual_sha256,
+                "reason": reason,
+            }
+        raise RuntimeError(reason)
+
+    return {
+        "ok": True,
+        "status": "verified",
+        "path": str(p),
+        "expectedSha256": expected_sha256,
+        "actualSha256": actual_sha256,
+        "reason": None,
+    }
+
+
+def _get_v6_vgg(device="cpu", weights_path=None, expected_sha256=EXPECTED_VGG19_SHA256):
+    global _V6_VGG_MODEL, _V6_VGG_CACHE_KEY
+    info = verify_vgg_weights(weights_path=weights_path, expected_sha256=expected_sha256, allow_missing=False)
+    cache_key = (device, str(Path(info["path"]).resolve()), info["actualSha256"])
+    if _V6_VGG_MODEL is not None and _V6_VGG_CACHE_KEY == cache_key:
         return _V6_VGG_MODEL
     import torch
     import torch.nn as nn
-    cache_pt = Path(__file__).resolve().parent / "s6k_vgg19_feat.pt"
     cfg = [64, 64, "A", 128, 128, "A", 256, 256, 256, 256, "A", 512, 512, 512, 512, "A", 512, 512, 512, 512]
     layers = []
     in_c = 3
@@ -774,23 +869,50 @@ def _get_v6_vgg(device="cpu"):
             layers.append(nn.ReLU(inplace=False))
             in_c = v
     vgg = nn.Sequential(*layers[:30]).eval()
-    if cache_pt.exists():
-        vgg.load_state_dict(torch.load(str(cache_pt), map_location="cpu", weights_only=True))
+    vgg.load_state_dict(torch.load(info["path"], map_location="cpu", weights_only=True))
     use_dev = device if (device == "cuda" and torch.cuda.is_available()) else "cpu"
     dtype = torch.bfloat16 if use_dev == "cuda" else torch.float32
     vgg = vgg.to(device=use_dev, dtype=dtype)
     for p in vgg.parameters():
         p.requires_grad_(False)
-    _V6_VGG_MODEL = (vgg, use_dev, dtype)
-    _V6_VGG_DEVICE = device
+    _V6_VGG_MODEL = (vgg, use_dev, dtype, info["actualSha256"])
+    _V6_VGG_CACHE_KEY = cache_key
     return _V6_VGG_MODEL
 
 
-def compute_vgg19_lpips(a_u8, b_u8, device="cpu"):
-    """Unit-normalized multi-scale VGG-19 LPIPS distance (relu1_2, relu2_2, relu3_4, relu4_4) + raw L1."""
+def compute_vgg19_feature_distance(
+    a_u8,
+    b_u8,
+    device="cpu",
+    weights_path=None,
+    allow_missing=False,
+    expected_sha256=EXPECTED_VGG19_SHA256,
+):
+    """Verified uncalibrated VGG-19 feature cosine distance (relu1_2, relu2_2, relu3_4, relu4_4) + raw L1 + metadata."""
+    info = verify_vgg_weights(
+        weights_path=weights_path,
+        expected_sha256=expected_sha256,
+        allow_missing=allow_missing,
+    )
+    if not info["ok"]:
+        return {
+            "vgg19FeatureCosine": None,
+            "vggL1": None,
+            "lpips": None,
+            "perceptualMetric": _build_perceptual_metadata(
+                status="unavailable",
+                weights_sha256=info["actualSha256"],
+                reason=info["reason"],
+            ),
+        }
+
     import torch
     import torch.nn.functional as F
-    vgg, use_dev, dtype = _get_v6_vgg(device)
+    vgg, use_dev, dtype, actual_sha = _get_v6_vgg(
+        device=device,
+        weights_path=info["path"],
+        expected_sha256=expected_sha256,
+    )
     ta = torch.from_numpy(a_u8).permute(2, 0, 1).unsqueeze(0).to(device=use_dev, dtype=torch.float32).div_(255.0)
     tb = torch.from_numpy(b_u8).permute(2, 0, 1).unsqueeze(0).to(device=use_dev, dtype=torch.float32).div_(255.0)
     if ta.shape[2] > 512:
@@ -818,7 +940,37 @@ def compute_vgg19_lpips(a_u8, b_u8, device="cpu"):
                 nb = fb / (torch.sqrt(torch.sum(fb * fb, dim=1, keepdim=True) + 1e-10))
                 # 0.5 * ||na - nb||_2^2 == 1 - cos(fa, fb) in [0, 1] for ReLU features
                 cos_dists.append(float(torch.mean(0.5 * torch.sum((na - nb) ** 2, dim=1)).item()))
-    return float(np.mean(cos_dists)), float(np.mean(l1_dists))
+    cos_val = float(np.mean(cos_dists))
+    l1_val = float(np.mean(l1_dists))
+    return {
+        "vgg19FeatureCosine": cos_val,
+        "vggL1": l1_val,
+        "lpips": cos_val,
+        "perceptualMetric": _build_perceptual_metadata(
+            status="verified",
+            weights_sha256=actual_sha,
+        ),
+    }
+
+
+def compute_vgg19_lpips(
+    a_u8,
+    b_u8,
+    device="cpu",
+    weights_path=None,
+    allow_missing=False,
+    expected_sha256=EXPECTED_VGG19_SHA256,
+):
+    """Backward-compatible wrapper returning (vgg19FeatureCosine, vggL1) with mandatory weight verification."""
+    res = compute_vgg19_feature_distance(
+        a_u8,
+        b_u8,
+        device=device,
+        weights_path=weights_path,
+        allow_missing=allow_missing,
+        expected_sha256=expected_sha256,
+    )
+    return res["vgg19FeatureCosine"], res["vggL1"]
 
 
 def _gauss_blur_rgb(img_f, sigma=1.5, r=5):
@@ -1080,7 +1232,9 @@ def handle_audit_v6_1to1(req):
         alb_gt_vis = d_gt
 
     ms_ssim = compute_ms_ssim(alb_syn_vis, alb_gt_vis)
-    vgg_lpips, vgg_l1 = compute_vgg19_lpips(alb_syn_vis, alb_gt_vis, device=vgg_dev)
+    vgg_res = compute_vgg19_feature_distance(alb_syn_vis, alb_gt_vis, device=vgg_dev)
+    vgg_lpips = vgg_res["vgg19FeatureCosine"]
+    vgg_l1 = vgg_res["vggL1"]
     de_mean, de_p95 = compute_oklab_delta_e(alb_syn_u8, d_gt, mask=fg_mask)
 
     # 2. Normal Angular Error (deg) & Roughness / AO / Metallic MAE
@@ -1285,7 +1439,9 @@ def handle_audit_v6_1to1(req):
         "relitPsnrPerLight": [round(v, 2) for v in relit_psnrs],
         "msSsim": round(ms_ssim, 4),
         "vggLpips": round(vgg_lpips, 4),
+        "vgg19FeatureCosine": round(vgg_lpips, 4),
         "vggL1": round(vgg_l1, 4),
+        "perceptualMetric": vgg_res["perceptualMetric"],
         "deltaEMean": round(de_mean, 2),
         "deltaEP95": round(de_p95, 2),
         "relitDeltaEMean": round(relit_de_mean, 2),

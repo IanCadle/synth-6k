@@ -87,12 +87,12 @@ float3 s2l_0(float3 s_in_0)
 
 #line 6
     float3 s_0 = clamp(s_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
-    float3 hi_0 = pow(max((s_0 + 0.05499999970197678f) / 1.0549999475479126f, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(2.40000009536743164f, 2.40000009536743164f, 2.40000009536743164f));
-    float3 lo_0 = s_0 / 12.92000007629394531f;
+    float3 hi_0 = pow(max((s_0 + 0.054999999701976776f) / 1.0549999475479126f, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(2.4000000953674316f, 2.4000000953674316f, 2.4000000953674316f));
+    float3 lo_0 = s_0 / 12.920000076293945f;
 
 #line 8
     float _S1;
-    if((s_0.x) <= 0.04044999927282333f)
+    if((s_0.x) <= 0.040449999272823334f)
     {
 
 #line 9
@@ -113,7 +113,7 @@ float3 s2l_0(float3 s_in_0)
     float _S2;
 
 #line 9
-    if((s_0.y) <= 0.04044999927282333f)
+    if((s_0.y) <= 0.040449999272823334f)
     {
 
 #line 9
@@ -134,7 +134,7 @@ float3 s2l_0(float3 s_in_0)
     float _S3;
 
 #line 9
-    if((s_0.z) <= 0.04044999927282333f)
+    if((s_0.z) <= 0.040449999272823334f)
     {
 
 #line 9
@@ -163,7 +163,7 @@ float3 unpack_n_0(float2 xy01_0)
 #line 20
     float2 xy_0 = xy01_0 * 2.0f - 1.0f;
 
-    return normalize(float3(xy_0.x, xy_0.y, sqrt(max(1.0f - dot(xy_0, xy_0), 0.00999999977648258f))));
+    return normalize(float3(xy_0.x, xy_0.y, sqrt(max(1.0f - dot(xy_0, xy_0), 0.0099999997764825821f))));
 }
 
 float2 disk_clamp_0(float2 xy_1)
@@ -235,12 +235,12 @@ float3 l2s_0(float3 c_in_0)
 
 #line 13
     float3 c_0 = clamp(c_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
-    float3 hi_1 = 1.0549999475479126f * pow(max(c_0, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - 0.05499999970197678f;
-    float3 lo_1 = c_0 * 12.92000007629394531f;
+    float3 hi_1 = 1.0549999475479126f * pow(max(c_0, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - 0.054999999701976776f;
+    float3 lo_1 = c_0 * 12.920000076293945f;
 
 #line 15
     float _S5;
-    if((c_0.x) <= 0.00313080009073019f)
+    if((c_0.x) <= 0.0031308000907301903f)
     {
 
 #line 16
@@ -261,7 +261,7 @@ float3 l2s_0(float3 c_in_0)
     float _S6;
 
 #line 16
-    if((c_0.y) <= 0.00313080009073019f)
+    if((c_0.y) <= 0.0031308000907301903f)
     {
 
 #line 16
@@ -282,7 +282,7 @@ float3 l2s_0(float3 c_in_0)
     float _S7;
 
 #line 16
-    if((c_0.z) <= 0.00313080009073019f)
+    if((c_0.z) <= 0.0031308000907301903f)
     {
 
 #line 16
@@ -340,7 +340,7 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
     }
 
 #line 62
-    int2 m_0 = int2(int(u_bcn_0.dims_0.z) - int(1), int(u_bcn_0.dims_0.w) - int(1));
+    int2 m_0 = int2(int(u_bcn_0.dims_0.z) - 1L, int(u_bcn_0.dims_0.w) - 1L);
     int2 _S9 = int2(gid_0.xy * 2U);
 
 #line 70
@@ -348,15 +348,15 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
 
 #line 70
     float4 a00_0 = src0_0.Load(_S10);
-    int3 _S11 = int3(min(_S9 + int2(int(1), int(0)), m_0), int(0));
+    int3 _S11 = int3(min(_S9 + int2(1L, int(0)), m_0), int(0));
 
 #line 71
     float4 a10_0 = src0_0.Load(_S11);
-    int3 _S12 = int3(min(_S9 + int2(int(0), int(1)), m_0), int(0));
+    int3 _S12 = int3(min(_S9 + int2(int(0), 1L), m_0), int(0));
 
 #line 72
     float4 a01_0 = src0_0.Load(_S12);
-    int3 _S13 = int3(min(_S9 + int2(int(1), int(1)), m_0), int(0));
+    int3 _S13 = int3(min(_S9 + int2(1L, 1L), m_0), int(0));
 
 #line 73
     float4 a11_0 = src0_0.Load(_S13);
@@ -381,7 +381,7 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 92
-        _S8 = alphaSlot_0 < int(4);
+        _S8 = alphaSlot_0 < 4L;
 
 #line 92
     }
@@ -421,7 +421,7 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
         float c11_0 = pick_ch4_0(e11_0, as_0);
         float wSum_0 = c00_0 + c10_0 + c01_0 + c11_0;
         float _S15 = 0.25f * wSum_0;
-        if(wSum_0 > 0.00009999999747379f)
+        if(wSum_0 > 9.9999997473787516e-05f)
         {
 
 #line 101
@@ -499,7 +499,7 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
     float r_avg_0 = w00_0 * a00_0.w + w10_0 * a10_0.w + w01_0 * a01_0.w + w11_0 * a11_0.w;
 
 
-    float r_mip_0 = clamp(pow(clamp(r_avg_0 * r_avg_0 * r_avg_0 * r_avg_0 + 0.5f * (max(1.0f - len_N_0, 0.0f) / max(len_N_0, 0.25f)), 0.00202500005252659f, 0.9604000449180603f), 0.25f), 0.04500000178813934f, 0.98000001907348633f);
+    float r_mip_0 = clamp(pow(clamp(r_avg_0 * r_avg_0 * r_avg_0 * r_avg_0 + 0.5f * (max(1.0f - len_N_0, 0.0f) / max(len_N_0, 0.25f)), 0.0020250000525265932f, 0.9604000449180603f), 0.25f), 0.045000001788139343f, 0.98000001907348633f);
 
     float ao_avg_0 = w00_0 * n00_0.z + w10_0 * n10_0.z + w01_0 * n01_0.z + w11_0 * n11_0.z;
     float h_avg_0 = w00_0 * n00_0.w + w10_0 * n10_0.w + w01_0 * n01_0.w + w11_0 * n11_0.w;
@@ -509,7 +509,7 @@ void cs_mip_joint_ext(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 124
-        _S8 = alphaSlot_0 < int(4);
+        _S8 = alphaSlot_0 < 4L;
 
 #line 124
     }

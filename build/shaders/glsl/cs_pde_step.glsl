@@ -160,7 +160,7 @@ void main()
     float _S11 = max(concavity_0, 0.0);
 
 #line 104
-    float W_next_0 = clamp(mix(_S10, wcAvg_0.x, clamp(p_f32_0(1207U), 0.05000000074505806, 0.23999999463558197)) + clamp(length(vec2(rgx_0, rgy_0)) * 0.2199999988079071, 0.0, 0.25) * (unpack2f16_0(weathIn_0._data[uint(uint((int(y_0) - int(round(float((int(sign((rgy_0))))))) + _S8) & _S9) * N_0 + uint((int(x_0) - int(round(float((int(sign((rgx_0))))))) + _S8) & _S9))].x).x - _S10) + 0.11999999731779099 * clamp(p_f32_0(1203U), 0.0, 1.0) * _S11 - 0.03999999910593033 * max(- concavity_0, 0.0), 0.0, 1.0);
+    float W_next_0 = clamp(mix(_S10, wcAvg_0.x, clamp(p_f32_0(1207U), 0.05000000074505806, 0.23999999463558197)) + clamp(length(vec2(rgx_0, rgy_0)) * 0.2199999988079071, 0.0, 0.25) * (unpack2f16_0(weathIn_0._data[uint(uint((int(y_0) - int(round(float((int(sign((rgy_0))))))) + _S8) & _S9) * N_0 + uint((int(x_0) - int(round(float((int(sign((rgx_0))))))) + _S8) & _S9))].x).x - _S10) + 0.11999999731779099 * clamp(p_f32_0(1203U), 0.0, 1.0) * _S11 - 0.039999999105930328 * max(- concavity_0, 0.0), 0.0, 1.0);
 
     float _S12 = btC_0.x;
 

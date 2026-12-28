@@ -29,7 +29,7 @@ StructuredBuffer<float > tileH_0 : register(t0);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -119,8 +119,8 @@ float sample_tile_h_off_0(int bx_0, int by_0, float dx_0, float dy_0, int tileW_
 #line 31
         int x0_1 = pmod_i32_0(bx_0 + ox_0, tileW_0);
         int y0_1 = pmod_i32_0(by_0 + oy_0, tileW_0);
-        int _S4 = pmod_i32_0(x0_1 + int(1), tileW_0);
-        int _S5 = pmod_i32_0(y0_1 + int(1), tileW_0);
+        int _S4 = pmod_i32_0(x0_1 + 1L, tileW_0);
+        int _S5 = pmod_i32_0(y0_1 + 1L, tileW_0);
 
 #line 34
         y0_0 = y0_1;
@@ -144,13 +144,13 @@ float sample_tile_h_off_0(int bx_0, int by_0, float dx_0, float dy_0, int tileW_
         int _S6 = bx_0 + ox_0;
 
 #line 36
-        int _S7 = tileW_0 - int(1);
+        int _S7 = tileW_0 - 1L;
 
 #line 36
         int _S8 = clamp(_S6, int(0), _S7);
         int _S9 = by_0 + oy_0;
-        int _S10 = clamp(_S6 + int(1), int(0), _S7);
-        int _S11 = clamp(_S9 + int(1), int(0), _S7);
+        int _S10 = clamp(_S6 + 1L, int(0), _S7);
+        int _S11 = clamp(_S9 + 1L, int(0), _S7);
 
 #line 39
         y0_0 = clamp(_S9, int(0), _S7);
@@ -253,11 +253,11 @@ float sample_coarse_max_0(float gx_f_0, float gy_f_0, float fullSz_0, uint mip_0
 
 #line 56
     uint y0_2 = uint(_S21);
-    int _S22 = pmod_i32_0(int(x0_2) + int(1), cWi_0);
+    int _S22 = pmod_i32_0(int(x0_2) + 1L, cWi_0);
 
 #line 57
     uint x1_1 = uint(_S22);
-    int _S23 = pmod_i32_0(int(y0_2) + int(1), cWi_0);
+    int _S23 = pmod_i32_0(int(y0_2) + 1L, cWi_0);
     float fx_1 = clamp(u_0 - _S18, 0.0f, 1.0f);
 
     uint _S24 = off_0 + y0_2 * _S16;
@@ -468,8 +468,8 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
 #line 97
     float h_dr_0 = tileH_0.Load(_S35 + xp_0);
 
-    float _S36 = max(p_f32_0(5U), 0.00499999988824129f);
-    float _S37 = 1.0f / max(_S36, 0.00009999999747379f);
+    float _S36 = max(p_f32_0(5U), 0.004999999888241291f);
+    float _S37 = 1.0f / max(_S36, 9.9999997473787516e-05f);
     float _S38 = 3.0f * h_ur_0;
 
 #line 101
@@ -500,13 +500,13 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
     float _S45 = max(p_f32_0(6U), 12.0f) * _S44;
     float _S46 = clamp(p_f32_0(1230U), 0.0f, 2.0f);
     float _S47 = clamp(p_f32_0(1231U), 0.0f, 2.0f);
-    float _S48 = frac(52.98291778564453125f * frac(0.06711056083440781f * gx_0 + 0.00583714991807938f * gy_0));
+    float _S48 = frac(52.982917785644531f * frac(0.067110560834407806f * gx_0 + 0.0058371499180793762f * gy_0));
 
 
-    float _S49 = min(_S44, 1.27999997138977051f);
-    float  _S50[int(6)] = { 1.35000002384185791f, 2.5f, 4.30000019073486328f, 6.80000019073486328f, 9.69999980926513672f, 12.5f };
-    float  _S51[int(7)] = { 6.5f, 11.0f, 17.0f, 26.0f, 40.0f, 62.0f, 96.0f };
-    uint  _S52[int(7)] = { 0U, 0U, 0U, 1U, 1U, 2U, 3U };
+    float _S49 = min(_S44, 1.2799999713897705f);
+    float  _S50[6L] = { 1.3500000238418579f, 2.5f, 4.3000001907348633f, 6.8000001907348633f, 9.6999998092651367f, 12.5f };
+    float  _S51[7L] = { 6.5f, 11.0f, 17.0f, 26.0f, 40.0f, 62.0f, 96.0f };
+    uint  _S52[7L] = { 0U, 0U, 0U, 1U, 1U, 2U, 3U };
 
     uint _S53 = max(u_ao_0.params_0.w, 1U);
     float inv_dirs_0 = 1.0f / float(_S53);
@@ -532,7 +532,7 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
         }
 
 #line 128
-        float ang_0 = 6.28318548202514648f * inv_dirs_0 * (float(d_0) + _S48);
+        float ang_0 = 6.2831854820251465f * inv_dirs_0 * (float(d_0) + _S48);
         float cd_0 = cos(ang_0);
         float sd_0 = sin(ang_0);
         float g_d_dir_0 = hx_0 * cd_0 + hy_0 * sd_0;
@@ -563,7 +563,7 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
             float w_fall_0 = clamp(1.0f - r_1 * r_1 / (_S45 * _S45), 0.0f, 1.0f);
             float hs_0 = sample_tile_h_off_0(_S27, _S28, cd_0 * r_1, sd_0 * r_1, _S26, wrap_1);
 
-            float _S54 = max(max_m_0, _S46 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S37, 0.00000999999974738f));
+            float _S54 = max(max_m_0, _S46 * w_fall_0 * (hs_0 - hc_0) / max(r_1 * _S37, 9.9999997473787516e-06f));
 
 #line 134
             uint _S55 = s_0 + 1U;
@@ -622,7 +622,7 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
             float _S56 = sample_coarse_max_0(gx_0 + cd_0 * r_2, gy_0 + sd_0 * r_2, fullSz_1, _S52[s_1]);
 
 #line 146
-            max_m_1 = max(max_m_1, _S47 * w_fall_1 * (_S56 * _S43 - hc_0) / max(r_2 * _S37, 0.00000999999974738f));
+            max_m_1 = max(max_m_1, _S47 * w_fall_1 * (_S56 * _S43 - hc_0) / max(r_2 * _S37, 9.9999997473787516e-06f));
 
 #line 141
             s_1 = s_1 + 1U;
@@ -633,7 +633,7 @@ void cs_horizon_ao(uint3 gid_0 : SV_DispatchThreadID)
 #line 152
         float inv_1m2_0 = 1.0f / (1.0f + max_m_1 * max_m_1);
 
-        float v_sum_1 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.57079637050628662f - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0f);
+        float v_sum_1 = v_sum_0 + max(inv_1m2_0 - g_d_dir_0 * (1.5707963705062866f - atan(max_m_1) - max_m_1 * inv_1m2_0), 0.0f);
 
 #line 127
         d_0 = d_0 + 1U;

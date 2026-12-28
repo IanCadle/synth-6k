@@ -40,14 +40,14 @@ RWStructuredBuffer<uint4 > bcOut1_0 : register(u3);
 
 
 #line 53 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_bcn_common.slang"
-static const float  W3_F_0[int(8)] = { 0.0f, 9.0f, 18.0f, 27.0f, 37.0f, 46.0f, 55.0f, 64.0f };
-static const float  W2_F_0[int(4)] = { 0.0f, 21.0f, 43.0f, 64.0f };
+static const float  W3_F_0[8L] = { 0.0f, 9.0f, 18.0f, 27.0f, 37.0f, 46.0f, 55.0f, 64.0f };
+static const float  W2_F_0[4L] = { 0.0f, 21.0f, 43.0f, 64.0f };
 
 #line 49
-static const float  W4_F_0[int(16)] = { 0.0f, 4.0f, 9.0f, 13.0f, 17.0f, 21.0f, 26.0f, 30.0f, 34.0f, 38.0f, 43.0f, 47.0f, 51.0f, 55.0f, 60.0f, 64.0f };
+static const float  W4_F_0[16L] = { 0.0f, 4.0f, 9.0f, 13.0f, 17.0f, 21.0f, 26.0f, 30.0f, 34.0f, 38.0f, 43.0f, 47.0f, 51.0f, 55.0f, 60.0f, 64.0f };
 
 #line 225 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_mip_bcn_ext.slang"
-void aniso_sign_align_block_0(inout float4  px_0[int(16)])
+void aniso_sign_align_block_0(inout float4  px_0[16L])
 {
 
 #line 225
@@ -74,12 +74,13 @@ void aniso_sign_align_block_0(inout float4  px_0[int(16)])
             break;
         }
 
-#line 229
-        if((px_0[i_0].z) > maxS_0)
+#line 228
+        uint _S1 = i_0;
+        if((px_0[_S1].z) > maxS_0)
         {
 
 #line 229
-            maxS_0 = px_0[i_0].z;
+            maxS_0 = px_0[_S1].z;
 
 #line 229
             refIdx_0 = i_0;
@@ -103,10 +104,10 @@ void aniso_sign_align_block_0(inout float4  px_0[int(16)])
 
 #line 235
     float2 refXY_0 = px_0[refIdx_0].xy;
-    float2 _S1 = float2(127.5f, 127.5f);
+    float2 _S2 = float2(127.5f, 127.5f);
 
 #line 236
-    float2 _S2 = refXY_0 - _S1;
+    float2 _S3 = refXY_0 - _S2;
 
 #line 236
     i_0 = 0U;
@@ -124,13 +125,14 @@ void aniso_sign_align_block_0(inout float4  px_0[int(16)])
             break;
         }
 
-#line 238
-        if((px_0[i_0].z) <= 2.5f)
+#line 237
+        uint _S4 = i_0;
+        if((px_0[_S4].z) <= 2.5f)
         {
 
 #line 239
-            px_0[i_0][int(0)] = refXY_0.x;
-            px_0[i_0][int(1)] = refXY_0.y;
+            px_0[_S4][int(0)] = refXY_0.x;
+            px_0[_S4][1L] = refXY_0.y;
 
 #line 238
         }
@@ -138,12 +140,12 @@ void aniso_sign_align_block_0(inout float4  px_0[int(16)])
         {
 
 
-            if((dot(px_0[i_0].xy - _S1, _S2)) < 0.0f)
+            if((dot(px_0[_S4].xy - _S2, _S3)) < 0.0f)
             {
 
 #line 244
-                px_0[i_0][int(0)] = clamp(255.0f - px_0[i_0].x, 0.0f, 255.0f);
-                px_0[i_0][int(1)] = clamp(255.0f - px_0[i_0].y, 0.0f, 255.0f);
+                px_0[_S4][int(0)] = clamp(255.0f - px_0[_S4].x, 0.0f, 255.0f);
+                px_0[_S4][1L] = clamp(255.0f - px_0[_S4].y, 0.0f, 255.0f);
 
 #line 243
             }
@@ -183,7 +185,7 @@ void or_word_0(inout uint4 w_0, uint idx_0, uint val_0)
         {
 
 #line 32
-            w_0[int(1)] = (w_0[int(1)]) | val_0;
+            w_0[1L] = (w_0[1L]) | val_0;
 
 #line 32
         }
@@ -195,7 +197,7 @@ void or_word_0(inout uint4 w_0, uint idx_0, uint val_0)
             {
 
 #line 33
-                w_0[int(2)] = (w_0[int(2)]) | val_0;
+                w_0[2L] = (w_0[2L]) | val_0;
 
 #line 33
             }
@@ -203,7 +205,7 @@ void or_word_0(inout uint4 w_0, uint idx_0, uint val_0)
             {
 
 #line 34
-                w_0[int(3)] = (w_0[int(3)]) | val_0;
+                w_0[3L] = (w_0[3L]) | val_0;
 
 #line 33
             }
@@ -252,7 +254,7 @@ struct Bc7Cand_0
     float err_0;
 };
 
-Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
+Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[16L], float4 chW_0)
 {
 
 #line 62
@@ -260,20 +262,20 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 62
     uint qLo_0;
-    float4 _S3 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    float4 _S4 = float4(255.0f, 255.0f, 255.0f, 255.0f);
+    float4 _S5 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float4 _S6 = float4(255.0f, 255.0f, 255.0f, 255.0f);
 
 #line 64
-    float4 cMin_0 = _S4;
+    float4 cMin_0 = _S6;
 
 #line 64
-    float4 cMax_0 = _S3;
+    float4 cMax_0 = _S5;
 
 #line 64
     uint i_1 = 0U;
 
 #line 64
-    float4 mu_0 = _S3;
+    float4 mu_0 = _S5;
 
     for(;;)
     {
@@ -291,20 +293,20 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 67
         float4 mu_1 = mu_0 + px_1[i_1];
-        float4 _S5 = min(cMin_0, px_1[i_1]);
-        float4 _S6 = max(cMax_0, px_1[i_1]);
+        float4 _S7 = min(cMin_0, px_1[i_1]);
+        float4 _S8 = max(cMax_0, px_1[i_1]);
 
 #line 66
-        uint _S7 = i_1 + 1U;
+        uint _S9 = i_1 + 1U;
 
 #line 66
-        cMin_0 = _S5;
+        cMin_0 = _S7;
 
 #line 66
-        cMax_0 = _S6;
+        cMax_0 = _S8;
 
 #line 66
-        i_1 = _S7;
+        i_1 = _S9;
 
 #line 66
         mu_0 = mu_1;
@@ -360,7 +362,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
         i_1 = 0U;
 
 #line 76
-        acc_0 = _S3;
+        acc_0 = _S5;
 
         for(;;)
         {
@@ -433,28 +435,28 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 89
         float t_0 = dot((px_1[i_1] - mu_2) * chW_0, dir_1);
-        float _S8 = min(tMin_0, t_0);
-        float _S9 = max(tMax_0, t_0);
+        float _S10 = min(tMin_0, t_0);
+        float _S11 = max(tMax_0, t_0);
 
 #line 88
-        uint _S10 = i_1 + 1U;
+        uint _S12 = i_1 + 1U;
 
 #line 88
-        tMin_0 = _S8;
+        tMin_0 = _S10;
 
 #line 88
-        tMax_0 = _S9;
+        tMax_0 = _S11;
 
 #line 88
-        i_1 = _S10;
+        i_1 = _S12;
 
 #line 88
     }
 
 #line 93
-    float4 invW_0 = float4(1.0f, 1.0f, 1.0f, 1.0f) / max(chW_0, float4(0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f));
-    float4 ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S3, _S4);
-    float4 ep1_0 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S3, _S4);
+    float4 invW_0 = float4(1.0f, 1.0f, 1.0f, 1.0f) / max(chW_0, float4(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
+    float4 ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S5, _S6);
+    float4 ep1_0 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S5, _S6);
 
     float4 dSpan_0 = (ep1_0 - ep0_0) * chW_0;
     float dLen2_0 = dot(dSpan_0, dSpan_0);
@@ -473,7 +475,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 98
     float u_0;
-    if(dLen2_0 > 0.00009999999747379f)
+    if(dLen2_0 > 9.9999997473787516e-05f)
     {
 
 #line 99
@@ -489,10 +491,10 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
         u_0 = 0.0f;
 
 #line 99
-        acc_0 = _S3;
+        acc_0 = _S5;
 
 #line 99
-        float4 b1_0 = _S3;
+        float4 b1_0 = _S5;
 
 
 
@@ -541,19 +543,19 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 114
         float det_0 = bestErr_0 * u_0 - totErr_0 * totErr_0;
-        if(det_0 > 0.00009999999747379f)
+        if(det_0 > 9.9999997473787516e-05f)
         {
 
 #line 116
             float invD_0 = 1.0f / det_0;
 
-            float4 _S11 = clamp((bestErr_0 * b1_0 - totErr_0 * acc_0) * invD_0, _S3, _S4);
+            float4 _S13 = clamp((bestErr_0 * b1_0 - totErr_0 * acc_0) * invD_0, _S5, _S6);
 
 #line 118
-            ep0_1 = clamp((u_0 * acc_0 - totErr_0 * b1_0) * invD_0, _S3, _S4);
+            ep0_1 = clamp((u_0 * acc_0 - totErr_0 * b1_0) * invD_0, _S5, _S6);
 
 #line 118
-            ep1_1 = _S11;
+            ep1_1 = _S13;
 
 #line 115
         }
@@ -584,11 +586,11 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
     }
 
 #line 123
-    uint4 _S12 = uint4(0U, 0U, 0U, 0U);
+    uint4 _S14 = uint4(0U, 0U, 0U, 0U);
 
 
 
-    uint  bestIdx_0[int(16)];
+    uint  bestIdx_0[16L];
 
 #line 127
     i_1 = 0U;
@@ -619,10 +621,10 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
     bestErr_0 = 1.00000001504746622e+30f;
 
 #line 128
-    uint4 bestE0_0 = _S12;
+    uint4 bestE0_0 = _S14;
 
 #line 128
-    uint4 bestE1_0 = _S12;
+    uint4 bestE1_0 = _S14;
 
 #line 128
     uint bestP0_0 = 0U;
@@ -650,17 +652,17 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 #line 131
         uint p0_0 = pBits_0 & 1U;
         uint p1_0 = (pBits_0 >> 1U) & 1U;
-        float4 _S13 = float4(127.0f, 127.0f, 127.0f, 127.0f);
+        float4 _S15 = float4(127.0f, 127.0f, 127.0f, 127.0f);
 
 #line 133
-        uint4 _S14 = uint4(clamp(floor((ep0_1 - float(p0_0)) * 0.5f + 0.5f), _S3, _S13));
-        uint4 _S15 = uint4(clamp(floor((ep1_1 - float(p1_0)) * 0.5f + 0.5f), _S3, _S13));
-        float4 _S16 = float4((_S14 << 1U) | p0_0);
-        float4 _S17 = float4((_S15 << 1U) | p1_0);
-        float4 span_0 = (_S17 - _S16) * chW_0;
-        float _S18 = dot(span_0, span_0);
+        uint4 _S16 = uint4(clamp(floor((ep0_1 - float(p0_0)) * 0.5f + 0.5f), _S5, _S15));
+        uint4 _S17 = uint4(clamp(floor((ep1_1 - float(p1_0)) * 0.5f + 0.5f), _S5, _S15));
+        float4 _S18 = float4((_S16 << 1U) | p0_0);
+        float4 _S19 = float4((_S17 << 1U) | p1_0);
+        float4 span_0 = (_S19 - _S18) * chW_0;
+        float _S20 = dot(span_0, span_0);
 
-        uint  curIdx_0[int(16)];
+        uint  curIdx_0[16L];
 
 #line 140
         i_1 = 0U;
@@ -682,11 +684,11 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
             }
 
 #line 142
-            if(_S18 > 0.00009999999747379f)
+            if(_S20 > 9.9999997473787516e-05f)
             {
 
 #line 142
-                u_0 = clamp(dot((px_1[i_1] - _S16) * chW_0, span_0) / _S18, 0.0f, 1.0f);
+                u_0 = clamp(dot((px_1[i_1] - _S18) * chW_0, span_0) / _S20, 0.0f, 1.0f);
 
 #line 142
             }
@@ -698,14 +700,14 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 142
             }
-            uint _S19 = min(uint(floor(u_0 * 15.0f + 0.5f)), 15U);
+            uint _S21 = min(uint(floor(u_0 * 15.0f + 0.5f)), 15U);
 
 
-            if(_S19 > 0U)
+            if(_S21 > 0U)
             {
 
 #line 146
-                qLo_0 = _S19 - 1U;
+                qLo_0 = _S21 - 1U;
 
 #line 146
             }
@@ -717,11 +719,11 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 
 #line 146
             }
-            if(_S19 < 15U)
+            if(_S21 < 15U)
             {
 
 #line 147
-                it_0 = _S19 + 1U;
+                it_0 = _S21 + 1U;
 
 #line 147
             }
@@ -738,7 +740,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
             float eBest_0 = 1.00000001504746622e+30f;
 
 #line 147
-            uint qBest_0 = _S19;
+            uint qBest_0 = _S21;
 
 #line 147
             uint qc_0 = qLo_0;
@@ -756,7 +758,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
                     break;
                 }
 
-                float4 diff_0 = (px_1[i_1] - floor(((64.0f - W4_F_0[qc_0]) * _S16 + W4_F_0[qc_0] * _S17 + 32.0f) * 0.015625f)) * chW_0;
+                float4 diff_0 = (px_1[i_1] - floor(((64.0f - W4_F_0[qc_0]) * _S18 + W4_F_0[qc_0] * _S19 + 32.0f) * 0.015625f)) * chW_0;
                 float err_1 = dot(diff_0, diff_0);
                 if(err_1 < eBest_0)
                 {
@@ -824,10 +826,10 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
             bestErr_0 = totErr_0;
 
 #line 164
-            bestE0_0 = _S14;
+            bestE0_0 = _S16;
 
 #line 164
-            bestE1_0 = _S15;
+            bestE1_0 = _S17;
 
 #line 164
             bestP0_0 = p0_0;
@@ -876,27 +878,27 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
         }
 
 #line 123
-        uint4 _S20 = bestE0_0;
+        uint4 _S22 = bestE0_0;
 
-        uint _S21 = bestP0_0;
+        uint _S23 = bestP0_0;
 
 #line 125
         bestE0_0 = bestE1_0;
 
 #line 125
-        bestE1_0 = _S20;
+        bestE1_0 = _S22;
 
 #line 125
         bestP0_0 = bestP1_0;
 
 #line 125
-        bestP1_0 = _S21;
+        bestP1_0 = _S23;
 
 #line 168
     }
 
 #line 174
-    uint4 outBits_0 = _S12;
+    uint4 outBits_0 = _S14;
     uint pos_1 = 0U;
     put_bits_0(outBits_0, pos_1, 64U, 7U);
     put_bits_0(outBits_0, pos_1, bestE0_0.x, 7U);
@@ -943,7 +945,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_1[int(16)], float4 chW_0)
 }
 
 
-Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
+Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[16L], uint rot_0, float4 chW_1)
 {
 
 #line 197
@@ -954,8 +956,8 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 197
     uint qc_1;
-    float3  rgb_0[int(16)];
-    float  alp_0[int(16)];
+    float3  rgb_0[16L];
+    float  alp_0[16L];
 
 #line 199
     uint i_2;
@@ -971,10 +973,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
     {
 
 #line 203
-        float3 _S22 = float3(chW_1.w, chW_1.y, chW_1.z);
+        float3 _S24 = float3(chW_1.w, chW_1.y, chW_1.z);
 
 #line 203
-        float _S23 = chW_1.x;
+        float _S25 = chW_1.x;
 
 #line 203
         i_2 = 0U;
@@ -1005,10 +1007,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
         }
 
 #line 204
-        wRgb_0 = _S22;
+        wRgb_0 = _S24;
 
 #line 204
-        wAlp_0 = _S23;
+        wAlp_0 = _S25;
 
 #line 202
     }
@@ -1018,10 +1020,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
         {
 
 #line 206
-            float3 _S24 = float3(chW_1.x, chW_1.w, chW_1.z);
+            float3 _S26 = float3(chW_1.x, chW_1.w, chW_1.z);
 
 #line 206
-            float _S25 = chW_1.y;
+            float _S27 = chW_1.y;
 
 #line 206
             i_2 = 0U;
@@ -1052,20 +1054,20 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
             }
 
 #line 207
-            wRgb_0 = _S24;
+            wRgb_0 = _S26;
 
 #line 207
-            wAlp_0 = _S25;
+            wAlp_0 = _S27;
 
 #line 205
         }
         else
         {
 
-            float3 _S26 = float3(chW_1.x, chW_1.y, chW_1.z);
+            float3 _S28 = float3(chW_1.x, chW_1.y, chW_1.z);
 
 #line 209
-            float _S27 = chW_1.w;
+            float _S29 = chW_1.w;
 
 #line 209
             i_2 = 0U;
@@ -1096,10 +1098,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
             }
 
 #line 210
-            wRgb_0 = _S26;
+            wRgb_0 = _S28;
 
 #line 210
-            wAlp_0 = _S27;
+            wAlp_0 = _S29;
 
 #line 205
         }
@@ -1108,14 +1110,14 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
     }
 
 #line 213
-    float3 _S28 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S29 = float3(255.0f, 255.0f, 255.0f);
+    float3 _S30 = float3(0.0f, 0.0f, 0.0f);
+    float3 _S31 = float3(255.0f, 255.0f, 255.0f);
 
 #line 214
-    float3 cMin_1 = _S29;
+    float3 cMin_1 = _S31;
 
 #line 214
-    float3 cMax_1 = _S28;
+    float3 cMax_1 = _S30;
 
 #line 214
     float aMin_0 = 255.0f;
@@ -1127,7 +1129,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
     i_2 = 0U;
 
 #line 214
-    float3 mu_3 = _S28;
+    float3 mu_3 = _S30;
 
 
 
@@ -1147,28 +1149,28 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 219
         float3 mu_4 = mu_3 + rgb_0[i_2];
-        float3 _S30 = min(cMin_1, rgb_0[i_2]);
-        float3 _S31 = max(cMax_1, rgb_0[i_2]);
-        float _S32 = min(aMin_0, alp_0[i_2]);
-        float _S33 = max(aMax_0, alp_0[i_2]);
+        float3 _S32 = min(cMin_1, rgb_0[i_2]);
+        float3 _S33 = max(cMax_1, rgb_0[i_2]);
+        float _S34 = min(aMin_0, alp_0[i_2]);
+        float _S35 = max(aMax_0, alp_0[i_2]);
 
 #line 218
-        uint _S34 = i_2 + 1U;
+        uint _S36 = i_2 + 1U;
 
 #line 218
-        cMin_1 = _S30;
+        cMin_1 = _S32;
 
 #line 218
-        cMax_1 = _S31;
+        cMax_1 = _S33;
 
 #line 218
-        aMin_0 = _S32;
+        aMin_0 = _S34;
 
 #line 218
-        aMax_0 = _S33;
+        aMax_0 = _S35;
 
 #line 218
-        i_2 = _S34;
+        i_2 = _S36;
 
 #line 218
         mu_3 = mu_4;
@@ -1224,7 +1226,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
         i_2 = 0U;
 
 #line 230
-        acc_2 = _S28;
+        acc_2 = _S30;
 
         for(;;)
         {
@@ -1297,28 +1299,28 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 242
         float t_1 = dot((rgb_0[i_2] - mu_5) * wRgb_0, dir_3);
-        float _S35 = min(tMin_1, t_1);
-        float _S36 = max(tMax_1, t_1);
+        float _S37 = min(tMin_1, t_1);
+        float _S38 = max(tMax_1, t_1);
 
 #line 241
-        uint _S37 = i_2 + 1U;
+        uint _S39 = i_2 + 1U;
 
 #line 241
-        tMin_1 = _S35;
+        tMin_1 = _S37;
 
 #line 241
-        tMax_1 = _S36;
+        tMax_1 = _S38;
 
 #line 241
-        i_2 = _S37;
+        i_2 = _S39;
 
 #line 241
     }
 
 #line 246
-    float3 invW_1 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_0, float3(0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f));
-    float3 ep0_2 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S28, _S29);
-    float3 ep1_2 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S28, _S29);
+    float3 invW_1 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_0, float3(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
+    float3 ep0_2 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S30, _S31);
+    float3 ep1_2 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S30, _S31);
 
 
     float3 dSpan_1 = (ep1_2 - ep0_2) * wRgb_0;
@@ -1338,7 +1340,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 252
     float eBestA_0;
-    if(dLen2_1 > 0.00009999999747379f)
+    if(dLen2_1 > 9.9999997473787516e-05f)
     {
 
 #line 253
@@ -1354,10 +1356,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
         eBestA_0 = 0.0f;
 
 #line 253
-        acc_2 = _S28;
+        acc_2 = _S30;
 
 #line 253
-        float3 b1_2 = _S28;
+        float3 b1_2 = _S30;
 
 
 
@@ -1406,19 +1408,19 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 268
         float det_1 = totErr_2 * eBestA_0 - eBestC_0 * eBestC_0;
-        if(det_1 > 0.00009999999747379f)
+        if(det_1 > 9.9999997473787516e-05f)
         {
 
 #line 270
             float invD_1 = 1.0f / det_1;
 
-            float3 _S38 = clamp((totErr_2 * b1_2 - eBestC_0 * acc_2) * invD_1, _S28, _S29);
+            float3 _S40 = clamp((totErr_2 * b1_2 - eBestC_0 * acc_2) * invD_1, _S30, _S31);
 
 #line 272
-            ep0_3 = clamp((eBestA_0 * acc_2 - eBestC_0 * b1_2) * invD_1, _S28, _S29);
+            ep0_3 = clamp((eBestA_0 * acc_2 - eBestC_0 * b1_2) * invD_1, _S30, _S31);
 
 #line 272
-            ep1_3 = _S38;
+            ep1_3 = _S40;
 
 #line 269
         }
@@ -1456,10 +1458,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 279
     float ea1_0;
-    if(aSpan_0 > 0.00100000004749745f)
+    if(aSpan_0 > 0.0010000000474974513f)
     {
 
-        float _S39 = 1.0f / aSpan_0;
+        float _S41 = 1.0f / aSpan_0;
 
 #line 283
         i_2 = 0U;
@@ -1491,7 +1493,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 #line 284
                 break;
             }
-            float w_4 = W2_F_0[uint(round(clamp((alp_0[i_2] - aMin_0) * _S39, 0.0f, 1.0f) * 3.0f))] * 0.015625f;
+            float w_4 = W2_F_0[uint(round(clamp((alp_0[i_2] - aMin_0) * _S41, 0.0f, 1.0f) * 3.0f))] * 0.015625f;
             float omw_2 = 1.0f - w_4;
             float a00_2 = totErr_2 + omw_2 * omw_2;
             float a01_2 = eBestC_0 + omw_2 * w_4;
@@ -1522,19 +1524,19 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 #line 294
         float det_2 = totErr_2 * eBestA_0 - eBestC_0 * eBestC_0;
-        if(det_2 > 0.00009999999747379f)
+        if(det_2 > 9.9999997473787516e-05f)
         {
 
 #line 296
             float invD_2 = 1.0f / det_2;
 
-            float _S40 = clamp((totErr_2 * b1_4 - eBestC_0 * b0_2) * invD_2, 0.0f, 255.0f);
+            float _S42 = clamp((totErr_2 * b1_4 - eBestC_0 * b0_2) * invD_2, 0.0f, 255.0f);
 
 #line 298
             ea0_0 = clamp((eBestA_0 * b0_2 - eBestC_0 * b1_4) * invD_2, 0.0f, 255.0f);
 
 #line 298
-            ea1_0 = _S40;
+            ea1_0 = _S42;
 
 #line 295
         }
@@ -1565,21 +1567,21 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
     }
 
 #line 302
-    float3 _S41 = float3(127.0f, 127.0f, 127.0f);
+    float3 _S43 = float3(127.0f, 127.0f, 127.0f);
 
 #line 302
-    uint3 _S42 = uint3(clamp(floor(ep0_3 * 0.49803921580314636f + 0.5f), _S28, _S41));
-    uint3 _S43 = uint3(clamp(floor(ep1_3 * 0.49803921580314636f + 0.5f), _S28, _S41));
-    float3 _S44 = float3((_S42 << 1U) | (_S42 >> 6U));
-    float3 _S45 = float3((_S43 << 1U) | (_S43 >> 6U));
+    uint3 _S44 = uint3(clamp(floor(ep0_3 * 0.49803921580314636f + 0.5f), _S30, _S43));
+    uint3 _S45 = uint3(clamp(floor(ep1_3 * 0.49803921580314636f + 0.5f), _S30, _S43));
+    float3 _S46 = float3((_S44 << 1U) | (_S44 >> 6U));
+    float3 _S47 = float3((_S45 << 1U) | (_S45 >> 6U));
 
     uint qa0_0 = uint(clamp(round(ea0_0), 0.0f, 255.0f));
     uint qa1_0 = uint(clamp(round(ea1_0), 0.0f, 255.0f));
-    float _S46 = float(qa0_0);
-    float _S47 = float(qa1_0);
+    float _S48 = float(qa0_0);
+    float _S49 = float(qa1_0);
 
-    uint  idxC_0[int(16)];
-    uint  idxA_0[int(16)];
+    uint  idxC_0[16L];
+    uint  idxA_0[16L];
 
 #line 313
     i_2 = 0U;
@@ -1625,7 +1627,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
                 break;
             }
 
-            float3 diff_1 = (rgb_0[i_2] - floor(((64.0f - W2_F_0[qc_1]) * _S44 + W2_F_0[qc_1] * _S45 + 32.0f) * 0.015625f)) * wRgb_0;
+            float3 diff_1 = (rgb_0[i_2] - floor(((64.0f - W2_F_0[qc_1]) * _S46 + W2_F_0[qc_1] * _S47 + 32.0f) * 0.015625f)) * wRgb_0;
             float err_2 = dot(diff_1, diff_1);
             if(err_2 < eBestC_0)
             {
@@ -1674,7 +1676,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
                 break;
             }
 
-            float diff_2 = (alp_0[i_2] - floor(((64.0f - W2_F_0[qa_0]) * _S46 + W2_F_0[qa_0] * _S47 + 32.0f) * 0.015625f)) * wAlp_0;
+            float diff_2 = (alp_0[i_2] - floor(((64.0f - W2_F_0[qa_0]) * _S48 + W2_F_0[qa_0] * _S49 + 32.0f) * 0.015625f)) * wAlp_0;
             float err_3 = diff_2 * diff_2;
             if(err_3 < eBestA_0)
             {
@@ -1744,10 +1746,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
         }
 
 #line 343
-        q0_0 = _S43;
+        q0_0 = _S45;
 
 #line 343
-        q1_0 = _S42;
+        q1_0 = _S44;
 
 #line 341
     }
@@ -1755,10 +1757,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
     {
 
 #line 341
-        q0_0 = _S42;
+        q0_0 = _S44;
 
 #line 341
-        q1_0 = _S43;
+        q1_0 = _S45;
 
 #line 341
     }
@@ -1888,7 +1890,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_2[int(16)], uint rot_0, float4 chW_1)
 
 
 #line 574
-uint2 encode_bc4_channel_0(float  vals_0[int(16)])
+uint2 encode_bc4_channel_0(float  vals_0[16L])
 {
 
 #line 574
@@ -1916,20 +1918,20 @@ uint2 encode_bc4_channel_0(float  vals_0[int(16)])
         }
 
 #line 578
-        float _S48 = min(vMin_0, vals_0[i_3]);
-        float _S49 = max(vMax_0, vals_0[i_3]);
+        float _S50 = min(vMin_0, vals_0[i_3]);
+        float _S51 = max(vMax_0, vals_0[i_3]);
 
 #line 577
-        uint _S50 = i_3 + 1U;
+        uint _S52 = i_3 + 1U;
 
 #line 577
-        vMin_0 = _S48;
+        vMin_0 = _S50;
 
 #line 577
-        vMax_0 = _S49;
+        vMax_0 = _S51;
 
 #line 577
-        i_3 = _S50;
+        i_3 = _S52;
 
 #line 577
     }
@@ -1946,7 +1948,7 @@ uint2 encode_bc4_channel_0(float  vals_0[int(16)])
     }
     float f0_0 = float(e0_0);
     float f1_0 = float(e1_0);
-    float  _S51[int(8)] = { f0_0, f1_0, floor((6.0f * f0_0 + f1_0 + 3.5f) / 7.0f), floor((5.0f * f0_0 + 2.0f * f1_0 + 3.5f) / 7.0f), floor((4.0f * f0_0 + 3.0f * f1_0 + 3.5f) / 7.0f), floor((3.0f * f0_0 + 4.0f * f1_0 + 3.5f) / 7.0f), floor((2.0f * f0_0 + 5.0f * f1_0 + 3.5f) / 7.0f), floor((f0_0 + 6.0f * f1_0 + 3.5f) / 7.0f) };
+    float  _S53[8L] = { f0_0, f1_0, floor((6.0f * f0_0 + f1_0 + 3.5f) / 7.0f), floor((5.0f * f0_0 + 2.0f * f1_0 + 3.5f) / 7.0f), floor((4.0f * f0_0 + 3.0f * f1_0 + 3.5f) / 7.0f), floor((3.0f * f0_0 + 4.0f * f1_0 + 3.5f) / 7.0f), floor((2.0f * f0_0 + 5.0f * f1_0 + 3.5f) / 7.0f), floor((f0_0 + 6.0f * f1_0 + 3.5f) / 7.0f) };
 
 #line 597
     uint4 bits_1 = uint4(0U, 0U, 0U, 0U);
@@ -1995,7 +1997,7 @@ uint2 encode_bc4_channel_0(float  vals_0[int(16)])
             }
 
 #line 605
-            float d_2 = vals_0[i_3] - _S51[k_0];
+            float d_2 = vals_0[i_3] - _S53[k_0];
             float e_0 = d_2 * d_2;
             if(e_0 < bestE_0)
             {
@@ -2030,7 +2032,7 @@ uint2 encode_bc4_channel_0(float  vals_0[int(16)])
 
 
 #line 376
-Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, float4 chW_2)
+Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[16L], uint rot_1, uint idxMode_0, float4 chW_2)
 {
 
 #line 376
@@ -2041,8 +2043,8 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 376
     uint qc_2;
-    float3  rgb_1[int(16)];
-    float  alp_1[int(16)];
+    float3  rgb_1[16L];
+    float  alp_1[16L];
 
 #line 378
     uint i_4;
@@ -2058,10 +2060,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     {
 
 #line 382
-        float3 _S52 = float3(chW_2.w, chW_2.y, chW_2.z);
+        float3 _S54 = float3(chW_2.w, chW_2.y, chW_2.z);
 
 #line 382
-        float _S53 = chW_2.x;
+        float _S55 = chW_2.x;
 
 #line 382
         i_4 = 0U;
@@ -2092,10 +2094,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
         }
 
 #line 383
-        wRgb_1 = _S52;
+        wRgb_1 = _S54;
 
 #line 383
-        wAlp_1 = _S53;
+        wAlp_1 = _S55;
 
 #line 381
     }
@@ -2105,10 +2107,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
         {
 
 #line 385
-            float3 _S54 = float3(chW_2.x, chW_2.w, chW_2.z);
+            float3 _S56 = float3(chW_2.x, chW_2.w, chW_2.z);
 
 #line 385
-            float _S55 = chW_2.y;
+            float _S57 = chW_2.y;
 
 #line 385
             i_4 = 0U;
@@ -2139,20 +2141,20 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             }
 
 #line 386
-            wRgb_1 = _S54;
+            wRgb_1 = _S56;
 
 #line 386
-            wAlp_1 = _S55;
+            wAlp_1 = _S57;
 
 #line 384
         }
         else
         {
 
-            float3 _S56 = float3(chW_2.x, chW_2.y, chW_2.z);
+            float3 _S58 = float3(chW_2.x, chW_2.y, chW_2.z);
 
 #line 388
-            float _S57 = chW_2.w;
+            float _S59 = chW_2.w;
 
 #line 388
             i_4 = 0U;
@@ -2183,10 +2185,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             }
 
 #line 389
-            wRgb_1 = _S56;
+            wRgb_1 = _S58;
 
 #line 389
-            wAlp_1 = _S57;
+            wAlp_1 = _S59;
 
 #line 384
         }
@@ -2195,14 +2197,14 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     }
 
 #line 392
-    float3 _S58 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S59 = float3(255.0f, 255.0f, 255.0f);
+    float3 _S60 = float3(0.0f, 0.0f, 0.0f);
+    float3 _S61 = float3(255.0f, 255.0f, 255.0f);
 
 #line 393
-    float3 cMin_2 = _S59;
+    float3 cMin_2 = _S61;
 
 #line 393
-    float3 cMax_2 = _S58;
+    float3 cMax_2 = _S60;
 
 #line 393
     float aMin_1 = 255.0f;
@@ -2214,7 +2216,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     i_4 = 0U;
 
 #line 393
-    float3 mu_6 = _S58;
+    float3 mu_6 = _S60;
 
 
 
@@ -2234,28 +2236,28 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 398
         float3 mu_7 = mu_6 + rgb_1[i_4];
-        float3 _S60 = min(cMin_2, rgb_1[i_4]);
-        float3 _S61 = max(cMax_2, rgb_1[i_4]);
-        float _S62 = min(aMin_1, alp_1[i_4]);
-        float _S63 = max(aMax_1, alp_1[i_4]);
+        float3 _S62 = min(cMin_2, rgb_1[i_4]);
+        float3 _S63 = max(cMax_2, rgb_1[i_4]);
+        float _S64 = min(aMin_1, alp_1[i_4]);
+        float _S65 = max(aMax_1, alp_1[i_4]);
 
 #line 397
-        uint _S64 = i_4 + 1U;
+        uint _S66 = i_4 + 1U;
 
 #line 397
-        cMin_2 = _S60;
+        cMin_2 = _S62;
 
 #line 397
-        cMax_2 = _S61;
+        cMax_2 = _S63;
 
 #line 397
-        aMin_1 = _S62;
+        aMin_1 = _S64;
 
 #line 397
-        aMax_1 = _S63;
+        aMax_1 = _S65;
 
 #line 397
-        i_4 = _S64;
+        i_4 = _S66;
 
 #line 397
         mu_6 = mu_7;
@@ -2311,7 +2313,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
         i_4 = 0U;
 
 #line 409
-        acc_4 = _S58;
+        acc_4 = _S60;
 
         for(;;)
         {
@@ -2384,28 +2386,28 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 421
         float t_2 = dot((rgb_1[i_4] - mu_8) * wRgb_1, dir_5);
-        float _S65 = min(tMin_2, t_2);
-        float _S66 = max(tMax_2, t_2);
+        float _S67 = min(tMin_2, t_2);
+        float _S68 = max(tMax_2, t_2);
 
 #line 420
-        uint _S67 = i_4 + 1U;
+        uint _S69 = i_4 + 1U;
 
 #line 420
-        tMin_2 = _S65;
+        tMin_2 = _S67;
 
 #line 420
-        tMax_2 = _S66;
+        tMax_2 = _S68;
 
 #line 420
-        i_4 = _S67;
+        i_4 = _S69;
 
 #line 420
     }
 
 #line 425
-    float3 invW_2 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_1, float3(0.00009999999747379f, 0.00009999999747379f, 0.00009999999747379f));
-    float3 ep0_4 = clamp(mu_8 + dir_5 * tMin_2 * invW_2, _S58, _S59);
-    float3 ep1_4 = clamp(mu_8 + dir_5 * tMax_2 * invW_2, _S58, _S59);
+    float3 invW_2 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_1, float3(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
+    float3 ep0_4 = clamp(mu_8 + dir_5 * tMin_2 * invW_2, _S60, _S61);
+    float3 ep1_4 = clamp(mu_8 + dir_5 * tMax_2 * invW_2, _S60, _S61);
 
     bool rgb3Bit_0 = idxMode_0 != 0U;
 
@@ -2500,7 +2502,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 437
     float w_5;
-    if(dLen2_2 > 0.00009999999747379f)
+    if(dLen2_2 > 9.9999997473787516e-05f)
     {
 
 #line 438
@@ -2516,10 +2518,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
         eBestA_1 = 0.0f;
 
 #line 438
-        acc_4 = _S58;
+        acc_4 = _S60;
 
 #line 438
-        float3 b1_6 = _S58;
+        float3 b1_6 = _S60;
 
 
 
@@ -2536,7 +2538,11 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 #line 442
                 break;
             }
-            uint q_0 = uint(round(clamp(dot((rgb_1[i_4] - ep0_4) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * tMin_2));
+
+#line 442
+            uint _S70 = i_4;
+
+            uint q_0 = uint(round(clamp(dot((rgb_1[_S70] - ep0_4) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * tMin_2));
             if(rgb3Bit_0)
             {
 
@@ -2560,8 +2566,8 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             float a00_3 = totErr_5 + omw_3 * omw_3;
             float a01_3 = eBestC_1 + omw_3 * w_6;
             float a11_3 = eBestA_1 + w_6 * w_6;
-            float3 b0_4 = acc_4 + omw_3 * rgb_1[i_4];
-            float3 b1_7 = b1_6 + w_6 * rgb_1[i_4];
+            float3 b0_4 = acc_4 + omw_3 * rgb_1[_S70];
+            float3 b1_7 = b1_6 + w_6 * rgb_1[_S70];
 
 #line 442
             i_4 = i_4 + 1U;
@@ -2586,19 +2592,19 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 453
         float det_3 = totErr_5 * eBestA_1 - eBestC_1 * eBestC_1;
-        if(det_3 > 0.00009999999747379f)
+        if(det_3 > 9.9999997473787516e-05f)
         {
 
 #line 455
             float invD_3 = 1.0f / det_3;
 
-            float3 _S68 = clamp((totErr_5 * b1_6 - eBestC_1 * acc_4) * invD_3, _S58, _S59);
+            float3 _S71 = clamp((totErr_5 * b1_6 - eBestC_1 * acc_4) * invD_3, _S60, _S61);
 
 #line 457
-            ep0_5 = clamp((eBestA_1 * acc_4 - eBestC_1 * b1_6) * invD_3, _S58, _S59);
+            ep0_5 = clamp((eBestA_1 * acc_4 - eBestC_1 * b1_6) * invD_3, _S60, _S61);
 
 #line 457
-            ep1_5 = _S68;
+            ep1_5 = _S71;
 
 #line 454
         }
@@ -2636,10 +2642,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 464
     float ea1_1;
-    if(aSpan_1 > 0.00100000004749745f)
+    if(aSpan_1 > 0.0010000000474974513f)
     {
 
-        float _S69 = 1.0f / aSpan_1;
+        float _S72 = 1.0f / aSpan_1;
 
 #line 468
         i_4 = 0U;
@@ -2672,8 +2678,9 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
                 break;
             }
 
-#line 470
-            uint q_1 = uint(round(clamp((alp_1[i_4] - aMin_1) * _S69, 0.0f, 1.0f) * tMax_2));
+#line 469
+            uint _S73 = i_4;
+            uint q_1 = uint(round(clamp((alp_1[_S73] - aMin_1) * _S72, 0.0f, 1.0f) * tMax_2));
             if(rgb3Bit_0)
             {
 
@@ -2697,8 +2704,8 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             float a00_4 = totErr_5 + omw_4 * omw_4;
             float a01_4 = eBestC_1 + omw_4 * w_7;
             float a11_4 = eBestA_1 + w_7 * w_7;
-            float b0_5 = w_5 + omw_4 * alp_1[i_4];
-            float b1_9 = b1_8 + w_7 * alp_1[i_4];
+            float b0_5 = w_5 + omw_4 * alp_1[_S73];
+            float b1_9 = b1_8 + w_7 * alp_1[_S73];
 
 #line 469
             i_4 = i_4 + 1U;
@@ -2723,19 +2730,19 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 
 #line 479
         float det_4 = totErr_5 * eBestA_1 - eBestC_1 * eBestC_1;
-        if(det_4 > 0.00009999999747379f)
+        if(det_4 > 9.9999997473787516e-05f)
         {
 
 #line 481
             float invD_4 = 1.0f / det_4;
 
-            float _S70 = clamp((totErr_5 * b1_8 - eBestC_1 * w_5) * invD_4, 0.0f, 255.0f);
+            float _S74 = clamp((totErr_5 * b1_8 - eBestC_1 * w_5) * invD_4, 0.0f, 255.0f);
 
 #line 483
             ea0_1 = clamp((eBestA_1 * w_5 - eBestC_1 * b1_8) * invD_4, 0.0f, 255.0f);
 
 #line 483
-            ea1_1 = _S70;
+            ea1_1 = _S74;
 
 #line 480
         }
@@ -2766,21 +2773,21 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     }
 
 #line 488
-    float3 _S71 = float3(31.0f, 31.0f, 31.0f);
+    float3 _S75 = float3(31.0f, 31.0f, 31.0f);
 
 #line 488
-    uint3 _S72 = uint3(clamp(floor(ep0_5 * 0.12156862765550613f + 0.5f), _S58, _S71));
-    uint3 _S73 = uint3(clamp(floor(ep1_5 * 0.12156862765550613f + 0.5f), _S58, _S71));
-    float3 _S74 = float3((_S72 << 3U) | (_S72 >> 2U));
-    float3 _S75 = float3((_S73 << 3U) | (_S73 >> 2U));
+    uint3 _S76 = uint3(clamp(floor(ep0_5 * 0.12156862765550613f + 0.5f), _S60, _S75));
+    uint3 _S77 = uint3(clamp(floor(ep1_5 * 0.12156862765550613f + 0.5f), _S60, _S75));
+    float3 _S78 = float3((_S76 << 3U) | (_S76 >> 2U));
+    float3 _S79 = float3((_S77 << 3U) | (_S77 >> 2U));
 
     uint qa0_1 = uint(clamp(floor(ea0_1 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
     uint qa1_1 = uint(clamp(floor(ea1_1 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    float _S76 = float((qa0_1 << 2U) | (qa0_1 >> 4U));
-    float _S77 = float((qa1_1 << 2U) | (qa1_1 >> 4U));
+    float _S80 = float((qa0_1 << 2U) | (qa0_1 >> 4U));
+    float _S81 = float((qa1_1 << 2U) | (qa1_1 >> 4U));
 
-    uint  idxC_1[int(16)];
-    uint  idxA_1[int(16)];
+    uint  idxC_1[16L];
+    uint  idxA_1[16L];
 
 #line 499
     i_4 = 0U;
@@ -2844,7 +2851,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 #line 505
             }
 
-            float3 diff_3 = (rgb_1[i_4] - floor(((64.0f - w_5) * _S74 + w_5 * _S75 + 32.0f) * 0.015625f)) * wRgb_1;
+            float3 diff_3 = (rgb_1[i_4] - floor(((64.0f - w_5) * _S78 + w_5 * _S79 + 32.0f) * 0.015625f)) * wRgb_1;
             float err_4 = dot(diff_3, diff_3);
             if(err_4 < eBestC_1)
             {
@@ -2911,7 +2918,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
 #line 517
             }
 
-            float diff_4 = (alp_1[i_4] - floor(((64.0f - w_5) * _S76 + w_5 * _S77 + 32.0f) * 0.015625f)) * wAlp_1;
+            float diff_4 = (alp_1[i_4] - floor(((64.0f - w_5) * _S80 + w_5 * _S81 + 32.0f) * 0.015625f)) * wAlp_1;
             float err_5 = diff_4 * diff_4;
             if(err_5 < eBestA_1)
             {
@@ -2945,7 +2952,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     }
 
 #line 528
-    uint _S78 = nC_0 - 1U;
+    uint _S82 = nC_0 - 1U;
 
 #line 528
     uint3 q0_1;
@@ -2973,7 +2980,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             }
 
 #line 531
-            idxC_1[i_4] = _S78 - idxC_1[i_4];
+            idxC_1[i_4] = _S82 - idxC_1[i_4];
 
 #line 531
             i_4 = i_4 + 1U;
@@ -2982,10 +2989,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
         }
 
 #line 531
-        q0_1 = _S73;
+        q0_1 = _S77;
 
 #line 531
-        q1_1 = _S72;
+        q1_1 = _S76;
 
 #line 529
     }
@@ -2993,16 +3000,16 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
     {
 
 #line 529
-        q0_1 = _S72;
+        q0_1 = _S76;
 
 #line 529
-        q1_1 = _S73;
+        q1_1 = _S77;
 
 #line 529
     }
 
 #line 534
-    uint _S79 = nA_0 - 1U;
+    uint _S83 = nA_0 - 1U;
     if((idxA_1[int(0)]) >= (nA_0 >> 1U))
     {
 
@@ -3024,7 +3031,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_3[int(16)], uint rot_1, uint idxMode_0, 
             }
 
 #line 537
-            idxA_1[i_4] = _S79 - idxA_1[i_4];
+            idxA_1[i_4] = _S83 - idxA_1[i_4];
 
 #line 537
             i_4 = i_4 + 1U;
@@ -3205,7 +3212,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
     uint srcW_0 = u_bcn_0.dims_0.x;
     uint srcH_0 = u_bcn_0.dims_0.y;
 
-    uint _S80 = max((srcH_0 + 3U) >> 2U, 1U);
+    uint _S84 = max((srcH_0 + 3U) >> 2U, 1U);
 
 #line 262
     bool normalW_0;
@@ -3221,7 +3228,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 263
-        normalW_0 = (gid_0.y) >= _S80;
+        normalW_0 = (gid_0.y) >= _S84;
 
 #line 263
     }
@@ -3260,8 +3267,8 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
 #line 268
         return;
     }
-    int2 _S81 = int2(int(srcW_0) - int(1), int(srcH_0) - int(1));
-    int2 _S82 = int2(gid_0.xy * 4U);
+    int2 _S85 = int2(int(srcW_0) - 1L, int(srcH_0) - 1L);
+    int2 _S86 = int2(gid_0.xy * 4U);
     uint outIdx_0 = gid_0.y * u_bcn_0.dims_0.z + gid_0.x;
     bool uniW_0 = (flags_0 & 16U) != 0U;
     bool doMode5Tex1_0 = (flags_0 & 1U) != 0U;
@@ -3286,7 +3293,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 281
-        float4  px0_0[int(16)];
+        float4  px0_0[16L];
 
 #line 281
         dy_0 = 0U;
@@ -3319,7 +3326,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
 #line 283
                     break;
                 }
-                px0_0[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                px0_0[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S86 + int2(int(dx_0), int(dy_0)), _S85), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
 
 #line 283
                 dx_0 = dx_0 + 1U;
@@ -3384,7 +3391,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 293
-                wN_0 = float4(1.0f, 1.25f, 0.85000002384185791f, 1.14999997615814209f);
+                wN_0 = float4(1.0f, 1.25f, 0.85000002384185791f, 1.1499999761581421f);
 
 #line 293
             }
@@ -3438,7 +3445,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
     {
 
 #line 303
-        float4  px1_0[int(16)];
+        float4  px1_0[16L];
 
 #line 303
         dy_0 = 0U;
@@ -3471,7 +3478,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
 #line 305
                     break;
                 }
-                px1_0[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                px1_0[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S86 + int2(int(dx_0), int(dy_0)), _S85), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
 
 #line 305
                 dx_0 = dx_0 + 1U;
@@ -3500,8 +3507,8 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 314
-            float  nx_0[int(16)];
-            float  ny_0[int(16)];
+            float  nx_0[16L];
+            float  ny_0[16L];
 
 #line 315
             dx_0 = 0U;
@@ -3520,10 +3527,13 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
                 }
 
 #line 316
-                nx_0[dx_0] = px1_0[dx_0].x;
+                uint _S87 = dx_0;
 
 #line 316
-                ny_0[dx_0] = px1_0[dx_0].y;
+                nx_0[dx_0] = px1_0[_S87].x;
+
+#line 316
+                ny_0[dx_0] = px1_0[_S87].y;
 
 #line 316
                 dx_0 = dx_0 + 1U;
@@ -3591,7 +3601,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
                 {
 
 #line 324
-                    wN_0 = float4(2.79999995231628418f, 2.79999995231628418f, 0.75f, 0.89999997615814209f);
+                    wN_0 = float4(2.7999999523162842f, 2.7999999523162842f, 0.75f, 0.89999997615814209f);
 
 #line 324
                 }
@@ -3599,7 +3609,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
                 {
 
 #line 324
-                    wN_0 = float4(1.45000004768371582f, 1.45000004768371582f, 1.0f, 0.85000002384185791f);
+                    wN_0 = float4(1.4500000476837158f, 1.4500000476837158f, 1.0f, 0.85000002384185791f);
 
 #line 324
                 }
@@ -3607,12 +3617,12 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
 #line 323
             }
 
-            Bc7Cand_0 _S83 = encode_bc7_mode6_0(px1_0, wN_0);
+            Bc7Cand_0 _S88 = encode_bc7_mode6_0(px1_0, wN_0);
             if(doMode5Tex1_0)
             {
 
 #line 326
-                best1_0 = _S83;
+                best1_0 = _S88;
 
 #line 326
                 dx_0 = 1U;
@@ -3722,7 +3732,7 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
             {
 
 #line 326
-                best1_0 = _S83;
+                best1_0 = _S88;
 
 #line 326
             }

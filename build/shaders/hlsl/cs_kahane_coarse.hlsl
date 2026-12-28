@@ -36,7 +36,7 @@ RWStructuredBuffer<float > uLogOut_0 : register(u1);
 #line 9 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_common.slang"
 struct PresetCore_0
 {
-    float4  data_0[int(544)];
+    float4  data_0[544L];
 };
 
 
@@ -254,7 +254,7 @@ float4 hash4_u32_0(uint x_0, uint y_0, uint seed_0)
 float2 box_muller_0(float2 h_2)
 {
     float r_0 = sqrt(-2.0f * log(max(h_2.x, 9.99999997475242708e-07f)));
-    float th_0 = 6.28318548202514648f * h_2.y;
+    float th_0 = 6.2831854820251465f * h_2.y;
     return float2(r_0 * cos(th_0), r_0 * sin(th_0));
 }
 
@@ -602,7 +602,7 @@ void cs_kahane_coarse(uint3 gid_0 : SV_DispatchThreadID)
 #line 259
             float2 _S31 = float2(parentW_0.Load(baseP_0 + _S30 * _S21 + _S23), parentW_0.Load(baseP_0 + (_S30 + 1U) * _S21 + _S23));
 
-            float _S32 = max(coarse_rms_0(ch_2, j_glob_2 + 1U, l_5, _S17), 0.00000999999974738f);
+            float _S32 = max(coarse_rms_0(ch_2, j_glob_2 + 1U, l_5, _S17), 9.9999997473787516e-06f);
 
 #line 261
             p_log_0 = parentULog_0.Load(l_5 * _S21 + _S23);
@@ -625,7 +625,7 @@ void cs_kahane_coarse(uint3 gid_0 : SV_DispatchThreadID)
             p_z_0 = _S29;
 
 #line 257
-            s_par_0 = 0.00000999999974738f;
+            s_par_0 = 9.9999997473787516e-06f;
 
 #line 257
         }
@@ -653,7 +653,7 @@ void cs_kahane_coarse(uint3 gid_0 : SV_DispatchThreadID)
 
 #line 277
         float m_mag_0 = s_target_0 * exp(clamp(u_raw_0, -1.5f, 1.5f) - cas_lam2_0(l_5));
-        float z_ang_0 = h_rng_0.z * 6.28318548202514648f;
+        float z_ang_0 = h_rng_0.z * 6.2831854820251465f;
         float2 z_fb_1 = float2(cos(z_ang_0), sin(z_ang_0));
         float2 V_ph_0 = _S24 * z_fb_1;
         if(_S25)
@@ -695,7 +695,7 @@ void cs_kahane_coarse(uint3 gid_0 : SV_DispatchThreadID)
             float _S37 = dp_0.y;
 
 #line 284
-            V_ph_1 = V_ph_0 + clamp(pow(max(length(p_z_0), 1.00000001168609742e-07f) / s_par_0, _S19), 0.0f, 2.20000004768371582f) * float2(_S34 * _S35 - _S36 * _S37, _S34 * _S37 + _S36 * _S35);
+            V_ph_1 = V_ph_0 + clamp(pow(max(length(p_z_0), 1.00000001168609742e-07f) / s_par_0, _S19), 0.0f, 2.2000000476837158f) * float2(_S34 * _S35 - _S36 * _S37, _S34 * _S37 + _S36 * _S35);
 
 #line 281
         }

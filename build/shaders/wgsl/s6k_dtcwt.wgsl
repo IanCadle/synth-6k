@@ -25,7 +25,7 @@ fn pmod_u32_0( v_0 : i32,  n_0 : u32) -> u32
     var ni_0 : i32 = i32(n_0);
     var r_0 : i32 = v_0 % ni_0;
     var _S1 : i32;
-    if(r_0 < i32(0))
+    if((r_0 < i32(0)))
     {
         _S1 = r_0 + ni_0;
     }
@@ -96,13 +96,13 @@ fn cs_dwt_row_ana(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var halfW_0 : u32 = (W_0 >> (u32(1)));
     var _S6 : u32 = gid_0.x;
     var _S7 : bool;
-    if(_S6 >= halfW_0)
+    if((_S6 >= halfW_0))
     {
         _S7 = true;
     }
     else
     {
-        _S7 = (gid_0.y) >= H_0;
+        _S7 = ((gid_0.y) >= H_0);
     }
     if(_S7)
     {
@@ -117,9 +117,9 @@ fn cs_dwt_row_ana(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var m_2 : u32 = u32(0);
     var s0_0 : f32 = 0.0f;
     var s1_0 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(m_2 < u32(6))
+        if((m_2 < u32(6)))
         {
         }
         else
@@ -149,13 +149,13 @@ fn cs_dwt_col_ana(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var halfH_0 : u32 = (H_1 >> (u32(1)));
     var _S14 : u32 = gid_1.x;
     var _S15 : bool;
-    if(_S14 >= W_1)
+    if((_S14 >= W_1))
     {
         _S15 = true;
     }
     else
     {
-        _S15 = (gid_1.y) >= halfH_0;
+        _S15 = ((gid_1.y) >= halfH_0);
     }
     if(_S15)
     {
@@ -171,9 +171,9 @@ fn cs_dwt_col_ana(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var m_3 : u32 = u32(0);
     var s0_2 : f32 = 0.0f;
     var s1_2 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(m_3 < u32(6))
+        if((m_3 < u32(6)))
         {
         }
         else
@@ -208,7 +208,7 @@ fn cs_dtcwt_bfly_fwd(@builtin(global_invocation_id) gid_2 : vec3<u32>)
 {
     var n_1 : u32 = u_dwt_0.dims_0.x;
     var _S20 : u32 = gid_2.x;
-    if(_S20 >= n_1)
+    if((_S20 >= n_1))
     {
         return;
     }
@@ -234,7 +234,7 @@ fn cs_dtcwt_bfly_inv(@builtin(global_invocation_id) gid_3 : vec3<u32>)
 {
     var n_2 : u32 = u_dwt_0.dims_0.x;
     var _S25 : u32 = gid_3.x;
-    if(_S25 >= n_2)
+    if((_S25 >= n_2))
     {
         return;
     }
@@ -262,13 +262,13 @@ fn cs_dwt_col_syn(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var H_2 : u32 = u_dwt_0.dims_0.y;
     var _S30 : u32 = gid_4.x;
     var _S31 : bool;
-    if(_S30 >= W_2)
+    if((_S30 >= W_2))
     {
         _S31 = true;
     }
     else
     {
-        _S31 = (gid_4.y) >= H_2;
+        _S31 = ((gid_4.y) >= H_2);
     }
     if(_S31)
     {
@@ -284,9 +284,9 @@ fn cs_dwt_col_syn(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var _S38 : u32 = u32((y_1 & (i32(1))));
     var t_0 : u32 = u32(0);
     var acc_0 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(t_0 < u32(3))
+        if((t_0 < u32(3)))
         {
         }
         else
@@ -312,13 +312,13 @@ fn cs_dwt_row_syn(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     var H_3 : u32 = u_dwt_0.dims_0.y;
     var _S39 : u32 = gid_5.x;
     var _S40 : bool;
-    if(_S39 >= W_3)
+    if((_S39 >= W_3))
     {
         _S40 = true;
     }
     else
     {
-        _S40 = (gid_5.y) >= H_3;
+        _S40 = ((gid_5.y) >= H_3);
     }
     if(_S40)
     {
@@ -336,9 +336,9 @@ fn cs_dwt_row_syn(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     var _S45 : u32 = _S44 * halfW_1;
     var t_1 : u32 = u32(0);
     var acc_2 : f32 = 0.0f;
-    for(;;)
+    loop
     {
-        if(t_1 < u32(3))
+        if((t_1 < u32(3)))
         {
         }
         else

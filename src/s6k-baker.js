@@ -2739,6 +2739,9 @@ export class Synth6kBaker {
     const smpGrid = ntcb.borderClamp ? this._clampSampler : this._wrapSampler;
     const runFine = Boolean(fineNcap && fineWeightsBuf && detailStrength > 0);
 
+    const borderClampFlag = ntcb.borderClamp ? 1 : 0;
+    const borderClampF = ntcb.borderClamp ? 1.0 : 0.0;
+
     // Case A: Tier 3 NTC (or Tier 2 with detailStrength == 0) -> single continuous cs_ntc_decode, 0-px halo!
     if (!runFine) {
       const stateOut = this._getNtcStateTex('out', outW);
@@ -2747,13 +2750,13 @@ export class Synth6kBaker {
       pass.setPipeline(this._pNtcDecode);
       pass.setBindGroup(0, this._bg(this._ntcBgl, [
         this._uRingBuf, this._ntcMlpBuf, vG0, vG1, smpGrid, viewArr(stateOut),
-      ]), [this._mkNtcOff(outW, outW, size, size, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, 0, 0, 0, 0, orgX, orgY, 0, 0)]);
+      ]), [this._mkNtcOff(outW, outW, size, size, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, borderClampF, 0, 0, 0, orgX, orgY, 0, 0)]);
       pass.dispatchWorkgroups(wg, wg, 1);
       pass.end();
       return { stateTex: stateOut, srcOffX: 0, srcOffY: 0 };
     }
 
-    // Case B: Tier 2 Blueprint -> Continuous NTC-MLP + 2-Octave (W/2 -> W) High-Pass Orthogonal Fine NCA!
+    // Case B: Tier 2 Blueprint / v6.4 Sharp-4K -> Continuous NTC-MLP + 2-Octave (W/2 -> W) High-Pass Orthogonal Fine NCA!
     const dSeed = (detailSeed !== undefined && detailSeed !== null) ? (detailSeed >>> 0) : (seed >>> 0);
     const maxRes = (maxResidual !== undefined && maxResidual !== null) ? maxResidual : (ntcb.maxResidual || 0.25);
     const steps0 = fineNcap.levelSteps[0] || 0;
@@ -2762,8 +2765,18 @@ export class Synth6kBaker {
 
     const halo1 = useQuads ? Math.max(S6K_NTCB_LIMITS.MODE_Q_HALO_TIER2, steps1 + 6) : 0;
     const span1 = outW + 2 * halo1;
-    const ox1 = orgX - halo1;
-    const oy1 = orgY - halo1;
+    // For borderClamp tiles whose output core lies inside [0, size], keep the padded tile domain
+    // strictly inside [0, size] so outer-edge NCA stencils & high-pass taps clamp at 0 / size-1
+    // identically to monolithic baking (0-byte diff across 100% of pixels including outer 16px rim!).
+    const clampTileDomain = Boolean(
+      useQuads && ntcb.borderClamp && orgX >= 0 && orgY >= 0 && (orgX + outW) <= size && (orgY + outW) <= size && span1 <= size,
+    );
+    const ox1 = useQuads
+      ? (clampTileDomain ? Math.max(0, Math.min(size - span1, orgX - halo1)) : (orgX - halo1))
+      : 0;
+    const oy1 = useQuads
+      ? (clampTileDomain ? Math.max(0, Math.min(size - span1, orgY - halo1)) : (orgY - halo1))
+      : 0;
 
     const smpLocal = (useQuads || ntcb.borderClamp) ? this._clampSampler : this._wrapSampler;
     const fuseClampBits = (ntcb.borderClamp ? 2 : 0) | (useQuads ? 4 : 0);
@@ -2777,8 +2790,13 @@ export class Synth6kBaker {
       const halfFull = size >> 1;
       const halo0 = useQuads ? Math.ceil((Math.ceil(halo1 / 2) + steps0 + 4) / 2) * 2 : 0;
       const span0 = (outW >> 1) + 2 * halo0;
-      const ox0 = useQuads ? (Math.floor(orgX / 2) - halo0) : 0;
-      const oy0 = useQuads ? (Math.floor(orgY / 2) - halo0) : 0;
+      const clampHalfDomain = Boolean(clampTileDomain && span0 <= halfFull);
+      const ox0 = useQuads
+        ? (clampHalfDomain ? Math.max(0, Math.min(halfFull - span0, Math.floor(orgX / 2) - halo0)) : (Math.floor(orgX / 2) - halo0))
+        : 0;
+      const oy0 = useQuads
+        ? (clampHalfDomain ? Math.max(0, Math.min(halfFull - span0, Math.floor(orgY / 2) - halo0)) : (Math.floor(orgY / 2) - halo0))
+        : 0;
       if (useQuads) {
         srcOffX1 = ox1 - 2 * ox0;
         srcOffY1 = oy1 - 2 * oy0;
@@ -2796,7 +2814,7 @@ export class Synth6kBaker {
         pass.setPipeline(this._pNtcDecode);
         pass.setBindGroup(0, this._bg(this._ntcBgl, [
           this._uRingBuf, this._ntcMlpBuf, vG0, vG1, smpGrid, viewArr(baseHalf),
-        ]), [this._mkNtcOff(span0, span0, halfFull, halfFull, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, 0, 0, 0, 0, ox0, oy0, 0, 0)]);
+        ]), [this._mkNtcOff(span0, span0, halfFull, halfFull, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, borderClampF, 0, 0, 0, ox0, oy0, 0, 0)]);
         pass.dispatchWorkgroups(wg0, wg0, 1);
         pass.end();
       }
@@ -2807,7 +2825,7 @@ export class Synth6kBaker {
         pass.setPipeline(this._pNtcInitFine);
         pass.setBindGroup(0, this._bg(this._ntcBgl, [
           this._uRingBuf, fineWeightsBuf, viewArr(baseHalf), viewArr(this._ncaDummyState), smpLocal, viewArr(pairHalf[0]),
-        ]), [this._mkNtcOff(span0, span0, 0, dSeed, 0, 0, halfFull, halfFull, 1.0, 0, 0, 0, ox0, oy0, 0, 0)]);
+        ]), [this._mkNtcOff(span0, span0, 0, dSeed, 0, borderClampFlag, halfFull, halfFull, 1.0, 0, 0, 0, ox0, oy0, 0, 0)]);
         pass.dispatchWorkgroups(wg0, wg0, 1);
         pass.end();
       }
@@ -2841,7 +2859,7 @@ export class Synth6kBaker {
       pass.setPipeline(this._pNtcDecode);
       pass.setBindGroup(0, this._bg(this._ntcBgl, [
         this._uRingBuf, this._ntcMlpBuf, vG0, vG1, smpGrid, viewArr(baseFull),
-      ]), [this._mkNtcOff(span1, span1, size, size, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, 0, 0, 0, 0, ox1, oy1, 0, 0)]);
+      ]), [this._mkNtcOff(span1, span1, size, size, ntcb.W0, ntcb.H0, ntcb.W1, ntcb.H1, borderClampF, 0, 0, 0, ox1, oy1, 0, 0)]);
       pass.dispatchWorkgroups(wg1, wg1, 1);
       pass.end();
     }
@@ -2852,7 +2870,7 @@ export class Synth6kBaker {
       pass.setPipeline(this._pNtcInitFine);
       pass.setBindGroup(0, this._bg(this._ntcBgl, [
         this._uRingBuf, fineWeightsBuf, viewArr(baseFull), viewArr(hasTwoOctaves ? resHalf : this._ncaDummyState), smpLocal, viewArr(pairFull[0]),
-      ]), [this._mkNtcOff(span1, span1, lv1, dSeed, hasTwoOctaves ? 1 : 0, 0, size, size, 1.0, srcOffX1, srcOffY1, srcSpanPx1, ox1, oy1, 0, 0)]);
+      ]), [this._mkNtcOff(span1, span1, lv1, dSeed, hasTwoOctaves ? 1 : 0, borderClampFlag, size, size, 1.0, srcOffX1, srcOffY1, srcSpanPx1, ox1, oy1, 0, 0)]);
       pass.dispatchWorkgroups(wg1, wg1, 1);
       pass.end();
     }
@@ -2873,7 +2891,7 @@ export class Synth6kBaker {
       pass.end();
     }
 
-    return { stateTex: outFull, srcOffX: halo1, srcOffY: halo1 };
+    return { stateTex: outFull, srcOffX: useQuads ? (orgX - ox1) : 0, srcOffY: useQuads ? (orgY - oy1) : 0 };
   }
 
   async _bakeNtcbMaterial(decoded, {

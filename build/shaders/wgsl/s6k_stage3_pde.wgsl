@@ -25,13 +25,13 @@ fn cs_max_mip_down(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var dstW_0 : u32 = u_pyr_0.dims_0.y;
     var _S1 : u32 = gid_0.x;
     var _S2 : bool;
-    if(_S1 >= dstW_0)
+    if((_S1 >= dstW_0))
     {
         _S2 = true;
     }
     else
     {
-        _S2 = (gid_0.y) >= dstW_0;
+        _S2 = ((gid_0.y) >= dstW_0);
     }
     if(_S2)
     {
@@ -67,13 +67,13 @@ fn cs_pde_init(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var N_0 : u32 = u_pyr_0.dims_0.x;
     var _S8 : u32 = gid_1.x;
     var _S9 : bool;
-    if(_S8 >= N_0)
+    if((_S8 >= N_0))
     {
         _S9 = true;
     }
     else
     {
-        _S9 = (gid_1.y) >= N_0;
+        _S9 = ((gid_1.y) >= N_0);
     }
     if(_S9)
     {
@@ -103,13 +103,13 @@ fn cs_pde_step(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var N_1 : u32 = u_pyr_0.dims_0.x;
     var _S14 : u32 = gid_2.x;
     var _S15 : bool;
-    if(_S14 >= N_1)
+    if((_S14 >= N_1))
     {
         _S15 = true;
     }
     else
     {
-        _S15 = (gid_2.y) >= N_1;
+        _S15 = ((gid_2.y) >= N_1);
     }
     if(_S15)
     {
@@ -142,7 +142,7 @@ fn cs_pde_step(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var _S24 : i32 = i32(m_1);
     var _S25 : f32 = wcC_0.x;
     var _S26 : f32 = max(concavity_0, 0.0f);
-    var W_next_0 : f32 = clamp(mix(_S25, wcAvg_0.x, clamp(p_f32_0(u32(1207)), 0.05000000074505806f, 0.23999999463558197f)) + clamp(length(vec2<f32>(rgx_0, rgy_0)) * 0.2199999988079071f, 0.0f, 0.25f) * (unpack2f16_0(weathIn_0[u32(((i32(y_0) - i32(round(f32((i32(sign((rgy_0))))))) + _S23) & (_S24))) * N_1 + u32(((i32(_S14) - i32(round(f32((i32(sign((rgx_0))))))) + _S23) & (_S24)))].x).x - _S25) + 0.11999999731779099f * clamp(p_f32_0(u32(1203)), 0.0f, 1.0f) * _S26 - 0.03999999910593033f * max(- concavity_0, 0.0f), 0.0f, 1.0f);
+    var W_next_0 : f32 = clamp(mix(_S25, wcAvg_0.x, clamp(p_f32_0(u32(1207)), 0.05000000074505806f, 0.23999999463558197f)) + clamp(length(vec2<f32>(rgx_0, rgy_0)) * 0.2199999988079071f, 0.0f, 0.25f) * (unpack2f16_0(weathIn_0[u32(((i32(y_0) - i32(round(f32((i32(sign((rgy_0))))))) + _S23) & (_S24))) * N_1 + u32(((i32(_S14) - i32(round(f32((i32(sign((rgx_0))))))) + _S23) & (_S24)))].x).x - _S25) + 0.11999999731779099f * clamp(p_f32_0(u32(1203)), 0.0f, 1.0f) * _S26 - 0.039999999105930328f * max(- concavity_0, 0.0f), 0.0f, 1.0f);
     var _S27 : f32 = btC_0.x;
     weathOut_0[idx_2] = vec2<u32>(pack2f16_0(vec2<f32>(W_next_0, clamp(mix(wcC_0.y, wcAvg_0.y, 0.10000000149011612f) + 0.15000000596046448f * clamp(p_f32_0(u32(1204)), 0.0f, 1.0f) * W_next_0 * clamp(0.5f - concavity_0, 0.0f, 1.0f), 0.0f, 1.0f))), pack2f16_0(vec2<f32>(clamp(mix(_S27, btAvg_0.x, 0.11999999731779099f) + 0.14000000059604645f * (clamp(p_f32_0(u32(1205)), 0.0f, 1.0f) * W_next_0 * (1.0f - _S27) * clamp(0.34999999403953552f + concavity_0, 0.0f, 1.0f)), 0.0f, 1.0f), clamp(mix(btC_0.y, btAvg_0.y, 0.18000000715255737f) + 0.18000000715255737f * clamp(p_f32_0(u32(1200)), 0.0f, 1.0f) * _S26, 0.0f, 1.0f))));
     return;

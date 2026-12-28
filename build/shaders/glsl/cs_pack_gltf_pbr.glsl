@@ -443,7 +443,7 @@ void main()
 
 #line 495
             vec2 u2_0;
-            if(s_0 > 0.00009999999747379)
+            if(s_0 > 9.9999997473787516e-05)
             {
 
 #line 496
@@ -498,10 +498,10 @@ void main()
 
     vec2 nxy_0 = clamp_normal_disk_0(nrmAoH_0.xy * 2.0 - 1.0, 0.95999997854232788);
 
-    vec3 n01_0 = vec3(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, 0.5 + 0.5 * sqrt(max(1.0 - dot(nxy_0, nxy_0), 0.00999999977648258)));
+    vec3 n01_0 = vec3(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, 0.5 + 0.5 * sqrt(max(1.0 - dot(nxy_0, nxy_0), 0.0099999997764825821)));
 
     float ao_0 = clamp(nrmAoH_0.z, 0.0, 1.0);
-    float rgh_0 = clamp(albRgh_0.w, 0.04500000178813934, 0.98000001907348633);
+    float rgh_0 = clamp(albRgh_0.w, 0.045000001788139343, 0.98000001907348633);
     float _S13 = clamp(u_cfg_0.aux_0.x, 0.0, 1.0);
     if(_S9)
     {

@@ -120,7 +120,7 @@ void cs_pack_micro(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 142
-            cur_0[int(1)] = v_0;
+            cur_0[1L] = v_0;
 
 #line 142
         }
@@ -128,7 +128,7 @@ void cs_pack_micro(uint3 gid_0 : SV_DispatchThreadID)
         {
 
 #line 143
-            cur_0[int(2)] = v_0;
+            cur_0[2L] = v_0;
 
 #line 142
         }

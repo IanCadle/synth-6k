@@ -1,0 +1,1269 @@
+{
+  "timestamp": "2026-12-28T06:52:02.823Z",
+  "version": "6.4.1",
+  "suite": "Synth-6K v6.4.1 Native-4K (4096x4096) Matched-Bytes Codec Benchmark (4 Hero Materials)",
+  "resolution": 4096,
+  "supportsBC": true,
+  "vggDevice": "cuda",
+  "thermalPacing": {
+    "maxCpuThreads": 4,
+    "cooldownSec": 3,
+    "sequentialMaterials": true
+  },
+  "perceptualMetric": {
+    "metricName": "vgg19_uncalibrated_feature_cosine_distance",
+    "version": "1.0.0",
+    "calibrated": false,
+    "legacyKey": "lpips",
+    "weightsSha256": "b341e00f40bb1da47321fb591903d369879a09d95ee2aed4fa82b0deeb964ec0",
+    "preprocessing": "srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4",
+    "status": "verified"
+  },
+  "leakCheck": {
+    "liveBytes": 0,
+    "peakBytes": 716374516,
+    "steadyMiB": 0,
+    "peakMiB": 683.188,
+    "activeHandles": 0,
+    "allocCount": 159,
+    "destroyCount": 159,
+    "byCategoryBytes": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    },
+    "byCategoryMiB": {
+      "materials-scratch": 0,
+      "materials": 0,
+      "materials-staging": 0,
+      "verify-tmp": 0
+    }
+  },
+  "summaryBc7": {
+    "s6k_ntc_4k": {
+      "stage": "bc7",
+      "totalDownloadBytes": 16723939,
+      "totalDownloadMiB": 15.95,
+      "medianDownloadMiB": 4.021,
+      "residentVramMippedBc7MiB": 42.67,
+      "medianPsnr4kDb": 30.7,
+      "medianNormal4kDeg": 6.07,
+      "medianRoughnessMae4k": 0.0096,
+      "medianFineContrastRatio4k": 0.933,
+      "medianOffCenter4Fc": 0.899,
+      "medianFineDetailCorr": 0.451,
+      "medianFineDetailRmse": 5.28,
+      "medianCenter512MsSsim": 0.96,
+      "medianCenter512Vgg19FeatureCosine": 0.1725,
+      "medianJsDecodeMs": 252.38,
+      "medianGpuBakeBc7Ms": 507.44,
+      "medianTotalDecodeBakeBc7Ms": 759.6
+    },
+    "avif_shared_matched": {
+      "stage": "bc7",
+      "totalDownloadBytes": 16166246,
+      "totalDownloadMiB": 15.42,
+      "medianDownloadMiB": 3.869,
+      "residentVramMippedBc7MiB": 64,
+      "residentVramMippedRgba8MiB": 256,
+      "residentVramMip0Rgba8MiB": 192,
+      "medianPsnr4kDb": 34.06,
+      "medianNormal4kDeg": 5.56,
+      "medianRoughnessMae4k": 0.007,
+      "medianFineContrastRatio4k": 0.827,
+      "medianOffCenter4Fc": 0.801,
+      "medianFineDetailCorr": 0.714,
+      "medianFineDetailRmse": 3.86,
+      "medianCenter512MsSsim": 0.9816,
+      "medianCenter512Vgg19FeatureCosine": 0.1279,
+      "medianCpuDecodeMs": 636.15,
+      "medianGpuBc7EncodeMs": 137.42,
+      "medianTotalDecodeToBc7Ms": 773.58
+    },
+    "avif_normal_tuned_matched": {
+      "stage": "bc7",
+      "totalDownloadBytes": 16140607,
+      "totalDownloadMiB": 15.39,
+      "medianDownloadMiB": 3.855,
+      "residentVramMippedBc7MiB": 64,
+      "residentVramMippedRgba8MiB": 256,
+      "residentVramMip0Rgba8MiB": 192,
+      "medianPsnr4kDb": 32.49,
+      "medianNormal4kDeg": 4.75,
+      "medianRoughnessMae4k": 0.0086,
+      "medianFineContrastRatio4k": 0.728,
+      "medianOffCenter4Fc": 0.689,
+      "medianFineDetailCorr": 0.619,
+      "medianFineDetailRmse": 4.16,
+      "medianCenter512MsSsim": 0.972,
+      "medianCenter512Vgg19FeatureCosine": 0.1775,
+      "medianCpuDecodeMs": 623.89,
+      "medianGpuBc7EncodeMs": 97.31,
+      "medianTotalDecodeToBc7Ms": 721.76
+    },
+    "ktx2_etc1s_q160": {
+      "stage": "bc7",
+      "totalDownloadBytes": 33219407,
+      "totalDownloadMiB": 31.68,
+      "medianDownloadMiB": 9.168,
+      "residentVramMippedBc7MiB": 64,
+      "medianPsnr4kDb": 32.04,
+      "medianNormal4kDeg": 6.68,
+      "medianRoughnessMae4k": 0.011,
+      "medianFineContrastRatio4k": 1.028,
+      "medianOffCenter4Fc": 1.017,
+      "medianFineDetailCorr": 0.649,
+      "medianFineDetailRmse": 4.93,
+      "medianCenter512MsSsim": 0.9764,
+      "medianCenter512Vgg19FeatureCosine": 0.1086,
+      "medianWasmTranscodeMs": 305.56,
+      "medianGpuBc7UploadMs": 28.13,
+      "medianTotalTranscodeUploadMs": 331.32
+    },
+    "ktx2_uastc_rdo2": {
+      "stage": "bc7",
+      "totalDownloadBytes": 174224326,
+      "totalDownloadMiB": 166.15,
+      "medianDownloadMiB": 48.947,
+      "residentVramMippedBc7MiB": 64,
+      "medianPsnr4kDb": 39.21,
+      "medianNormal4kDeg": 2.93,
+      "medianRoughnessMae4k": 0.0056,
+      "medianFineContrastRatio4k": 1.03,
+      "medianOffCenter4Fc": 1.034,
+      "medianFineDetailCorr": 0.881,
+      "medianFineDetailRmse": 2.31,
+      "medianCenter512MsSsim": 0.9948,
+      "medianCenter512Vgg19FeatureCosine": 0.0333,
+      "medianWasmTranscodeMs": 1208,
+      "medianGpuBc7UploadMs": 37.05,
+      "medianTotalTranscodeUploadMs": 1238.49
+    }
+  },
+  "summaryPreBc7Rgba8": {
+    "s6k_ntc_4k": {
+      "stage": "rgba8",
+      "totalDownloadBytes": 16723939,
+      "totalDownloadMiB": 15.95,
+      "medianDownloadMiB": 4.021,
+      "residentVramMippedBc7MiB": 42.67,
+      "medianPsnr4kDb": 30.71,
+      "medianNormal4kDeg": 5.93,
+      "medianRoughnessMae4k": 0.01,
+      "medianFineContrastRatio4k": 0.931,
+      "medianOffCenter4Fc": 0.901,
+      "medianFineDetailCorr": 0.455,
+      "medianFineDetailRmse": 5.29,
+      "medianCenter512MsSsim": 0.9603,
+      "medianCenter512Vgg19FeatureCosine": 0.1713,
+      "medianJsDecodeMs": 252.38,
+      "medianGpuBakeBc7Ms": 507.44,
+      "medianTotalDecodeBakeBc7Ms": 759.6
+    },
+    "avif_shared_matched": {
+      "stage": "rgba8",
+      "totalDownloadBytes": 16166246,
+      "totalDownloadMiB": 15.42,
+      "medianDownloadMiB": 3.869,
+      "residentVramMippedBc7MiB": 64,
+      "residentVramMippedRgba8MiB": 256,
+      "residentVramMip0Rgba8MiB": 192,
+      "medianPsnr4kDb": 34.13,
+      "medianNormal4kDeg": 5.29,
+      "medianRoughnessMae4k": 0.0066,
+      "medianFineContrastRatio4k": 0.829,
+      "medianOffCenter4Fc": 0.802,
+      "medianFineDetailCorr": 0.723,
+      "medianFineDetailRmse": 3.8,
+      "medianCenter512MsSsim": 0.982,
+      "medianCenter512Vgg19FeatureCosine": 0.1284,
+      "medianCpuDecodeMs": 636.15,
+      "medianGpuBc7EncodeMs": 137.42,
+      "medianTotalDecodeToBc7Ms": 773.58
+    },
+    "avif_normal_tuned_matched": {
+      "stage": "rgba8",
+      "totalDownloadBytes": 16140607,
+      "totalDownloadMiB": 15.39,
+      "medianDownloadMiB": 3.855,
+      "residentVramMippedBc7MiB": 64,
+      "residentVramMippedRgba8MiB": 256,
+      "residentVramMip0Rgba8MiB": 192,
+      "medianPsnr4kDb": 32.52,
+      "medianNormal4kDeg": 4.34,
+      "medianRoughnessMae4k": 0.0085,
+      "medianFineContrastRatio4k": 0.725,
+      "medianOffCenter4Fc": 0.685,
+      "medianFineDetailCorr": 0.629,
+      "medianFineDetailRmse": 4.12,
+      "medianCenter512MsSsim": 0.9724,
+      "medianCenter512Vgg19FeatureCosine": 0.1792,
+      "medianCpuDecodeMs": 623.89,
+      "medianGpuBc7EncodeMs": 97.31,
+      "medianTotalDecodeToBc7Ms": 721.76
+    }
+  },
+  "materials": [
+    {
+      "id": "ornate_mosaic",
+      "label": "Ornate Glazed Azulejo Ceramic Mosaic",
+      "category": "masonry",
+      "borderMode": "wrap",
+      "source": "ambientcg:Tiles103",
+      "codecs": {
+        "s6k_ntc_4k": {
+          "downloadBytes": 3802199,
+          "downloadMiB": 3.626,
+          "residentVramMippedBc7MiB": 42.67,
+          "textureCount": 2,
+          "jsDecodeMs": 202.04,
+          "gpuBakeRgba8Ms": 452.77,
+          "gpuBakeBc7Ms": 508.31,
+          "totalDecodeBakeBc7Ms": 710.35,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 38.16,
+              "normalAngMeanDeg": 1.13,
+              "roughnessMae": 0.0037,
+              "fineContrastRatio4k": 0.959,
+              "offCenter4MeanFc": 0.96,
+              "fineDetailCorr": 0.9,
+              "offCenter4MeanCorr": 0.903,
+              "fineDetailRmse": 2.12,
+              "center512MsSsim": 0.9973,
+              "center512Vgg19FeatureCosine": 0.0212,
+              "center512VggLpips": 0.0212,
+              "center512VggL1": 0.1086
+            },
+            "bc7": {
+              "albedoPsnrDb": 37.97,
+              "normalAngMeanDeg": 1.16,
+              "roughnessMae": 0.0042,
+              "fineContrastRatio4k": 0.983,
+              "offCenter4MeanFc": 0.982,
+              "fineDetailCorr": 0.882,
+              "offCenter4MeanCorr": 0.883,
+              "fineDetailRmse": 2.32,
+              "center512MsSsim": 0.9972,
+              "center512Vgg19FeatureCosine": 0.0203,
+              "center512VggLpips": 0.0203,
+              "center512VggL1": 0.1077
+            }
+          }
+        },
+        "avif_shared_matched": {
+          "quality": 85,
+          "subsampling": "4:2:0",
+          "downloadBytes": 3654522,
+          "downloadMiB": 3.485,
+          "perMapBytes": {
+            "base": 1640568,
+            "nor": 1079395,
+            "arm": 934559
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 660.09,
+          "gpuBc7EncodeMs": 91.73,
+          "totalDecodeToBc7Ms": 751.82,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 38.98,
+              "normalAngMeanDeg": 1.26,
+              "roughnessMae": 0.0014,
+              "fineContrastRatio4k": 0.997,
+              "offCenter4MeanFc": 0.997,
+              "fineDetailCorr": 0.967,
+              "offCenter4MeanCorr": 0.968,
+              "fineDetailRmse": 1.24,
+              "center512MsSsim": 0.9971,
+              "center512Vgg19FeatureCosine": 0.0071,
+              "center512VggLpips": 0.0071,
+              "center512VggL1": 0.0672
+            },
+            "bc7": {
+              "albedoPsnrDb": 39.3,
+              "normalAngMeanDeg": 1.33,
+              "roughnessMae": 0.0026,
+              "fineContrastRatio4k": 1.027,
+              "offCenter4MeanFc": 1.019,
+              "fineDetailCorr": 0.938,
+              "offCenter4MeanCorr": 0.94,
+              "fineDetailRmse": 1.72,
+              "center512MsSsim": 0.997,
+              "center512Vgg19FeatureCosine": 0.0091,
+              "center512VggLpips": 0.0091,
+              "center512VggL1": 0.0728
+            }
+          }
+        },
+        "avif_normal_tuned_matched": {
+          "qBase": 71,
+          "qNor": 91,
+          "qArm": 63,
+          "subsamplingNor": "4:4:4",
+          "downloadBytes": 3788843,
+          "downloadMiB": 3.613,
+          "perMapBytes": {
+            "base": 1144439,
+            "nor": 2166013,
+            "arm": 478391
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 665.28,
+          "gpuBc7EncodeMs": 67.22,
+          "totalDecodeToBc7Ms": 732.5,
+          "normalTuningSweep": [
+            {
+              "qBase": 79,
+              "qNor": 87,
+              "qArm": 75,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3664351,
+              "perMapBytes": {
+                "base": 1396076,
+                "nor": 1588923,
+                "arm": 679352
+              },
+              "fastAlbedoPsnrDb": 38.69,
+              "fastNormalAngDeg": 0.85
+            },
+            {
+              "qBase": 75,
+              "qNor": 89,
+              "qArm": 69,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3579111,
+              "perMapBytes": {
+                "base": 1258411,
+                "nor": 1747628,
+                "arm": 573072
+              },
+              "fastAlbedoPsnrDb": 38.45,
+              "fastNormalAngDeg": 0.82
+            },
+            {
+              "qBase": 71,
+              "qNor": 91,
+              "qArm": 63,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3788843,
+              "perMapBytes": {
+                "base": 1144439,
+                "nor": 2166013,
+                "arm": 478391
+              },
+              "fastAlbedoPsnrDb": 38.25,
+              "fastNormalAngDeg": 0.75
+            },
+            {
+              "qBase": 80,
+              "qNor": 94,
+              "qArm": 74,
+              "subsamplingNor": "4:2:0",
+              "totalBytes": 3741625,
+              "perMapBytes": {
+                "base": 1452261,
+                "nor": 1636083,
+                "arm": 653281
+              },
+              "fastAlbedoPsnrDb": 38.86,
+              "fastNormalAngDeg": 1.21
+            }
+          ],
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 38.24,
+              "normalAngMeanDeg": 0.75,
+              "roughnessMae": 0.0019,
+              "fineContrastRatio4k": 0.997,
+              "offCenter4MeanFc": 0.999,
+              "fineDetailCorr": 0.951,
+              "offCenter4MeanCorr": 0.952,
+              "fineDetailRmse": 1.51,
+              "center512MsSsim": 0.9966,
+              "center512Vgg19FeatureCosine": 0.0106,
+              "center512VggLpips": 0.0106,
+              "center512VggL1": 0.0809
+            },
+            "bc7": {
+              "albedoPsnrDb": 38.57,
+              "normalAngMeanDeg": 0.9,
+              "roughnessMae": 0.0029,
+              "fineContrastRatio4k": 1.029,
+              "offCenter4MeanFc": 1.023,
+              "fineDetailCorr": 0.925,
+              "offCenter4MeanCorr": 0.925,
+              "fineDetailRmse": 1.9,
+              "center512MsSsim": 0.9965,
+              "center512Vgg19FeatureCosine": 0.0122,
+              "center512VggLpips": 0.0122,
+              "center512VggL1": 0.0843
+            }
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "downloadBytes": 3629832,
+          "downloadMiB": 3.462,
+          "perMapBytes": {
+            "base": 1652849,
+            "nor": 1014175,
+            "arm": 962808
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 185.14,
+          "gpuBc7UploadMs": 25.28,
+          "totalTranscodeUploadMs": 210.42,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 32.61,
+              "normalAngMeanDeg": 2.13,
+              "roughnessMae": 0.0075,
+              "fineContrastRatio4k": 1.383,
+              "offCenter4MeanFc": 1.387,
+              "fineDetailCorr": 0.707,
+              "offCenter4MeanCorr": 0.703,
+              "fineDetailRmse": 4.72,
+              "center512MsSsim": 0.9894,
+              "center512Vgg19FeatureCosine": 0.0253,
+              "center512VggLpips": 0.0253,
+              "center512VggL1": 0.1331
+            }
+          }
+        },
+        "ktx2_uastc_rdo2": {
+          "downloadBytes": 17781186,
+          "downloadMiB": 16.957,
+          "perMapBytes": {
+            "base": 7715996,
+            "nor": 6237288,
+            "arm": 3827902
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 976.93,
+          "gpuBc7UploadMs": 40.85,
+          "totalTranscodeUploadMs": 1017.78,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 40.11,
+              "normalAngMeanDeg": 0.71,
+              "roughnessMae": 0.002,
+              "fineContrastRatio4k": 1.049,
+              "offCenter4MeanFc": 1.052,
+              "fineDetailCorr": 0.902,
+              "offCenter4MeanCorr": 0.9,
+              "fineDetailRmse": 2.19,
+              "center512MsSsim": 0.9988,
+              "center512Vgg19FeatureCosine": 0.0063,
+              "center512VggLpips": 0.0063,
+              "center512VggL1": 0.0636
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "pebbles",
+      "label": "Dry River Pebbles",
+      "category": "granular",
+      "borderMode": "wrap",
+      "source": "polyhaven:dry_river_pebbles",
+      "codecs": {
+        "s6k_ntc_4k": {
+          "downloadBytes": 3968235,
+          "downloadMiB": 3.784,
+          "residentVramMippedBc7MiB": 42.67,
+          "textureCount": 2,
+          "jsDecodeMs": 254.07,
+          "gpuBakeRgba8Ms": 495.17,
+          "gpuBakeBc7Ms": 604.08,
+          "totalDecodeBakeBc7Ms": 858.15,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 31.99,
+              "normalAngMeanDeg": 5.03,
+              "roughnessMae": 0.0129,
+              "fineContrastRatio4k": 0.903,
+              "offCenter4MeanFc": 0.881,
+              "fineDetailCorr": 0.137,
+              "offCenter4MeanCorr": 0.174,
+              "fineDetailRmse": 4.64,
+              "center512MsSsim": 0.9525,
+              "center512Vgg19FeatureCosine": 0.2325,
+              "center512VggLpips": 0.2325,
+              "center512VggL1": 0.2006
+            },
+            "bc7": {
+              "albedoPsnrDb": 32,
+              "normalAngMeanDeg": 5.12,
+              "roughnessMae": 0.0122,
+              "fineContrastRatio4k": 0.892,
+              "offCenter4MeanFc": 0.876,
+              "fineDetailCorr": 0.137,
+              "offCenter4MeanCorr": 0.174,
+              "fineDetailRmse": 4.61,
+              "center512MsSsim": 0.9522,
+              "center512Vgg19FeatureCosine": 0.2351,
+              "center512VggLpips": 0.2351,
+              "center512VggL1": 0.2016
+            }
+          }
+        },
+        "avif_shared_matched": {
+          "quality": 54,
+          "subsampling": "4:2:0",
+          "downloadBytes": 3782863,
+          "downloadMiB": 3.608,
+          "perMapBytes": {
+            "base": 1282216,
+            "nor": 1699147,
+            "arm": 801500
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 625.74,
+          "gpuBc7EncodeMs": 160.75,
+          "totalDecodeToBc7Ms": 786.49,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 35.41,
+              "normalAngMeanDeg": 3.68,
+              "roughnessMae": 0.0088,
+              "fineContrastRatio4k": 0.607,
+              "offCenter4MeanFc": 0.668,
+              "fineDetailCorr": 0.46,
+              "offCenter4MeanCorr": 0.518,
+              "fineDetailRmse": 3.34,
+              "center512MsSsim": 0.98,
+              "center512Vgg19FeatureCosine": 0.1687,
+              "center512VggLpips": 0.1687,
+              "center512VggL1": 0.162
+            },
+            "bc7": {
+              "albedoPsnrDb": 35.35,
+              "normalAngMeanDeg": 3.91,
+              "roughnessMae": 0.0093,
+              "fineContrastRatio4k": 0.611,
+              "offCenter4MeanFc": 0.675,
+              "fineDetailCorr": 0.448,
+              "offCenter4MeanCorr": 0.509,
+              "fineDetailRmse": 3.37,
+              "center512MsSsim": 0.9795,
+              "center512Vgg19FeatureCosine": 0.1693,
+              "center512VggLpips": 0.1693,
+              "center512VggL1": 0.162
+            }
+          }
+        },
+        "avif_normal_tuned_matched": {
+          "qBase": 44,
+          "qNor": 64,
+          "qArm": 36,
+          "subsamplingNor": "4:4:4",
+          "downloadBytes": 3861972,
+          "downloadMiB": 3.683,
+          "perMapBytes": {
+            "base": 760262,
+            "nor": 2778614,
+            "arm": 323096
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 634.29,
+          "gpuBc7EncodeMs": 88.79,
+          "totalDecodeToBc7Ms": 723.08,
+          "normalTuningSweep": [
+            {
+              "qBase": 50,
+              "qNor": 58,
+              "qArm": 46,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3863451,
+              "perMapBytes": {
+                "base": 1104940,
+                "nor": 2195430,
+                "arm": 563081
+              },
+              "fastAlbedoPsnrDb": 34.9,
+              "fastNormalAngDeg": 3.32
+            },
+            {
+              "qBase": 48,
+              "qNor": 62,
+              "qArm": 42,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3952567,
+              "perMapBytes": {
+                "base": 944010,
+                "nor": 2548769,
+                "arm": 459788
+              },
+              "fastAlbedoPsnrDb": 34.38,
+              "fastNormalAngDeg": 3.08
+            },
+            {
+              "qBase": 44,
+              "qNor": 64,
+              "qArm": 36,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 3861972,
+              "perMapBytes": {
+                "base": 760262,
+                "nor": 2778614,
+                "arm": 323096
+              },
+              "fastAlbedoPsnrDb": 33.78,
+              "fastNormalAngDeg": 2.95
+            },
+            {
+              "qBase": 49,
+              "qNor": 63,
+              "qArm": 43,
+              "subsamplingNor": "4:2:0",
+              "totalBytes": 3940664,
+              "perMapBytes": {
+                "base": 1020143,
+                "nor": 2460733,
+                "arm": 459788
+              },
+              "fastAlbedoPsnrDb": 34.62,
+              "fastNormalAngDeg": 3.15
+            }
+          ],
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 33.83,
+              "normalAngMeanDeg": 2.93,
+              "roughnessMae": 0.011,
+              "fineContrastRatio4k": 0.417,
+              "offCenter4MeanFc": 0.483,
+              "fineDetailCorr": 0.33,
+              "offCenter4MeanCorr": 0.393,
+              "fineDetailRmse": 3.51,
+              "center512MsSsim": 0.9683,
+              "center512Vgg19FeatureCosine": 0.2451,
+              "center512VggLpips": 0.2451,
+              "center512VggL1": 0.2021
+            },
+            "bc7": {
+              "albedoPsnrDb": 33.8,
+              "normalAngMeanDeg": 3.27,
+              "roughnessMae": 0.0112,
+              "fineContrastRatio4k": 0.427,
+              "offCenter4MeanFc": 0.494,
+              "fineDetailCorr": 0.319,
+              "offCenter4MeanCorr": 0.382,
+              "fineDetailRmse": 3.53,
+              "center512MsSsim": 0.968,
+              "center512Vgg19FeatureCosine": 0.2442,
+              "center512VggLpips": 0.2442,
+              "center512VggL1": 0.2014
+            }
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "downloadBytes": 9317388,
+          "downloadMiB": 8.886,
+          "perMapBytes": {
+            "base": 3091291,
+            "nor": 3530031,
+            "arm": 2696066
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 306.04,
+          "gpuBc7UploadMs": 32.72,
+          "totalTranscodeUploadMs": 338.76,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 34.68,
+              "normalAngMeanDeg": 4.95,
+              "roughnessMae": 0.0145,
+              "fineContrastRatio4k": 0.856,
+              "offCenter4MeanFc": 0.884,
+              "fineDetailCorr": 0.53,
+              "offCenter4MeanCorr": 0.552,
+              "fineDetailRmse": 3.36,
+              "center512MsSsim": 0.9707,
+              "center512Vgg19FeatureCosine": 0.1529,
+              "center512VggLpips": 0.1529,
+              "center512VggL1": 0.1578
+            }
+          }
+        },
+        "ktx2_uastc_rdo2": {
+          "downloadBytes": 48993233,
+          "downloadMiB": 46.724,
+          "perMapBytes": {
+            "base": 18056982,
+            "nor": 18853002,
+            "arm": 12083249
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 1228.82,
+          "gpuBc7UploadMs": 42.04,
+          "totalTranscodeUploadMs": 1270.86,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 40.33,
+              "normalAngMeanDeg": 2.26,
+              "roughnessMae": 0.0077,
+              "fineContrastRatio4k": 0.986,
+              "offCenter4MeanFc": 1.006,
+              "fineDetailCorr": 0.811,
+              "offCenter4MeanCorr": 0.862,
+              "fineDetailRmse": 2.26,
+              "center512MsSsim": 0.9921,
+              "center512Vgg19FeatureCosine": 0.0617,
+              "center512VggLpips": 0.0617,
+              "center512VggL1": 0.0888
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "red_brick",
+      "label": "Red Castle Brick Wall",
+      "category": "masonry",
+      "borderMode": "wrap",
+      "source": "polyhaven:castle_brick_02_red",
+      "codecs": {
+        "s6k_ntc_4k": {
+          "downloadBytes": 4488009,
+          "downloadMiB": 4.28,
+          "residentVramMippedBc7MiB": 42.67,
+          "textureCount": 2,
+          "jsDecodeMs": 258.2,
+          "gpuBakeRgba8Ms": 661.66,
+          "gpuBakeBc7Ms": 503.74,
+          "totalDecodeBakeBc7Ms": 761.94,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 29.43,
+              "normalAngMeanDeg": 6.82,
+              "roughnessMae": 0.0071,
+              "fineContrastRatio4k": 0.977,
+              "offCenter4MeanFc": 0.922,
+              "fineDetailCorr": 0.357,
+              "offCenter4MeanCorr": 0.337,
+              "fineDetailRmse": 6.24,
+              "center512MsSsim": 0.9594,
+              "center512Vgg19FeatureCosine": 0.1686,
+              "center512VggLpips": 0.1686,
+              "center512VggL1": 0.2507
+            },
+            "bc7": {
+              "albedoPsnrDb": 29.39,
+              "normalAngMeanDeg": 7.02,
+              "roughnessMae": 0.007,
+              "fineContrastRatio4k": 0.975,
+              "offCenter4MeanFc": 0.921,
+              "fineDetailCorr": 0.355,
+              "offCenter4MeanCorr": 0.336,
+              "fineDetailRmse": 6.24,
+              "center512MsSsim": 0.9584,
+              "center512Vgg19FeatureCosine": 0.1726,
+              "center512VggLpips": 0.1726,
+              "center512VggL1": 0.2539
+            }
+          }
+        },
+        "avif_shared_matched": {
+          "quality": 49,
+          "subsampling": "4:2:0",
+          "downloadBytes": 4399174,
+          "downloadMiB": 4.195,
+          "perMapBytes": {
+            "base": 1504106,
+            "nor": 1951553,
+            "arm": 943515
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 629.59,
+          "gpuBc7EncodeMs": 137.45,
+          "totalDecodeToBc7Ms": 767.04,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 32.41,
+              "normalAngMeanDeg": 6.91,
+              "roughnessMae": 0.0045,
+              "fineContrastRatio4k": 0.814,
+              "offCenter4MeanFc": 0.799,
+              "fineDetailCorr": 0.654,
+              "offCenter4MeanCorr": 0.637,
+              "fineDetailRmse": 4.3,
+              "center512MsSsim": 0.9777,
+              "center512Vgg19FeatureCosine": 0.1342,
+              "center512VggLpips": 0.1342,
+              "center512VggL1": 0.2157
+            },
+            "bc7": {
+              "albedoPsnrDb": 32.33,
+              "normalAngMeanDeg": 7.21,
+              "roughnessMae": 0.0048,
+              "fineContrastRatio4k": 0.821,
+              "offCenter4MeanFc": 0.806,
+              "fineDetailCorr": 0.645,
+              "offCenter4MeanCorr": 0.627,
+              "fineDetailRmse": 4.36,
+              "center512MsSsim": 0.9771,
+              "center512Vgg19FeatureCosine": 0.1337,
+              "center512VggLpips": 0.1337,
+              "center512VggL1": 0.2152
+            }
+          }
+        },
+        "avif_normal_tuned_matched": {
+          "qBase": 41,
+          "qNor": 55,
+          "qArm": 35,
+          "subsamplingNor": "4:4:4",
+          "downloadBytes": 4265898,
+          "downloadMiB": 4.068,
+          "perMapBytes": {
+            "base": 1012381,
+            "nor": 2790034,
+            "arm": 463483
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 599.61,
+          "gpuBc7EncodeMs": 105.83,
+          "totalDecodeToBc7Ms": 705.44,
+          "normalTuningSweep": [
+            {
+              "qBase": 45,
+              "qNor": 53,
+              "qArm": 41,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4336754,
+              "perMapBytes": {
+                "base": 1313340,
+                "nor": 2417308,
+                "arm": 606106
+              },
+              "fastAlbedoPsnrDb": 31.73,
+              "fastNormalAngDeg": 6.14
+            },
+            {
+              "qBase": 41,
+              "qNor": 55,
+              "qArm": 35,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4265898,
+              "perMapBytes": {
+                "base": 1012381,
+                "nor": 2790034,
+                "arm": 463483
+              },
+              "fastAlbedoPsnrDb": 30.71,
+              "fastNormalAngDeg": 5.78
+            },
+            {
+              "qBase": 38,
+              "qNor": 58,
+              "qArm": 30,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4410030,
+              "perMapBytes": {
+                "base": 879701,
+                "nor": 3169261,
+                "arm": 361068
+              },
+              "fastAlbedoPsnrDb": 30.17,
+              "fastNormalAngDeg": 5.42
+            },
+            {
+              "qBase": 43,
+              "qNor": 57,
+              "qArm": 37,
+              "subsamplingNor": "4:2:0",
+              "totalBytes": 4254571,
+              "perMapBytes": {
+                "base": 1091180,
+                "nor": 2658439,
+                "arm": 504952
+              },
+              "fastAlbedoPsnrDb": 31.01,
+              "fastNormalAngDeg": 6.24
+            }
+          ],
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 30.75,
+              "normalAngMeanDeg": 5.76,
+              "roughnessMae": 0.006,
+              "fineContrastRatio4k": 0.678,
+              "offCenter4MeanFc": 0.665,
+              "fineDetailCorr": 0.544,
+              "offCenter4MeanCorr": 0.531,
+              "fineDetailRmse": 4.73,
+              "center512MsSsim": 0.9651,
+              "center512Vgg19FeatureCosine": 0.1888,
+              "center512VggLpips": 0.1888,
+              "center512VggL1": 0.263
+            },
+            "bc7": {
+              "albedoPsnrDb": 30.7,
+              "normalAngMeanDeg": 6.23,
+              "roughnessMae": 0.0059,
+              "fineContrastRatio4k": 0.688,
+              "offCenter4MeanFc": 0.675,
+              "fineDetailCorr": 0.533,
+              "offCenter4MeanCorr": 0.52,
+              "fineDetailRmse": 4.78,
+              "center512MsSsim": 0.9646,
+              "center512Vgg19FeatureCosine": 0.1881,
+              "center512VggLpips": 0.1881,
+              "center512VggL1": 0.2619
+            }
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "downloadBytes": 10364072,
+          "downloadMiB": 9.884,
+          "perMapBytes": {
+            "base": 3566774,
+            "nor": 3821042,
+            "arm": 2976256
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 310.87,
+          "gpuBc7UploadMs": 30.97,
+          "totalTranscodeUploadMs": 341.84,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 31.45,
+              "normalAngMeanDeg": 8.4,
+              "roughnessMae": 0.0067,
+              "fineContrastRatio4k": 1.056,
+              "offCenter4MeanFc": 1.048,
+              "fineDetailCorr": 0.596,
+              "offCenter4MeanCorr": 0.593,
+              "fineDetailRmse": 5.14,
+              "center512MsSsim": 0.9713,
+              "center512Vgg19FeatureCosine": 0.1268,
+              "center512VggLpips": 0.1268,
+              "center512VggL1": 0.2114
+            }
+          }
+        },
+        "ktx2_uastc_rdo2": {
+          "downloadBytes": 53794990,
+          "downloadMiB": 51.303,
+          "perMapBytes": {
+            "base": 20160971,
+            "nor": 20462911,
+            "arm": 13171108
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 1199.58,
+          "gpuBc7UploadMs": 27.74,
+          "totalTranscodeUploadMs": 1227.32,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 36.91,
+              "normalAngMeanDeg": 3.61,
+              "roughnessMae": 0.0034,
+              "fineContrastRatio4k": 1.055,
+              "offCenter4MeanFc": 1.057,
+              "fineDetailCorr": 0.86,
+              "offCenter4MeanCorr": 0.856,
+              "fineDetailRmse": 3.03,
+              "center512MsSsim": 0.9948,
+              "center512Vgg19FeatureCosine": 0.0298,
+              "center512VggLpips": 0.0298,
+              "center512VggL1": 0.095
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "danger_sign",
+      "label": "Weathered Painted Metal Danger Sign (4K Typography)",
+      "category": "metal",
+      "borderMode": "clamp",
+      "source": "ambientcg:PaintedMetal017",
+      "codecs": {
+        "s6k_ntc_4k": {
+          "downloadBytes": 4465496,
+          "downloadMiB": 4.259,
+          "residentVramMippedBc7MiB": 42.67,
+          "textureCount": 2,
+          "jsDecodeMs": 250.69,
+          "gpuBakeRgba8Ms": 689.33,
+          "gpuBakeBc7Ms": 506.56,
+          "totalDecodeBakeBc7Ms": 757.25,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 28.7,
+              "normalAngMeanDeg": 9.69,
+              "roughnessMae": 0.0207,
+              "fineContrastRatio4k": 0.735,
+              "offCenter4MeanFc": 0.865,
+              "fineDetailCorr": 0.553,
+              "offCenter4MeanCorr": 0.566,
+              "fineDetailRmse": 5.93,
+              "center512MsSsim": 0.9611,
+              "center512Vgg19FeatureCosine": 0.1739,
+              "center512VggLpips": 0.1739,
+              "center512VggL1": 0.2715
+            },
+            "bc7": {
+              "albedoPsnrDb": 28.77,
+              "normalAngMeanDeg": 9.87,
+              "roughnessMae": 0.0201,
+              "fineContrastRatio4k": 0.728,
+              "offCenter4MeanFc": 0.857,
+              "fineDetailCorr": 0.547,
+              "offCenter4MeanCorr": 0.56,
+              "fineDetailRmse": 5.95,
+              "center512MsSsim": 0.9616,
+              "center512Vgg19FeatureCosine": 0.1724,
+              "center512VggLpips": 0.1724,
+              "center512VggL1": 0.27
+            }
+          }
+        },
+        "avif_shared_matched": {
+          "quality": 48,
+          "subsampling": "4:2:0",
+          "downloadBytes": 4329687,
+          "downloadMiB": 4.129,
+          "perMapBytes": {
+            "base": 1158506,
+            "nor": 2120004,
+            "arm": 1051177
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 642.72,
+          "gpuBc7EncodeMs": 137.39,
+          "totalDecodeToBc7Ms": 780.11,
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 32.85,
+              "normalAngMeanDeg": 9.32,
+              "roughnessMae": 0.0131,
+              "fineContrastRatio4k": 0.843,
+              "offCenter4MeanFc": 0.804,
+              "fineDetailCorr": 0.792,
+              "offCenter4MeanCorr": 0.724,
+              "fineDetailRmse": 4.26,
+              "center512MsSsim": 0.9841,
+              "center512Vgg19FeatureCosine": 0.1225,
+              "center512VggLpips": 0.1225,
+              "center512VggL1": 0.2147
+            },
+            "bc7": {
+              "albedoPsnrDb": 32.78,
+              "normalAngMeanDeg": 9.51,
+              "roughnessMae": 0.0143,
+              "fineContrastRatio4k": 0.834,
+              "offCenter4MeanFc": 0.796,
+              "fineDetailCorr": 0.782,
+              "offCenter4MeanCorr": 0.714,
+              "fineDetailRmse": 4.35,
+              "center512MsSsim": 0.9836,
+              "center512Vgg19FeatureCosine": 0.122,
+              "center512VggLpips": 0.122,
+              "center512VggL1": 0.2145
+            }
+          }
+        },
+        "avif_normal_tuned_matched": {
+          "qBase": 39,
+          "qNor": 53,
+          "qArm": 33,
+          "subsamplingNor": "4:4:4",
+          "downloadBytes": 4223894,
+          "downloadMiB": 4.028,
+          "perMapBytes": {
+            "base": 779573,
+            "nor": 2970774,
+            "arm": 473547
+          },
+          "residentVramMippedBc7MiB": 64,
+          "residentVramMippedRgba8MiB": 256,
+          "residentVramMip0Rgba8MiB": 192,
+          "textureCount": 3,
+          "cpuDecodeMs": 613.5,
+          "gpuBc7EncodeMs": 106.94,
+          "totalDecodeToBc7Ms": 720.44,
+          "normalTuningSweep": [
+            {
+              "qBase": 43,
+              "qNor": 51,
+              "qArm": 39,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4326801,
+              "perMapBytes": {
+                "base": 898760,
+                "nor": 2748560,
+                "arm": 679481
+              },
+              "fastAlbedoPsnrDb": 31.72,
+              "fastNormalAngDeg": 8.21
+            },
+            {
+              "qBase": 39,
+              "qNor": 53,
+              "qArm": 33,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4223894,
+              "perMapBytes": {
+                "base": 779573,
+                "nor": 2970774,
+                "arm": 473547
+              },
+              "fastAlbedoPsnrDb": 31.18,
+              "fastNormalAngDeg": 7.98
+            },
+            {
+              "qBase": 34,
+              "qNor": 54,
+              "qArm": 26,
+              "subsamplingNor": "4:4:4",
+              "totalBytes": 4196225,
+              "perMapBytes": {
+                "base": 624081,
+                "nor": 3216205,
+                "arm": 355939
+              },
+              "fastAlbedoPsnrDb": 30.37,
+              "fastNormalAngDeg": 7.76
+            },
+            {
+              "qBase": 41,
+              "qNor": 55,
+              "qArm": 35,
+              "subsamplingNor": "4:2:0",
+              "totalBytes": 4461476,
+              "perMapBytes": {
+                "base": 834305,
+                "nor": 3063581,
+                "arm": 563590
+              },
+              "fastAlbedoPsnrDb": 31.44,
+              "fastNormalAngDeg": 8.72
+            }
+          ],
+          "metrics": {
+            "rgba8": {
+              "albedoPsnrDb": 31.22,
+              "normalAngMeanDeg": 7.91,
+              "roughnessMae": 0.0163,
+              "fineContrastRatio4k": 0.772,
+              "offCenter4MeanFc": 0.706,
+              "fineDetailCorr": 0.714,
+              "offCenter4MeanCorr": 0.641,
+              "fineDetailRmse": 4.89,
+              "center512MsSsim": 0.9765,
+              "center512Vgg19FeatureCosine": 0.1695,
+              "center512VggLpips": 0.1695,
+              "center512VggL1": 0.2609
+            },
+            "bc7": {
+              "albedoPsnrDb": 31.18,
+              "normalAngMeanDeg": 8.28,
+              "roughnessMae": 0.0167,
+              "fineContrastRatio4k": 0.768,
+              "offCenter4MeanFc": 0.703,
+              "fineDetailCorr": 0.705,
+              "offCenter4MeanCorr": 0.631,
+              "fineDetailRmse": 4.95,
+              "center512MsSsim": 0.9761,
+              "center512Vgg19FeatureCosine": 0.167,
+              "center512VggLpips": 0.167,
+              "center512VggL1": 0.2587
+            }
+          }
+        },
+        "ktx2_etc1s_q160": {
+          "downloadBytes": 9908115,
+          "downloadMiB": 9.449,
+          "perMapBytes": {
+            "base": 3144404,
+            "nor": 3598134,
+            "arm": 3165577
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 305.09,
+          "gpuBc7UploadMs": 18.8,
+          "totalTranscodeUploadMs": 323.89,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 31.47,
+              "normalAngMeanDeg": 10.05,
+              "roughnessMae": 0.0232,
+              "fineContrastRatio4k": 1,
+              "offCenter4MeanFc": 0.986,
+              "fineDetailCorr": 0.703,
+              "offCenter4MeanCorr": 0.674,
+              "fineDetailRmse": 5.36,
+              "center512MsSsim": 0.9814,
+              "center512Vgg19FeatureCosine": 0.0904,
+              "center512VggLpips": 0.0904,
+              "center512VggL1": 0.192
+            }
+          }
+        },
+        "ktx2_uastc_rdo2": {
+          "downloadBytes": 53654917,
+          "downloadMiB": 51.169,
+          "perMapBytes": {
+            "base": 17052376,
+            "nor": 20959004,
+            "arm": 15643537
+          },
+          "residentVramMippedBc7MiB": 64,
+          "textureCount": 3,
+          "wasmTranscodeMs": 1216.42,
+          "gpuBc7UploadMs": 33.25,
+          "totalTranscodeUploadMs": 1249.67,
+          "metrics": {
+            "bc7": {
+              "albedoPsnrDb": 38.31,
+              "normalAngMeanDeg": 3.87,
+              "roughnessMae": 0.0094,
+              "fineContrastRatio4k": 1.012,
+              "offCenter4MeanFc": 1.015,
+              "fineDetailCorr": 0.943,
+              "offCenter4MeanCorr": 0.926,
+              "fineDetailRmse": 2.36,
+              "center512MsSsim": 0.9947,
+              "center512Vgg19FeatureCosine": 0.0368,
+              "center512VggLpips": 0.0368,
+              "center512VggL1": 0.106
+            }
+          }
+        }
+      }
+    }
+  ]
+}
