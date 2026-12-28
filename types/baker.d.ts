@@ -73,6 +73,7 @@ export interface S6kSurfaceEdit {
 export interface S6kSurfaceEditResult {
   editMs: number;
   dirtyRect: { x: number; y: number; width: number; height: number };
+  dirtyRects: Array<{ x: number; y: number; width: number; height: number }>;
   dirtyTiles: number;
   totalTiles: number;
   touchedFraction: number;

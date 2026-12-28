@@ -45,7 +45,9 @@ jobs:
         run: npm run test:unit
 
       - name: Run non-GPU invariants from core test suites
-        run: node --test --test-name-pattern="^[12]\." test/synth6k.test.mjs test/gelatin-integration.test.mjs
+        run: |
+          node --test --test-name-pattern="^[12]\." test/synth6k.test.mjs test/gelatin-integration.test.mjs
+          node --test --test-name-pattern="^[123]\." test/studio-camera.test.mjs
 
       - name: Verify npm pack tarball size < 5 MB
         run: |

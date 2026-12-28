@@ -1,4 +1,4 @@
-# Synth-6K v6.4.1
+# Synth-6K v6.5.0
 
 **WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -35,8 +35,8 @@ s6k.releaseScratch(); // frees compute scratch; baked GPU textures stay resident
 
 > **Three Separate Budgets (Never Conflated):**
 > - **Wire / Download Size:** **`3.63–4.49 MiB`** per Sharp-4K `.s6k` (`15.95 MiB` total for 4 hero 4K scans; `74–151 KiB` Blueprint / `322–1,489 KiB` NTC at 1K; `5–11 KiB` Tier 1 stochastic synthesis) — single binary file packing up to 12 aligned PBR channels (including Height).
-> - **Resident GPU VRAM:** **`42.67 MiB`** per 2-texture mipped 4K BC7 material (`2.67 MiB` at 1K) — **`33%` less** than `64.00 MiB` 3-texture glTF mipped BC7 (`4.00 MiB` at 1K) and **`6×` less** than `256.0 MiB` 3-texture mipped RGBA8 (`192.0 MiB` mip0 / `16.0 MiB` at 1K).
-> - **One-Time Decode + GPU Bake Time:** **`~760 ms`** median per `4096²` Sharp-4K material (`252 ms` off-main-thread JS worker decode + `507 ms` RTX 3060 Dawn BC7 bake) and **`0.00 ms/frame`** at render time (standard hardware BC7/ASTC texture sampling).
+> - **Resident GPU VRAM:** **`42.67 MiB`** per 2-texture packed mipped 4K BC7 material (`2.67 MiB` at 1K) — **`33%` less** than conventional 3-map glTF mipped BC7 (`64.00 MiB`; `4.00 MiB` at 1K) and **`6×` less** than `256.0 MiB` 3-texture mipped RGBA8 (`192.0 MiB` mip0 / `16.0 MiB` at 1K). *(An engine repacking AVIF into a custom 2-layer packed BC7 layout reaches the same `42.67 MiB`, at the cost of a custom packing pass and dropping metallic/extra maps.)*
+> - **One-Time Decode + GPU Bake Time:** **`~760 ms`** median per `4096²` Sharp-4K material (`252 ms` synchronous JS decode `decodeS6k`; `decodeS6kAsync()` offloads to a Web Worker + `507 ms` RTX 3060 Dawn BC7 bake) and **no recurring bake at render time** (standard hardware BC7/ASTC texture sampling).
 
 ---
 
@@ -52,9 +52,9 @@ All showcase panels below compare **Original 4K CC0 Source** directly against **
 
 ![Original 4K Source vs Synth-6K v6.4 Sharp-4K on 10 Unseen Scans](evidence/source-vs-latest-unseen-10-4k.png)
 
-### 3. Live Zero-Install WebGPU Studio (`v6.4`)
+### 3. Live Zero-Install WebGPU Studio (`v6.5`)
 
-[![Synth-6K v6.4 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
+[![Synth-6K v6.5 Live WebGPU Studio — Click to Launch](evidence/studio-preview.png)](https://iancadle.github.io/synth-6k/)
 
 ---
 
@@ -64,24 +64,24 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 | Codec (Native `4096²` Post-BC7, 4 Hero Mats) | Wire Size *(Total / Med)* | Resident GPU VRAM | Load -> BC7 *(Med)* | Albedo PSNR ↑ | Normal Err ↓ | Rough MAE ↓ | 4K `FC` *(Ctr / Off-4)* | `Fine Corr` ↑ | MS-SSIM ↑ | Uncalibrated VGG-19 Cos ↓ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Synth-6K `v6.4` Sharp-4K** | **`15.95 MiB`** (`4.02`) | **`42.67 MiB`** *(2-tex BC7)* | `759.6 ms` | `30.70 dB` | `6.07°` | `0.0096` | **`0.933×`** / `0.899×` | `0.451` | `0.9600` | `0.1725` |
-| **AVIF Shared-Q** *(Matched Bytes, `4:2:0`)* | `15.42 MiB` (`3.87`) | `64.00 MiB` *(or `256.0` RGBA8)* | `773.6 ms` | **`34.06 dB`** | `5.56°` | **`0.0070`** | `0.827×` / `0.801×` | **`0.714`** | **`0.9816`** | **`0.1279`** |
-| **AVIF Normal-Tuned** *(Matched Bytes, `4:4:4` Nor)* | `15.39 MiB` (`3.86`) | `64.00 MiB` *(or `256.0` RGBA8)* | `721.8 ms` | `32.49 dB` | **`4.75°`** | `0.0086` | `0.728×` / `0.689×` | `0.619` | `0.9720` | `0.1775` |
-| **KTX2 ETC1S `q=160`** *(`4096²` mipped)* | `31.68 MiB` (`9.17`) | `64.00 MiB` *(3-tex BC7)* | **`331.3 ms`** | `32.04 dB` | `6.68°` | `0.0110` | `1.028×` / `1.017×` | `0.649` | `0.9764` | `0.1086` |
-| **KTX2 UASTC+Zstd `rdo=2.0`** *(`4096²` mipped)* | `166.15 MiB` (`48.95`) | `64.00 MiB` *(3-tex BC7)* | `1,238.5 ms` | **`39.21 dB`** | **`2.93°`** | **`0.0056`** | `1.030×` / `1.034×` | **`0.881`** | **`0.9948`** | **`0.0333`** |
+| **Synth-6K `v6.4` Sharp-4K** | **`15.95 MiB`** (`4.02`) | **`42.67 MiB`** *(2-tex packed BC7)* | `759.6 ms` | `30.70 dB` | `6.07°` | `0.0096` | **`0.933×`** / `0.899×` | `0.451` | `0.9600` | `0.1725` |
+| **AVIF Shared-Q** *(Matched Bytes, `4:2:0`)* | `15.42 MiB` (`3.87`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `773.6 ms` | **`34.06 dB`** | `5.56°` | **`0.0070`** | `0.827×` / `0.801×` | **`0.714`** | **`0.9816`** | **`0.1279`** |
+| **AVIF Normal-Tuned** *(Matched Bytes, `4:4:4` Nor)* | `15.39 MiB` (`3.86`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `721.8 ms` | `32.49 dB` | **`4.75°`** | `0.0086` | `0.728×` / `0.689×` | `0.619` | `0.9720` | `0.1775` |
+| **KTX2 ETC1S `q=160`** *(`4096²` mipped)* | `31.68 MiB` (`9.17`) | `64.00 MiB` *(3-map glTF BC7)* | **`331.3 ms`** | `32.04 dB` | `6.68°` | `0.0110` | `1.028×` / `1.017×` | `0.649` | `0.9764` | `0.1086` |
+| **KTX2 UASTC+Zstd `rdo=2.0`** *(`4096²` mipped)* | `166.15 MiB` (`48.95`) | `64.00 MiB` *(3-map glTF BC7)* | `1,238.5 ms` | **`39.21 dB`** | **`2.93°`** | **`0.0056`** | `1.030×` / `1.034×` | **`0.881`** | **`0.9948`** | **`0.0333`** |
 
 **Honest Native-4K Wins & Trade-Offs (Zero Spin):**
 - **AVIF Separate Normal-Map Tuning (`4:4:4` normal + boosted `q_nor`, matched bytes):** Giving AVIF's normal map `4:4:4` chroma and higher quality genuinely improves AVIF normal accuracy on `4/4` scans (`5.56° -> 4.75°`, `-0.81°` median; `4:4:4` beat `4:2:0` on `4/4`), at the cost of `-1.57 dB` PSNR (`34.06 -> 32.49 dB`), softer 4K micro-contrast (`FC 0.827× -> 0.728×`), and worse VGG-19 cosine (`0.1279 -> 0.1775`).
 - **Where AVIF Wins at Matched `~4 MiB/material`:** Plain AVIF beats Synth-6K `v6.4` on pixel-aligned 4K PSNR (`+1.79` to `+3.36 dB`), normal error (`-0.51°` to `-1.32°`), roughness MAE, `fineDetailCorr`, and MS-SSIM.
-- **Where Synth-6K `v6.4` Sharp-4K Wins:** **`33%` less resident BC7 VRAM** (`42.67` vs. `64.00 MiB`, and **`6×` less** than `256.0 MiB` mipped RGBA8 AVIF), stronger 4K micro-contrast retention (**`0.933×`** vs. AVIF `0.827×` / `0.728×`), **`2.0×` smaller wire** + better normals (`6.07°` vs. `6.68°`) & roughness (`0.0096` vs. `0.0110`) than `KTX2 ETC1S q=160` (avoiding ETC1S's `1.38×` mosaic ringing), **`10.4×` smaller wire** + faster load (`759.6` vs. `1,238.5 ms`) than `KTX2 UASTC`, single-file Height map included, and GPU-native anti-repeat/spot-edit shaders with zero native WASM/`libavif` decoder.
+- **Where Synth-6K `v6.4` Sharp-4K Wins:** **`33%` less resident BC7 VRAM** than conventional 3-map glTF BC7 (`42.67` vs. `64.00 MiB`, and **`6×` less** than `256.0 MiB` mipped RGBA8 AVIF; note that an engine repacking AVIF into a custom 2-layer packed BC7 layout — as timed in the benchmark's `encodeAvifPairOnGpu` pass — reaches the same `42.67 MiB` at the cost of a custom packing pass and dropping metallic/extra maps), stronger 4K micro-contrast retention (**`0.933×`** vs. AVIF `0.827×` / `0.728×`), **`2.0×` smaller wire** + better normals (`6.07°` vs. `6.68°`) & roughness (`0.0096` vs. `0.0110`) than `KTX2 ETC1S q=160` (avoiding ETC1S's `1.38×` mosaic ringing), **`10.4×` smaller wire** + faster load (`759.6` vs. `1,238.5 ms`) than `KTX2 UASTC`, single-file Height map included, and GPU-native anti-repeat/spot-edit shaders with zero native WASM/`libavif` decoder.
 
-> **Perceptual Metric Transparency (`v6.4.1`):** All VGG-19 perceptual scores in this repository use **Uncalibrated VGG-19 Feature Cosine Distance** (`metricName: "vgg19_uncalibrated_feature_cosine_distance"`, `version: "1.0.0"`, `calibrated: false`, legacy JSON key `lpips`, preprocessing `srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4`) — **explicitly NOT** Zhang et al.'s linearly calibrated LPIPS. Weights (`tools/s6k_vgg19_feat.pt`) are SHA-256 verified (`b341e00f…`) by `verify_vgg_weights()` before inference; missing or tampered weights fail loudly (`RuntimeError` / `status: "unavailable"`) and never silently score with random weights (`test/perceptual-scorer.test.mjs`).
+> **Perceptual Metric Transparency (`v6.4.1`):** All VGG-19 perceptual scores in this repository use **Uncalibrated VGG-19 Feature Cosine Distance** (`metricName: "vgg19_uncalibrated_feature_cosine_distance"`, `version: "1.0.0"`, `calibrated: false`, legacy JSON key `lpips`, preprocessing `srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1`) — **explicitly NOT** Zhang et al.'s linearly calibrated LPIPS. Weights (`tools/s6k_vgg19_feat.pt`) are SHA-256 verified (`b341e00f…`) by `verify_vgg_weights()` before inference; missing or tampered weights fail loudly (`RuntimeError` / `status: "unavailable"`) and never silently score with random weights (`test/perceptual-scorer.test.mjs`).
 
 ---
 
 ## Limitations & Support Matrix
 
-1. **AVIF Beats Synth-6K on Pixel-Aligned Albedo (and Native-4K Normals) at Matched Bytes:** At `1024²` same bytes, AVIF wins albedo PSNR (`8/11` v6.0, `9/10` unseen) and VGG-19 cosine (`8/11`–`10/11`), while Synth-6K wins 1K normals (`9/11` v6.0, `10/10` unseen) and roughness (`7/11`–`9/10`). At native `4096²` matched bytes (`~4 MiB/mat`), AVIF wins pixel-aligned PSNR, normals (especially with `4:4:4` normal tuning), and roughness; Synth-6K wins on **33% lower resident BC7 VRAM** (`6×` lower than mipped RGBA8 AVIF), stronger 4K micro-contrast (`0.933×`), single-file 12-channel packaging (including Height), direct GPU BC7/ASTC baking, `5 KiB` stochastic synthesis, anti-repetition, and localized spot edits.
+1. **AVIF Beats Synth-6K on Pixel-Aligned Albedo (and Native-4K Normals) at Matched Bytes:** At `1024²` same bytes, AVIF wins albedo PSNR (`8/11` v6.0, `9/10` unseen) and VGG-19 cosine (`8/11`–`10/11`), while Synth-6K wins 1K normals (`9/11` v6.0, `10/10` unseen) and roughness (`7/11`–`9/10`). At native `4096²` matched bytes (`~4 MiB/mat`), AVIF wins pixel-aligned PSNR, normals (especially with `4:4:4` normal tuning), and roughness; Synth-6K wins on **33% lower resident BC7 VRAM** vs. conventional 3-map glTF BC7 (`42.67` vs. `64.00 MiB`, `6×` lower than mipped RGBA8 AVIF; an engine repacking AVIF into a custom 2-layer packed BC7 layout reaches the same `42.67 MiB` by adding a custom packing pass and dropping metallic/extra maps), stronger 4K micro-contrast (`0.933×`), single-file 12-channel packaging (including Height), direct GPU BC7/ASTC baking, `5 KiB` stochastic synthesis, anti-repetition, and localized spot edits.
 2. **Standard `presets/ntc/` Is 1K-Targeted:** For genuine `4096²` detail surpassing 1K-bicubic on 4/4 hero and 9/10 unseen 4K scans (10/10 vs 1K-bilinear), train with `--train-4k` (`3.63–4.49 MiB`, `presets/ntc-4k/`, `9.5×–11.8×` smaller than `42.67 MiB` 4K mipped BC7).
 3. **ASTC 4×4 Mobile Hardware Untested:** `cs_encode_astc_pair` produces `131,072/131,072` Khronos C.2 spec-valid `astc-4x4-unorm` blocks (`40.39 dB` `tex0`, `28.80 dB` `tex1`), verified bit-for-bit by an independent reference decoder on desktop — **it has not yet been hardware-sampled on a physical Android or iOS device**.
 4. **WebGPU-Only Runtime:** Only **WebGPU** (Dawn in Node.js and Chromium) has a working, tested runtime today. Unfinished Unity and Godot placeholder adapters were removed in `v6.1.0`. Precompiled SPIR-V (`spirv-val`), GLSL 450, and HLSL (`dxc`/`fxc`) kernels in `build/shaders/` are build-validated shader artifacts for future native engines.
@@ -113,14 +113,14 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 - **Pinned Slang `v2026.24.2` CI Rebuild Drift Guard:** `tools/check-shader-freshness.mjs --rebuild` runs on every PR in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), compiling every `.slang` module with pinned `slangc 2026.24.2` and asserting byte-for-byte parity across all 15 `.slang` sources, 13 WGSL modules, and `src/compiled-wgsl.js` (`test/shader-freshness.test.mjs`).
 - **Committed CC0-1.0 4K Visual-Regression & Blur-Control CI Test (`test/visual-regression-4k.test.mjs`):** Ships `132.1 KiB` of lossless `64×64` 1:1 native-4K CC0 crops (`test/fixtures/cc0-crops/`: `red_brick`, `ornate_mosaic`, `danger_sign` at 2 spatial locations each) with an active `sigma=2.0` Gaussian blur negative control (rejects `6/6` blurred crops), live `4096²` RGBA8/BC7 visual gates, full-`4096²` seam checks, and `0 B` GPU leak assertions.
 - **Contributor Importer Preflight (`tools/s6k-import-material.mjs`):** `checkImportPrerequisites()` verifies Python, Pillow, NumPy, PyTorch, and CUDA availability before preprocessing/training and fails fast with actionable instructions when CUDA is absent unless `--allow-cpu` is explicitly passed (`test/import-material.test.mjs`).
-- **WebGPU Material Studio `v6.4` ([Try Live](https://iancadle.github.io/synth-6k/)):** Defaults to native **`4096²` baking on `ntc-4k`** (automatic `2048²` fallback on smaller GPU limits), **`16×` anisotropic filtering**, **`1×` / `1:1 4K (4×)` zoom presets**, 1-click **`Bake 4K Now`** tip bar, drag-and-drop `.s6k` & PBR images, A|B split shader, off-main-thread `decodeS6kAsync()`, ASTC 4×4 compute preview, anti-repetition, `32×32` click-to-paint spot edits, and live `optimiseMaterials()` planner.
+- **WebGPU Material Studio `v6.5` ([Try Live](https://iancadle.github.io/synth-6k/)):** Defaults to native **`4096²` baking on `ntc-4k`** (automatic `2048²` fallback on smaller GPU limits), **`16×` anisotropic filtering**, continuous logarithmic cursor-anchored zoom (**Wall: `Fit → 512×`**, **Sphere & Cylinder: `Fit → 128×`** with visibility-safe off-axis frustum hit locking and analytic `dphi` `textureSampleGrad` seam continuity), **`Camera Debug`** footprint/magnification view, screen-pixel-scaled unwrapped `32×32` wrapped spot edits (`dirtyRects` disjoint multi-rect baking across seams & corners), drag-and-drop `.s6k` & PBR images, A|B split shader, off-main-thread `decodeS6kAsync()`, ASTC 4×4 compute preview, anti-repetition, and live `optimiseMaterials()` planner.
 - **Fuzz-Hardened Binary Decoder & Robustness:** `S6kFormatError` + `S6K_CODEC_LIMITS` verified across **4,000** seeded valid-CRC32C fuzz cases (`0` raw exceptions, `0` slow decodes `> 10×`, `132/132` real presets pass; [`docs/FORMAT.md`](docs/FORMAT.md)); typed `S6kSizeError`/`S6kBakeError`/`S6kDeviceLostError` with `0 B` GPU leak across invalid sizes and mid-bake `device.lost`.
 
 ---
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.4.1`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.4.1.tgz`).
+> **Package availability:** `synth-6k` (`v6.5.0`, clean **`1.85 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.5.0.tgz`).
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 

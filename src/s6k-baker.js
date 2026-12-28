@@ -137,6 +137,119 @@ export function bcnRowStrideVec4(w) {
   return { blocksX, bytesPerRow, strideVec4: bytesPerRow >> 4 };
 }
 
+function posMod(v, m) {
+  let r = v % m;
+  if (r < 0) r += m;
+  return r >= m || r === 0 ? 0 : r;
+}
+
+/**
+ * Split a 1D padded coordinate span [lo, hi] into 0, 1, or 2 strictly disjoint
+ * tile-aligned intervals inside [0, dim).
+ * - wrap === true: toroidal wrap into [0, dim), collapsing to [0, dim) when span >= dim.
+ * - wrap === false: clipped strictly to [0, dim); returns [] if completely outside.
+ */
+function splitAxisDirtyIntervals(lo, hi, dim, tile, wrap) {
+  if (!wrap) {
+    if (hi <= 0 || lo >= dim) return [];
+    const cLo = Math.max(0, Math.floor(lo));
+    const cHi = Math.min(dim, Math.ceil(hi));
+    if (cHi <= cLo) return [];
+    const start = Math.floor(cLo / tile) * tile;
+    const end = Math.min(dim, Math.ceil(cHi / tile) * tile);
+    return end > start ? [{ start, len: end - start }] : [];
+  }
+
+  const s0 = Math.floor(lo / tile) * tile;
+  const s1 = Math.ceil(hi / tile) * tile;
+  const span = Math.max(tile, s1 - s0);
+  if (span >= dim) return [{ start: 0, len: dim }];
+
+  const start = posMod(s0, dim);
+  if (start + span <= dim) {
+    return [{ start, len: span }];
+  }
+  const leftEnd = start + span - dim;
+  // Since span < dim, leftEnd < start, so [0, leftEnd) and [start, dim) are strictly disjoint.
+  return [
+    { start: 0, len: leftEnd },
+    { start, len: dim - start },
+  ];
+}
+
+function buildSpotEditSegments(edit, texW, texH, margin, tile, wrap) {
+  const normalized = Boolean(edit.normalized);
+  const isCapsule = edit.shape === 'capsule' || (edit.x2 !== undefined && edit.x2 !== null);
+
+  let x0;
+  let y0;
+  let dx;
+  let dy;
+  if (normalized) {
+    const u0 = edit.x ?? 0.5;
+    const v0 = edit.y ?? 0.5;
+    const u1 = isCapsule ? (edit.x2 ?? u0) : u0;
+    const v1 = isCapsule ? (edit.y2 ?? v0) : v0;
+    dx = (u1 - u0) * texW;
+    dy = (v1 - v0) * texH;
+    x0 = wrap ? posMod(u0, 1) * texW : u0 * texW;
+    y0 = wrap ? posMod(v0, 1) * texH : v0 * texH;
+  } else {
+    const rawX0 = edit.x ?? texW * 0.5;
+    const rawY0 = edit.y ?? texH * 0.5;
+    const rawX1 = isCapsule ? (edit.x2 ?? rawX0) : rawX0;
+    const rawY1 = isCapsule ? (edit.y2 ?? rawY0) : rawY0;
+    dx = rawX1 - rawX0;
+    dy = rawY1 - rawY0;
+    x0 = wrap ? posMod(rawX0, texW) : rawX0;
+    y0 = wrap ? posMod(rawY0, texH) : rawY0;
+  }
+
+  if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(dx) || !Number.isFinite(dy)) {
+    throw new S6kBakeError('applySurfaceEdit coordinates must be finite numbers');
+  }
+
+  let segCount = 1;
+  if (wrap && isCapsule) {
+    // cs_spot_edit wraps pa = p - a and ba = b - a into [-dim/2, +dim/2].
+    // Subdivide long capsules so |ba| + margin stays safely < dim/2 per axis.
+    const maxStepX = Math.max(texW * 0.20, Math.min(texW * 0.45, texW * 0.48 - margin));
+    const maxStepY = Math.max(texH * 0.20, Math.min(texH * 0.45, texH * 0.48 - margin));
+    if (Math.abs(dx) > maxStepX || Math.abs(dy) > maxStepY) {
+      segCount = Math.max(
+        1,
+        Math.ceil(Math.abs(dx) / maxStepX),
+        Math.ceil(Math.abs(dy) / maxStepY),
+      );
+    }
+  }
+
+  const segments = [];
+  for (let k = 0; k < segCount; k++) {
+    const tA = k / segCount;
+    const tB = (k + 1) / segCount;
+    const sdx = dx * (tB - tA);
+    const sdy = dy * (tB - tA);
+    const ax = wrap ? posMod(x0 + dx * tA, texW) : x0 + dx * tA;
+    const ay = wrap ? posMod(y0 + dy * tA, texH) : y0 + dy * tA;
+    const bx = ax + sdx;
+    const by = ay + sdy;
+
+    const xIntervals = splitAxisDirtyIntervals(Math.min(ax, bx) - margin, Math.max(ax, bx) + margin, texW, tile, wrap);
+    const yIntervals = splitAxisDirtyIntervals(Math.min(ay, by) - margin, Math.max(ay, by) + margin, texH, tile, wrap);
+    const rects = [];
+    for (const yi of yIntervals) {
+      for (const xi of xIntervals) {
+        rects.push({ x: xi.start, y: yi.start, width: xi.len, height: yi.len });
+      }
+    }
+    if (rects.length > 0) {
+      segments.push({ ax, ay, bx, by, isCapsule, rects });
+    }
+  }
+  return segments;
+}
+
 const PASSTHROUGH_WGSL = /* wgsl */ `
 struct PtCfg {
   dims: vec4<u32>,
@@ -5282,15 +5395,6 @@ export class Synth6kBaker {
       const { device } = this;
 
       const normalized = Boolean(edit.normalized);
-      const x0 = normalized ? (edit.x ?? 0.5) * texW : (edit.x ?? texW * 0.5);
-      const y0 = normalized ? (edit.y ?? 0.5) * texH : (edit.y ?? texH * 0.5);
-      const isCapsule = edit.shape === 'capsule' || (edit.x2 !== undefined && edit.x2 !== null);
-      const x1 = isCapsule
-        ? (normalized ? (edit.x2 ?? edit.x ?? 0.5) * texW : (edit.x2 ?? x0))
-        : x0;
-      const y1 = isCapsule
-        ? (normalized ? (edit.y2 ?? edit.y ?? 0.5) * texH : (edit.y2 ?? y0))
-        : y0;
       const radius = Math.max(1.0, normalized ? (edit.radius ?? 0.05) * Math.min(texW, texH) : (edit.radius ?? 24));
       const heightDelta = edit.heightDelta ?? -0.30;
       const wetness = edit.wetness ?? 0.0;
@@ -5304,75 +5408,113 @@ export class Synth6kBaker {
       const coatDepth = edit.coatDepth ?? 1.2;
       const roughBias = edit.roughBias ?? 0.0;
 
-      // Compute exact touched pixel bounding box snapped to 32x32 texel tiles!
-      const margin = Math.ceil(radius * 1.42) + 2;
-      const minX = Math.max(0, Math.floor(Math.min(x0, x1) - margin));
-      const minY = Math.max(0, Math.floor(Math.min(y0, y1) - margin));
-      const maxX = Math.min(texW, Math.ceil(Math.max(x0, x1) + margin));
-      const maxY = Math.min(texH, Math.ceil(Math.max(y0, y1) + margin));
-
+      // Compute exact touched pixel bounding box(es) snapped to 32x32 texel tiles.
+      // When wrap === true, each axis splits into 1 or 2 strictly disjoint wrapped
+      // intervals inside [0, dim) (up to 4 local rects for a corner stamp, zero double-edits).
       const TILE = 32;
-      const dirtyX = Math.floor(minX / TILE) * TILE;
-      const dirtyY = Math.floor(minY / TILE) * TILE;
-      const dirtyEndX = Math.min(texW, Math.ceil(maxX / TILE) * TILE);
-      const dirtyEndY = Math.min(texH, Math.ceil(maxY / TILE) * TILE);
-      const dirtyW = Math.max(TILE, dirtyEndX - dirtyX);
-      const dirtyH = Math.max(TILE, dirtyEndY - dirtyY);
+      const margin = Math.ceil(radius * 1.42) + 2;
+      const segments = buildSpotEditSegments(edit, texW, texH, margin, TILE, wrap);
+      const totalTilesX = Math.ceil(texW / TILE);
+      const totalTilesY = Math.ceil(texH / TILE);
+      const totalTiles = totalTilesX * totalTilesY;
+
+      if (segments.length === 0) {
+        return {
+          editMs: +(performance.now() - t0).toFixed(2),
+          dirtyRect: { x: 0, y: 0, width: 0, height: 0 },
+          dirtyRects: [],
+          dirtyTiles: 0,
+          totalTiles,
+          touchedFraction: 0,
+        };
+      }
 
       const spotUsage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC;
-      const spotOut0 = this._createTex({ label: `s6k-spot0-${dirtyW}x${dirtyH}`, size: [dirtyW, dirtyH, 1], mipLevelCount: 1, format: 'rgba8unorm', usage: spotUsage }, 'materials-scratch');
-      const spotOut1 = this._createTex({ label: `s6k-spot1-${dirtyW}x${dirtyH}`, size: [dirtyW, dirtyH, 1], mipLevelCount: 1, format: 'rgba8unorm', usage: spotUsage }, 'materials-scratch');
-
-      const u = new Float32Array(32);
-      u.set([x0, y0, x1, y1], 0);
-      u.set([radius, heightDelta, wetness, patina], 4);
-      u.set([wear, rimStrength, normalStrength, isCapsule ? 1.0 : 0.0], 8);
-      u.set([dirtyX, dirtyY, dirtyW, dirtyH], 12);
-      u.set([texW, texH, wrap ? 1.0 : 0.0, 0.0], 16);
-      u.set([coatKc[0], coatKc[1], coatKc[2], coatDepth], 20);
-      u.set([coatSc[0], coatSc[1], coatSc[2], roughBias], 24);
+      const transients = [];
 
       try {
+        if (isComp0 || isComp1) {
+          let maxBcBytes = 0;
+          for (const seg of segments) {
+            for (const r of seg.rects) {
+              const physW = Math.max(4, r.width);
+              const physH = Math.max(4, r.height);
+              const { bytesPerRow } = bcnRowStrideVec4(physW);
+              const needed = bytesPerRow * (physH >> 2);
+              if (needed > maxBcBytes) maxBcBytes = needed;
+            }
+          }
+          if (maxBcBytes > 0) this._ensureBcStage(maxBcBytes);
+        }
+
         this._beginURingBatch(wait);
         const enc = device.createCommandEncoder();
-        const pass = enc.beginComputePass();
-        pass.setPipeline(this._pSpotEdit);
-        pass.setBindGroup(0, this._bg(this._liveBgl, [
-          this._uRingBuf,
-          tex0.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
-          tex1.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
-          spotOut0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-          spotOut1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-        ]), [this._pushUniform(u)]);
-        // Dispatch STRICTLY over the dirty 32x32 tiles!
-        pass.dispatchWorkgroups(Math.ceil(dirtyW / 8), Math.ceil(dirtyH / 8), 1);
-        pass.end();
+        const inView0 = tex0.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
+        const inView1 = tex1.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
 
-        if (isComp0 || isComp1) {
-          const sv0 = isComp0 ? spotOut0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
-          const sv1 = isComp1 ? spotOut1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
-          this._encodeBcnUpload(enc, sv0, sv1, isComp0 ? tex0 : null, isComp1 ? tex1 : null, {
-            srcW: dirtyW, srcH: dirtyH, dstX: dirtyX, dstY: dirtyY,
-            dstLayer0: isComp0 ? layer : null,
-            dstLayer1: isComp1 ? layer : null,
-            dstMip: 0,
-            bc5Normals: fmt1 === 'bc5-rg-unorm',
-            normalWeighted: fmt1 !== 'bc5-rg-unorm',
-          });
-        }
-        if (!isComp0) {
-          enc.copyTextureToTexture(
-            { texture: spotOut0, mipLevel: 0, origin: [0, 0, 0] },
-            { texture: tex0, mipLevel: 0, origin: [dirtyX, dirtyY, layer] },
-            [dirtyW, dirtyH, 1],
-          );
-        }
-        if (!isComp1) {
-          enc.copyTextureToTexture(
-            { texture: spotOut1, mipLevel: 0, origin: [0, 0, 0] },
-            { texture: tex1, mipLevel: 0, origin: [dirtyX, dirtyY, layer] },
-            [dirtyW, dirtyH, 1],
-          );
+        const u = new Float32Array(32);
+        u.set([radius, heightDelta, wetness, patina], 4);
+        u.set([wear, rimStrength, normalStrength, 0.0], 8);
+        u.set([texW, texH, wrap ? 1.0 : 0.0, 0.0], 16);
+        u.set([coatKc[0], coatKc[1], coatKc[2], coatDepth], 20);
+        u.set([coatSc[0], coatSc[1], coatSc[2], roughBias], 24);
+
+        for (const seg of segments) {
+          u.set([seg.ax, seg.ay, seg.bx, seg.by], 0);
+          u[11] = seg.isCapsule ? 1.0 : 0.0;
+
+          // Phase 1: dispatch cs_spot_edit strictly over every disjoint dirty rect
+          // while tex0/tex1 stay read-only across the segment.
+          const rectScratch = [];
+          for (const r of seg.rects) {
+            const spotOut0 = this._createTex({ label: `s6k-spot0-${r.width}x${r.height}`, size: [r.width, r.height, 1], mipLevelCount: 1, format: 'rgba8unorm', usage: spotUsage }, 'materials-scratch');
+            const spotOut1 = this._createTex({ label: `s6k-spot1-${r.width}x${r.height}`, size: [r.width, r.height, 1], mipLevelCount: 1, format: 'rgba8unorm', usage: spotUsage }, 'materials-scratch');
+            transients.push(spotOut0, spotOut1);
+            rectScratch.push({ r, spotOut0, spotOut1 });
+
+            u.set([r.x, r.y, r.width, r.height], 12);
+            const pass = enc.beginComputePass();
+            pass.setPipeline(this._pSpotEdit);
+            pass.setBindGroup(0, this._bg(this._liveBgl, [
+              this._uRingBuf,
+              inView0,
+              inView1,
+              spotOut0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
+              spotOut1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
+            ]), [this._pushUniform(u)]);
+            pass.dispatchWorkgroups(Math.ceil(r.width / 8), Math.ceil(r.height / 8), 1);
+            pass.end();
+          }
+
+          // Phase 2: copy back or BC7/ASTC re-encode every disjoint dirty rect in place.
+          for (const { r, spotOut0, spotOut1 } of rectScratch) {
+            if (isComp0 || isComp1) {
+              const sv0 = isComp0 ? spotOut0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
+              const sv1 = isComp1 ? spotOut1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
+              this._encodeBcnUpload(enc, sv0, sv1, isComp0 ? tex0 : null, isComp1 ? tex1 : null, {
+                srcW: r.width, srcH: r.height, dstX: r.x, dstY: r.y,
+                dstLayer0: isComp0 ? layer : null,
+                dstLayer1: isComp1 ? layer : null,
+                dstMip: 0,
+                bc5Normals: fmt1 === 'bc5-rg-unorm',
+                normalWeighted: fmt1 !== 'bc5-rg-unorm',
+              });
+            }
+            if (!isComp0) {
+              enc.copyTextureToTexture(
+                { texture: spotOut0, mipLevel: 0, origin: [0, 0, 0] },
+                { texture: tex0, mipLevel: 0, origin: [r.x, r.y, layer] },
+                [r.width, r.height, 1],
+              );
+            }
+            if (!isComp1) {
+              enc.copyTextureToTexture(
+                { texture: spotOut1, mipLevel: 0, origin: [0, 0, 0] },
+                { texture: tex1, mipLevel: 0, origin: [r.x, r.y, layer] },
+                [r.width, r.height, 1],
+              );
+            }
+          }
         }
 
         this._flushURing();
@@ -5381,19 +5523,56 @@ export class Synth6kBaker {
           await this._raceLost(device.queue.onSubmittedWorkDone());
         }
       } finally {
-        this._retireTransient(spotOut0, wait);
-        this._retireTransient(spotOut1, wait);
+        for (const t of transients) this._retireTransient(t, wait);
       }
 
-      const tilesX = Math.ceil(dirtyW / TILE);
-      const tilesY = Math.ceil(dirtyH / TILE);
-      const totalTiles = Math.ceil(texW / TILE) * Math.ceil(texH / TILE);
+      let dirtyRects;
+      let dirtyTiles = 0;
+      let touchedPixels = 0;
+      if (segments.length === 1) {
+        dirtyRects = segments[0].rects;
+        for (const r of dirtyRects) {
+          dirtyTiles += Math.ceil(r.width / TILE) * Math.ceil(r.height / TILE);
+          touchedPixels += r.width * r.height;
+        }
+      } else {
+        const seenRect = new Set();
+        dirtyRects = [];
+        const tileMask = new Uint8Array(totalTiles);
+        for (const seg of segments) {
+          for (const r of seg.rects) {
+            const key = `${r.x},${r.y},${r.width},${r.height}`;
+            if (!seenRect.has(key)) {
+              seenRect.add(key);
+              dirtyRects.push(r);
+            }
+            const tx0 = Math.floor(r.x / TILE);
+            const ty0 = Math.floor(r.y / TILE);
+            const tx1 = Math.ceil((r.x + r.width) / TILE);
+            const ty1 = Math.ceil((r.y + r.height) / TILE);
+            for (let ty = ty0; ty < ty1; ty++) {
+              const th = Math.min(TILE, texH - ty * TILE);
+              for (let tx = tx0; tx < tx1; tx++) {
+                const idx = ty * totalTilesX + tx;
+                if (!tileMask[idx]) {
+                  tileMask[idx] = 1;
+                  dirtyTiles++;
+                  touchedPixels += Math.min(TILE, texW - tx * TILE) * th;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const clampedPixels = Math.min(texW * texH, touchedPixels);
       return {
         editMs: +(performance.now() - t0).toFixed(2),
-        dirtyRect: { x: dirtyX, y: dirtyY, width: dirtyW, height: dirtyH },
-        dirtyTiles: tilesX * tilesY,
+        dirtyRect: dirtyRects[0],
+        dirtyRects,
+        dirtyTiles,
         totalTiles,
-        touchedFraction: +((dirtyW * dirtyH) / (texW * texH)).toFixed(6),
+        touchedFraction: +(clampedPixels / (texW * texH)).toFixed(6),
       };
     }, { wait });
   }

@@ -1,11 +1,11 @@
 {
   "name": "synth-6k",
-  "version": "6.4.1",
+  "version": "6.5.0",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
   "types": "./types/index.d.ts",
-  "description": "Synth-6K v6.4: Unified 3-tier PBR synthesis, Sharp-4K Neural Texture Compression, Adaptive Budget Optimizer, Custom PBR Importer & WebGPU Material Studio (BC7/ASTC, Gelatin v19-ready)",
+  "description": "Synth-6K v6.5: Unified 3-tier PBR synthesis, Sharp-4K Neural Texture Compression, Continuous Zoom Studio, Wrapped Surface Painting, Adaptive Budget Optimizer & Custom PBR Importer (BC7/ASTC, Gelatin v19-ready)",
   "repository": {
     "type": "git",
     "url": "https://github.com/IanCadle/synth-6k.git"

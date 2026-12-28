@@ -1,6 +1,7 @@
-// Synth-6K Viewer Server Security, Static Studio Manifest & Browser-Safety Test Suite (D3 + v6.3)
+// Synth-6K Viewer Server Security, Route-Safe ESM Imports, Static Studio Manifest & Browser-Safety Test Suite (D3 + v6.3 + v6.5)
 // Verifies:
-//  1. `/` serves `viewer/index.html` with 200 & text/html
+//  1. `/` and `/viewer` canonicalize cleanly via 302 -> `/viewer/`, where `viewer/index.html` returns 200 & text/html
+//     AND relative ESM imports (`./studio-camera.mjs`, `../src/...`) resolve with HTTP 200 from `/`, `/viewer`, and `/viewer/`!
 //  2. `/viewer/` serves `viewer/index.html` with 200 (never crashes with EISDIR!)
 //  3. Directory without `index.html` returns clean 404 (never crashes with EISDIR!)
 //  4. Sibling-prefix traversal (`/../<root>-private/secret.txt`) returns 404 (strict ROOT + path.sep check!)
@@ -9,7 +10,7 @@
 //     COOP/COEP-safe static headers, and HEAD works cleanly
 //  7. `viewer/presets-manifest.json` covers every real `.s6k` file across `presets/{ntc-4k,ntc,blueprint,uw-v6,classic,ultra}`
 //     with exact byte sizes and valid relative `../presets/...` paths
-//  8. `viewer/index.html` has valid ESM script syntax, valid relative `./` / `../src/` module imports,
+//  8. `viewer/index.html` & `viewer/studio-camera.mjs` have valid ESM syntax, valid relative `./` / `../src/` module imports,
 //     and ZERO `node:*`, `require()`, or `process.*` references
 
 import assert from 'node:assert/strict';
@@ -41,7 +42,22 @@ function httpReq(port, reqPath, method = 'GET') {
   });
 }
 
-test('viewer/serve.mjs: prevents EISDIR crashes, blocks sibling-prefix path traversal & serves clean MIME/COOP/COEP headers', async () => {
+async function httpReqFollow(port, startPath, maxHops = 5) {
+  let currentPath = startPath;
+  for (let i = 0; i < maxHops; i++) {
+    const res = await httpReq(port, currentPath);
+    if (res.status === 301 || res.status === 302) {
+      const loc = res.headers.location;
+      assert.ok(loc && loc.startsWith('/'), `Redirect Location must be a safe root-relative path, got "${loc}"`);
+      currentPath = loc;
+      continue;
+    }
+    return { ...res, finalPath: currentPath };
+  }
+  throw new Error(`Too many redirects from ${startPath}`);
+}
+
+test('viewer/serve.mjs: prevents EISDIR crashes, blocks sibling-prefix path traversal, resolves ESM routes & serves COOP/COEP headers', async () => {
   const parent = mkdtempSync(path.join(os.tmpdir(), 's6k-viewer-d3-'));
   const rootDir = path.join(parent, 'repo');
   const siblingPrivate = path.join(parent, 'repo-private');
@@ -51,6 +67,7 @@ test('viewer/serve.mjs: prevents EISDIR crashes, blocks sibling-prefix path trav
   mkdirSync(siblingPrivate, { recursive: true });
 
   writeFileSync(path.join(rootDir, 'viewer', 'index.html'), '<!doctype html><title>Studio</title>');
+  writeFileSync(path.join(rootDir, 'viewer', 'studio-camera.mjs'), 'export const CAMERA_OK = true;');
   writeFileSync(path.join(rootDir, 'viewer', 'style.css'), 'body{}');
   writeFileSync(path.join(rootDir, 'viewer', 'presets-manifest.json'), '{"ok":true}');
   writeFileSync(path.join(rootDir, 'viewer', 'sample.s6k'), Buffer.from([0x53, 0x36, 0x4b, 0x32]));
@@ -65,28 +82,42 @@ test('viewer/serve.mjs: prevents EISDIR crashes, blocks sibling-prefix path trav
   const { port } = server.address();
 
   try {
-    // 1. Root serves viewer/index.html with COOP/COEP headers
-    const rRoot = await httpReq(port, '/');
-    assert.equal(rRoot.status, 200);
-    assert.match(rRoot.headers['content-type'], /^text\/html/);
-    assert.equal(rRoot.headers['cross-origin-opener-policy'], 'same-origin');
-    assert.equal(rRoot.headers['cross-origin-embedder-policy'], 'require-corp');
-    assert.equal(rRoot.headers['cross-origin-resource-policy'], 'same-origin');
-    assert.ok(rRoot.body.includes('<title>Studio</title>'));
+    // 1. `/`, `/viewer`, and `/viewer/` all land on `/viewer/` (200 HTML + COOP/COEP)
+    //    so `./studio-camera.mjs` and `../src/mod.js` resolve with HTTP 200 from every entry URL!
+    const rRootRaw = await httpReq(port, '/?preset=test');
+    assert.equal(rRootRaw.status, 302);
+    assert.equal(rRootRaw.headers.location, '/viewer/?preset=test');
 
-    // 2. Directory WITH index.html (`/viewer/` and `/viewer`) serves index.html (no EISDIR crash!)
-    const rDirIdx = await httpReq(port, '/viewer/');
-    assert.equal(rDirIdx.status, 200);
-    assert.match(rDirIdx.headers['content-type'], /^text\/html/);
-    assert.ok(rDirIdx.body.includes('<title>Studio</title>'));
+    const rNoSlashRaw = await httpReq(port, '/viewer');
+    assert.equal(rNoSlashRaw.status, 302);
+    assert.equal(rNoSlashRaw.headers.location, '/viewer/');
 
-    const rDirNoSlash = await httpReq(port, '/viewer');
-    assert.equal(rDirNoSlash.status, 200);
-    assert.ok(rDirNoSlash.body.includes('<title>Studio</title>'));
+    for (const entryUrl of ['/', '/viewer', '/viewer/']) {
+      const page = await httpReqFollow(port, entryUrl);
+      assert.equal(page.status, 200, `${entryUrl} should resolve to 200`);
+      assert.equal(page.finalPath, '/viewer/', `${entryUrl} should canonicalize to /viewer/`);
+      assert.match(page.headers['content-type'], /^text\/html/);
+      assert.equal(page.headers['cross-origin-opener-policy'], 'same-origin');
+      assert.equal(page.headers['cross-origin-embedder-policy'], 'require-corp');
+      assert.equal(page.headers['cross-origin-resource-policy'], 'same-origin');
+      assert.ok(page.body.includes('<title>Studio</title>'));
 
-    // 3. Directory WITHOUT index.html returns clean 404 (no EISDIR crash, server stays alive!)
+      const base = `http://127.0.0.1:${port}${page.finalPath}`;
+      const camUrl = new URL('./studio-camera.mjs', base);
+      const camRes = await httpReq(port, camUrl.pathname);
+      assert.equal(camRes.status, 200, `./studio-camera.mjs from ${entryUrl} -> ${camUrl.pathname} must be 200`);
+      assert.match(camRes.headers['content-type'], /^application\/javascript/);
+
+      const srcUrl = new URL('../src/mod.js', base);
+      const srcRes = await httpReq(port, srcUrl.pathname);
+      assert.equal(srcRes.status, 200, `../src/mod.js from ${entryUrl} -> ${srcUrl.pathname} must be 200`);
+    }
+
+    // 2. Directory WITHOUT index.html returns clean 404 (no EISDIR crash, no redirect leak!)
     const rEmptyDir = await httpReq(port, '/empty-dir/');
     assert.equal(rEmptyDir.status, 404);
+    const rEmptyDirNoSlash = await httpReq(port, '/empty-dir');
+    assert.equal(rEmptyDirNoSlash.status, 404);
 
     // 4. Sibling-prefix traversal (`/../repo-private/secret.txt`) MUST be blocked with 404!
     const rSibling = await httpReq(port, '/../repo-private/secret.txt');
@@ -176,7 +207,7 @@ test('viewer/presets-manifest.json covers every real .s6k preset across all 6 ti
   assert.ok(countedPresets >= 112, `Expected >= 112 presets across 6 tiers, got ${countedPresets}`);
 });
 
-test('viewer/index.html: valid browser ESM imports, valid static asset refs, zero node:* APIs & clean JS syntax', () => {
+test('viewer/index.html: valid browser ESM imports, valid static asset refs, zero node:* APIs & clean JS syntax', async () => {
   const htmlPath = path.join(VIEWER_DIR, 'index.html');
   const html = readFileSync(htmlPath, 'utf8');
 
@@ -213,22 +244,59 @@ test('viewer/index.html: valid browser ESM imports, valid static asset refs, zer
   }
   assert.equal(js.includes('../datasets/'), false, 'viewer/index.html must not depend on ../datasets/ (excluded from GitHub Pages)');
 
-  // Verify v6.3 / v6.4 Studio features, 16x anisotropic sampling & True-4K defaults are wired
-  for (const sym of ['decodeS6kAsync', 'optimiseMaterials', 'applySurfaceEdit', 'encodeAstc4x4Blocks', 'antiRepeat', 'btnZoom4x', 'btnBake4kNow']) {
-    assert.ok(js.includes(sym), `viewer/index.html missing Studio feature wiring for ${sym}`);
+  // Verify v6.3 / v6.4 / v6.5 Studio features, 16x anisotropic sampling, True-4K defaults & StudioCamera are wired
+  for (const sym of [
+    'decodeS6kAsync', 'optimiseMaterials', 'applySurfaceEdit', 'encodeAstc4x4Blocks',
+    'antiRepeat', 'StudioCamera', 'screenBrushToTexels', 'subdivideWrappedStroke',
+    'btnZoomFit', 'btnZoom4x', 'btnZoom32x', 'btnBake4kNow', 'camera_debug_color',
+  ]) {
+    assert.ok(js.includes(sym) || html.includes(sym), `viewer/index.html missing Studio feature wiring for ${sym}`);
   }
+  assert.equal(html.includes('0.00 ms Rebake'), false, 'viewer/index.html must not claim "0.00 ms Rebake"');
+  assert.equal(html.includes('0.00 ms/frame'), false, 'viewer/index.html must not claim "0.00 ms/frame"');
   assert.match(js, /maxAnisotropy:\s*16/, 'viewer/index.html samplers must use maxAnisotropy: 16 for crisp grazing angles');
   assert.match(js, /default4kSize\s*=\s*\(device\.limits\?\.maxTextureDimension2D\s*\?\?\s*4096\)\s*>=\s*4096\s*\?\s*4096\s*:\s*2048/, 'viewer/index.html must default ntc-4k to 4096 (with safe 2048 fallback on <4096 GPUs)');
   assert.match(js, /tierSel\.value\s*=\s*presetsByTier\['ntc-4k'\]/, 'viewer/index.html must default initial preset tier to ntc-4k');
   assert.match(js, /if\s*\(tier\s*===\s*'ntc-4k'\)\s*\{\s*sizeSel\.value\s*=\s*String\(default4kSize\);/, 'switching to ntc-4k must default Bake Size to 4096');
 
-  // Syntax-check extracted ESM module via `node --check` on a temporary .mjs file
+  // Verify viewer/studio-camera.mjs has ZERO node:*, require(), process.*, or DOM references
+  const camPath = path.join(VIEWER_DIR, 'studio-camera.mjs');
+  assert.ok(existsSync(camPath), 'viewer/studio-camera.mjs must exist');
+  const camSrc = readFileSync(camPath, 'utf8');
+  assert.equal(/(?:from|import)\s*\(?\s*['"]node:/.test(camSrc), false, 'viewer/studio-camera.mjs must not import node:*');
+  assert.equal(/\brequire\s*\(/.test(camSrc), false, 'viewer/studio-camera.mjs must not call require()');
+  assert.equal(/\bprocess\./.test(camSrc), false, 'viewer/studio-camera.mjs must not reference process.*');
+  assert.equal(/\b(?:window|document)\./.test(camSrc), false, 'viewer/studio-camera.mjs must have zero DOM dependencies');
+
+  // Verify live repository server resolves `./studio-camera.mjs` with HTTP 200 from `/`, `/viewer`, and `/viewer/`
+  const liveServer = createViewerServer({ rootDir: ROOT });
+  await new Promise((resolve) => liveServer.listen(0, '127.0.0.1', resolve));
+  const { port: livePort } = liveServer.address();
+  try {
+    for (const entry of ['/', '/viewer', '/viewer/']) {
+      const page = await httpReqFollow(livePort, entry);
+      assert.equal(page.status, 200);
+      const base = `http://127.0.0.1:${livePort}${page.finalPath}`;
+      for (const spec of importSpecs) {
+        const modUrl = new URL(spec, base);
+        const modRes = await httpReq(livePort, modUrl.pathname);
+        assert.equal(modRes.status, 200, `Import "${spec}" from ${entry} -> ${modUrl.pathname} must return HTTP 200`);
+        assert.match(modRes.headers['content-type'], /^application\/javascript/);
+      }
+    }
+  } finally {
+    await new Promise((resolve) => liveServer.close(resolve));
+  }
+
+  // Syntax-check extracted ESM module & studio-camera.mjs via `node --check`
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-viewer-syntax-'));
   const tmpMjs = path.join(tmpDir, 'studio-inline.mjs');
   try {
     writeFileSync(tmpMjs, js, 'utf8');
     const chk = spawnSync(process.execPath, ['--check', tmpMjs], { encoding: 'utf8' });
     assert.equal(chk.status, 0, `Syntax error in viewer/index.html module script:\n${chk.stderr}`);
+    const chkCam = spawnSync(process.execPath, ['--check', camPath], { encoding: 'utf8' });
+    assert.equal(chkCam.status, 0, `Syntax error in viewer/studio-camera.mjs:\n${chkCam.stderr}`);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

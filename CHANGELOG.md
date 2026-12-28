@@ -2,6 +2,19 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [6.5.0] - 2026-12-28
+
+### Added
+- **Continuous Logarithmic Studio Camera & `Camera Debug` View (`viewer/studio-camera.mjs`, `viewer/index.html`, `test/studio-camera.test.mjs`):**
+  - Replaced clamped linear zoom with high-precision logarithmic zoom `z = log2(M)` (`M = 1 / σ_max(J)` backing framebuffer pixels per baked texel) supporting smooth continuous wheel/trackpad zooming (**Wall: `Fit → 512×`**, **Sphere & Cylinder: `Fit → 128×`**) alongside `Fit / 1:1 / 4× / 16× / 32×` presets and live per-slot `M` readout.
+  - Added visibility-safe curved-surface dolly stop (`signed N·V > 0.10`), closed-form optical `tanHalfFov` from measured `M`, off-axis pinhole frustum hit locking `(frustumX, frustumY)` (`< 0.5` fb px drift on off-center Sphere/Cylinder points), analytic `dphi` `textureSampleGrad` eliminating curved longitude seam mip glitches, CPU `f64` whole-tile pan reduction preventing `512×` `f32` UV derivative collapse, and a `Camera Debug` (`viewMode = 10`) footprint/magnification overlay.
+  - Replaced UV-space paint radius with a screen-pixel brush (`8..96 px`) displaying the baker's 1-texel floor honestly in the cursor ring, plus coalesced unwrapped `f64` stroke subdivision.
+
+### Fixed
+- **Wrapped `applySurfaceEdit` Disjoint Multi-Rect Baking (`src/s6k-baker.js`, `types/baker.d.ts`, `test/wrapped-paint.test.mjs`):** fixed repeating surface edits crossing tile seams or corners by preserving unwrapped `(dx, dy)` in `f64`, subdividing long wrapped arcs, and dispatching `1..4` strictly disjoint 32-px-aligned wrapped rectangles (`dirtyRects`) so every pixel across all 4 edges and all 4 corners is edited exactly once with zero global-strip fallback and `0 B` GPU leak.
+- **Route-Safe Studio Static Serving (`viewer/serve.mjs`, `test/viewer-server.test.mjs`):** canonicalized `/` and `/viewer` via `302 -> /viewer/` so relative `./studio-camera.mjs` and `../src/*` imports resolve cleanly across all routes.
+- **Perceptual Label, BC7 VRAM Layout & Decode Attribution Accuracy (`tools/verify-s6k-worker.py`, `tools/bench-native-4k-codecs.mjs`, `evidence/benchmark-v64-native-4k-codecs.json`, `README.md`, `BENCHMARK_REPORT.md`):** aligned VGG-19 preprocessing label to `relu1_2_2_1_3_1_4_1` matching actual indices `{3, 6, 11, 20}` (all scores unchanged), explicitly separated `42.67 MiB` packed 2-layer BC7 vs. `64.00 MiB` conventional 3-map glTF BC7, tagged synchronous JS decode `decodeMode: "sync_main_thread"`, and replaced `"0.00 ms/frame"` with `"no recurring bake at render time"`.
+
 ## [6.4.1] - 2026-12-28
 
 ### Fixed

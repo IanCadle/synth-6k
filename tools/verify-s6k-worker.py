@@ -768,7 +768,7 @@ EXPECTED_VGG19_SHA256 = "b341e00f40bb1da47321fb591903d369879a09d95ee2aed4fa82b0d
 DEFAULT_VGG19_WEIGHTS_PATH = Path(__file__).resolve().parent / "s6k_vgg19_feat.pt"
 PERCEPTUAL_METRIC_NAME = "vgg19_uncalibrated_feature_cosine_distance"
 PERCEPTUAL_METRIC_VERSION = "1.0.0"
-PERCEPTUAL_PREPROCESSING = "srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_2_3_4_4_4"
+PERCEPTUAL_PREPROCESSING = "srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1"
 
 _V6_VGG_MODEL = None
 _V6_VGG_CACHE_KEY = None
@@ -888,7 +888,7 @@ def compute_vgg19_feature_distance(
     allow_missing=False,
     expected_sha256=EXPECTED_VGG19_SHA256,
 ):
-    """Verified uncalibrated VGG-19 feature cosine distance (relu1_2, relu2_2, relu3_4, relu4_4) + raw L1 + metadata."""
+    """Verified uncalibrated VGG-19 feature cosine distance (relu1_2, relu2_1, relu3_1, relu4_1) + raw L1 + metadata."""
     info = verify_vgg_weights(
         weights_path=weights_path,
         expected_sha256=expected_sha256,
