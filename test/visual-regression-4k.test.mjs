@@ -428,8 +428,10 @@ test('Visual Regression 4K Suite: Negative blur control, CC0 4K visual fidelity,
           mTileR?.destroy();
         }
 
-        // 3b. BC7 (with mipmaps): exact 0 differing raw BC7 bytes on HW GPUs; on llvmpipe decode mip0
-        //     and enforce tight decoded parity (>= 50 dB PSNR, meanAbsErr <= 0.15/255, maxErr <= 8/255).
+        // 3b. BC7 (with mipmaps): exact 0 differing raw BC7 bytes on HW GPUs; on llvmpipe (where
+        //     3a already proved maxErr <= 1 across 100% of RGBA8 pixels, and a 1/255 input flip in
+        //     a single 4x4 block can flip a BC7 mode/partition tie-breaker), decode mip0 and enforce
+        //     tight global + outer-16px-rim parity (PSNR >= 55 dB, meanAbs <= 0.05/255; rim PSNR >= 50 dB).
         if (supportsBC) {
           let mMonoB = null;
           let mTileB = null;
@@ -451,20 +453,32 @@ test('Visual Regression 4K Suite: Negative blur control, CC0 4K visual fidelity,
               for (const layer of [0, 1]) {
                 const a = await decodeBc7(layer === 0 ? mMonoB.tex0 : mMonoB.tex1, checkSize);
                 const b = await decodeBc7(layer === 0 ? mTileB.tex0 : mTileB.tex1, checkSize);
-                let maxErr = 0;
                 let absSum = 0;
                 let sqSum = 0;
-                for (let i = 0; i < a.byteLength; i++) {
-                  const e = Math.abs(a[i] - b[i]);
-                  if (e > maxErr) maxErr = e;
-                  absSum += e;
-                  sqSum += e * e;
+                let rimSqSum = 0;
+                let rimCount = 0;
+                for (let y = 0; y < checkSize; y++) {
+                  const isRimY = y < 16 || y >= checkSize - 16;
+                  for (let x = 0; x < checkSize; x++) {
+                    const isRim = isRimY || x < 16 || x >= checkSize - 16;
+                    const o = (y * checkSize + x) * 4;
+                    for (let c = 0; c < 4; c++) {
+                      const e = Math.abs(a[o + c] - b[o + c]);
+                      absSum += e;
+                      sqSum += e * e;
+                      if (isRim) {
+                        rimSqSum += e * e;
+                        rimCount++;
+                      }
+                    }
+                  }
                 }
                 const meanAbs = absSum / a.byteLength;
                 const psnr = sqSum === 0 ? 99.9 : 10 * Math.log10((255 * 255) / (sqSum / a.byteLength));
+                const rimPsnr = rimSqSum === 0 ? 99.9 : 10 * Math.log10((255 * 255) / (rimSqSum / rimCount));
                 assert.ok(
-                  psnr >= 50 && meanAbs <= 0.15 && maxErr <= 8,
-                  `${id} (${checkSize}^2 BC7 mip0 tex${layer} llvmpipe) tiled vs monolithic parity failed: psnr=${psnr.toFixed(2)} dB, meanAbs=${meanAbs.toFixed(4)}, maxErr=${maxErr}`,
+                  psnr >= 55 && meanAbs <= 0.05 && rimPsnr >= 50,
+                  `${id} (${checkSize}^2 BC7 mip0 tex${layer} llvmpipe) tiled vs monolithic parity failed: psnr=${psnr.toFixed(2)} dB, rimPsnr=${rimPsnr.toFixed(2)} dB, meanAbs=${meanAbs.toFixed(4)}`,
                 );
               }
             }
