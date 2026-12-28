@@ -13,6 +13,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkShaderFreshness } from '../tools/check-shader-freshness.mjs';
+import { validateMicroDetailWgslLibrary } from '../tools/compile-portable-shaders.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,15 +26,23 @@ function stageTempShaderTree() {
   cpSync(path.join(ROOT, 'build', 'shaders', 'wgsl'), path.join(tmpRoot, 'build', 'shaders', 'wgsl'), { recursive: true });
   cpSync(path.join(ROOT, 'build', 'shaders', 'compile-report.json'), path.join(tmpRoot, 'build', 'shaders', 'compile-report.json'));
   cpSync(path.join(ROOT, 'src', 'compiled-wgsl.js'), path.join(tmpRoot, 'src', 'compiled-wgsl.js'));
+  cpSync(path.join(ROOT, 'src', 's6k-micro-detail-wgsl.js'), path.join(tmpRoot, 'src', 's6k-micro-detail-wgsl.js'));
   return tmpRoot;
 }
 
-test('1. Repository shaders/s6k/*.slang, build/shaders/wgsl/*.wgsl & src/compiled-wgsl.js are fresh and byte-identical', async () => {
+test('1. Repository shaders/s6k/*.slang, build/shaders/wgsl/*.wgsl, compiled-wgsl.js & micro-detail WGSL library are fresh and byte-identical', async () => {
   const res = await checkShaderFreshness({ rootDir: ROOT });
   assert.equal(res.ok, true, `Shader freshness failed:\n${res.errors.join('\n')}`);
-  assert.ok(res.checkedSources >= 15, `Expected >= 15 .slang files (incl. shared headers), got ${res.checkedSources}`);
-  assert.equal(res.checkedModules, 13, `Expected 13 shader modules, got ${res.checkedModules}`);
+  assert.ok(res.checkedSources >= 17, `Expected >= 17 .slang files (incl. shared & micro-detail headers), got ${res.checkedSources}`);
+  assert.equal(res.checkedModules, 14, `Expected 14 shader modules, got ${res.checkedModules}`);
+  assert.equal(res.checkedLibraries, 1, `Expected 1 extracted WGSL library, got ${res.checkedLibraries}`);
   assert.ok(res.slangVersion, 'Expected compile-report.json to record slangVersion');
+
+  // Verify compile-report.json tracks production vs test entry points & wgslLibraries accurately
+  const report = JSON.parse(readFileSync(path.join(ROOT, 'build', 'shaders', 'compile-report.json'), 'utf8'));
+  assert.equal(report.productionComputeEntryPoints, 41);
+  assert.deepEqual(report.testEntryPoints, { compute: 1, fragment: 1 });
+  assert.ok(report.wgslLibraries['src/s6k-micro-detail-wgsl.js'], 'Expected wgslLibraries entry for src/s6k-micro-detail-wgsl.js');
 
   // Verify CLI exits 0 cleanly
   const cliRes = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'check-shader-freshness.mjs')], {
@@ -86,6 +95,31 @@ test('2. Mutating a .slang entry module, shared .slang header, .wgsl file, or co
     const driftJs = await checkShaderFreshness({ rootDir: tmpRoot });
     assert.equal(driftJs.ok, false, 'Mutating src/compiled-wgsl.js must fail freshness check');
     assert.ok(driftJs.errors.some((e) => e.includes('compiled-wgsl.js')), driftJs.errors.join('\n'));
+    writeFileSync(compiledJsPath, origCompiledJs, 'utf8');
+
+    // 2e. Mutate shaders/s6k/s6k_micro_detail_lib.slang directly
+    const mdLibPath = path.join(tmpRoot, 'shaders', 's6k', 's6k_micro_detail_lib.slang');
+    const origMdLib = readFileSync(mdLibPath, 'utf8');
+    writeFileSync(mdLibPath, `${origMdLib}\n// md-lib-drift\n`, 'utf8');
+    const driftMdLib = await checkShaderFreshness({ rootDir: tmpRoot });
+    assert.equal(driftMdLib.ok, false, 'Mutating s6k_micro_detail_lib.slang must fail freshness check');
+    assert.ok(driftMdLib.errors.some((e) => e.includes('s6k_micro_detail_lib.slang')), driftMdLib.errors.join('\n'));
+    writeFileSync(mdLibPath, origMdLib, 'utf8');
+
+    // 2f. Mutate src/s6k-micro-detail-wgsl.js directly
+    const mdWgslJsPath = path.join(tmpRoot, 'src', 's6k-micro-detail-wgsl.js');
+    const origMdWgslJs = readFileSync(mdWgslJsPath, 'utf8');
+    writeFileSync(mdWgslJsPath, `${origMdWgslJs}\n// md-wgsl-js-drift\n`, 'utf8');
+    const driftMdWgslJs = await checkShaderFreshness({ rootDir: tmpRoot });
+    assert.equal(driftMdWgslJs.ok, false, 'Mutating src/s6k-micro-detail-wgsl.js must fail freshness check');
+    assert.ok(driftMdWgslJs.errors.some((e) => e.includes('s6k-micro-detail-wgsl.js')), driftMdWgslJs.errors.join('\n'));
+    writeFileSync(mdWgslJsPath, origMdWgslJs, 'utf8');
+
+    // 2g. Validator rejects entry-point/binding tokens & namespace leaks in WGSL library
+    const badBinding = validateMicroDetailWgslLibrary('@group(0) @binding(0) var<uniform> u: vec4<f32>;');
+    assert.equal(badBinding.ok, false);
+    const badNs = validateMicroDetailWgslLibrary('fn helper_leak() -> f32 { return 0.0; }');
+    assert.equal(badNs.ok, false);
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true });
   }

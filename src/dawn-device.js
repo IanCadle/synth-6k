@@ -5,7 +5,7 @@ export const DEFAULT_DAWN_PATH = process.env.SYNTH6K_DAWN
   || process.env.GENESIS_DAWN
   || '';
 
-export async function createDawnDevice({ requireBC = false, requireASTC = false } = {}) {
+export async function createDawnDevice({ requireBC = false, requireASTC = false, requireTimestampQuery = false } = {}) {
   let mod;
   if (DEFAULT_DAWN_PATH) {
     mod = await import(pathToFileURL(DEFAULT_DAWN_PATH).href);
@@ -48,6 +48,11 @@ export async function createDawnDevice({ requireBC = false, requireASTC = false 
   } else if (requireASTC) {
     throw new Error('Adapter does not support texture-compression-astc');
   }
+  if (adapter.features.has('timestamp-query')) {
+    requiredFeatures.push('timestamp-query');
+  } else if (requireTimestampQuery) {
+    throw new Error('Adapter does not support timestamp-query');
+  }
 
   const device = await adapter.requestDevice({ requiredFeatures });
   device.addEventListener?.('uncapturederror', (e) => {
@@ -62,5 +67,6 @@ export async function createDawnDevice({ requireBC = false, requireASTC = false 
     isSoftwareFallback,
     supportsBC: device.features.has('texture-compression-bc'),
     supportsASTC: device.features.has('texture-compression-astc'),
+    supportsTimestampQuery: device.features.has('timestamp-query'),
   };
 }

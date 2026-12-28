@@ -61,6 +61,17 @@ import {
   decodeS6kAsync,
   terminateDefaultDecodePool,
 } from './s6k-worker-decode.js';
+import {
+  S6K_MICRO_DETAIL_DEFAULTS,
+  S6K_MICRO_DETAIL_MODE,
+  evalMicroDetailApplyCpu,
+  evalMicroDetailCpu,
+  evalMicroDetailEdgeMaskCpu,
+  evalMicroDetailFootprintCpu,
+  getMicroDetailWgsl,
+  inferMicroDetailParams,
+  packMicroDetailUniform,
+} from './s6k-micro-detail.js';
 
 export {
   Synth6kBaker,
@@ -83,6 +94,15 @@ export {
   createDecodeWorkerPool,
   decodeS6kAsync,
   terminateDefaultDecodePool,
+  S6K_MICRO_DETAIL_MODE,
+  S6K_MICRO_DETAIL_DEFAULTS,
+  inferMicroDetailParams,
+  packMicroDetailUniform,
+  getMicroDetailWgsl,
+  evalMicroDetailFootprintCpu,
+  evalMicroDetailEdgeMaskCpu,
+  evalMicroDetailApplyCpu,
+  evalMicroDetailCpu,
   decodeS6k,
   encodeS6k,
   decodeNtcbSection,
@@ -259,7 +279,13 @@ export function createGelatinSynth6k(deviceOrCtx, {
   }
 
   async function bakeMaterial(presetInput, opts = {}) {
-    return baker.bakeMaterial(presetInput, opts);
+    baker._assertNotLost();
+    const decoded = baker._resolvePreset(presetInput);
+    const mat = await baker.bakeMaterial(decoded, opts);
+    if (mat && typeof mat === 'object') {
+      mat.microDetailDefault = inferMicroDetailParams(decoded);
+    }
+    return mat;
   }
 
   /**
@@ -282,7 +308,10 @@ export function createGelatinSynth6k(deviceOrCtx, {
     label: matLabel = null,
     wait = true,
   } = {}) {
-    return baker.bakeGltfPbr(presetInput, {
+    baker._assertNotLost();
+    validateBakeSize(device, size, { min: 64, max: 4096, label: 'size' });
+    const decoded = baker._resolvePreset(presetInput);
+    const mat = await baker.bakeGltfPbr(decoded, {
       size,
       format,
       generateMips,
@@ -297,6 +326,10 @@ export function createGelatinSynth6k(deviceOrCtx, {
       label: matLabel,
       wait,
     });
+    if (mat && typeof mat === 'object') {
+      mat.microDetailDefault = inferMicroDetailParams(decoded);
+    }
+    return mat;
   }
 
   /**

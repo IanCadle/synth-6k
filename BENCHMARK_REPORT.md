@@ -1,8 +1,8 @@
-# Synth-6K v6.4.1 — Comprehensive Honest Benchmark & Verification Report
+# Synth-6K v6.6.0 — Comprehensive Honest Benchmark & Verification Report
 
-**Hardware Tested:** Windows 11, NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` / Chromium WebGPU / PyTorch CUDA 12.6).  
-**CI Environment:** Linux GitHub Actions `ubuntu-latest` — **Verified Green in CI** (both `unit-types-pack` [incl. pinned Slang `v2026.24.2` `--rebuild` shader drift guard, perceptual scorer guard, 4,000-case fuzz suite & `< 5 MB` pack check] and Mesa Lavapipe `gpu-lavapipe` [incl. `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`] pass via `.github/workflows/ci.yml`).  
-**Untested Hardware/Runtimes:** AMD, Intel, Apple Silicon, Firefox, Safari, physical Android/iOS phones, and native Vulkan/DX12/Unity/Godot runtimes (41 SPIR-V/GLSL/HLSL kernels are build-validated only; unfinished Unity/Godot stubs were removed in `v6.1.0`).  
+**Hardware Tested:** Windows 11, NVIDIA GeForce RTX 3060 (12 GB, Dawn WebGPU `bc7-rgba-unorm` + `timestamp-query` / Chromium WebGPU / PyTorch CUDA 12.6).  
+**CI Environment:** Linux GitHub Actions `ubuntu-latest` — **Verified Green in CI** (both `unit-types-pack` [incl. pinned Slang `v2026.24.2` `--rebuild` shader + micro-detail WGSL library drift guard, 132-preset AUTO & CPU micro-detail suite, perceptual scorer guard, 4,000-case fuzz suite & `< 5 MB` pack check] and Mesa Lavapipe `gpu-lavapipe` [incl. `test/micro-detail-gpu.test.mjs`, `test/wrapped-paint.test.mjs`, `test/studio-camera.test.mjs`, `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`] pass via `.github/workflows/ci.yml`).  
+**Untested Hardware/Runtimes:** AMD, Intel, Apple Silicon, Firefox, Safari, physical Android/iOS phones, and native Vulkan/DX12/Unity/Godot runtimes (41 production compute + 2 micro-detail test SPIR-V/GLSL/HLSL kernels are build-validated only; unfinished Unity/Godot stubs were removed in `v6.1.0`).  
 **Date:** 2026-12-28  
 
 **Perceptual Metric Definition (`v6.4.1`):** All VGG-19 perceptual scores reported in this document and across `evidence/*.json` are **Uncalibrated VGG-19 Feature Cosine Distance** (`metricName: "vgg19_uncalibrated_feature_cosine_distance"`, `version: "1.0.0"`, `calibrated: false`, legacy JSON key `lpips`/`vggLpips`, preprocessing `srgb_u8_to_f32_avgpool_le512_imagenet_norm_taps_relu1_2_2_1_3_1_4_1`) — **explicitly NOT** Zhang et al.'s linearly calibrated LPIPS. As of `v6.4.1`, `tools/verify-s6k-worker.py` verifies `tools/s6k_vgg19_feat.pt` against pinned SHA-256 `b341e00f40bb1da47321fb591903d369879a09d95ee2aed4fa82b0deeb964ec0` via `verify_vgg_weights()` before inference and fails loudly (`RuntimeError` / `status: "unavailable"`) if weights are missing or tampered — zero silent random-weight fallback (`test/perceptual-scorer.test.mjs`).
@@ -28,6 +28,7 @@
 | **Sharp-4K Hero + 10-Material Unseen 4K (`v6.4.0` / `v6.4.1`)** | `G1=1536² Q2/Q3` + Pillar 2 RDP `HAS_FINE_NCA` (`H=32`) (`3.63–4.49 MiB`, **`9.5×–11.8×`** vs `42.67 MiB` 4K mipped BC7, `0 B` GPU leak) lifts unseen 4K Fine Contrast **`0.26× -> 0.923×`** (`off4 0.909×`) and hero FC **`0.365× -> 0.933×`** (`off4 0.899×`); beats 1K-bicubic on **`4/4` hero** (`30.70 dB` med, `+2.60 dB`, `0.172` VGG-19 Cos) and **`9/10` unseen** (`31.95 dB` med, `+1.49 dB`, **`10/10` vs 1K-bilinear**; `rough_stucco` `-0.34 dB` vs 1K-bicubic); `v6.4.1` `borderClamp` fix achieves **`0` differing bytes across 100% of all `4096²` pixels (including outer 16px rim)** on `4/4` hero & `10/10` unseen in RGBA8 & BC7 | `evidence/v64-sharp-4k-hero.json`, `evidence/benchmark-v64-unseen-10-4k.json`, `test/visual-regression-4k.test.mjs`, `evidence/source-vs-latest-hero-4k.png`, `evidence/source-vs-latest-unseen-10-4k.png` |
 | **Native-4K (`4096²`) Matched-Bytes Codec Benchmark & CI Hardening (`v6.4.1`)** | Head-to-head native `4096²` across 4 hero scans: AVIF Shared (`34.06 dB / 5.56° / FC 0.827×`) & AVIF Normal-Tuned `4:4:4` (`32.49 dB / 4.75° / FC 0.728×`) beat Synth-6K (`30.70 dB / 6.07° / FC 0.933×`) on pixel-aligned PSNR/normals at matched `~4 MiB/mat`, while Synth-6K uses **33% less resident BC7 VRAM** than conventional 3-map glTF BC7 (`42.67` vs `64.00 MiB`; `42.67 MiB` if AVIF is custom-repacked to 2-tex BC7, `6×` vs `256.0 MiB` RGBA8), higher 4K micro-contrast (`0.933×`), `2.0×` less wire + better normals than ETC1S (`31.68 MiB / 6.68°`), and `10.4×` less wire + faster load (`760` vs `1239 ms`) than UASTC (`166.15 MiB`); pinned Slang `v2026.24.2` `--rebuild` CI guard, SHA-256 perceptual guard, CC0 4K visual-regression + blur-control test (`6/6` blurred crops rejected), and importer CUDA preflight all green (`98/98` pass) | `evidence/benchmark-v64-native-4k-codecs.json`, `tools/check-shader-freshness.mjs`, `test/shader-freshness.test.mjs`, `test/perceptual-scorer.test.mjs`, `test/visual-regression-4k.test.mjs`, `test/import-material.test.mjs` |
 | **Adaptive Budget Optimizer & Custom PBR Importer (`v6.2.0`)** | Browser-safe exact MCKP solver (`synth-6k/planner`, `optimiseMaterials()`, `npm run optimize-pack`) + 1-command custom PBR folder importer (`npm run import-material`, Poly Haven/AmbientCG/Substance/Megascans + ARM synthesis + DX normal flip) | `test/pack-planner.test.mjs`, `test/import-material.test.mjs` |
+| **Opt-In Close-Up Procedural Micro-Detail (`v6.6.0`)** | Single-source `s6k_micro_detail_lib.slang` (`43/43` entries across WGSL/SPIR-V/GLSL/HLSL, `0` warnings, byte-exact freshness); `0` extra VRAM / `0` file-size bytes / `0` diff for `M <= 4×`; RTX 3060 `1080p` `timestamp-query` paired delta: **`+0.025 ms`** inactive, **`+0.307 ms`** 50% mixed, **`+0.422 ms`** 100% Fibrous/Glaze, **`+0.569 ms`** 100% Granular (`K=16` amortized); `0` strong-edge flips & `2.4%` worst edge-to-flat RMS on `danger_sign` (`32×..512×`), `14.8%` `ornate_mosaic` glaze ratio, all **4 active negative controls** caught, `0 B` GPU leak | `evidence/benchmark-v66-micro-detail-gpu.json`, `test/micro-detail-gpu.test.mjs`, `test/micro-detail-cpu.test.mjs` |
 | **Dataset Provenance & Tier 1 Suitability** | **41/41** bench + **10/10** unseen 4K materials verified public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-256 (`0` `local:` paths); Tier 1 suitability audited (`17 good / 11 usable / 6 unsuitable` + auto trainer warning) | `datasets/pbr-bench/manifest.json`, `datasets/pbr-unseen-4k/manifest.json`, `test/provenance-suitability.test.mjs` |
 
 ---
@@ -434,11 +435,38 @@ Perceptual column uses verified **Uncalibrated VGG-19 Feature Cosine Distance** 
 
 ---
 
-## 10. Machine-Readable Artifacts & Latest Showcase Media
+## 10. `v6.6.0` Opt-In Procedural Micro-Detail GPU Timings & Verification
 
+Measured on NVIDIA GeForce RTX 3060 (`D3D12` via Dawn WebGPU with native `timestamp-query` pass timestamps, `1920×1080`, `1024²` `bc7-rgba-unorm` `red_brick`, `4` warmup + `21` paired alternating trials, `0 B` GPU VRAM leak; `tools/bench-micro-detail-gpu.mjs` -> [`evidence/benchmark-v66-micro-detail-gpu.json`](evidence/benchmark-v66-micro-detail-gpu.json)):
+
+### 10A. Paired `1920×1080` GPU Render-Pass Timings (`K=1` Single-Draw & `K=16` Amortized)
+
+| Scenario (`1920×1080`, `bc7-rgba-unorm`) | `K=16` Amortized Median *(p95)* | `K=16` Paired `Δms` | `K=1` Single-Draw Median *(p95)* | `K=1` Paired `Δms` |
+|---|---:|---:|---:|---:|
+| **Compiled-Out Baseline** *(no micro-detail linked)* | `0.0737 ms` (`0.0860`) | `0.0000 ms` | `0.0655 ms` (`0.1311`) | `0.0000 ms` |
+| **Enabled, Inactive** *(`M = 2× <= 4×`, `gate = 0`)* | `0.0983 ms` (`0.1270`) | **`+0.0246 ms`** | `0.1311 ms` (`0.3277`) | `+0.0655 ms` |
+| **Mixed `~50%` Active** *(50% `M=32× GRANULAR` / 50% `M=2×`)* | `0.3850 ms` (`0.4055`) | **`+0.3072 ms`** | `0.3932 ms` (`0.5898`) | `+0.2621 ms` |
+| **100% Active — `FIBROUS` (`r=4`)** *(`M=32×`)* | `0.4956 ms` (`0.5243`) | **`+0.4219 ms`** | `0.5243 ms` (`0.5243`) | `+0.3932 ms` |
+| **100% Active — `GLAZE`** *(`M=32×`)* | `0.4956 ms` (`0.5284`) | **`+0.4219 ms`** | `0.5243 ms` (`0.7209`) | `+0.4588 ms` |
+| **100% Active — `GRANULAR`** *(`M=32×`, 4-tap edge + band-0 anchor)* | `0.6554 ms` (`0.7004`) | **`+0.5693 ms`** | `0.6554 ms` (`0.6554`) | `+0.5898 ms` |
+
+### 10B. Deterministic Quality, Stability & Negative-Control Gates (`test/micro-detail-gpu.test.mjs`, `test/micro-detail-cpu.test.mjs`)
+- **CPU <-> GPU Parity:** `24` compute & fragment test vectors (`k=2` at `32×`, `8×..512×`, negative `cTex` wrap/clamp `sh < 0`, seam identity `4095 === -1 === 128*4096+4095`, `GLAZE`/`GRANULAR`/`FIBROUS`, steep normal `z=0.02` `0.00°` rotation, collapsed `det=0`, `normalYSign = ±1`) match `evalMicroDetailCpu`.
+- **4-Tap Mip-0 Thin-Stroke Edge Guard (`{32, 45, 128, 180, 256, 360, 512}×` subpixel + `{0, 1/4, 1/2, 3/4}` full-texel sweep):**
+  - `danger_sign` (`Tier3-NTC, 512²`, RGBA8 & BC7): **`0`** subpixel flips, **`0/606`** full-texel strong-edge flips (`lo < 0.1 && hi > 0.5`), **`2.4%`** worst edge-to-flat normal-slope RMS (gate `< 30%`), **`98.1%–98.4%`** flat-interior pass-through (gate `> 80%`).
+  - Synthetic 1-px H/V/diagonal strokes (`0.4 / 0.6 / 0.8` contrast): `0` flips, `0` reopening beside `0.6`/`0.8` strokes; cutout alpha suppresses `< 0.05`; `packed2Tex` roughness-in-alpha remains `1.0`.
+- **Material & Stability Checks:** `ornate_mosaic` `GLAZE` vs. rough `red_brick` = **`14.8%`** (`< 15%`), `red_brick` symmetric roughness bias = **`-0.00005`**, curved `FIBROUS` longitude seam `<= 1e-6`, `4×4` supersampled aliasing retention = **`0.992`**, `AUTO` verified across all **132** tracked presets (`red_brick = GRANULAR` in every tier, `ornate_mosaic = GLAZE` in every tier).
+- **All 4 Active Negative Controls Caught & Failed:** (1) screen-locked noise (`0.00000` vs `0.520`), (2) reseeded octave (`0.00129` vs `0.530`), (3) unfiltered HF aliasing (`0.991` vs `0.364`), (4) dead/no-op shader (`0.397` vs `0.00000`).
+
+---
+
+## 11. Machine-Readable Artifacts & Latest Showcase Media
+
+- **`v6.6.0` Close-Up Procedural Micro-Detail (`1× → 32×`) Video & Inline Preview:** [`evidence/synth6k-v66-micro-detail-zoom-preview.webp`](evidence/synth6k-v66-micro-detail-zoom-preview.webp) · [Full 1080p 60 FPS MP4 (`v6.6.0` Release Asset)](https://github.com/IanCadle/synth-6k/releases/download/v6.6.0/synth6k-v66-micro-detail-zoom-1x-to-32x.mp4)
+- **`v6.6.0` Micro-Detail `1920×1080` `timestamp-query` GPU Timings JSON:** [`evidence/benchmark-v66-micro-detail-gpu.json`](evidence/benchmark-v66-micro-detail-gpu.json)
 - **Hero 4K Original Source vs. Synth-6K `v6.4` Sharp-4K (Albedo + Normal-Aware BC7):** [`evidence/source-vs-latest-hero-4k.png`](evidence/source-vs-latest-hero-4k.png)
 - **10 Unseen 4K CC0 Scans — Original Source vs. Synth-6K `v6.4` Sharp-4K:** [`evidence/source-vs-latest-unseen-10-4k.png`](evidence/source-vs-latest-unseen-10-4k.png)
-- **Live Zero-Install WebGPU Studio (`v6.4`) Preview:** [`evidence/studio-preview.png`](evidence/studio-preview.png) · [Live Studio](https://iancadle.github.io/synth-6k/)
+- **Live Zero-Install WebGPU Studio (`v6.6`) Preview:** [`evidence/studio-preview.png`](evidence/studio-preview.png) · [Live Studio](https://iancadle.github.io/synth-6k/)
 - **1080p 60 FPS Sharp-4K Zoom Video & Inline Preview:** [`evidence/synth6k-vs-real-4k-zoom-preview.webp`](evidence/synth6k-vs-real-4k-zoom-preview.webp) · [Full 1080p 60 FPS MP4 (`v6.4.1` Release Asset)](https://github.com/IanCadle/synth-6k/releases/download/v6.4.1/synth6k-vs-real-4k-zoom.mp4)
 - **`v6.4.1` Native-4K (`4096²`) Matched-Bytes Codec Benchmark JSON:** [`evidence/benchmark-v64-native-4k-codecs.json`](evidence/benchmark-v64-native-4k-codecs.json)
 - **`v6.4.1` Committed CC0-1.0 4K Visual-Regression Crops Manifest:** [`test/fixtures/cc0-crops/manifest.json`](test/fixtures/cc0-crops/manifest.json)
@@ -451,5 +479,5 @@ Perceptual column uses verified **Uncalibrated VGG-19 Feature Cosine Distance** 
 - **True-4K RD Sweep & Dawn Verification JSON (Lane F2):** [`evidence/f2-4k-grid-sweep.json`](evidence/f2-4k-grid-sweep.json)
 - **Tier 1 Classic / Ultra / Torture Verification JSONs:** [`evidence/verification-classic.json`](evidence/verification-classic.json) · [`evidence/verification-ultra.json`](evidence/verification-ultra.json) · [`evidence/verification-v5-torture.json`](evidence/verification-v5-torture.json)
 - **Complete `"S6K2"` Binary Format Specification (Lane C2):** [`docs/FORMAT.md`](docs/FORMAT.md)
-- **Multi-Target Slang Compilation Manifest (`41` kernels × `4` targets, pinned `slangc 2026.24.2`):** [`build/shaders/compile-report.json`](build/shaders/compile-report.json)
+- **Multi-Target Slang Compilation Manifest (`41` prod + `2` micro-detail test × `4` targets + WGSL lib, pinned `slangc 2026.24.2`):** [`build/shaders/compile-report.json`](build/shaders/compile-report.json)
 - **Dataset Provenance & Suitability Manifest (`41` materials / `125` files):** [`datasets/pbr-bench/manifest.json`](datasets/pbr-bench/manifest.json)

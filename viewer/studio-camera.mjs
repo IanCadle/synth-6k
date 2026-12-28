@@ -1,8 +1,8 @@
-// Synth-6K v6.5 Pure-ESM Studio Camera, Analytic Jacobian & FrameU Packer
+// Synth-6K v6.6 Pure-ESM Studio Camera, Analytic Jacobian & 272B FrameU Packer
 // Zero DOM dependencies, zero node:* imports — runs identically in Browser ESM and Node unit tests.
 
-export const FRAME_U_BYTES = 144;
-export const FRAME_U_FLOATS = 36;
+export const FRAME_U_BYTES = 272;
+export const FRAME_U_FLOATS = 68;
 
 export const BASE_TAN_HALF_FOV = 1.0 / 1.85;
 export const DEFAULT_CURVED_DIST = 2.35;
@@ -256,6 +256,37 @@ export function projectCurvedPoint(geoMode, P, N, basis, tanHalfFov, frustumX, f
     fbY,
     hit,
   };
+}
+
+/**
+ * Compute `f64` single-origin texel anchor `(cTex, fTex, tile)` for a slot's `(bakedW, bakedH)`:
+ * - Repeating (`!isClamp`): pre-reduces `cTex` into `[0, bakedSize)` so `cTex << 10` never overflows `i32`
+ * - Clamped (`isClamp`): clamps `cTex` to `[-65536, 65536]` (provably `i32`-overflow-impossible)
+ * - Fractional part `fTex` stays strictly in `[0, 1)`
+ */
+export function computeTexelAnchor(uvX, uvY, bakedW, bakedH, isClamp = false) {
+  const bw = Math.max(1, Math.round(Number(bakedW) || 1));
+  const bh = Math.max(1, Math.round(Number(bakedH) || 1));
+  const tx = Number(uvX) * bw;
+  const ty = Number(uvY) * bh;
+  const rawCX = Math.floor(tx);
+  const rawCY = Math.floor(ty);
+  const fTexX = tx - rawCX;
+  const fTexY = ty - rawCY;
+  const tileX = Math.floor(Number(uvX));
+  const tileY = Math.floor(Number(uvY));
+
+  let cTexX, cTexY;
+  if (isClamp) {
+    cTexX = clamp(rawCX, -65536, 65536) | 0;
+    cTexY = clamp(rawCY, -65536, 65536) | 0;
+  } else {
+    const rx = rawCX % bw;
+    const ry = rawCY % bh;
+    cTexX = (rx < 0 ? rx + bw : rx) | 0;
+    cTexY = (ry < 0 ? ry + bh : ry) | 0;
+  }
+  return { cTexX, cTexY, fTexX, fTexY, tileX: tileX | 0, tileY: tileY | 0 };
 }
 
 /**
@@ -770,16 +801,23 @@ export class StudioCamera {
   }
 
   /**
-   * Pack the 144-byte (`9 x vec4f`) `FrameU` uniform buffer verbatim:
-   *  0..15   viewPos:   (camX, camY, camZ, tanHalfFov)
-   *  16..31  lightDir:  (lx, ly, lz, 0)
-   *  32..47  live:      (wet, pat, wear, rghBias)
-   *  48..63  opts:      (uvScale, viewMode, geoMode, aspect)
-   *  64..79  cam:       (yaw, pitch, splitX, splitActive)
-   *  80..95  curvedCam: (frustumX, frustumY, dist, debugMode)
-   *  96..111 wallCam:   (camFracU, camFracV, fbWidth, fbHeight)
-   *  112..127 metaA:    (emIntA, flagsA, bakedWA, bakedHA)
-   *  128..143 metaB:    (emIntB, flagsB, bakedWB, bakedHB)
+   * Pack the 272-byte (`17 x vec4`, 16-byte aligned) `FrameU` uniform buffer in ONE `ArrayBuffer(272)`
+   * using typed `Float32Array`, `Int32Array`, and `Uint32Array` views:
+   *   0..15   viewPos:     vec4<f32> (camX, camY, camZ, tanHalfFov)
+   *  16..31   lightDir:    vec4<f32> (lx, ly, lz, 0)
+   *  32..47   live:        vec4<f32> (wet, patina, wear, roughBias)
+   *  48..63   opts:        vec4<f32> (uvScale, viewMode, geoMode, aspect)
+   *  64..79   cam:         vec4<f32> (yaw, pitch, splitX, splitActive)
+   *  80..95   curvedCam:   vec4<f32> (frustumX, frustumY, dist, poleGuard)
+   *  96..111  metaA:       vec4<f32> (emIntensityA, flagsA, bakedWA, bakedHA)
+   * 112..127  metaB:       vec4<f32> (emIntensityB, flagsB, bakedWB, bakedHB)
+   * 128..143  anchorCellA: vec4<i32> (cTexAX, cTexAY, tileAX, tileAY)
+   * 144..159  anchorFracA: vec4<f32> (fTexAX, fTexAY, camFracU, camFracV)
+   * 160..175  anchorCellB: vec4<i32> (cTexBX, cTexBY, tileBX, tileBY)
+   * 176..191  anchorFracB: vec4<f32> (fTexBX, fTexBY, debugMode, 0)
+   * 192..223  microA0/A1:  2 x vec4<f32> (Slot A procedural micro-detail params)
+   * 224..255  microB0/B1:  2 x vec4<f32> (Slot B procedural micro-detail params)
+   * 256..271  seeds:       vec4<u32> (seedA, seedB, 0, 0)
    */
   packFrameUniforms({
     lightDir = [0.55, 0.74, 0.38],
@@ -787,61 +825,113 @@ export class StudioCamera {
     viewMode = 0,
     splitX = 0.5,
     splitActive = 0,
+    poleGuard = MAX_POLE_ABS_NY,
     debugMode = 0,
     metaA = [1, 0, this.bakedW, this.bakedH],
     metaB = [1, 0, this.bakedW, this.bakedH],
+    isClampA = this.isClamp,
+    isClampB = this.isClamp,
+    anchorCellA = null,
+    anchorFracA = null,
+    anchorCellB = null,
+    anchorFracB = null,
+    microA = null,
+    microB = null,
+    seedA = 101,
+    seedB = 101,
   } = {}) {
-    const out = new Float32Array(FRAME_U_FLOATS);
+    const buf = new ArrayBuffer(FRAME_U_BYTES);
+    const f32 = new Float32Array(buf);
+    const i32 = new Int32Array(buf);
+    const u32 = new Uint32Array(buf);
+
     const basis = this.geoMode === GEO_WALL
       ? { ro: [0, 0, DEFAULT_CURVED_DIST] }
       : computeCurvedBasis(this.yaw, this.pitch, this.dist);
     const { camFracU, camFracV } = this.getWallReducedOrigin();
 
+    const bakedWA = metaA[2] || this.bakedW;
+    const bakedHA = metaA[3] || this.bakedH;
+    const bakedWB = metaB[2] || this.bakedW;
+    const bakedHB = metaB[3] || this.bakedH;
+
+    const ancA = computeTexelAnchor(this.centerU, this.centerV, bakedWA, bakedHA, isClampA);
+    const ancB = computeTexelAnchor(this.centerU, this.centerV, bakedWB, bakedHB, isClampB);
+
     // 0..15: viewPos
-    out[0] = basis.ro[0];
-    out[1] = basis.ro[1];
-    out[2] = basis.ro[2];
-    out[3] = this.tanHalfFov;
+    f32[0] = basis.ro[0];
+    f32[1] = basis.ro[1];
+    f32[2] = basis.ro[2];
+    f32[3] = this.tanHalfFov;
     // 16..31: lightDir
-    out[4] = lightDir[0];
-    out[5] = lightDir[1];
-    out[6] = lightDir[2];
-    out[7] = 0.0;
+    f32[4] = lightDir[0];
+    f32[5] = lightDir[1];
+    f32[6] = lightDir[2];
+    f32[7] = 0.0;
     // 32..47: live
-    out[8] = live[0];
-    out[9] = live[1];
-    out[10] = live[2];
-    out[11] = live[3];
+    f32[8] = live[0];
+    f32[9] = live[1];
+    f32[10] = live[2];
+    f32[11] = live[3];
     // 48..63: opts
-    out[12] = this.uvScale;
-    out[13] = viewMode;
-    out[14] = this.geoMode;
-    out[15] = this.aspect;
+    f32[12] = this.uvScale;
+    f32[13] = viewMode;
+    f32[14] = this.geoMode;
+    f32[15] = this.aspect;
     // 64..79: cam
-    out[16] = this.yaw;
-    out[17] = this.pitch;
-    out[18] = splitX;
-    out[19] = splitActive ? 1.0 : 0.0;
+    f32[16] = this.yaw;
+    f32[17] = this.pitch;
+    f32[18] = splitX;
+    f32[19] = splitActive ? 1.0 : 0.0;
     // 80..95: curvedCam
-    out[20] = this.frustumX;
-    out[21] = this.frustumY;
-    out[22] = this.dist;
-    out[23] = debugMode;
-    // 96..111: wallCam
-    out[24] = camFracU;
-    out[25] = camFracV;
-    out[26] = this.fbW;
-    out[27] = this.fbH;
-    // 112..127: metaA
-    out[28] = metaA[0];
-    out[29] = metaA[1];
-    out[30] = metaA[2] || this.bakedW;
-    out[31] = metaA[3] || this.bakedH;
-    // 128..143: metaB
-    out[32] = metaB[0];
-    out[33] = metaB[1];
-    out[34] = metaB[2] || this.bakedW;
-    out[35] = metaB[3] || this.bakedH;
-    return out;
+    f32[20] = this.frustumX;
+    f32[21] = this.frustumY;
+    f32[22] = this.dist;
+    f32[23] = poleGuard;
+    // 96..111: metaA
+    f32[24] = metaA[0];
+    f32[25] = metaA[1];
+    f32[26] = bakedWA;
+    f32[27] = bakedHA;
+    // 112..127: metaB
+    f32[28] = metaB[0];
+    f32[29] = metaB[1];
+    f32[30] = bakedWB;
+    f32[31] = bakedHB;
+    // 128..143: anchorCellA (vec4<i32>)
+    i32[32] = anchorCellA ? (anchorCellA[0] | 0) : ancA.cTexX;
+    i32[33] = anchorCellA ? (anchorCellA[1] | 0) : ancA.cTexY;
+    i32[34] = anchorCellA ? (anchorCellA[2] | 0) : ancA.tileX;
+    i32[35] = anchorCellA ? (anchorCellA[3] | 0) : ancA.tileY;
+    // 144..159: anchorFracA (vec4<f32>)
+    f32[36] = anchorFracA ? anchorFracA[0] : ancA.fTexX;
+    f32[37] = anchorFracA ? anchorFracA[1] : ancA.fTexY;
+    f32[38] = anchorFracA && anchorFracA[2] !== undefined ? anchorFracA[2] : camFracU;
+    f32[39] = anchorFracA && anchorFracA[3] !== undefined ? anchorFracA[3] : camFracV;
+    // 160..175: anchorCellB (vec4<i32>)
+    i32[40] = anchorCellB ? (anchorCellB[0] | 0) : ancB.cTexX;
+    i32[41] = anchorCellB ? (anchorCellB[1] | 0) : ancB.cTexY;
+    i32[42] = anchorCellB ? (anchorCellB[2] | 0) : ancB.tileX;
+    i32[43] = anchorCellB ? (anchorCellB[3] | 0) : ancB.tileY;
+    // 176..191: anchorFracB (vec4<f32>)
+    f32[44] = anchorFracB ? anchorFracB[0] : ancB.fTexX;
+    f32[45] = anchorFracB ? anchorFracB[1] : ancB.fTexY;
+    f32[46] = debugMode;
+    f32[47] = 0.0;
+    // 192..223: microA0, microA1 (2 x vec4<f32>)
+    if (microA && microA.length >= 8) {
+      for (let i = 0; i < 8; i++) f32[48 + i] = microA[i];
+    }
+    // 224..255: microB0, microB1 (2 x vec4<f32>)
+    if (microB && microB.length >= 8) {
+      for (let i = 0; i < 8; i++) f32[56 + i] = microB[i];
+    }
+    // 256..271: seeds (vec4<u32>)
+    u32[64] = (seedA >>> 0);
+    u32[65] = (seedB >>> 0);
+    u32[66] = 0;
+    u32[67] = 0;
+
+    return f32;
   }
 }

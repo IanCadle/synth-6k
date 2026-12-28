@@ -131,6 +131,46 @@ export type {
   S6kDecodeWorkerPoolStats,
 } from './worker.js';
 
+export {
+  S6K_MICRO_DETAIL_DEFAULTS,
+  S6K_MICRO_DETAIL_MODE,
+  evalMicroDetailApplyCpu,
+  evalMicroDetailCpu,
+  evalMicroDetailEdgeMaskCpu,
+  evalMicroDetailFootprintCpu,
+  getMicroDetailWgsl,
+  inferMicroDetailParams,
+  packMicroDetailUniform,
+} from './micro-detail.js';
+export type {
+  S6kMicroDetailAnisoRatio,
+  S6kMicroDetailApplyOptions,
+  S6kMicroDetailApplyResult,
+  S6kMicroDetailBandWeight,
+  S6kMicroDetailEdgeSamples,
+  S6kMicroDetailEvalOptions,
+  S6kMicroDetailEvalResult,
+  S6kMicroDetailFootprintResult,
+  S6kMicroDetailInferOptions,
+  S6kMicroDetailMetaInput,
+  S6kMicroDetailMode,
+  S6kMicroDetailModeInput,
+  S6kMicroDetailModeName,
+  S6kMicroDetailParams,
+  S6kMicroDetailPresetOrMeta,
+} from './micro-detail.js';
+
+import type { S6kMicroDetailParams } from './micro-detail.js';
+
+declare module './baker.js' {
+  interface S6kBakedMaterial {
+    readonly microDetailDefault?: S6kMicroDetailParams;
+  }
+  interface S6kGelatinMaterial {
+    readonly microDetailDefault?: S6kMicroDetailParams;
+  }
+}
+
 import type {
   S6kAntiRepeatOptions,
   S6kAstcEncodeOptions,

@@ -7,6 +7,8 @@
     "s6k_bcn_common.slang": "44c19ba4012f8cc19fd96a234dc7e0a4c1d0aa84223ec69ab2ac663486aebd5c",
     "s6k_common.slang": "fe62b515fbc4438d793c8e9b4a264bbcb07fe0bf8c7dac05475a8269cd9918f8",
     "s6k_dtcwt.slang": "98bde50aa2d11f6d98d412d624b9c8a7f9b06798a9f7dab82e26ec6f8fbcf002",
+    "s6k_micro_detail_lib.slang": "4fd332c3a6a34915e32d51bae623b9ff480fc8c024ec9f8e8b1050f05b3e1488",
+    "s6k_micro_detail.slang": "3a781f812fac3d614b08e9a4a89cccebc6d8d3ee4452539e16e173f6e86973c6",
     "s6k_mip_bcn_ext.slang": "ccbcfb5cf9fbf38adac91d441f124500464e70fca7d62ee9ecdaeeca1c6d06f4",
     "s6k_mip_bcn.slang": "ac45b71f1119401bee923a9896b6dec4a1a19f99257a13790d21f6e584f5014f",
     "s6k_nca_pbr.slang": "7cca53c4ae1d3449ba03e38cec94d234cf435088ffb27ca84ec81a76ed923c82",
@@ -22,6 +24,7 @@
   "wgslHashes": {
     "s6k_astc.wgsl": "6b073ea0ddc8f91820833a1c1ed2dcf242159c43fabbbd61a9619dcdf9eed1c4",
     "s6k_dtcwt.wgsl": "9b64c5d655da284b378ec5a29bdc25818055bcd70bb99b513623100d7abb2382",
+    "s6k_micro_detail.wgsl": "cfd35712ad354611fc7b041a2624c6ebdea2d02aa476f69dd8670840af5086be",
     "s6k_mip_bcn_ext.wgsl": "137149d10a4ed7bafa84974620ac3fc843afff6996ca049859fae0a605cf605b",
     "s6k_mip_bcn.wgsl": "c201fdb9db134c679ebcb402e6dbd5447de0f8b4c61826a44359dd5cd3cf4ecd",
     "s6k_nca_pbr.wgsl": "392582a8ea56550eeefe177e3a68c953af922b27396d7dfc669ca7fe4dbe8d44",
@@ -34,7 +37,32 @@
     "s6k_stage4_ao.wgsl": "6e1623d75f9d96da9934fb9e62e3cf22c63ed1749b149bdab382e0d259286469",
     "s6k_stage5_pack.wgsl": "0921527a68a9ba80ccc7b412aa8c7745a5316e058d78ae72dd0ae68f1f2e5364"
   },
-  "compiledWgslJsSha256": "358a5e09f74035f9c51982d84a74e418026b8cb44ddbad8351b1bb5ac879b60d",
+  "compiledWgslJsSha256": "1a016bac0b5bf46f7b831fe17ba97072a823c7126f101f666eaee0fcc8fb359c",
+  "wgslLibraries": {
+    "src/s6k-micro-detail-wgsl.js": {
+      "sourceModule": "s6k_micro_detail.slang",
+      "sourceWgsl": "s6k_micro_detail.wgsl",
+      "wgslBytes": 17494,
+      "wgslSha256": "5b33c0bc620e45d04448b86e852a4ac0fa6be04b84c7c4a941a2ad3ad03eedce",
+      "jsSha256": "5dc91e1c671a4a0d07717d1dc68cff5818a16984ed42bcc5efd03522bf6bbc97",
+      "publicSymbols": [
+        "s6k_micro_detail_footprint",
+        "s6k_micro_detail_edge_mask",
+        "s6k_micro_detail_apply"
+      ],
+      "extractedFunctions": [
+        "s6k_md_aniso_shift_0",
+        "s6k_md_sigma_max_0",
+        "s6k_md_footprint_0",
+        "s6k_md_edge_mask_0",
+        "s6k_md_pmod_0",
+        "s6k_md_hash3_0",
+        "s6k_md_grad_0",
+        "s6k_md_noise_band_0",
+        "s6k_md_apply_0"
+      ]
+    }
+  },
   "modules": [
     {
       "file": "s6k_dtcwt.slang",
@@ -331,8 +359,33 @@
           "hlslBytes": 8062
         }
       ]
+    },
+    {
+      "file": "s6k_micro_detail.slang",
+      "key": "MICRO_DETAIL",
+      "kind": "test",
+      "libraryOut": "src/s6k-micro-detail-wgsl.js",
+      "wgslBytes": 21293,
+      "entries": [
+        {
+          "entry": "cs_micro_detail_test",
+          "spvBytes": 55780,
+          "hlslBytes": 20794
+        },
+        {
+          "entry": "fs_micro_detail_test",
+          "stage": "fragment",
+          "spvBytes": 54828,
+          "hlslBytes": 20239
+        }
+      ]
     }
   ],
-  "totalEntryPoints": 41,
+  "productionComputeEntryPoints": 41,
+  "testEntryPoints": {
+    "compute": 1,
+    "fragment": 1
+  },
+  "totalEntryPoints": 43,
   "passedAllTargets": true
 }

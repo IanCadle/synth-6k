@@ -150,6 +150,6 @@ if (isMain) {
   const PORT = Number(process.env.PORT || 5179);
   const server = createViewerServer({ rootDir: DEFAULT_ROOT });
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Synth-6K v6.5 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
+    console.log(`Synth-6K v6.6 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
   });
 }
