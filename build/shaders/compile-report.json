@@ -9,8 +9,8 @@
     "s6k_dtcwt.slang": "98bde50aa2d11f6d98d412d624b9c8a7f9b06798a9f7dab82e26ec6f8fbcf002",
     "s6k_mip_bcn_ext.slang": "ccbcfb5cf9fbf38adac91d441f124500464e70fca7d62ee9ecdaeeca1c6d06f4",
     "s6k_mip_bcn.slang": "ac45b71f1119401bee923a9896b6dec4a1a19f99257a13790d21f6e584f5014f",
-    "s6k_nca_pbr.slang": "bce8da64346e18bc187b675e5a72f4bb32ada1fa739fa612e07c71adad2d14ec",
-    "s6k_ntc_blueprint.slang": "d21d51f476f64158c1adb1f61c274d95d57ed76b67c06f1cf1bd7482d8173f0f",
+    "s6k_nca_pbr.slang": "7cca53c4ae1d3449ba03e38cec94d234cf435088ffb27ca84ec81a76ed923c82",
+    "s6k_ntc_blueprint.slang": "471876a779ae13e91d2659bf375e72b4730af10fc4b6252e22f381274890ad9d",
     "s6k_runtime_living.slang": "ba2f5dccc164272d7f6401b2cf1d0eaae0a7c0859363cfcf6d7438bb21848e13",
     "s6k_stage1_universal.slang": "084d208628ccd94af6a29695b4c06e39293a9abf0b1d94067431d38f1ce75137",
     "s6k_stage2_cascade.slang": "8ddc3f9610130ec0fd1895cdb448b6f0553efe031e85bc4c13a9d49669a2fd24",
@@ -24,8 +24,8 @@
     "s6k_dtcwt.wgsl": "9b64c5d655da284b378ec5a29bdc25818055bcd70bb99b513623100d7abb2382",
     "s6k_mip_bcn_ext.wgsl": "137149d10a4ed7bafa84974620ac3fc843afff6996ca049859fae0a605cf605b",
     "s6k_mip_bcn.wgsl": "c201fdb9db134c679ebcb402e6dbd5447de0f8b4c61826a44359dd5cd3cf4ecd",
-    "s6k_nca_pbr.wgsl": "c0658a13140cfc0be751ac781cf984c200f795e9286b9a2f75d34ffd5a908267",
-    "s6k_ntc_blueprint.wgsl": "b7e4209213753aee8c69d9ac3becf3a0240ff1b31f9a340a8f8e3de101a343c9",
+    "s6k_nca_pbr.wgsl": "392582a8ea56550eeefe177e3a68c953af922b27396d7dfc669ca7fe4dbe8d44",
+    "s6k_ntc_blueprint.wgsl": "0af43097668a854d012ce8fdc4d4f4ac4fefd9d7d358f434475672ca59c9e4a8",
     "s6k_runtime_living.wgsl": "839692664ec959e5f34d265f1a27a19f90f398780500ecbd2aef579edb2cc042",
     "s6k_stage1_universal.wgsl": "f8fae9c6fad87d01493778b0ccab596fe5a22a05e9142d30d87b65a8abe6fae4",
     "s6k_stage2_cascade.wgsl": "e383818de485d6d71c4038e0a8f88198694b54138fb154c35055e2a4bf8aad97",
@@ -34,7 +34,7 @@
     "s6k_stage4_ao.wgsl": "6e1623d75f9d96da9934fb9e62e3cf22c63ed1749b149bdab382e0d259286469",
     "s6k_stage5_pack.wgsl": "0921527a68a9ba80ccc7b412aa8c7745a5316e058d78ae72dd0ae68f1f2e5364"
   },
-  "compiledWgslJsSha256": "f2b360da18dd5f448116343fdce6e37f1254c0a478779fd5cd1d9016d2f31218",
+  "compiledWgslJsSha256": "358a5e09f74035f9c51982d84a74e418026b8cb44ddbad8351b1bb5ac879b60d",
   "modules": [
     {
       "file": "s6k_dtcwt.slang",
@@ -276,7 +276,7 @@
     {
       "file": "s6k_nca_pbr.slang",
       "key": "NCA_PBR",
-      "wgslBytes": 33553,
+      "wgslBytes": 33379,
       "entries": [
         {
           "entry": "cs_nca_upsample",
@@ -285,8 +285,8 @@
         },
         {
           "entry": "cs_nca_step",
-          "spvBytes": 14196,
-          "hlslBytes": 6549
+          "spvBytes": 14008,
+          "hlslBytes": 6419
         },
         {
           "entry": "cs_nca_pack_pbr",
@@ -313,7 +313,7 @@
     {
       "file": "s6k_ntc_blueprint.slang",
       "key": "NTC_BLUEPRINT",
-      "wgslBytes": 22394,
+      "wgslBytes": 22346,
       "entries": [
         {
           "entry": "cs_ntc_decode",
@@ -323,7 +323,7 @@
         {
           "entry": "cs_ntc_init_fine",
           "spvBytes": 7520,
-          "hlslBytes": 4257
+          "hlslBytes": 4209
         },
         {
           "entry": "cs_ntc_fuse_residual",

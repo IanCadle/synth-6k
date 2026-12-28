@@ -75,48 +75,48 @@ float pick_f4_0(float4 v_0, uint idx_0)
 }
 
 
-#line 287
+#line 286
 [numthreads(8, 8, 1)]
 void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
 {
 
-#line 288
+#line 287
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 288
+#line 287
     bool _S1;
     if((gid_0.x) >= W_0)
     {
 
-#line 289
+#line 288
         _S1 = true;
 
-#line 289
+#line 288
     }
     else
     {
 
-#line 289
+#line 288
         _S1 = (gid_0.y) >= W_0;
 
-#line 289
+#line 288
     }
 
-#line 289
+#line 288
     if(_S1)
     {
 
-#line 289
+#line 288
         return;
     }
     int sx_0 = int(gid_0.x) + u_cfg_0.tile_0.x;
     int sy_0 = int(gid_0.y) + u_cfg_0.tile_0.y;
     uint _S2 = uint(int(gid_0.x) + u_cfg_0.tile_0.z);
 
-#line 293
+#line 292
     uint _S3 = uint(int(gid_0.y) + u_cfg_0.tile_0.w);
 
-#line 293
+#line 292
     uint2 dstXY_0 = uint2(_S2, _S3);
 
     float4 slotsA_0 = u_weights_0.Load(46U);
@@ -127,93 +127,93 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
     uint chMode_0 = u_cfg_0.flags_0.x;
     uint pFlags_0 = u_cfg_0.flags_0.y;
 
-#line 301
+#line 300
     int targetSlot_0;
 
     if((pFlags_0 & 4U) != 0U)
     {
 
-#line 303
+#line 302
         targetSlot_0 = int(u_cfg_0.flags_0.z);
 
-#line 303
+#line 302
     }
     else
     {
 
-#line 305
+#line 304
         if(metSlot_0 >= int(0))
         {
 
-#line 305
+#line 304
             targetSlot_0 = metSlot_0;
 
-#line 305
+#line 304
         }
         else
         {
 
-#line 307
+#line 306
             if(thkSlot_0 >= int(0))
             {
 
-#line 307
+#line 306
                 targetSlot_0 = thkSlot_0;
 
-#line 307
+#line 306
             }
             else
             {
 
-#line 309
+#line 308
                 if(opaSlot_0 >= int(0))
                 {
 
-#line 309
+#line 308
                     targetSlot_0 = opaSlot_0;
 
-#line 309
+#line 308
                 }
                 else
                 {
 
-#line 309
+#line 308
                     targetSlot_0 = -1L;
 
-#line 309
+#line 308
                 }
 
-#line 307
+#line 306
             }
 
-#line 305
+#line 304
         }
 
-#line 303
+#line 302
     }
 
-#line 314
+#line 313
     if(targetSlot_0 >= int(0))
     {
 
-#line 314
+#line 313
         _S1 = targetSlot_0 < 4L;
 
-#line 314
+#line 313
     }
     else
     {
 
-#line 314
+#line 313
         _S1 = false;
 
-#line 314
+#line 313
     }
 
-#line 314
+#line 313
     float auxVal_0;
 
-#line 314
+#line 313
     if(_S1)
     {
 
@@ -221,86 +221,86 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
         if(targetSlot_0 == opaSlot_0)
         {
 
-#line 319
+#line 318
             float4 aMeta_0 = u_weights_0.Load(51U);
             float _S4 = aMeta_0.x;
 
-#line 320
+#line 319
             if(_S4 > 0.0f)
             {
 
-#line 320
+#line 319
                 auxVal_0 = _S4;
 
-#line 320
+#line 319
             }
             else
             {
 
-#line 320
+#line 319
                 auxVal_0 = 0.5f;
 
-#line 320
+#line 319
             }
             float _S5 = aMeta_0.y;
 
-#line 321
+#line 320
             float slope_0;
 
-#line 321
+#line 320
             if(_S5 > 0.0f)
             {
 
-#line 321
+#line 320
                 slope_0 = _S5;
 
-#line 321
+#line 320
             }
             else
             {
 
-#line 321
+#line 320
                 slope_0 = 2.5f;
 
-#line 321
+#line 320
             }
 
-#line 321
+#line 320
             auxVal_0 = clamp(auxVal_0 + slope_0 * raw_0, 0.0f, 1.0f);
 
-#line 318
+#line 317
         }
         else
         {
 
-#line 318
+#line 317
             auxVal_0 = clamp(raw_0, 0.0f, 1.0f);
 
-#line 318
+#line 317
         }
 
-#line 314
+#line 313
     }
     else
     {
 
-#line 314
+#line 313
         auxVal_0 = 0.0f;
 
-#line 314
+#line 313
     }
 
-#line 314
+#line 313
     float4 outVal_0;
 
-#line 329
+#line 328
     if(chMode_0 == 0U)
     {
 
-#line 329
+#line 328
         outVal_0 = float4(auxVal_0, auxVal_0, auxVal_0, 1.0f);
 
-#line 329
+#line 328
     }
     else
     {
@@ -308,65 +308,65 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
         if((pFlags_0 & 1U) == 0U)
         {
 
-#line 334
+#line 333
             base_0 = srcAuxOrAlb_0.Load(int3(int(_S2), int(_S3), int(0)));
 
-#line 333
+#line 332
         }
 
 
         if(chMode_0 == 1U)
         {
 
-#line 336
+#line 335
             base_0[int(0)] = auxVal_0;
 
-#line 336
+#line 335
         }
         else
         {
 
-#line 337
+#line 336
             if(chMode_0 == 2U)
             {
 
-#line 337
+#line 336
                 base_0[1L] = auxVal_0;
 
-#line 337
+#line 336
             }
             else
             {
 
-#line 338
+#line 337
                 if(chMode_0 == 3U)
                 {
 
-#line 338
+#line 337
                     base_0[2L] = auxVal_0;
 
-#line 338
+#line 337
                 }
                 else
                 {
 
-#line 339
+#line 338
                     if(chMode_0 == 4U)
                     {
 
-#line 339
+#line 338
                         base_0[3L] = auxVal_0;
 
-#line 339
+#line 338
                     }
 
-#line 338
+#line 337
                 }
 
-#line 337
+#line 336
             }
 
-#line 336
+#line 335
         }
 
 
@@ -374,19 +374,19 @@ void cs_nca_pack_aux(uint3 gid_0 : SV_DispatchThreadID)
         if((pFlags_0 & 2U) != 0U)
         {
 
-#line 340
+#line 339
             base_0[3L] = 1.0f;
 
-#line 340
+#line 339
         }
 
-#line 340
+#line 339
         outVal_0 = base_0;
 
-#line 329
+#line 328
     }
 
-#line 343
+#line 342
     outAlbedoRough_0[dstXY_0] = outVal_0;
     return;
 }

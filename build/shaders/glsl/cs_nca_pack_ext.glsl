@@ -93,38 +93,38 @@ vec3 nca_ycocg_to_srgb_0(float Y_0, float Co_0, float Cg_0)
 }
 
 
-#line 354
+#line 353
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 355
+#line 354
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 355
+#line 354
     bool _S1;
     if((gl_GlobalInvocationID.x) >= W_0)
     {
 
-#line 356
+#line 355
         _S1 = true;
 
-#line 356
+#line 355
     }
     else
     {
 
-#line 356
+#line 355
         _S1 = (gl_GlobalInvocationID.y) >= W_0;
 
-#line 356
+#line 355
     }
 
-#line 356
+#line 355
     if(_S1)
     {
 
-#line 356
+#line 355
         return;
     }
 
@@ -147,298 +147,298 @@ void main()
     if((writeMask_0 & 1U) != 0U)
     {
 
-#line 376
+#line 375
         vec4 aMeta_0 = u_weights_0._data[uint(51U)];
         float _S6 = aMeta_0.x;
 
-#line 377
+#line 376
         float _S7;
 
-#line 377
+#line 376
         if(_S6 > 0.0)
         {
 
-#line 377
+#line 376
             _S7 = _S6;
 
-#line 377
+#line 376
         }
         else
         {
 
-#line 377
+#line 376
             _S7 = 0.5;
 
-#line 377
+#line 376
         }
         float _S8 = aMeta_0.y;
 
-#line 378
+#line 377
         float _S9;
 
-#line 378
+#line 377
         if(_S8 > 0.0)
         {
 
-#line 378
+#line 377
             _S9 = _S8;
 
-#line 378
+#line 377
         }
         else
         {
 
-#line 378
+#line 377
             _S9 = 2.5;
 
-#line 378
+#line 377
         }
 
 
         const vec2 _S10 = vec2(0.5, 0.5);
         bool _S11 = aniSlot_0 >= 0;
 
-#line 382
+#line 381
         if(_S11)
         {
 
-#line 382
+#line 381
             _S1 = aniSlot_0 <= 2;
 
-#line 382
+#line 381
         }
         else
         {
 
-#line 382
+#line 381
             _S1 = false;
 
-#line 382
+#line 381
         }
 
-#line 382
+#line 381
         vec2 aniso01_0;
 
-#line 382
+#line 381
         if(_S1)
         {
 
-#line 383
+#line 382
             vec2 a2_0 = vec2(pick_f4_0(extVal_0, uint(aniSlot_0)), pick_f4_0(extVal_0, uint(aniSlot_0 + 1)));
             float al_0 = length(a2_0);
             if(al_0 > 1.0)
             {
 
-#line 385
+#line 384
                 aniso01_0 = a2_0 * (1.0 / max(al_0, 1.00000001168609742e-07));
 
-#line 385
+#line 384
             }
             else
             {
 
-#line 385
+#line 384
                 aniso01_0 = a2_0;
 
-#line 385
+#line 384
             }
 
-#line 385
+#line 384
             aniso01_0 = vec2(0.5 + 0.5 * aniso01_0.x, 0.5 + 0.5 * aniso01_0.y);
 
-#line 382
+#line 381
         }
         else
         {
 
-#line 382
+#line 381
             aniso01_0 = _S10;
 
-#line 382
+#line 381
         }
 
-#line 389
+#line 388
         float  outCh_0[4];
 
-#line 389
+#line 388
         outCh_0[0] = 1.0;
 
-#line 389
+#line 388
         outCh_0[1] = 1.0;
 
-#line 389
+#line 388
         outCh_0[2] = 1.0;
 
-#line 389
+#line 388
         outCh_0[3] = 1.0;
 
-#line 389
+#line 388
         int s_0 = 0;
         for(;;)
         {
 
-#line 390
+#line 389
             if(s_0 < 4)
             {
             }
             else
             {
 
-#line 390
+#line 389
                 break;
             }
 
-#line 391
+#line 390
             float raw_0 = pick_f4_0(extVal_0, uint(s_0));
             if(s_0 == _S3)
             {
 
-#line 392
+#line 391
                 _S1 = true;
 
-#line 392
+#line 391
             }
             else
             {
 
-#line 392
+#line 391
                 _S1 = s_0 == _S4;
 
-#line 392
+#line 391
             }
 
-#line 392
+#line 391
             if(_S1)
             {
 
-#line 393
+#line 392
                 outCh_0[s_0] = clamp(raw_0, 0.0, 1.0);
 
-#line 392
+#line 391
             }
             else
             {
 
-#line 394
+#line 393
                 if(s_0 == _S5)
                 {
 
-#line 395
+#line 394
                     outCh_0[s_0] = clamp(_S7 + _S9 * raw_0, 0.0, 1.0);
 
-#line 394
+#line 393
                 }
                 else
                 {
 
-#line 396
+#line 395
                     if(s_0 == aniSlot_0)
                     {
 
-#line 397
+#line 396
                         outCh_0[s_0] = aniso01_0.x;
 
-#line 396
+#line 395
                     }
                     else
                     {
 
-#line 396
+#line 395
                         bool _S12;
 
                         if(_S11)
                         {
 
-#line 398
+#line 397
                             _S12 = s_0 == (aniSlot_0 + 1);
 
-#line 398
+#line 397
                         }
                         else
                         {
 
-#line 398
+#line 397
                             _S12 = false;
 
-#line 398
+#line 397
                         }
 
-#line 398
+#line 397
                         if(_S12)
                         {
 
-#line 399
+#line 398
                             outCh_0[s_0] = aniso01_0.y;
 
-#line 398
+#line 397
                         }
 
-#line 396
+#line 395
                     }
 
-#line 394
+#line 393
                 }
 
-#line 392
+#line 391
             }
 
-#line 390
+#line 389
             s_0 = s_0 + 1;
 
-#line 390
+#line 389
         }
 
-#line 402
+#line 401
         imageStore((outAlbedoRough_0), (ivec2(dstXY_0)), vec4(outCh_0[0], outCh_0[1], outCh_0[2], outCh_0[3]));
 
-#line 375
+#line 374
     }
 
-#line 405
+#line 404
     if((writeMask_0 & 2U) != 0U)
     {
 
-#line 406
+#line 405
         const vec3 _S13 = vec3(0.0, 0.0, 0.0);
         if(emMode_0 == 1U)
         {
 
-#line 407
+#line 406
             _S1 = emSlot_0 >= 0;
 
-#line 407
+#line 406
         }
         else
         {
 
-#line 407
+#line 406
             _S1 = false;
 
-#line 407
+#line 406
         }
 
-#line 407
+#line 406
         if(_S1)
         {
 
-#line 407
+#line 406
             _S1 = emSlot_0 < 4;
 
-#line 407
+#line 406
         }
         else
         {
 
-#line 407
+#line 406
             _S1 = false;
 
-#line 407
+#line 406
         }
 
-#line 407
+#line 406
         vec3 em_srgb_0;
 
-#line 407
+#line 406
         if(_S1)
         {
 
@@ -450,80 +450,80 @@ void main()
             if(t_1 <= 1.0)
             {
 
-#line 415
+#line 414
                 em_srgb_0 = mix(_S13, c1_0, vec3(t_1));
 
-#line 415
+#line 414
             }
             else
             {
 
-#line 416
+#line 415
                 if(t_1 <= 2.0)
                 {
 
-#line 416
+#line 415
                     em_srgb_0 = mix(c1_0, c2_0, vec3(t_1 - 1.0));
 
-#line 416
+#line 415
                 }
                 else
                 {
 
-#line 416
+#line 415
                     em_srgb_0 = mix(c2_0, c3_0, vec3(t_1 - 2.0));
 
-#line 416
+#line 415
                 }
 
-#line 415
+#line 414
             }
 
-#line 415
+#line 414
             em_srgb_0 = clamp(em_srgb_0, _S13, vec3(1.0, 1.0, 1.0));
 
-#line 407
+#line 406
         }
         else
         {
 
-#line 419
+#line 418
             if(emMode_0 == 2U)
             {
 
-#line 419
+#line 418
                 _S1 = emSlot_0 >= 0;
 
-#line 419
+#line 418
             }
             else
             {
 
-#line 419
+#line 418
                 _S1 = false;
 
-#line 419
+#line 418
             }
 
-#line 419
+#line 418
             if(_S1)
             {
 
-#line 419
+#line 418
                 _S1 = emSlot_0 <= 1;
 
-#line 419
+#line 418
             }
             else
             {
 
-#line 419
+#line 418
                 _S1 = false;
 
-#line 419
+#line 418
             }
 
-#line 419
+#line 418
             if(_S1)
             {
 
@@ -534,41 +534,41 @@ void main()
                 if(_S14 > 0.02500000037252903)
                 {
 
-#line 426
+#line 425
                     em_srgb_0 = clamp(rgb_raw_0 * ((_S14 - 0.02500000037252903) / (0.97500002384185791 * _S14)), _S13, vec3(1.0, 1.0, 1.0));
 
-#line 426
+#line 425
                 }
                 else
                 {
 
-#line 426
+#line 425
                     em_srgb_0 = _S13;
 
-#line 426
+#line 425
                 }
 
-#line 419
+#line 418
             }
             else
             {
 
-#line 419
+#line 418
                 em_srgb_0 = _S13;
 
-#line 419
+#line 418
             }
 
-#line 407
+#line 406
         }
 
-#line 430
+#line 429
         imageStore((outNormalAoHeight_0), (ivec2(dstXY_0)), vec4(em_srgb_0, 1.0));
 
-#line 405
+#line 404
     }
 
-#line 432
+#line 431
     return;
 }
 

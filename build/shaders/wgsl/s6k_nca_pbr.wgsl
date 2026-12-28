@@ -323,12 +323,9 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var _S35 : u32 = max(u_cfg_0.flags_0.w, u32(1));
     var _S36 : f32 = u_cfg_0.aux_0.x;
     var invW_0 : f32 = 1.0f / f32(W_1);
-    var eps_0 : f32 = 9.9999997473787516e-05f * invW_0;
     var _S37 : vec2<u32> = gid_1.xy;
-    var _S38 : vec2<f32> = vec2<f32>(invW_0);
-    var _S39 : vec2<f32> = vec2<f32>(eps_0, eps_0);
-    var u_1 : vec2<f32> = vec2<f32>(_S37) * _S38 + _S39;
-    var v_2 : vec2<f32> = vec2<f32>(_S37 + vec2<u32>(u32(1), u32(1))) * _S38 + _S39;
+    var u_1 : vec2<f32> = vec2<f32>(_S37) * vec2<f32>(invW_0);
+    var v_2 : vec2<f32> = u_1 + vec2<f32>(invW_0, invW_0);
     var px_1 : vec2<i32> = vec2<i32>(i32(_S33), i32(gid_1.y));
     var cur0_0 : vec4<f32>;
     var p0_0 : vec4<f32>;
@@ -355,16 +352,16 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var p15_0 : vec4<f32>;
     nca_perceive_slice_0(px_1, u_1, v_2, i32(3), &(cur3_0), &(p12_0), &(p13_0), &(p14_0), &(p15_0));
     var H4_0 : u32 = (H_0 >> (u32(2)));
-    var _S40 : u32 = u32(64) + H_0 * u32(16);
-    var _S41 : u32 = u32(64) + H_0 * u32(20);
-    var _S42 : u32 = _S41 + level_3 * H4_0;
-    var _S43 : u32 = _S41 + _S35 * H4_0;
-    const _S44 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
+    var _S38 : u32 = u32(64) + H_0 * u32(16);
+    var _S39 : u32 = u32(64) + H_0 * u32(20);
+    var _S40 : u32 = _S39 + level_3 * H4_0;
+    var _S41 : u32 = _S39 + _S35 * H4_0;
+    const _S42 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
     var h_3 : u32 = u32(0);
-    var d0_0 : vec4<f32> = _S44;
-    var d1_0 : vec4<f32> = _S44;
-    var d2_0 : vec4<f32> = _S44;
-    var d3_0 : vec4<f32> = _S44;
+    var d0_0 : vec4<f32> = _S42;
+    var d1_0 : vec4<f32> = _S42;
+    var d2_0 : vec4<f32> = _S42;
+    var d3_0 : vec4<f32> = _S42;
     loop
     {
         if((h_3 < H_0))
@@ -376,15 +373,15 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
         }
         var h4_0 : u32 = (h_3 >> (u32(2)));
         var row1_0 : u32 = u32(64) + h_3 * u32(16);
-        var _S45 : f32 = max(pick_f4_0(u_weights_0[_S42 + h4_0] + u_weights_0[_S43 + h4_0] * vec4<f32>(_S36), (h_3 & (u32(3)))) + dot(u_weights_0[row1_0], p0_0) + dot(u_weights_0[row1_0 + u32(1)], p1_0) + dot(u_weights_0[row1_0 + u32(2)], p2_0) + dot(u_weights_0[row1_0 + u32(3)], p3_0) + dot(u_weights_0[row1_0 + u32(4)], p4_0) + dot(u_weights_0[row1_0 + u32(5)], p5_0) + dot(u_weights_0[row1_0 + u32(6)], p6_0) + dot(u_weights_0[row1_0 + u32(7)], p7_0) + dot(u_weights_0[row1_0 + u32(8)], p8_0) + dot(u_weights_0[row1_0 + u32(9)], p9_0) + dot(u_weights_0[row1_0 + u32(10)], p10_0) + dot(u_weights_0[row1_0 + u32(11)], p11_0) + dot(u_weights_0[row1_0 + u32(12)], p12_0) + dot(u_weights_0[row1_0 + u32(13)], p13_0) + dot(u_weights_0[row1_0 + u32(14)], p14_0) + dot(u_weights_0[row1_0 + u32(15)], p15_0), 0.0f);
-        if((_S45 > 0.0f))
+        var _S43 : f32 = max(pick_f4_0(u_weights_0[_S40 + h4_0] + u_weights_0[_S41 + h4_0] * vec4<f32>(_S36), (h_3 & (u32(3)))) + dot(u_weights_0[row1_0], p0_0) + dot(u_weights_0[row1_0 + u32(1)], p1_0) + dot(u_weights_0[row1_0 + u32(2)], p2_0) + dot(u_weights_0[row1_0 + u32(3)], p3_0) + dot(u_weights_0[row1_0 + u32(4)], p4_0) + dot(u_weights_0[row1_0 + u32(5)], p5_0) + dot(u_weights_0[row1_0 + u32(6)], p6_0) + dot(u_weights_0[row1_0 + u32(7)], p7_0) + dot(u_weights_0[row1_0 + u32(8)], p8_0) + dot(u_weights_0[row1_0 + u32(9)], p9_0) + dot(u_weights_0[row1_0 + u32(10)], p10_0) + dot(u_weights_0[row1_0 + u32(11)], p11_0) + dot(u_weights_0[row1_0 + u32(12)], p12_0) + dot(u_weights_0[row1_0 + u32(13)], p13_0) + dot(u_weights_0[row1_0 + u32(14)], p14_0) + dot(u_weights_0[row1_0 + u32(15)], p15_0), 0.0f);
+        if((_S43 > 0.0f))
         {
-            var row2_0 : u32 = _S40 + h_3 * u32(4);
-            var _S46 : vec4<f32> = vec4<f32>(_S45);
-            var d1_1 : vec4<f32> = d1_0 + u_weights_0[row2_0 + u32(1)] * _S46;
-            var d2_1 : vec4<f32> = d2_0 + u_weights_0[row2_0 + u32(2)] * _S46;
-            var d3_1 : vec4<f32> = d3_0 + u_weights_0[row2_0 + u32(3)] * _S46;
-            d0_0 = d0_0 + u_weights_0[row2_0] * _S46;
+            var row2_0 : u32 = _S38 + h_3 * u32(4);
+            var _S44 : vec4<f32> = vec4<f32>(_S43);
+            var d1_1 : vec4<f32> = d1_0 + u_weights_0[row2_0 + u32(1)] * _S44;
+            var d2_1 : vec4<f32> = d2_0 + u_weights_0[row2_0 + u32(2)] * _S44;
+            var d3_1 : vec4<f32> = d3_0 + u_weights_0[row2_0 + u32(3)] * _S44;
+            d0_0 = d0_0 + u_weights_0[row2_0] * _S44;
             d1_0 = d1_1;
             d2_0 = d2_1;
             d3_0 = d3_1;
@@ -395,14 +392,14 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     const limHi_0 : vec4<f32> = vec4<f32>(1.25f, 1.25f, 1.25f, 1.25f);
     const stLo_0 : vec4<f32> = vec4<f32>(-4.0f, -4.0f, -4.0f, -4.0f);
     const stHi_0 : vec4<f32> = vec4<f32>(4.0f, 4.0f, 4.0f, 4.0f);
-    var _S47 : vec3<u32> = vec3<u32>(_S37, u32(0));
-    textureStore((dstState_0), ((_S47)).xy, i32(((_S47)).z), (clamp(cur0_0 + clamp(d0_0, limLo_0, limHi_0), stLo_0, stHi_0)));
-    var _S48 : vec3<u32> = vec3<u32>(_S37, u32(1));
-    textureStore((dstState_0), ((_S48)).xy, i32(((_S48)).z), (clamp(cur1_0 + clamp(d1_0, limLo_0, limHi_0), stLo_0, stHi_0)));
-    var _S49 : vec3<u32> = vec3<u32>(_S37, u32(2));
-    textureStore((dstState_0), ((_S49)).xy, i32(((_S49)).z), (clamp(cur2_0 + clamp(d2_0, limLo_0, limHi_0), stLo_0, stHi_0)));
-    var _S50 : vec3<u32> = vec3<u32>(_S37, u32(3));
-    textureStore((dstState_0), ((_S50)).xy, i32(((_S50)).z), (clamp(cur3_0 + clamp(d3_0, limLo_0, limHi_0), stLo_0, stHi_0)));
+    var _S45 : vec3<u32> = vec3<u32>(_S37, u32(0));
+    textureStore((dstState_0), ((_S45)).xy, i32(((_S45)).z), (clamp(cur0_0 + clamp(d0_0, limLo_0, limHi_0), stLo_0, stHi_0)));
+    var _S46 : vec3<u32> = vec3<u32>(_S37, u32(1));
+    textureStore((dstState_0), ((_S46)).xy, i32(((_S46)).z), (clamp(cur1_0 + clamp(d1_0, limLo_0, limHi_0), stLo_0, stHi_0)));
+    var _S47 : vec3<u32> = vec3<u32>(_S37, u32(2));
+    textureStore((dstState_0), ((_S47)).xy, i32(((_S47)).z), (clamp(cur2_0 + clamp(d2_0, limLo_0, limHi_0), stLo_0, stHi_0)));
+    var _S48 : vec3<u32> = vec3<u32>(_S37, u32(3));
+    textureStore((dstState_0), ((_S48)).xy, i32(((_S48)).z), (clamp(cur3_0 + clamp(d3_0, limLo_0, limHi_0), stLo_0, stHi_0)));
     return;
 }
 
@@ -416,16 +413,16 @@ fn nca_ycocg_to_srgb_0( Y_0 : f32,  Co_0 : f32,  Cg_0 : f32) -> vec3<f32>
 fn clamp_normal_disk_0( nxy_in_0 : vec2<f32>,  lim_0 : f32) -> vec2<f32>
 {
     var l_0 : f32 = length(nxy_in_0);
-    var _S51 : vec2<f32>;
+    var _S49 : vec2<f32>;
     if((l_0 > lim_0))
     {
-        _S51 = nxy_in_0 * vec2<f32>((lim_0 / max(l_0, 1.00000001168609742e-07f)));
+        _S49 = nxy_in_0 * vec2<f32>((lim_0 / max(l_0, 1.00000001168609742e-07f)));
     }
     else
     {
-        _S51 = nxy_in_0;
+        _S49 = nxy_in_0;
     }
-    return _S51;
+    return _S49;
 }
 
 @compute
@@ -433,29 +430,29 @@ fn clamp_normal_disk_0( nxy_in_0 : vec2<f32>,  lim_0 : f32) -> vec2<f32>
 fn cs_nca_pack_pbr(@builtin(global_invocation_id) gid_2 : vec3<u32>)
 {
     var W_2 : u32 = u_cfg_0.dims_0.x;
-    var _S52 : u32 = gid_2.x;
-    var _S53 : bool;
-    if((_S52 >= W_2))
+    var _S50 : u32 = gid_2.x;
+    var _S51 : bool;
+    if((_S50 >= W_2))
     {
-        _S53 = true;
+        _S51 = true;
     }
     else
     {
-        _S53 = ((gid_2.y) >= W_2);
+        _S51 = ((gid_2.y) >= W_2);
     }
-    if(_S53)
+    if(_S51)
     {
         return;
     }
-    var _S54 : i32 = i32(_S52);
-    var sx_0 : i32 = _S54 + u_cfg_0.tile_0.x;
-    var _S55 : i32 = i32(gid_2.y);
-    var sy_0 : i32 = _S55 + u_cfg_0.tile_0.y;
-    var dstXY_0 : vec2<u32> = vec2<u32>(u32(_S54 + u_cfg_0.tile_0.z), u32(_S55 + u_cfg_0.tile_0.w));
-    var _S56 : vec4<i32> = vec4<i32>(sx_0, sy_0, i32(0), i32(0));
-    var _S57 : vec4<i32> = vec4<i32>(sx_0, sy_0, i32(1), i32(0));
-    var p0_1 : vec4<f32> = u_weights_0[u32(0)] + u_weights_0[u32(2)] * (textureLoad((srcState_0), ((_S56)).xy, i32(((_S56)).z), ((_S56)).w));
-    var p1_1 : vec4<f32> = u_weights_0[u32(1)] + u_weights_0[u32(3)] * (textureLoad((srcState_0), ((_S57)).xy, i32(((_S57)).z), ((_S57)).w));
+    var _S52 : i32 = i32(_S50);
+    var sx_0 : i32 = _S52 + u_cfg_0.tile_0.x;
+    var _S53 : i32 = i32(gid_2.y);
+    var sy_0 : i32 = _S53 + u_cfg_0.tile_0.y;
+    var dstXY_0 : vec2<u32> = vec2<u32>(u32(_S52 + u_cfg_0.tile_0.z), u32(_S53 + u_cfg_0.tile_0.w));
+    var _S54 : vec4<i32> = vec4<i32>(sx_0, sy_0, i32(0), i32(0));
+    var _S55 : vec4<i32> = vec4<i32>(sx_0, sy_0, i32(1), i32(0));
+    var p0_1 : vec4<f32> = u_weights_0[u32(0)] + u_weights_0[u32(2)] * (textureLoad((srcState_0), ((_S54)).xy, i32(((_S54)).z), ((_S54)).w));
+    var p1_1 : vec4<f32> = u_weights_0[u32(1)] + u_weights_0[u32(3)] * (textureLoad((srcState_0), ((_S55)).xy, i32(((_S55)).z), ((_S55)).w));
     var nxy_0 : vec2<f32> = clamp_normal_disk_0(p1_1.xy, 0.95999997854232788f);
     var ao_0 : f32 = clamp(p1_1.z, 0.0f, 1.0f);
     var height_0 : f32 = clamp(p1_1.w, 0.0f, 1.0f);
@@ -469,27 +466,27 @@ fn cs_nca_pack_pbr(@builtin(global_invocation_id) gid_2 : vec3<u32>)
 fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
 {
     var W_3 : u32 = u_cfg_0.dims_0.x;
-    var _S58 : u32 = gid_3.x;
-    var _S59 : bool;
-    if((_S58 >= W_3))
+    var _S56 : u32 = gid_3.x;
+    var _S57 : bool;
+    if((_S56 >= W_3))
     {
-        _S59 = true;
+        _S57 = true;
     }
     else
     {
-        _S59 = ((gid_3.y) >= W_3);
+        _S57 = ((gid_3.y) >= W_3);
     }
-    if(_S59)
+    if(_S57)
     {
         return;
     }
-    var _S60 : i32 = i32(_S58);
-    var sx_1 : i32 = _S60 + u_cfg_0.tile_0.x;
-    var _S61 : i32 = i32(gid_3.y);
-    var sy_1 : i32 = _S61 + u_cfg_0.tile_0.y;
-    var _S62 : u32 = u32(_S60 + u_cfg_0.tile_0.z);
-    var _S63 : u32 = u32(_S61 + u_cfg_0.tile_0.w);
-    var dstXY_1 : vec2<u32> = vec2<u32>(_S62, _S63);
+    var _S58 : i32 = i32(_S56);
+    var sx_1 : i32 = _S58 + u_cfg_0.tile_0.x;
+    var _S59 : i32 = i32(gid_3.y);
+    var sy_1 : i32 = _S59 + u_cfg_0.tile_0.y;
+    var _S60 : u32 = u32(_S58 + u_cfg_0.tile_0.z);
+    var _S61 : u32 = u32(_S59 + u_cfg_0.tile_0.w);
+    var dstXY_1 : vec2<u32> = vec2<u32>(_S60, _S61);
     var slotsA_0 : vec4<f32> = u_weights_0[u32(46)];
     var metSlot_0 : i32 = i32(round(slotsA_0.x));
     var thkSlot_0 : i32 = i32(round(slotsA_0.y));
@@ -528,34 +525,34 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     }
     if((targetSlot_0 >= i32(0)))
     {
-        _S59 = (targetSlot_0 < i32(4));
+        _S57 = (targetSlot_0 < i32(4));
     }
     else
     {
-        _S59 = false;
+        _S57 = false;
     }
     var auxVal_0 : f32;
-    if(_S59)
+    if(_S57)
     {
-        var _S64 : vec4<i32> = vec4<i32>(sx_1, sy_1, i32(2), i32(0));
-        var raw_0 : f32 = pick_f4_0(u_weights_0[u32(44)] + u_weights_0[u32(45)] * (textureLoad((srcState_0), ((_S64)).xy, i32(((_S64)).z), ((_S64)).w)), u32(targetSlot_0));
+        var _S62 : vec4<i32> = vec4<i32>(sx_1, sy_1, i32(2), i32(0));
+        var raw_0 : f32 = pick_f4_0(u_weights_0[u32(44)] + u_weights_0[u32(45)] * (textureLoad((srcState_0), ((_S62)).xy, i32(((_S62)).z), ((_S62)).w)), u32(targetSlot_0));
         if(targetSlot_0 == opaSlot_0)
         {
             var aMeta_0 : vec4<f32> = u_weights_0[u32(51)];
-            var _S65 : f32 = aMeta_0.x;
-            if((_S65 > 0.0f))
+            var _S63 : f32 = aMeta_0.x;
+            if((_S63 > 0.0f))
             {
-                auxVal_0 = _S65;
+                auxVal_0 = _S63;
             }
             else
             {
                 auxVal_0 = 0.5f;
             }
-            var _S66 : f32 = aMeta_0.y;
+            var _S64 : f32 = aMeta_0.y;
             var slope_0 : f32;
-            if((_S66 > 0.0f))
+            if((_S64 > 0.0f))
             {
-                slope_0 = _S66;
+                slope_0 = _S64;
             }
             else
             {
@@ -582,8 +579,8 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         var base_1 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
         if(((pFlags_0 & (u32(1)))) == u32(0))
         {
-            var _S67 : vec3<i32> = vec3<i32>(i32(_S62), i32(_S63), i32(0));
-            base_1 = (textureLoad((srcAuxOrAlb_0), ((_S67)).xy, ((_S67)).z));
+            var _S65 : vec3<i32> = vec3<i32>(i32(_S60), i32(_S61), i32(0));
+            base_1 = (textureLoad((srcAuxOrAlb_0), ((_S65)).xy, ((_S65)).z));
         }
         if(chMode_0 == u32(1))
         {
@@ -625,30 +622,30 @@ fn cs_nca_pack_aux(@builtin(global_invocation_id) gid_3 : vec3<u32>)
 fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
 {
     var W_4 : u32 = u_cfg_0.dims_0.x;
-    var _S68 : u32 = gid_4.x;
-    var _S69 : bool;
-    if((_S68 >= W_4))
+    var _S66 : u32 = gid_4.x;
+    var _S67 : bool;
+    if((_S66 >= W_4))
     {
-        _S69 = true;
+        _S67 = true;
     }
     else
     {
-        _S69 = ((gid_4.y) >= W_4);
+        _S67 = ((gid_4.y) >= W_4);
     }
-    if(_S69)
+    if(_S67)
     {
         return;
     }
-    var _S70 : i32 = i32(_S68);
-    var _S71 : i32 = i32(gid_4.y);
-    var dstXY_2 : vec2<u32> = vec2<u32>(u32(_S70 + u_cfg_0.tile_0.z), u32(_S71 + u_cfg_0.tile_0.w));
-    var _S72 : vec4<i32> = vec4<i32>(_S70 + u_cfg_0.tile_0.x, _S71 + u_cfg_0.tile_0.y, i32(2), i32(0));
-    var extVal_0 : vec4<f32> = u_weights_0[u32(44)] + u_weights_0[u32(45)] * (textureLoad((srcState_0), ((_S72)).xy, i32(((_S72)).z), ((_S72)).w));
+    var _S68 : i32 = i32(_S66);
+    var _S69 : i32 = i32(gid_4.y);
+    var dstXY_2 : vec2<u32> = vec2<u32>(u32(_S68 + u_cfg_0.tile_0.z), u32(_S69 + u_cfg_0.tile_0.w));
+    var _S70 : vec4<i32> = vec4<i32>(_S68 + u_cfg_0.tile_0.x, _S69 + u_cfg_0.tile_0.y, i32(2), i32(0));
+    var extVal_0 : vec4<f32> = u_weights_0[u32(44)] + u_weights_0[u32(45)] * (textureLoad((srcState_0), ((_S70)).xy, i32(((_S70)).z), ((_S70)).w));
     var slotsA_1 : vec4<f32> = u_weights_0[u32(46)];
     var slotsB_0 : vec4<f32> = u_weights_0[u32(47)];
-    var _S73 : i32 = i32(round(slotsA_1.x));
-    var _S74 : i32 = i32(round(slotsA_1.y));
-    var _S75 : i32 = i32(round(slotsA_1.z));
+    var _S71 : i32 = i32(round(slotsA_1.x));
+    var _S72 : i32 = i32(round(slotsA_1.y));
+    var _S73 : i32 = i32(round(slotsA_1.z));
     var emSlot_0 : i32 = i32(round(slotsA_1.w));
     var aniSlot_0 : i32 = i32(round(slotsB_0.x));
     var emMode_0 : u32 = u32(max(round(slotsB_0.y), 0.0f));
@@ -656,7 +653,17 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     if(((writeMask_0 & (u32(1)))) != u32(0))
     {
         var aMeta_1 : vec4<f32> = u_weights_0[u32(51)];
-        var _S76 : f32 = aMeta_1.x;
+        var _S74 : f32 = aMeta_1.x;
+        var _S75 : f32;
+        if((_S74 > 0.0f))
+        {
+            _S75 = _S74;
+        }
+        else
+        {
+            _S75 = 0.5f;
+        }
+        var _S76 : f32 = aMeta_1.y;
         var _S77 : f32;
         if((_S76 > 0.0f))
         {
@@ -664,30 +671,20 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         }
         else
         {
-            _S77 = 0.5f;
+            _S77 = 2.5f;
         }
-        var _S78 : f32 = aMeta_1.y;
-        var _S79 : f32;
-        if((_S78 > 0.0f))
+        const _S78 : vec2<f32> = vec2<f32>(0.5f, 0.5f);
+        var _S79 : bool = (aniSlot_0 >= i32(0));
+        if(_S79)
         {
-            _S79 = _S78;
-        }
-        else
-        {
-            _S79 = 2.5f;
-        }
-        const _S80 : vec2<f32> = vec2<f32>(0.5f, 0.5f);
-        var _S81 : bool = (aniSlot_0 >= i32(0));
-        if(_S81)
-        {
-            _S69 = (aniSlot_0 <= i32(2));
+            _S67 = (aniSlot_0 <= i32(2));
         }
         else
         {
-            _S69 = false;
+            _S67 = false;
         }
         var aniso01_0 : vec2<f32>;
-        if(_S69)
+        if(_S67)
         {
             var a2_0 : vec2<f32> = vec2<f32>(pick_f4_0(extVal_0, u32(aniSlot_0)), pick_f4_0(extVal_0, u32(aniSlot_0 + i32(1))));
             var al_0 : f32 = length(a2_0);
@@ -703,7 +700,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
         }
         else
         {
-            aniso01_0 = _S80;
+            aniso01_0 = _S78;
         }
         var outCh_0 : array<f32, i32(4)>;
         outCh_0[i32(0)] = 1.0f;
@@ -721,23 +718,23 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                 break;
             }
             var raw_1 : f32 = pick_f4_0(extVal_0, u32(s_0));
-            if(s_0 == _S73)
+            if(s_0 == _S71)
             {
-                _S69 = true;
+                _S67 = true;
             }
             else
             {
-                _S69 = s_0 == _S74;
+                _S67 = s_0 == _S72;
             }
-            if(_S69)
+            if(_S67)
             {
                 outCh_0[s_0] = clamp(raw_1, 0.0f, 1.0f);
             }
             else
             {
-                if(s_0 == _S75)
+                if(s_0 == _S73)
                 {
-                    outCh_0[s_0] = clamp(_S77 + _S79 * raw_1, 0.0f, 1.0f);
+                    outCh_0[s_0] = clamp(_S75 + _S77 * raw_1, 0.0f, 1.0f);
                 }
                 else
                 {
@@ -747,16 +744,16 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                     }
                     else
                     {
-                        var _S82 : bool;
-                        if(_S81)
+                        var _S80 : bool;
+                        if(_S79)
                         {
-                            _S82 = s_0 == (aniSlot_0 + i32(1));
+                            _S80 = s_0 == (aniSlot_0 + i32(1));
                         }
                         else
                         {
-                            _S82 = false;
+                            _S80 = false;
                         }
-                        if(_S82)
+                        if(_S80)
                         {
                             outCh_0[s_0] = aniso01_0.y;
                         }
@@ -769,25 +766,25 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     }
     if(((writeMask_0 & (u32(2)))) != u32(0))
     {
-        const _S83 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+        const _S81 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
         if(emMode_0 == u32(1))
         {
-            _S69 = (emSlot_0 >= i32(0));
+            _S67 = (emSlot_0 >= i32(0));
         }
         else
         {
-            _S69 = false;
+            _S67 = false;
         }
-        if(_S69)
+        if(_S67)
         {
-            _S69 = (emSlot_0 < i32(4));
+            _S67 = (emSlot_0 < i32(4));
         }
         else
         {
-            _S69 = false;
+            _S67 = false;
         }
         var em_srgb_0 : vec3<f32>;
-        if(_S69)
+        if(_S67)
         {
             var c1_0 : vec3<f32> = u_weights_0[u32(48)].xyz;
             var c2_0 : vec3<f32> = u_weights_0[u32(49)].xyz;
@@ -795,7 +792,7 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
             var t_1 : f32 = clamp((pick_f4_0(extVal_0, u32(emSlot_0)) - 0.02500000037252903f) / 0.97500002384185791f, 0.0f, 1.0f) * 3.0f;
             if((t_1 <= 1.0f))
             {
-                em_srgb_0 = mix(_S83, c1_0, vec3<f32>(t_1));
+                em_srgb_0 = mix(_S81, c1_0, vec3<f32>(t_1));
             }
             else
             {
@@ -808,42 +805,42 @@ fn cs_nca_pack_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                     em_srgb_0 = mix(c2_0, c3_0, vec3<f32>((t_1 - 2.0f)));
                 }
             }
-            em_srgb_0 = clamp(em_srgb_0, _S83, vec3<f32>(1.0f, 1.0f, 1.0f));
+            em_srgb_0 = clamp(em_srgb_0, _S81, vec3<f32>(1.0f, 1.0f, 1.0f));
         }
         else
         {
             if(emMode_0 == u32(2))
             {
-                _S69 = (emSlot_0 >= i32(0));
+                _S67 = (emSlot_0 >= i32(0));
             }
             else
             {
-                _S69 = false;
+                _S67 = false;
             }
-            if(_S69)
+            if(_S67)
             {
-                _S69 = (emSlot_0 <= i32(1));
+                _S67 = (emSlot_0 <= i32(1));
             }
             else
             {
-                _S69 = false;
+                _S67 = false;
             }
-            if(_S69)
+            if(_S67)
             {
                 var rgb_raw_0 : vec3<f32> = nca_ycocg_to_srgb_0(pick_f4_0(extVal_0, u32(emSlot_0)), pick_f4_0(extVal_0, u32(emSlot_0 + i32(1))), pick_f4_0(extVal_0, u32(emSlot_0 + i32(2))));
-                var _S84 : f32 = max(rgb_raw_0.x, max(rgb_raw_0.y, rgb_raw_0.z));
-                if((_S84 > 0.02500000037252903f))
+                var _S82 : f32 = max(rgb_raw_0.x, max(rgb_raw_0.y, rgb_raw_0.z));
+                if((_S82 > 0.02500000037252903f))
                 {
-                    em_srgb_0 = clamp(rgb_raw_0 * vec3<f32>(((_S84 - 0.02500000037252903f) / (0.97500002384185791f * _S84))), _S83, vec3<f32>(1.0f, 1.0f, 1.0f));
+                    em_srgb_0 = clamp(rgb_raw_0 * vec3<f32>(((_S82 - 0.02500000037252903f) / (0.97500002384185791f * _S82))), _S81, vec3<f32>(1.0f, 1.0f, 1.0f));
                 }
                 else
                 {
-                    em_srgb_0 = _S83;
+                    em_srgb_0 = _S81;
                 }
             }
             else
             {
-                em_srgb_0 = _S83;
+                em_srgb_0 = _S81;
             }
         }
         textureStore((outNormalAoHeight_0), (dstXY_2), (vec4<f32>(em_srgb_0, 1.0f)));
@@ -865,26 +862,26 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     {
         H_1 = W_5;
     }
-    var _S85 : u32 = gid_5.x;
-    var _S86 : bool;
-    if((_S85 >= W_5))
+    var _S83 : u32 = gid_5.x;
+    var _S84 : bool;
+    if((_S83 >= W_5))
     {
-        _S86 = true;
+        _S84 = true;
     }
     else
     {
-        _S86 = ((gid_5.y) >= H_1);
+        _S84 = ((gid_5.y) >= H_1);
     }
-    if(_S86)
+    if(_S84)
     {
         return;
     }
-    var _S87 : i32 = i32(_S85);
-    var _S88 : i32 = i32(gid_5.y);
-    var dstXY_3 : vec2<u32> = vec2<u32>(u32(_S87 + u_cfg_0.tile_0.z), u32(_S88 + u_cfg_0.tile_0.w));
-    var _S89 : vec3<i32> = vec3<i32>(vec2<i32>(_S87 + u_cfg_0.tile_0.x, _S88 + u_cfg_0.tile_0.y), i32(0));
-    var albRgh_0 : vec4<f32> = (textureLoad((srcAuxOrAlb_0), ((_S89)).xy, ((_S89)).z));
-    var nrmAoH_0 : vec4<f32> = (textureLoad((srcNrmAoH_0), ((_S89)).xy, ((_S89)).z));
+    var _S85 : i32 = i32(_S83);
+    var _S86 : i32 = i32(gid_5.y);
+    var dstXY_3 : vec2<u32> = vec2<u32>(u32(_S85 + u_cfg_0.tile_0.z), u32(_S86 + u_cfg_0.tile_0.w));
+    var _S87 : vec3<i32> = vec3<i32>(vec2<i32>(_S85 + u_cfg_0.tile_0.x, _S86 + u_cfg_0.tile_0.y), i32(0));
+    var albRgh_0 : vec4<f32> = (textureLoad((srcAuxOrAlb_0), ((_S87)).xy, ((_S87)).z));
+    var nrmAoH_0 : vec4<f32> = (textureLoad((srcNrmAoH_0), ((_S87)).xy, ((_S87)).z));
     var packMode_0 : u32 = u_cfg_0.flags_0.y;
     var metSlot_1 : i32;
     var thkSlot_1 : i32;
@@ -893,13 +890,13 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     if((u_cfg_0.flags_0.w) != u32(0))
     {
         var pk_0 : u32 = u_cfg_0.flags_0.x;
-        var _S90 : i32 = i32((((pk_0 >> (u32(4)))) & (u32(15)))) - i32(1);
-        var _S91 : i32 = i32((((pk_0 >> (u32(8)))) & (u32(15)))) - i32(1);
-        var _S92 : i32 = i32((((pk_0 >> (u32(12)))) & (u32(15)))) - i32(1);
+        var _S88 : i32 = i32((((pk_0 >> (u32(4)))) & (u32(15)))) - i32(1);
+        var _S89 : i32 = i32((((pk_0 >> (u32(8)))) & (u32(15)))) - i32(1);
+        var _S90 : i32 = i32((((pk_0 >> (u32(12)))) & (u32(15)))) - i32(1);
         metSlot_1 = i32((pk_0 & (u32(15)))) - i32(1);
-        thkSlot_1 = _S90;
-        opaSlot_1 = _S91;
-        aniSlot_1 = _S92;
+        thkSlot_1 = _S88;
+        opaSlot_1 = _S89;
+        aniSlot_1 = _S90;
     }
     else
     {
@@ -920,80 +917,80 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
             {
                 metSlot_1 = i32(-1);
             }
-            var _S93 : i32 = metSlot_1;
+            var _S91 : i32 = metSlot_1;
             metSlot_1 = i32(-1);
-            thkSlot_1 = _S93;
+            thkSlot_1 = _S91;
         }
         opaSlot_1 = i32(-1);
         aniSlot_1 = i32(-1);
     }
-    const _S94 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
-    var _S95 : bool = (metSlot_1 >= i32(0));
-    if(_S95)
+    const _S92 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
+    var _S93 : bool = (metSlot_1 >= i32(0));
+    if(_S93)
     {
-        _S86 = true;
+        _S84 = true;
     }
     else
     {
-        _S86 = (thkSlot_1 >= i32(0));
+        _S84 = (thkSlot_1 >= i32(0));
     }
-    if(_S86)
+    if(_S84)
     {
-        _S86 = true;
-    }
-    else
-    {
-        _S86 = (opaSlot_1 >= i32(0));
-    }
-    if(_S86)
-    {
-        _S86 = true;
+        _S84 = true;
     }
     else
     {
-        _S86 = (aniSlot_1 >= i32(0));
+        _S84 = (opaSlot_1 >= i32(0));
+    }
+    if(_S84)
+    {
+        _S84 = true;
+    }
+    else
+    {
+        _S84 = (aniSlot_1 >= i32(0));
     }
     var extPx_0 : vec4<f32>;
-    if(_S86)
+    if(_S84)
     {
-        extPx_0 = (textureLoad((srcAuxMap_0), ((_S89)).xy, ((_S89)).z));
+        extPx_0 = (textureLoad((srcAuxMap_0), ((_S87)).xy, ((_S87)).z));
     }
     else
     {
-        extPx_0 = _S94;
+        extPx_0 = _S92;
     }
     var tVal_0 : f32;
     if(packMode_0 == u32(1))
     {
         var hVal_0 : f32 = clamp(nrmAoH_0.w, 0.0f, 1.0f);
-        var _S96 : f32 = clamp(u_cfg_0.aux_0.y, 0.0f, 1.0f);
+        var _S94 : f32 = clamp(u_cfg_0.aux_0.y, 0.0f, 1.0f);
         if((thkSlot_1 >= i32(0)))
         {
-            _S86 = (thkSlot_1 < i32(4));
+            _S84 = (thkSlot_1 < i32(4));
         }
         else
         {
-            _S86 = false;
+            _S84 = false;
         }
-        if(_S86)
+        if(_S84)
         {
             tVal_0 = clamp(pick_f4_0(extPx_0, u32(thkSlot_1)), 0.0f, 1.0f);
         }
         else
         {
-            tVal_0 = _S96;
+            tVal_0 = _S94;
         }
         textureStore((outAlbedoRough_0), (dstXY_3), (vec4<f32>(hVal_0, hVal_0, hVal_0, 1.0f)));
         textureStore((outNormalAoHeight_0), (dstXY_3), (vec4<f32>(tVal_0, tVal_0, tVal_0, 1.0f)));
         if((aniSlot_1 >= i32(0)))
         {
-            _S86 = (aniSlot_1 <= i32(2));
+            _S84 = (aniSlot_1 <= i32(2));
         }
         else
         {
-            _S86 = false;
+            _S84 = false;
         }
-        if(_S86)
+        if(_S84)
         {
             var a2_1 : vec2<f32> = vec2<f32>(pick_f4_0(extPx_0, u32(aniSlot_1)) * 2.0f - 1.0f, pick_f4_0(extPx_0, u32(aniSlot_1 + i32(1))) * 2.0f - 1.0f);
             var s_1 : f32 = clamp(length(a2_1), 0.0f, 1.0f);
@@ -1006,8 +1003,8 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
             {
                 u2_0 = vec2<f32>(1.0f, 0.0f);
             }
-            var _S97 : f32 = u2_0.x;
-            var cosT_0 : f32 = sqrt(max(0.5f * (1.0f + _S97), 0.0f));
+            var _S95 : f32 = u2_0.x;
+            var cosT_0 : f32 = sqrt(max(0.5f * (1.0f + _S95), 0.0f));
             if(((u2_0.y) >= 0.0f))
             {
                 tVal_0 = 1.0f;
@@ -1016,7 +1013,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
             {
                 tVal_0 = -1.0f;
             }
-            textureStore((outGltfOrm_0), (dstXY_3), (vec4<f32>(0.5f + 0.5f * cosT_0, 0.5f + 0.5f * (tVal_0 * sqrt(max(0.5f * (1.0f - _S97), 0.0f))), s_1, 1.0f)));
+            textureStore((outGltfOrm_0), (dstXY_3), (vec4<f32>(0.5f + 0.5f * cosT_0, 0.5f + 0.5f * (tVal_0 * sqrt(max(0.5f * (1.0f - _S95), 0.0f))), s_1, 1.0f)));
         }
         else
         {
@@ -1028,33 +1025,33 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     var n01_0 : vec3<f32> = vec3<f32>(0.5f + 0.5f * nxy_1.x, 0.5f + 0.5f * nxy_1.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_1, nxy_1), 0.0099999997764825821f)));
     var ao_1 : f32 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
     var rgh_0 : f32 = clamp(albRgh_0.w, 0.045000001788139343f, 0.98000001907348633f);
-    var _S98 : f32 = clamp(u_cfg_0.aux_0.x, 0.0f, 1.0f);
-    if(_S95)
+    var _S96 : f32 = clamp(u_cfg_0.aux_0.x, 0.0f, 1.0f);
+    if(_S93)
     {
-        _S86 = (metSlot_1 < i32(4));
+        _S84 = (metSlot_1 < i32(4));
     }
     else
     {
-        _S86 = false;
+        _S84 = false;
     }
-    if(_S86)
+    if(_S84)
     {
         tVal_0 = clamp(pick_f4_0(extPx_0, u32(metSlot_1)), 0.0f, 1.0f);
     }
     else
     {
-        tVal_0 = _S98;
+        tVal_0 = _S96;
     }
     if((opaSlot_1 >= i32(0)))
     {
-        _S86 = (opaSlot_1 < i32(4));
+        _S84 = (opaSlot_1 < i32(4));
     }
     else
     {
-        _S86 = false;
+        _S84 = false;
     }
     var opa_0 : f32;
-    if(_S86)
+    if(_S84)
     {
         opa_0 = clamp(pick_f4_0(extPx_0, u32(opaSlot_1)), 0.0f, 1.0f);
     }

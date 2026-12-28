@@ -171,7 +171,7 @@ void main()
     {
 
 #line 256
-        uv_0 = (vec2(gl_GlobalInvocationID.xy) + vec2(0.50019997358322144, 0.50019997358322144) + vec2(u_cfg_0.aux_0.y, u_cfg_0.aux_0.z)) / u_cfg_0.aux_0.w;
+        uv_0 = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5, 0.5) + vec2(u_cfg_0.aux_0.y, u_cfg_0.aux_0.z)) / u_cfg_0.aux_0.w;
 
 #line 256
     }
@@ -179,7 +179,7 @@ void main()
     {
 
 #line 256
-        uv_0 = (vec2(float(gx_1), float(gy_1)) + 0.50019997358322144) / vec2(float(fullW_0), float(fullH_0));
+        uv_0 = (vec2(float(gx_1), float(gy_1)) + 0.5) / vec2(float(fullW_0), float(fullH_0));
 
 #line 256
     }

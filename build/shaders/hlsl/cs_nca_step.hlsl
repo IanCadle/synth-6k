@@ -152,164 +152,160 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
     float _S7 = u_cfg_0.aux_0.x;
 
     float invW_0 = 1.0f / float(W_0);
-    float eps_0 = 9.9999997473787516e-05f * invW_0;
-    float2 _S8 = float2(eps_0, eps_0);
-
-#line 190
-    float2 u_1 = float2(gid_0.xy) * invW_0 + _S8;
-    float2 v_2 = float2(gid_0.xy + uint2(1U, 1U)) * invW_0 + _S8;
+    float2 u_1 = float2(gid_0.xy) * invW_0;
+    float2 v_2 = u_1 + float2(invW_0, invW_0);
     int2 px_1 = int2(int(gid_0.x), int(gid_0.y));
 
 
     float4 cur0_0;
     float4 p0_0;
 
-#line 196
+#line 195
     float4 p1_0;
 
-#line 196
+#line 195
     float4 p2_0;
 
-#line 196
+#line 195
     float4 p3_0;
 
-#line 201
+#line 200
     nca_perceive_slice_0(px_1, u_1, v_2, int(0), cur0_0, p0_0, p1_0, p2_0, p3_0);
 
-#line 195
+#line 194
     float4 cur1_0;
 
     float4 p4_0;
 
-#line 197
+#line 196
     float4 p5_0;
 
-#line 197
+#line 196
     float4 p6_0;
 
-#line 197
+#line 196
     float4 p7_0;
 
-#line 202
+#line 201
     nca_perceive_slice_0(px_1, u_1, v_2, 1L, cur1_0, p4_0, p5_0, p6_0, p7_0);
 
-#line 195
+#line 194
     float4 cur2_0;
 
 
     float4 p8_0;
 
-#line 198
+#line 197
     float4 p9_0;
 
-#line 198
+#line 197
     float4 p10_0;
 
-#line 198
+#line 197
     float4 p11_0;
 
-#line 203
+#line 202
     nca_perceive_slice_0(px_1, u_1, v_2, 2L, cur2_0, p8_0, p9_0, p10_0, p11_0);
 
-#line 195
+#line 194
     float4 cur3_0;
 
 
 
     float4 p12_0;
 
-#line 199
+#line 198
     float4 p13_0;
 
-#line 199
+#line 198
     float4 p14_0;
 
-#line 199
+#line 198
     float4 p15_0;
 
-#line 204
+#line 203
     nca_perceive_slice_0(px_1, u_1, v_2, 3L, cur3_0, p12_0, p13_0, p14_0, p15_0);
 
     uint H4_0 = H_0 >> 2U;
 
-    uint _S9 = 64U + H_0 * 16U;
-    uint _S10 = 64U + H_0 * 20U;
+    uint _S8 = 64U + H_0 * 16U;
+    uint _S9 = 64U + H_0 * 20U;
 
-#line 209
-    uint _S11 = _S10 + level_0 * H4_0;
-    uint _S12 = _S10 + _S6 * H4_0;
+#line 208
+    uint _S10 = _S9 + level_0 * H4_0;
+    uint _S11 = _S9 + _S6 * H4_0;
 
-    float4 _S13 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float4 _S12 = float4(0.0f, 0.0f, 0.0f, 0.0f);
 
-#line 212
+#line 211
     uint h_0 = 0U;
 
-#line 212
-    float4 d0_0 = _S13;
+#line 211
+    float4 d0_0 = _S12;
 
-#line 212
-    float4 d1_0 = _S13;
+#line 211
+    float4 d1_0 = _S12;
 
-#line 212
-    float4 d2_0 = _S13;
+#line 211
+    float4 d2_0 = _S12;
 
-#line 212
-    float4 d3_0 = _S13;
+#line 211
+    float4 d3_0 = _S12;
 
-#line 217
+#line 216
     for(;;)
     {
 
-#line 217
+#line 216
         if(h_0 < H_0)
         {
         }
         else
         {
 
-#line 217
+#line 216
             break;
         }
 
-#line 218
+#line 217
         uint h4_0 = h_0 >> 2U;
 
         uint row1_0 = 64U + h_0 * 16U;
 
-#line 230
-        float _S14 = max(pick_f4_0(u_weights_0.Load(_S11 + h4_0) + u_weights_0.Load(_S12 + h4_0) * _S7, h_0 & 3U) + dot(u_weights_0.Load(row1_0), p0_0) + dot(u_weights_0.Load(row1_0 + 1U), p1_0) + dot(u_weights_0.Load(row1_0 + 2U), p2_0) + dot(u_weights_0.Load(row1_0 + 3U), p3_0) + dot(u_weights_0.Load(row1_0 + 4U), p4_0) + dot(u_weights_0.Load(row1_0 + 5U), p5_0) + dot(u_weights_0.Load(row1_0 + 6U), p6_0) + dot(u_weights_0.Load(row1_0 + 7U), p7_0) + dot(u_weights_0.Load(row1_0 + 8U), p8_0) + dot(u_weights_0.Load(row1_0 + 9U), p9_0) + dot(u_weights_0.Load(row1_0 + 10U), p10_0) + dot(u_weights_0.Load(row1_0 + 11U), p11_0) + dot(u_weights_0.Load(row1_0 + 12U), p12_0) + dot(u_weights_0.Load(row1_0 + 13U), p13_0) + dot(u_weights_0.Load(row1_0 + 14U), p14_0) + dot(u_weights_0.Load(row1_0 + 15U), p15_0), 0.0f);
-        if(_S14 > 0.0f)
+#line 229
+        float _S13 = max(pick_f4_0(u_weights_0.Load(_S10 + h4_0) + u_weights_0.Load(_S11 + h4_0) * _S7, h_0 & 3U) + dot(u_weights_0.Load(row1_0), p0_0) + dot(u_weights_0.Load(row1_0 + 1U), p1_0) + dot(u_weights_0.Load(row1_0 + 2U), p2_0) + dot(u_weights_0.Load(row1_0 + 3U), p3_0) + dot(u_weights_0.Load(row1_0 + 4U), p4_0) + dot(u_weights_0.Load(row1_0 + 5U), p5_0) + dot(u_weights_0.Load(row1_0 + 6U), p6_0) + dot(u_weights_0.Load(row1_0 + 7U), p7_0) + dot(u_weights_0.Load(row1_0 + 8U), p8_0) + dot(u_weights_0.Load(row1_0 + 9U), p9_0) + dot(u_weights_0.Load(row1_0 + 10U), p10_0) + dot(u_weights_0.Load(row1_0 + 11U), p11_0) + dot(u_weights_0.Load(row1_0 + 12U), p12_0) + dot(u_weights_0.Load(row1_0 + 13U), p13_0) + dot(u_weights_0.Load(row1_0 + 14U), p14_0) + dot(u_weights_0.Load(row1_0 + 15U), p15_0), 0.0f);
+        if(_S13 > 0.0f)
         {
 
-#line 232
-            uint row2_0 = _S9 + h_0 * 4U;
+#line 231
+            uint row2_0 = _S8 + h_0 * 4U;
 
-            float4 d1_1 = d1_0 + u_weights_0.Load(row2_0 + 1U) * _S14;
-            float4 d2_1 = d2_0 + u_weights_0.Load(row2_0 + 2U) * _S14;
-            float4 d3_1 = d3_0 + u_weights_0.Load(row2_0 + 3U) * _S14;
+            float4 d1_1 = d1_0 + u_weights_0.Load(row2_0 + 1U) * _S13;
+            float4 d2_1 = d2_0 + u_weights_0.Load(row2_0 + 2U) * _S13;
+            float4 d3_1 = d3_0 + u_weights_0.Load(row2_0 + 3U) * _S13;
 
-#line 236
-            d0_0 = d0_0 + u_weights_0.Load(row2_0) * _S14;
+#line 235
+            d0_0 = d0_0 + u_weights_0.Load(row2_0) * _S13;
 
-#line 236
+#line 235
             d1_0 = d1_1;
 
-#line 236
+#line 235
             d2_0 = d2_1;
 
-#line 236
+#line 235
             d3_0 = d3_1;
 
-#line 231
+#line 230
         }
 
-#line 217
+#line 216
         h_0 = h_0 + 1U;
 
-#line 217
+#line 216
     }
 
-#line 240
+#line 239
     float4 limLo_0 = float4(-1.25f, -1.25f, -1.25f, -1.25f);
     float4 limHi_0 = float4(1.25f, 1.25f, 1.25f, 1.25f);
     float4 stLo_0 = float4(-4.0f, -4.0f, -4.0f, -4.0f);

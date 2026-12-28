@@ -85,45 +85,45 @@ float2 clamp_normal_disk_0(float2 nxy_in_0, float lim_0)
 }
 
 
-#line 255 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_nca_pbr.slang"
+#line 254 "C:/Users/ianca/Desktop/Synth-6k/shaders/s6k/s6k_nca_pbr.slang"
 [numthreads(8, 8, 1)]
 void cs_nca_pack_pbr(uint3 gid_0 : SV_DispatchThreadID)
 {
 
-#line 256
+#line 255
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 256
+#line 255
     bool _S2;
     if((gid_0.x) >= W_0)
     {
 
-#line 257
+#line 256
         _S2 = true;
 
-#line 257
+#line 256
     }
     else
     {
 
-#line 257
+#line 256
         _S2 = (gid_0.y) >= W_0;
 
-#line 257
+#line 256
     }
 
-#line 257
+#line 256
     if(_S2)
     {
 
-#line 257
+#line 256
         return;
     }
     int sx_0 = int(gid_0.x) + u_cfg_0.tile_0.x;
     int sy_0 = int(gid_0.y) + u_cfg_0.tile_0.y;
     uint2 dstXY_0 = uint2(uint(int(gid_0.x) + u_cfg_0.tile_0.z), uint(int(gid_0.y) + u_cfg_0.tile_0.w));
 
-#line 271
+#line 270
     float4 p0_0 = u_weights_0.Load(0U) + u_weights_0.Load(2U) * srcState_0.Load(int4(sx_0, sy_0, int(0), int(0)));
     float4 p1_0 = u_weights_0.Load(1U) + u_weights_0.Load(3U) * srcState_0.Load(int4(sx_0, sy_0, 1L, int(0)));
 

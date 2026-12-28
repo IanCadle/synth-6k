@@ -254,9 +254,9 @@ void cs_ntc_init_fine(uint3 gid : SV_DispatchThreadID) {
 
     float2 uv;
     if (u_cfg.aux.w > 0.0) {
-        uv = (float2(gid.xy) + float2(0.5002, 0.5002) + float2(u_cfg.aux.y, u_cfg.aux.z)) / u_cfg.aux.w;
+        uv = (float2(gid.xy) + float2(0.5, 0.5) + float2(u_cfg.aux.y, u_cfg.aux.z)) / u_cfg.aux.w;
     } else {
-        uv = (float2(float(gx), float(gy)) + 0.5002) / float2(float(fullW), float(fullH));
+        uv = (float2(float(gx), float(gy)) + 0.5) / float2(float(fullW), float(fullH));
     }
 
     uint nsBase = 4u + level * 4u;
