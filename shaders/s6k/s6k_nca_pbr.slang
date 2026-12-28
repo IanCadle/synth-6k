@@ -186,8 +186,9 @@ void cs_nca_step(uint3 gid : SV_DispatchThreadID) {
     float stepFrac = u_cfg.aux.x;
 
     float invW = 1.0 / float(W);
-    float2 u = float2(gid.xy) * invW;
-    float2 v = u + float2(invW, invW);
+    float eps  = 1e-4 * invW;
+    float2 u = float2(gid.xy) * invW + float2(eps, eps);
+    float2 v = float2(gid.xy + uint2(1u, 1u)) * invW + float2(eps, eps);
     int2 px = int2(int(gid.x), int(gid.y));
 
     // 16 channels x float4(id, dx, dy, lap) in named SSA registers (ZERO dynamic-indexed local arrays!)

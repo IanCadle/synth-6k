@@ -159,160 +159,164 @@ void main()
     float _S8 = u_cfg_0.aux_0.x;
 
     float invW_0 = 1.0 / float(W_0);
-    vec2 u_1 = vec2(gl_GlobalInvocationID.xy) * invW_0;
-    vec2 v_2 = u_1 + vec2(invW_0, invW_0);
+    float eps_0 = 9.9999997473787516e-05 * invW_0;
+    vec2 _S9 = vec2(eps_0, eps_0);
+
+#line 190
+    vec2 u_1 = vec2(gl_GlobalInvocationID.xy) * invW_0 + _S9;
+    vec2 v_2 = vec2(gl_GlobalInvocationID.xy + uvec2(1U, 1U)) * invW_0 + _S9;
     ivec2 px_1 = ivec2(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y));
 
 
     vec4 cur0_0;
     vec4 p0_0;
 
-#line 195
+#line 196
     vec4 p1_0;
 
-#line 195
+#line 196
     vec4 p2_0;
 
-#line 195
+#line 196
     vec4 p3_0;
 
-#line 200
+#line 201
     nca_perceive_slice_0(px_1, u_1, v_2, 0, cur0_0, p0_0, p1_0, p2_0, p3_0);
 
-#line 194
+#line 195
     vec4 cur1_0;
 
     vec4 p4_0;
 
-#line 196
+#line 197
     vec4 p5_0;
 
-#line 196
+#line 197
     vec4 p6_0;
 
-#line 196
+#line 197
     vec4 p7_0;
 
-#line 201
+#line 202
     nca_perceive_slice_0(px_1, u_1, v_2, 1, cur1_0, p4_0, p5_0, p6_0, p7_0);
 
-#line 194
+#line 195
     vec4 cur2_0;
 
 
     vec4 p8_0;
 
-#line 197
+#line 198
     vec4 p9_0;
 
-#line 197
+#line 198
     vec4 p10_0;
 
-#line 197
+#line 198
     vec4 p11_0;
 
-#line 202
+#line 203
     nca_perceive_slice_0(px_1, u_1, v_2, 2, cur2_0, p8_0, p9_0, p10_0, p11_0);
 
-#line 194
+#line 195
     vec4 cur3_0;
 
 
 
     vec4 p12_0;
 
-#line 198
+#line 199
     vec4 p13_0;
 
-#line 198
+#line 199
     vec4 p14_0;
 
-#line 198
+#line 199
     vec4 p15_0;
 
-#line 203
+#line 204
     nca_perceive_slice_0(px_1, u_1, v_2, 3, cur3_0, p12_0, p13_0, p14_0, p15_0);
 
     uint H4_0 = H_0 >> 2U;
 
-    uint _S9 = 64U + H_0 * 16U;
-    uint _S10 = 64U + H_0 * 20U;
+    uint _S10 = 64U + H_0 * 16U;
+    uint _S11 = 64U + H_0 * 20U;
 
-#line 208
-    uint _S11 = _S10 + level_0 * H4_0;
-    uint _S12 = _S10 + _S7 * H4_0;
+#line 209
+    uint _S12 = _S11 + level_0 * H4_0;
+    uint _S13 = _S11 + _S7 * H4_0;
 
-    const vec4 _S13 = vec4(0.0, 0.0, 0.0, 0.0);
+    const vec4 _S14 = vec4(0.0, 0.0, 0.0, 0.0);
 
-#line 211
+#line 212
     uint h_0 = 0U;
 
-#line 211
-    vec4 d0_0 = _S13;
+#line 212
+    vec4 d0_0 = _S14;
 
-#line 211
-    vec4 d1_0 = _S13;
+#line 212
+    vec4 d1_0 = _S14;
 
-#line 211
-    vec4 d2_0 = _S13;
+#line 212
+    vec4 d2_0 = _S14;
 
-#line 211
-    vec4 d3_0 = _S13;
+#line 212
+    vec4 d3_0 = _S14;
 
-#line 216
+#line 217
     for(;;)
     {
 
-#line 216
+#line 217
         if(h_0 < H_0)
         {
         }
         else
         {
 
-#line 216
+#line 217
             break;
         }
 
-#line 217
+#line 218
         uint h4_0 = h_0 >> 2U;
 
         uint row1_0 = 64U + h_0 * 16U;
 
-#line 229
-        float _S14 = max(pick_f4_0(u_weights_0._data[uint(_S11 + h4_0)] + u_weights_0._data[uint(_S12 + h4_0)] * _S8, h_0 & 3U) + dot(u_weights_0._data[uint(row1_0)], p0_0) + dot(u_weights_0._data[uint(row1_0 + 1U)], p1_0) + dot(u_weights_0._data[uint(row1_0 + 2U)], p2_0) + dot(u_weights_0._data[uint(row1_0 + 3U)], p3_0) + dot(u_weights_0._data[uint(row1_0 + 4U)], p4_0) + dot(u_weights_0._data[uint(row1_0 + 5U)], p5_0) + dot(u_weights_0._data[uint(row1_0 + 6U)], p6_0) + dot(u_weights_0._data[uint(row1_0 + 7U)], p7_0) + dot(u_weights_0._data[uint(row1_0 + 8U)], p8_0) + dot(u_weights_0._data[uint(row1_0 + 9U)], p9_0) + dot(u_weights_0._data[uint(row1_0 + 10U)], p10_0) + dot(u_weights_0._data[uint(row1_0 + 11U)], p11_0) + dot(u_weights_0._data[uint(row1_0 + 12U)], p12_0) + dot(u_weights_0._data[uint(row1_0 + 13U)], p13_0) + dot(u_weights_0._data[uint(row1_0 + 14U)], p14_0) + dot(u_weights_0._data[uint(row1_0 + 15U)], p15_0), 0.0);
-        if(_S14 > 0.0)
+#line 230
+        float _S15 = max(pick_f4_0(u_weights_0._data[uint(_S12 + h4_0)] + u_weights_0._data[uint(_S13 + h4_0)] * _S8, h_0 & 3U) + dot(u_weights_0._data[uint(row1_0)], p0_0) + dot(u_weights_0._data[uint(row1_0 + 1U)], p1_0) + dot(u_weights_0._data[uint(row1_0 + 2U)], p2_0) + dot(u_weights_0._data[uint(row1_0 + 3U)], p3_0) + dot(u_weights_0._data[uint(row1_0 + 4U)], p4_0) + dot(u_weights_0._data[uint(row1_0 + 5U)], p5_0) + dot(u_weights_0._data[uint(row1_0 + 6U)], p6_0) + dot(u_weights_0._data[uint(row1_0 + 7U)], p7_0) + dot(u_weights_0._data[uint(row1_0 + 8U)], p8_0) + dot(u_weights_0._data[uint(row1_0 + 9U)], p9_0) + dot(u_weights_0._data[uint(row1_0 + 10U)], p10_0) + dot(u_weights_0._data[uint(row1_0 + 11U)], p11_0) + dot(u_weights_0._data[uint(row1_0 + 12U)], p12_0) + dot(u_weights_0._data[uint(row1_0 + 13U)], p13_0) + dot(u_weights_0._data[uint(row1_0 + 14U)], p14_0) + dot(u_weights_0._data[uint(row1_0 + 15U)], p15_0), 0.0);
+        if(_S15 > 0.0)
         {
 
-#line 231
-            uint row2_0 = _S9 + h_0 * 4U;
+#line 232
+            uint row2_0 = _S10 + h_0 * 4U;
 
-            vec4 d1_1 = d1_0 + u_weights_0._data[uint(row2_0 + 1U)] * _S14;
-            vec4 d2_1 = d2_0 + u_weights_0._data[uint(row2_0 + 2U)] * _S14;
-            vec4 d3_1 = d3_0 + u_weights_0._data[uint(row2_0 + 3U)] * _S14;
+            vec4 d1_1 = d1_0 + u_weights_0._data[uint(row2_0 + 1U)] * _S15;
+            vec4 d2_1 = d2_0 + u_weights_0._data[uint(row2_0 + 2U)] * _S15;
+            vec4 d3_1 = d3_0 + u_weights_0._data[uint(row2_0 + 3U)] * _S15;
 
-#line 235
-            d0_0 = d0_0 + u_weights_0._data[uint(row2_0)] * _S14;
+#line 236
+            d0_0 = d0_0 + u_weights_0._data[uint(row2_0)] * _S15;
 
-#line 235
+#line 236
             d1_0 = d1_1;
 
-#line 235
+#line 236
             d2_0 = d2_1;
 
-#line 235
+#line 236
             d3_0 = d3_1;
 
-#line 230
+#line 231
         }
 
-#line 216
+#line 217
         h_0 = h_0 + 1U;
 
-#line 216
+#line 217
     }
 
-#line 239
+#line 240
     const vec4 limLo_0 = vec4(-1.25, -1.25, -1.25, -1.25);
     const vec4 limHi_0 = vec4(1.25, 1.25, 1.25, 1.25);
     const vec4 stLo_0 = vec4(-4.0, -4.0, -4.0, -4.0);

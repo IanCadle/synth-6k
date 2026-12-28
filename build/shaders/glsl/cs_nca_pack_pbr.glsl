@@ -91,38 +91,38 @@ vec2 clamp_normal_disk_0(vec2 nxy_in_0, float lim_0)
 }
 
 
-#line 254 0
+#line 255 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 255
+#line 256
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 255
+#line 256
     bool _S2;
     if((gl_GlobalInvocationID.x) >= W_0)
     {
 
-#line 256
+#line 257
         _S2 = true;
 
-#line 256
+#line 257
     }
     else
     {
 
-#line 256
+#line 257
         _S2 = (gl_GlobalInvocationID.y) >= W_0;
 
-#line 256
+#line 257
     }
 
-#line 256
+#line 257
     if(_S2)
     {
 
-#line 256
+#line 257
         return;
     }
     int sx_0 = int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.x;
@@ -132,7 +132,7 @@ void main()
     ivec4 _S3 = ivec4(sx_0, sy_0, 0, 0);
     ivec4 _S4 = ivec4(sx_0, sy_0, 1, 0);
 
-#line 270
+#line 271
     vec4 p0_0 = u_weights_0._data[uint(0U)] + u_weights_0._data[uint(2U)] * (texelFetch((srcState_0), ((_S3)).xyz, ((_S3)).w));
     vec4 p1_0 = u_weights_0._data[uint(1U)] + u_weights_0._data[uint(3U)] * (texelFetch((srcState_0), ((_S4)).xyz, ((_S4)).w));
 
@@ -144,7 +144,7 @@ void main()
 
     ivec2 _S5 = ivec2(uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w)));
 
-#line 279
+#line 280
     imageStore((outAlbedoRough_0), (_S5), vec4(nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z), clamp(p0_0.w, 0.045000001788139343, 0.98000001907348633)));
     imageStore((outNormalAoHeight_0), (_S5), vec4(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, ao_0, height_0));
     return;

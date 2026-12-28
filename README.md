@@ -90,7 +90,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 | Target | Status | Notes |
 |---|---|---|
-| Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test, native-4K visual regression & verification suites (`98/98` pass, `0 B` GPU leak) |
+| Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test, native-4K visual regression & verification suites (`99/99` pass, `0 B` GPU leak) |
 | Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **Verified Green in CI** | `.github/workflows/ci.yml`: `unit-types-pack` (pinned Slang `v2026.24.2` `--rebuild` shader drift guard, perceptual guard, fuzzing, `< 5 MB` pack) + `gpu-lavapipe` (incl. `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`) |
 | AMD / Intel GPUs (Windows / Linux) | **Untested** | — |
 | Apple Silicon / macOS / Safari WebGPU / Firefox WebGPU | **Untested** | — |

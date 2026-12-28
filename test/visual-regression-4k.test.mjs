@@ -243,23 +243,25 @@ async function createHwBc7Decoder(device, s6k) {
       format: 'rgba8unorm',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
     }, 'materials-scratch');
-    const enc = device.createCommandEncoder();
-    const pass = enc.beginComputePass();
-    pass.setPipeline(copyPipe);
-    pass.setBindGroup(0, device.createBindGroup({
-      layout: copyPipe.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: tex.createView({ dimension: '2d', baseArrayLayer: 0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }) },
-        { binding: 1, resource: out.createView() },
-      ],
-    }));
-    pass.dispatchWorkgroups(Math.ceil(sz / 8), Math.ceil(sz / 8), 1);
-    pass.end();
-    device.queue.submit([enc.finish()]);
-    await device.queue.onSubmittedWorkDone();
-    const u8 = await s6k.baker.readTextureMipRGBA8(out, 0, sz, 0);
-    out.destroy();
-    return u8;
+    try {
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(copyPipe);
+      pass.setBindGroup(0, device.createBindGroup({
+        layout: copyPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: tex.createView({ dimension: '2d', baseArrayLayer: 0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }) },
+          { binding: 1, resource: out.createView() },
+        ],
+      }));
+      pass.dispatchWorkgroups(Math.ceil(sz / 8), Math.ceil(sz / 8), 1);
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      return await s6k.baker.readTextureMipRGBA8(out, 0, sz, 0);
+    } finally {
+      out.destroy();
+    }
   };
 }
 
@@ -328,10 +330,15 @@ test('Visual Regression 4K Suite: Negative blur control, CC0 4K visual fidelity,
         const dec = decodeS6k(bin);
 
         // Pre-BC7 RGBA8 4096^2 Mode-Q bake
+        let rawT0;
+        let rawT1;
         const mRaw = await s6k.bakeMaterial(dec, { size: 4096, mode: 'tiled', format: 'rgba8', generateMips: false });
-        const rawT0 = await mRaw.readMipRGBA8(0, 0);
-        const rawT1 = await mRaw.readMipRGBA8(1, 0);
-        mRaw.destroy();
+        try {
+          rawT0 = await mRaw.readMipRGBA8(0, 0);
+          rawT1 = await mRaw.readMipRGBA8(1, 0);
+        } finally {
+          mRaw.destroy();
+        }
 
         for (const crop of mat.crops) {
           const gtRaw = loadCropRaw(crop);
@@ -351,10 +358,15 @@ test('Visual Regression 4K Suite: Negative blur control, CC0 4K visual fidelity,
 
         // Post-BC7 4096^2 Mode-Q bake (when hardware/software BC7 supported)
         if (supportsBC && decodeBc7) {
+          let bcT0;
+          let bcT1;
           const mBc = await s6k.bakeMaterial(dec, { size: 4096, mode: 'tiled', format: 'bc7', generateMips: false });
-          const bcT0 = await decodeBc7(mBc.tex0, 4096);
-          const bcT1 = await decodeBc7(mBc.tex1, 4096);
-          mBc.destroy();
+          try {
+            bcT0 = await decodeBc7(mBc.tex0, 4096);
+            bcT1 = await decodeBc7(mBc.tex1, 4096);
+          } finally {
+            mBc.destroy();
+          }
 
           for (const crop of mat.crops) {
             const gtRaw = loadCropRaw(crop);
@@ -384,37 +396,47 @@ test('Visual Regression 4K Suite: Negative blur control, CC0 4K visual fidelity,
         const dec = decodeS6k(bin);
 
         // 3a. RGBA8 (mipmaps disabled): exact 0 differing bytes across both tex0 and tex1 (100% of pixels incl. outer 16px rim!)
-        const mMonoR = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'monolithic', format: 'rgba8', generateMips: false });
-        const mTileR = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'tiled', format: 'rgba8', generateMips: false });
-        for (const layer of [0, 1]) {
-          const a = await mMonoR.readMipRGBA8(layer, 0);
-          const b = await mTileR.readMipRGBA8(layer, 0);
-          const { diff, maxErr } = countByteDiffs(a, b);
-          assert.equal(
-            diff,
-            0,
-            `${id} (${checkSize}^2 RGBA8 tex${layer}) tiled vs monolithic had ${diff} differing bytes (maxErr=${maxErr})`,
-          );
-        }
-        mMonoR.destroy();
-        mTileR.destroy();
-
-        // 3b. BC7 (with mipmaps): exact 0 differing bytes on mip 0 raw BC7 blocks across both tex0 and tex1!
-        if (supportsBC) {
-          const mMonoB = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'monolithic', format: 'bc7', generateMips: true });
-          const mTileB = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'tiled', format: 'bc7', generateMips: true });
+        let mMonoR = null;
+        let mTileR = null;
+        try {
+          mMonoR = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'monolithic', format: 'rgba8', generateMips: false });
+          mTileR = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'tiled', format: 'rgba8', generateMips: false });
           for (const layer of [0, 1]) {
-            const a = await mMonoB.readMipRawBytes(layer, 0);
-            const b = await mTileB.readMipRawBytes(layer, 0);
-            const { diff } = countByteDiffs(a, b);
+            const a = await mMonoR.readMipRGBA8(layer, 0);
+            const b = await mTileR.readMipRGBA8(layer, 0);
+            const { diff, maxErr } = countByteDiffs(a, b);
             assert.equal(
               diff,
               0,
-              `${id} (${checkSize}^2 BC7 mip0 tex${layer}) tiled vs monolithic had ${diff} differing bytes`,
+              `${id} (${checkSize}^2 RGBA8 tex${layer}) tiled vs monolithic had ${diff} differing bytes (maxErr=${maxErr})`,
             );
           }
-          mMonoB.destroy();
-          mTileB.destroy();
+        } finally {
+          mMonoR?.destroy();
+          mTileR?.destroy();
+        }
+
+        // 3b. BC7 (with mipmaps): exact 0 differing bytes on mip 0 raw BC7 blocks across both tex0 and tex1!
+        if (supportsBC) {
+          let mMonoB = null;
+          let mTileB = null;
+          try {
+            mMonoB = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'monolithic', format: 'bc7', generateMips: true });
+            mTileB = await s6k.bakeMaterial(dec, { size: checkSize, mode: 'tiled', format: 'bc7', generateMips: true });
+            for (const layer of [0, 1]) {
+              const a = await mMonoB.readMipRawBytes(layer, 0);
+              const b = await mTileB.readMipRawBytes(layer, 0);
+              const { diff } = countByteDiffs(a, b);
+              assert.equal(
+                diff,
+                0,
+                `${id} (${checkSize}^2 BC7 mip0 tex${layer}) tiled vs monolithic had ${diff} differing bytes`,
+              );
+            }
+          } finally {
+            mMonoB?.destroy();
+            mTileB?.destroy();
+          }
         }
       }
     });

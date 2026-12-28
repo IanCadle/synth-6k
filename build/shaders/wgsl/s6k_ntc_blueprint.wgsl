@@ -308,11 +308,11 @@ fn cs_ntc_init_fine(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var uv_1 : vec2<f32>;
     if(((u_cfg_0.aux_0.w) > 0.0f))
     {
-        uv_1 = (vec2<f32>(gid_1.xy) + vec2<f32>(0.5f, 0.5f) + vec2<f32>(u_cfg_0.aux_0.y, u_cfg_0.aux_0.z)) / vec2<f32>(u_cfg_0.aux_0.w);
+        uv_1 = (vec2<f32>(gid_1.xy) + vec2<f32>(0.50019997358322144f, 0.50019997358322144f) + vec2<f32>(u_cfg_0.aux_0.y, u_cfg_0.aux_0.z)) / vec2<f32>(u_cfg_0.aux_0.w);
     }
     else
     {
-        uv_1 = (vec2<f32>(f32(gx_1), f32(gy_1)) + vec2<f32>(0.5f)) / vec2<f32>(f32(fullW_0), f32(fullH_0));
+        uv_1 = (vec2<f32>(f32(gx_1), f32(gy_1)) + vec2<f32>(0.50019997358322144f)) / vec2<f32>(f32(fullW_0), f32(fullH_0));
     }
     var _S66 : u32 = u32(4) + _S56 * u32(4);
     var _S67 : vec2<u32> = vec2<u32>(u32(_S60 + u_cfg_0.tile_0.z), u32(_S61 + u_cfg_0.tile_0.w));

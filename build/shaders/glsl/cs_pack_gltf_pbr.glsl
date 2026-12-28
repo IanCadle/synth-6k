@@ -124,57 +124,57 @@ vec2 clamp_normal_disk_0(vec2 nxy_in_0, float lim_0)
 }
 
 
-#line 445 0
+#line 446 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 446
+#line 447
     uint W_0 = u_cfg_0.dims_0.x;
 
-#line 446
+#line 447
     uint H_0;
     if((u_cfg_0.dims_0.y) > 0U)
     {
 
-#line 447
+#line 448
         H_0 = u_cfg_0.dims_0.y;
 
-#line 447
+#line 448
     }
     else
     {
 
-#line 447
+#line 448
         H_0 = W_0;
 
-#line 447
+#line 448
     }
 
-#line 447
+#line 448
     bool _S2;
     if((gl_GlobalInvocationID.x) >= W_0)
     {
 
-#line 448
+#line 449
         _S2 = true;
 
-#line 448
+#line 449
     }
     else
     {
 
-#line 448
+#line 449
         _S2 = (gl_GlobalInvocationID.y) >= H_0;
 
-#line 448
+#line 449
     }
 
-#line 448
+#line 449
     if(_S2)
     {
 
-#line 448
+#line 449
         return;
     }
 
@@ -182,187 +182,187 @@ void main()
 
     ivec3 _S3 = ivec3(ivec2(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.x, int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.y), 0);
 
-#line 453
+#line 454
     vec4 albRgh_0 = (texelFetch((srcAuxOrAlb_0), ((_S3)).xy, ((_S3)).z));
     vec4 nrmAoH_0 = (texelFetch((srcNrmAoH_0), ((_S3)).xy, ((_S3)).z));
     uint packMode_0 = u_cfg_0.flags_0.y;
 
-#line 455
+#line 456
     int metSlot_0;
 
-#line 455
+#line 456
     int thkSlot_0;
 
-#line 455
+#line 456
     int opaSlot_0;
 
-#line 455
+#line 456
     int aniSlot_0;
 
-#line 462
+#line 463
     if((u_cfg_0.flags_0.w) != 0U)
     {
 
-#line 463
+#line 464
         uint pk_0 = u_cfg_0.flags_0.x;
 
         int _S4 = int((pk_0 >> 4U) & 15U) - 1;
         int _S5 = int((pk_0 >> 8U) & 15U) - 1;
         int _S6 = int((pk_0 >> 12U) & 15U) - 1;
 
-#line 467
+#line 468
         metSlot_0 = int(pk_0 & 15U) - 1;
 
-#line 467
+#line 468
         thkSlot_0 = _S4;
 
-#line 467
+#line 468
         opaSlot_0 = _S5;
 
-#line 467
+#line 468
         aniSlot_0 = _S6;
 
-#line 462
+#line 463
     }
     else
     {
 
-#line 469
+#line 470
         uint auxType_0 = u_cfg_0.flags_0.x;
         int auxCh_0 = int((u_cfg_0.flags_0.z) & 3U);
         if(auxType_0 == 1U)
         {
 
-#line 471
+#line 472
             metSlot_0 = auxCh_0;
 
-#line 471
+#line 472
             thkSlot_0 = -1;
 
-#line 471
+#line 472
         }
         else
         {
 
-#line 472
+#line 473
             if(auxType_0 == 2U)
             {
 
-#line 472
+#line 473
                 metSlot_0 = auxCh_0;
 
-#line 472
+#line 473
             }
             else
             {
 
-#line 472
+#line 473
                 metSlot_0 = -1;
 
-#line 472
+#line 473
             }
 
-#line 459
+#line 460
             int _S7 = metSlot_0;
 
-#line 459
+#line 460
             metSlot_0 = -1;
 
-#line 459
+#line 460
             thkSlot_0 = _S7;
 
-#line 471
+#line 472
         }
 
-#line 471
+#line 472
         opaSlot_0 = -1;
 
-#line 471
+#line 472
         aniSlot_0 = -1;
 
-#line 462
+#line 463
     }
 
-#line 475
+#line 476
     const vec4 _S8 = vec4(0.0, 0.0, 0.0, 1.0);
     bool _S9 = metSlot_0 >= 0;
 
-#line 476
+#line 477
     if(_S9)
     {
 
-#line 476
+#line 477
         _S2 = true;
 
-#line 476
+#line 477
     }
     else
     {
 
-#line 476
+#line 477
         _S2 = thkSlot_0 >= 0;
 
-#line 476
+#line 477
     }
 
-#line 476
+#line 477
     if(_S2)
     {
 
-#line 476
+#line 477
         _S2 = true;
 
-#line 476
+#line 477
     }
     else
     {
 
-#line 476
+#line 477
         _S2 = opaSlot_0 >= 0;
 
-#line 476
+#line 477
     }
 
-#line 476
+#line 477
     if(_S2)
     {
 
-#line 476
+#line 477
         _S2 = true;
 
-#line 476
+#line 477
     }
     else
     {
 
-#line 476
+#line 477
         _S2 = aniSlot_0 >= 0;
 
-#line 476
+#line 477
     }
 
-#line 476
+#line 477
     vec4 extPx_0;
 
-#line 476
+#line 477
     if(_S2)
     {
 
-#line 476
+#line 477
         extPx_0 = (texelFetch((srcAuxMap_0), ((_S3)).xy, ((_S3)).z));
 
-#line 476
+#line 477
     }
     else
     {
 
-#line 476
+#line 477
         extPx_0 = _S8;
 
-#line 476
+#line 477
     }
 
-#line 476
+#line 477
     float tVal_0;
 
 
@@ -370,69 +370,69 @@ void main()
     if(packMode_0 == 1U)
     {
 
-#line 481
+#line 482
         float hVal_0 = clamp(nrmAoH_0.w, 0.0, 1.0);
         float _S10 = clamp(u_cfg_0.aux_0.y, 0.0, 1.0);
         if(thkSlot_0 >= 0)
         {
 
-#line 483
+#line 484
             _S2 = thkSlot_0 < 4;
 
-#line 483
+#line 484
         }
         else
         {
 
-#line 483
+#line 484
             _S2 = false;
 
-#line 483
+#line 484
         }
 
-#line 483
+#line 484
         if(_S2)
         {
 
-#line 483
+#line 484
             tVal_0 = clamp(pick_f4_0(extPx_0, uint(thkSlot_0)), 0.0, 1.0);
 
-#line 483
+#line 484
         }
         else
         {
 
-#line 483
+#line 484
             tVal_0 = _S10;
 
-#line 483
+#line 484
         }
 
 
         ivec2 _S11 = ivec2(dstXY_0);
 
-#line 486
+#line 487
         imageStore((outAlbedoRough_0), (_S11), vec4(hVal_0, hVal_0, hVal_0, 1.0));
         imageStore((outNormalAoHeight_0), (_S11), vec4(tVal_0, tVal_0, tVal_0, 1.0));
 
         if(aniSlot_0 >= 0)
         {
 
-#line 489
+#line 490
             _S2 = aniSlot_0 <= 2;
 
-#line 489
+#line 490
         }
         else
         {
 
-#line 489
+#line 490
             _S2 = false;
 
-#line 489
+#line 490
         }
 
-#line 489
+#line 490
         if(_S2)
         {
             vec2 a2_0 = vec2(pick_f4_0(extPx_0, uint(aniSlot_0)) * 2.0 - 1.0, pick_f4_0(extPx_0, uint(aniSlot_0 + 1)) * 2.0 - 1.0);
@@ -441,58 +441,58 @@ void main()
 
             float s_0 = clamp(length(a2_0), 0.0, 1.0);
 
-#line 495
+#line 496
             vec2 u2_0;
             if(s_0 > 9.9999997473787516e-05)
             {
 
-#line 496
+#line 497
                 u2_0 = a2_0 / s_0;
 
-#line 496
+#line 497
             }
             else
             {
 
-#line 496
+#line 497
                 u2_0 = vec2(1.0, 0.0);
 
-#line 496
+#line 497
             }
             float _S12 = u2_0.x;
 
-#line 497
+#line 498
             float cosT_0 = sqrt(max(0.5 * (1.0 + _S12), 0.0));
             if((u2_0.y) >= 0.0)
             {
 
-#line 498
+#line 499
                 tVal_0 = 1.0;
 
-#line 498
+#line 499
             }
             else
             {
 
-#line 498
+#line 499
                 tVal_0 = -1.0;
 
-#line 498
+#line 499
             }
             imageStore((outGltfOrm_0), (_S11), vec4(0.5 + 0.5 * cosT_0, 0.5 + 0.5 * (tVal_0 * sqrt(max(0.5 * (1.0 - _S12), 0.0))), s_0, 1.0));
 
-#line 489
+#line 490
         }
         else
         {
 
-#line 501
+#line 502
             imageStore((outGltfOrm_0), (_S11), vec4(hVal_0, tVal_0, 0.0, 1.0));
 
-#line 489
+#line 490
         }
 
-#line 503
+#line 504
         return;
     }
 
@@ -506,36 +506,36 @@ void main()
     if(_S9)
     {
 
-#line 513
+#line 514
         _S2 = metSlot_0 < 4;
 
-#line 513
+#line 514
     }
     else
     {
 
-#line 513
+#line 514
         _S2 = false;
 
-#line 513
+#line 514
     }
 
-#line 513
+#line 514
     if(_S2)
     {
 
-#line 513
+#line 514
         tVal_0 = clamp(pick_f4_0(extPx_0, uint(metSlot_0)), 0.0, 1.0);
 
-#line 513
+#line 514
     }
     else
     {
 
-#line 513
+#line 514
         tVal_0 = _S13;
 
-#line 513
+#line 514
     }
 
 
@@ -543,46 +543,46 @@ void main()
     if(opaSlot_0 >= 0)
     {
 
-#line 517
+#line 518
         _S2 = opaSlot_0 < 4;
 
-#line 517
+#line 518
     }
     else
     {
 
-#line 517
+#line 518
         _S2 = false;
 
-#line 517
+#line 518
     }
 
-#line 517
+#line 518
     float opa_0;
 
-#line 517
+#line 518
     if(_S2)
     {
 
-#line 517
+#line 518
         opa_0 = clamp(pick_f4_0(extPx_0, uint(opaSlot_0)), 0.0, 1.0);
 
-#line 517
+#line 518
     }
     else
     {
 
-#line 517
+#line 518
         opa_0 = 1.0;
 
-#line 517
+#line 518
     }
 
 
 
     ivec2 _S14 = ivec2(dstXY_0);
 
-#line 521
+#line 522
     imageStore((outAlbedoRough_0), (_S14), vec4(albRgh_0.xyz, opa_0));
     imageStore((outNormalAoHeight_0), (_S14), vec4(n01_0, 1.0));
     imageStore((outGltfOrm_0), (_S14), vec4(ao_0, rgh_0, tVal_0, 1.0));

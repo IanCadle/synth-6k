@@ -22,6 +22,7 @@ import {
   decodeNcapSection,
   decodeNtcbSection,
   decodeS6k,
+  encodeNtcbSection,
   encodeS6k,
   rans4DecodeRgbaGroup,
   rans4EncodeRgbaGroup,
@@ -622,5 +623,119 @@ test('C2: docs/FORMAT.md specification check vectors and section coverage', () =
     '4096',
   ]) {
     assert.ok(spec.includes(required), `docs/FORMAT.md missing required token: ${required}`);
+  }
+});
+
+test('C3: NTCB UNORM8 full-range grid expansion (Q2 -> {0,85,170,255}, Q3 -> mults of 36) & exact uNtcF32 dequant parity', () => {
+  // 1. Real shipped Sharp-4K Q2 preset (red_brick): g1Rgba strictly in {0, 85, 170, 255}, max === 255
+  const brickDec = decodeS6k(loadFirstPreset('ntc-4k', 'red_brick.s6k'));
+  const brickNtc = brickDec.sections.NTCB;
+  assert.equal(brickNtc.bits1, 2, 'Expected red_brick ntc-4k to use Q2');
+  const q2Allowed = new Set([0, 85, 170, 255]);
+  let q2Max = 0;
+  for (let i = 0; i < brickNtc.g1Rgba.length; i++) {
+    const v = brickNtc.g1Rgba[i];
+    assert.ok(q2Allowed.has(v), `Unexpected Q2 UNORM8 byte ${v} at index ${i}`);
+    if (v > q2Max) q2Max = v;
+  }
+  assert.equal(q2Max, 255, 'Q2 g1Rgba must span full [0..255] UNORM8 range');
+  for (let c = 0; c < 8; c++) {
+    assert.equal(brickNtc.uNtcF32[32 + c], Math.fround(brickNtc.g1Scale[c] * 3.0), `Q2 scale channel ${c} must be 3 * g1Scale`);
+    assert.equal(brickNtc.uNtcF32[40 + c], brickNtc.g1Min[c]);
+  }
+
+  // 2. Real shipped Sharp-4K Q3 preset (ornate_mosaic): g1Rgba strictly multiples of 36 in [0..252]
+  const mosaicDec = decodeS6k(loadFirstPreset('ntc-4k', 'ornate_mosaic.s6k'));
+  const mosaicNtc = mosaicDec.sections.NTCB;
+  assert.equal(mosaicNtc.bits1, 3, 'Expected ornate_mosaic ntc-4k to use Q3');
+  let q3Max = 0;
+  for (let i = 0; i < mosaicNtc.g1Rgba.length; i++) {
+    const v = mosaicNtc.g1Rgba[i];
+    assert.equal(v % 36, 0, `Unexpected Q3 UNORM8 byte ${v} (not multiple of 36) at index ${i}`);
+    assert.ok(v <= 252, `Q3 UNORM8 byte ${v} exceeded 252`);
+    if (v > q3Max) q3Max = v;
+  }
+  assert.equal(q3Max, 252, 'Q3 g1Rgba must reach 252 (7 * 36)');
+
+  // 3. Synthetic round-trip dequantization parity across all valid NTCB bit depths (bits = 2..8) + bits=1 multiplier check
+  const mulForBits = (b) => ((b >= 1 && b <= 7) ? Math.floor(255 / ((1 << b) - 1)) : 1);
+  assert.equal(mulForBits(1), 255);
+  assert.equal(mulForBits(2), 85);
+  assert.equal(mulForBits(3), 36);
+  assert.equal(mulForBits(4), 17);
+  assert.equal(mulForBits(5), 8);
+  assert.equal(mulForBits(6), 4);
+  assert.equal(mulForBits(7), 2);
+  assert.equal(mulForBits(8), 1);
+
+  const W0 = 16;
+  const H0 = 16;
+  const W1 = 16;
+  const H1 = 16;
+  const g0Min = Float32Array.from({ length: 16 }, (_, c) => -1.0 + c * 0.05);
+  const g0Scale = Float32Array.from({ length: 16 }, (_, c) => 0.02 + c * 0.004);
+  const g1Min = Float32Array.from({ length: 8 }, (_, c) => -0.8 + c * 0.07);
+  const g1Scale = Float32Array.from({ length: 8 }, (_, c) => 0.03 + c * 0.011);
+
+  for (let bits = 2; bits <= 8; bits++) {
+    const qMask = (1 << bits) - 1;
+    const mul = mulForBits(bits);
+    const g0_q = new Uint8Array(16 * W0 * H0);
+    const g1_q = new Uint8Array(8 * W1 * H1);
+    for (let i = 0; i < g0_q.length; i++) g0_q[i] = (i * 7 + 3) & qMask;
+    for (let i = 0; i < g1_q.length; i++) g1_q[i] = (i * 11 + 5) & qMask;
+
+    const { bytes } = encodeNtcbSection({
+      W0, H0, W1, H1,
+      bits0: bits,
+      bits1: bits,
+      outMean: new Float32Array(8),
+      outStd: new Float32Array(8).fill(1),
+      g0Min, g0Scale, g1Min, g1Scale,
+      w0_s: new Float32Array(64).fill(0.01),
+      b0: new Float32Array(64),
+      w1_s: new Float32Array(64).fill(0.01),
+      b1: new Float32Array(64),
+      w2_s: new Float32Array(16).fill(0.01),
+      b2: new Float32Array(16),
+      w0_q: new Int8Array(64 * 56),
+      w1_q: new Int8Array(64 * 64),
+      w2_q: new Int8Array(16 * 64),
+      g0_q,
+      g1_q,
+    });
+
+    const dec = decodeNtcbSection(bytes);
+    const u = dec.uNtcF32;
+
+    // Verify every single G1 texel expands to q * mul AND dequantizes identically to q * g1Scale + g1Min!
+    for (let grp = 0; grp < 2; grp++) {
+      for (let px = 0; px < W1 * H1; px++) {
+        for (let ch = 0; ch < 4; ch++) {
+          const c = grp * 4 + ch;
+          const q = g1_q[c * W1 * H1 + px];
+          const actualByte = dec.g1Rgba[(grp * W1 * H1 + px) * 4 + ch];
+          assert.equal(actualByte, q * mul, `bits=${bits} c=${c} px=${px}: expected byte ${q * mul}, got ${actualByte}`);
+          const gpuVal = Math.fround(Math.fround(actualByte / 255.0) * u[32 + c] + u[40 + c]);
+          const refVal = Math.fround(q * dec.g1Scale[c] + dec.g1Min[c]);
+          assert.ok(
+            Math.abs(gpuVal - refVal) <= 1e-6,
+            `bits=${bits} c=${c} q=${q}: gpuVal=${gpuVal} != refVal=${refVal}`,
+          );
+        }
+      }
+    }
+
+    // Verify G0 expansion + dequant parity as well
+    for (let c = 0; c < 16; c++) {
+      const grp = c >> 2;
+      const ch = c & 3;
+      const q = g0_q[c * W0 * H0];
+      const actualByte = dec.g0Rgba[(grp * W0 * H0) * 4 + ch];
+      assert.equal(actualByte, q * mul);
+      const gpuVal = Math.fround(Math.fround(actualByte / 255.0) * u[0 + c] + u[16 + c]);
+      const refVal = Math.fround(q * dec.g0Scale[c] + dec.g0Min[c]);
+      assert.ok(Math.abs(gpuVal - refVal) <= 1e-6, `G0 bits=${bits} c=${c}: ${gpuVal} != ${refVal}`);
+    }
   }
 });
