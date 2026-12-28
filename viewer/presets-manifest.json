@@ -1,15 +1,17 @@
 {
-  "version": "6.6.1",
+  "version": "6.7.0",
   "tierOrder": [
     "ntc-4k",
     "ntc",
+    "skin",
+    "textiles",
     "blueprint",
     "uw-v6",
     "classic",
     "ultra"
   ],
-  "totalPresets": 112,
-  "totalBytes": 32637218,
+  "totalPresets": 123,
+  "totalBytes": 42135153,
   "tiers": {
     "ntc-4k": {
       "id": "ntc-4k",
@@ -1304,6 +1306,171 @@
           "bytes": 5250,
           "sourceBytes": 31838341,
           "suitability": "good"
+        }
+      ]
+    },
+    "skin": {
+      "id": "skin",
+      "name": "Micro-Detail — Skin Zones (MIT, 20 mm, Neutral Recolorable)",
+      "shortName": "SKIN-MIT",
+      "defaultSize": 1024,
+      "maxBakeSize": 4096,
+      "description": "5 MIT histological epidermal micro-relief zones (detail-hybrid BC5+BC7 Mode-5, neutral 0.500 recolorable)",
+      "count": 5,
+      "presets": [
+        {
+          "id": "skin_fine_young",
+          "label": "Fine Smooth Epidermal Micro-Relief (Cheek / Forehead)",
+          "category": "skin",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.45,
+          "neutralAlbedo": true,
+          "path": "../presets/skin/skin_fine_young.s6k",
+          "bytes": 828242
+        },
+        {
+          "id": "skin_sebaceous_tzone",
+          "label": "Sebaceous T-Zone Micro-Relief (Larger Ostia & Lipid Collar)",
+          "category": "skin",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.51,
+          "neutralAlbedo": true,
+          "path": "../presets/skin/skin_sebaceous_tzone.s6k",
+          "bytes": 828151
+        },
+        {
+          "id": "skin_anisotropic_crease",
+          "label": "Directional Anisotropic Crease Micro-Relief (Eyelid / Neck)",
+          "category": "skin",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.58,
+          "neutralAlbedo": true,
+          "path": "../presets/skin/skin_anisotropic_crease.s6k",
+          "bytes": 851792
+        },
+        {
+          "id": "skin_vermilion_lip",
+          "label": "Vermilion Labial Micro-Relief (Vertical Sulci & Hydrated Sheen)",
+          "category": "skin",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.82,
+          "neutralAlbedo": true,
+          "path": "../presets/skin/skin_vermilion_lip.s6k",
+          "bytes": 858655
+        },
+        {
+          "id": "skin_palm_knuckle",
+          "label": "Dorsal Hand & Knuckle Micro-Relief (Polygonal Relief & Flexion Creases)",
+          "category": "skin",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.68,
+          "neutralAlbedo": true,
+          "path": "../presets/skin/skin_palm_knuckle.s6k",
+          "bytes": 864880
+        }
+      ]
+    },
+    "textiles": {
+      "id": "textiles",
+      "name": "Micro-Detail — Textile Weaves (MIT, Neutral Recolorable)",
+      "shortName": "TEXTILE-MIT",
+      "defaultSize": 1024,
+      "maxBakeSize": 4096,
+      "description": "6 MIT 3D parametric knit & weave textiles (detail-hybrid BC5+BC7 Mode-5, neutral 0.500 dye-tintable)",
+      "count": 6,
+      "presets": [
+        {
+          "id": "cotton_jersey",
+          "label": "Single-Jersey Combed Cotton Knit",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 1,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/cotton_jersey.s6k",
+          "bytes": 856767
+        },
+        {
+          "id": "chunky_rib_knit",
+          "label": "Chunky 3-Ply Fisherman Rib Knit",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 40,
+          "recommendedNormalRange": 1,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/chunky_rib_knit.s6k",
+          "bytes": 892566
+        },
+        {
+          "id": "pique_polo",
+          "label": "Honeycomb Waffle Pique Knit (Polo)",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 25,
+          "recommendedNormalRange": 0.95,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/pique_polo.s6k",
+          "bytes": 857556
+        },
+        {
+          "id": "oxford_weave",
+          "label": "Crisp 2x2 Basket-Weave Oxford Shirting",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 20,
+          "recommendedNormalRange": 0.97,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/oxford_weave.s6k",
+          "bytes": 883702
+        },
+        {
+          "id": "wool_twill",
+          "label": "2/2 Diagonal 45-Deg Tailored Worsted Wool Twill",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 25,
+          "recommendedNormalRange": 1,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/wool_twill.s6k",
+          "bytes": 878613
+        },
+        {
+          "id": "canvas_shoe",
+          "label": "Heavyweight 1x1 Plain-Weave Duck Cotton Canvas",
+          "category": "textile",
+          "profile": "ntc",
+          "license": "MIT",
+          "borderMode": "wrap",
+          "physicalTileMm": 30,
+          "recommendedNormalRange": 0.99,
+          "neutralAlbedo": true,
+          "path": "../presets/textiles/canvas_shoe.s6k",
+          "bytes": 897011
         }
       ]
     }

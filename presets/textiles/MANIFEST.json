@@ -1,0 +1,779 @@
+{
+  "schemaVersion": "1.0.0",
+  "pack": "textiles",
+  "license": "MIT",
+  "provenance": "Deterministic procedural 3D parametric yarn-topology, multi-ply filament twist, and inter-yarn aperture AO weaves generated via tools/s6k-gen-textiles.py (MIT). Zero third-party photographic scans.",
+  "normalConvention": "opengl",
+  "normalConventionFormula": "n_gl = (-dH/du, +dH/dv, +nz) with image row v increasing downward; tangent-space +X right, +Y up, +Z out.",
+  "recommendedProfiles": {
+    "detail-hybrid": {
+      "normalTex": {
+        "channels": [
+          "Nx",
+          "Ny"
+        ],
+        "encoding": "0.5 + 0.5 * clamp(n_gl.xy / normalRange, -1, 1)",
+        "decode": "n.xy = (sample.rg * 2.0 - 1.0) * normalRange; n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy)))",
+        "formats": {
+          "bc": "bc5-rg-unorm",
+          "astc": "astc-4x4-unorm",
+          "uncompressed8": "rg8unorm",
+          "uncompressed16": "rg16unorm"
+        }
+      },
+      "scalarTex": {
+        "channels": [
+          "ToksvigRoughness",
+          "PoreAO",
+          "Height",
+          "MicroLuma"
+        ],
+        "microLumaFormula": "dot(albedo_srgb, vec3(0.299, 0.587, 0.114))",
+        "microLumaNeutralMean": 0.5,
+        "formats": {
+          "bc": "bc7-rgba-unorm (Mode 6 + dual-plane Mode 5 rot=1 isolating R=Roughness)",
+          "astc": "astc-4x4-unorm",
+          "uncompressed": "rgba8unorm"
+        }
+      }
+    },
+    "detail-compact-1tex": {
+      "compactTex": {
+        "channels": [
+          "Nx",
+          "Ny",
+          "ToksvigRoughness",
+          "Height|PoreAO"
+        ],
+        "formats": {
+          "bc": "bc7-rgba-unorm (normal-weighted Mode 4/5/6)",
+          "astc": "astc-4x4-unorm",
+          "uncompressed": "rgba8unorm"
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "cotton_jersey",
+      "zone": "textile",
+      "weaveType": "single_jersey_knit",
+      "label": "Single-Jersey Combed Cotton Knit",
+      "file": "cotton_jersey.s6k",
+      "bytes": 856767,
+      "sha256": "49101a14be62e5a669103c582066930e582223a59a844ea9f864b72977690ec1",
+      "goldenDecodeVector": {
+        "file": "cotton_jersey.golden64.json",
+        "sha256": "bc30a2689cacd0aaddfc4650eb67ef424e6e3dec4385307646807e131a4cab13",
+        "combinedSamplesSha256": "cfd7173ec9d53cea89f28001066a581d2c9bf4a85047d95c50e66ff49d0ff514"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 150,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 1,
+      "recommendedTint": "crimson",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "walesPerTile": 36,
+        "coursesPerTile": 48
+      },
+      "expectedFftPeaksCycPerMm": [
+        1.8,
+        2.4
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0,
+          "bc5": 0.00076
+        },
+        "orientationAnisotropyRatio": 2.572,
+        "freqRatioHV": 2.274,
+        "dominantFeatureAngleDeg": 89.6,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 72,
+            "fy": 0,
+            "cyclesPerMm": 3.6,
+            "periodMm": 0.278,
+            "waveAngleDeg": 0,
+            "powerShare": 0.37157
+          },
+          {
+            "fx": -36,
+            "fy": 48,
+            "cyclesPerMm": 3,
+            "periodMm": 0.333,
+            "waveAngleDeg": 126.9,
+            "powerShare": 0.0796
+          },
+          {
+            "fx": 36,
+            "fy": 48,
+            "cyclesPerMm": 3,
+            "periodMm": 0.333,
+            "waveAngleDeg": 53.1,
+            "powerShare": 0.07533
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.8878,
+          "bc5": 0.8778
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.8246,
+          "bc5": 0.8399
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 4.373,
+          "uncompressedP95": 10.222,
+          "bc5Mean": 5.21,
+          "bc5P95": 11.96
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 41.92,
+          "poreAo": 30.58,
+          "height": 29.53,
+          "microLuma": 37.04
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "meanCo": 0,
+        "meanCg": 0,
+        "dyeSwatchMeanDeltaE00": 0.2401,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "chunky_rib_knit",
+      "zone": "textile",
+      "weaveType": "chunky_rib_knit",
+      "label": "Chunky 3-Ply Fisherman Rib Knit",
+      "file": "chunky_rib_knit.s6k",
+      "bytes": 892566,
+      "sha256": "e9e7a07eba25d60e01435902814e1cbaab5c5fc51d49db475c6ba2ef7d98e186",
+      "goldenDecodeVector": {
+        "file": "chunky_rib_knit.golden64.json",
+        "sha256": "2d3eb670fdef4df1ab22ff6679e983ea8e69a0330df30175e564fd2dca463466",
+        "combinedSamplesSha256": "09584e6d21a69e8d01435a232cb6ba9072b93f938f41e9d92e30fef9fe9c5aed"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 40,
+      "heightRangeUm": 620,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.03906,
+      "recommendedNormalRange": 1,
+      "recommendedTint": "oatmeal",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "coursesPerTile": 18,
+        "ribsPerTile": 11
+      },
+      "expectedFftPeaksCycPerMm": [
+        0.275,
+        0.45
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0,
+          "bc5": 0.00757
+        },
+        "orientationAnisotropyRatio": 3.119,
+        "freqRatioHV": 3.955,
+        "dominantFeatureAngleDeg": 90.2,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 11,
+            "fy": 0,
+            "cyclesPerMm": 0.275,
+            "periodMm": 3.636,
+            "waveAngleDeg": 0,
+            "powerShare": 0.39564
+          },
+          {
+            "fx": 33,
+            "fy": 0,
+            "cyclesPerMm": 0.825,
+            "periodMm": 1.212,
+            "waveAngleDeg": 0,
+            "powerShare": 0.11392
+          },
+          {
+            "fx": 0,
+            "fy": 36,
+            "cyclesPerMm": 0.9,
+            "periodMm": 1.111,
+            "waveAngleDeg": 90,
+            "powerShare": 0.05064
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.8637,
+          "bc5": 0.8578
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.8527,
+          "bc5": 0.8559
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 3.92,
+          "uncompressedP95": 8.675,
+          "bc5Mean": 4.602,
+          "bc5P95": 10.332
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 41.92,
+          "poreAo": 33.14,
+          "height": 32.58,
+          "microLuma": 38.81
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00245,
+        "meanCo": 0,
+        "meanCg": 0,
+        "dyeSwatchMeanDeltaE00": 0.4031,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "pique_polo",
+      "zone": "textile",
+      "weaveType": "pique_honeycomb",
+      "label": "Honeycomb Waffle Pique Knit (Polo)",
+      "file": "pique_polo.s6k",
+      "bytes": 857556,
+      "sha256": "69f19d3e39fc3a3919d59a0c3f268347486d1b14669068a2322b478b2473b5c2",
+      "goldenDecodeVector": {
+        "file": "pique_polo.golden64.json",
+        "sha256": "8d319769442efdaef9cbfbf91a18fd32a6cc667d2378bea366121f8715c0db56",
+        "combinedSamplesSha256": "e52a062e28d0b29d4a32a09ddac2a43ae83022ae4106dd3e5da14034c0610b84"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 25,
+      "heightRangeUm": 260,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.02441,
+      "recommendedNormalRange": 0.95,
+      "recommendedTint": "navy",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "cellsXPerTile": 20,
+        "cellsYPerTile": 20
+      },
+      "expectedFftPeaksCycPerMm": [
+        0.8,
+        1.131
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0.00868,
+          "bc5": 0.01133
+        },
+        "orientationAnisotropyRatio": 1.011,
+        "freqRatioHV": 6.093,
+        "dominantFeatureAngleDeg": 150.1,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 20,
+            "fy": 20,
+            "cyclesPerMm": 1.131,
+            "periodMm": 0.884,
+            "waveAngleDeg": 45,
+            "powerShare": 0.26784
+          },
+          {
+            "fx": -20,
+            "fy": 20,
+            "cyclesPerMm": 1.131,
+            "periodMm": 0.884,
+            "waveAngleDeg": 135,
+            "powerShare": 0.26235
+          },
+          {
+            "fx": -40,
+            "fy": 40,
+            "cyclesPerMm": 2.263,
+            "periodMm": 0.442,
+            "waveAngleDeg": 135,
+            "powerShare": 0.08256
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.9063,
+          "bc5": 0.8945
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.9166,
+          "bc5": 0.9232
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 3.426,
+          "uncompressedP95": 8.625,
+          "bc5Mean": 4.255,
+          "bc5P95": 10.748
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 42.73,
+          "poreAo": 32.46,
+          "height": 30.69,
+          "microLuma": 38.55
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "meanCo": -0.00001,
+        "meanCg": 0.00001,
+        "dyeSwatchMeanDeltaE00": 0.4408,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "oxford_weave",
+      "zone": "textile",
+      "weaveType": "oxford_basket_2x2",
+      "label": "Crisp 2x2 Basket-Weave Oxford Shirting",
+      "file": "oxford_weave.s6k",
+      "bytes": 883702,
+      "sha256": "9ea414e6ba9b3dc7e0a57dc2dd349a5c63cb70a0a96abfb879c6b1ae77832ca0",
+      "goldenDecodeVector": {
+        "file": "oxford_weave.golden64.json",
+        "sha256": "6e0d485040c775179abaae9f80cf147791a5faef9cd1c2fe5036379c6acf5906",
+        "combinedSamplesSha256": "91858a90d13f03306b9503f8230ab030ea662b58c0437c1df39e3663c6b6f9b6"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 20,
+      "heightRangeUm": 175,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.01953,
+      "recommendedNormalRange": 0.97,
+      "recommendedTint": "navy",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "warpPairsPerTile": 24,
+        "weftYarnsPerTile": 32
+      },
+      "expectedFftPeaksCycPerMm": [
+        0.8,
+        1.2,
+        1.6,
+        2.4
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0,
+          "bc5": 0.00101
+        },
+        "orientationAnisotropyRatio": 1.033,
+        "freqRatioHV": 1.111,
+        "dominantFeatureAngleDeg": 89.1,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 0,
+            "fy": 32,
+            "cyclesPerMm": 1.6,
+            "periodMm": 0.625,
+            "waveAngleDeg": 90,
+            "powerShare": 0.36428
+          },
+          {
+            "fx": 48,
+            "fy": 0,
+            "cyclesPerMm": 2.4,
+            "periodMm": 0.417,
+            "waveAngleDeg": 0,
+            "powerShare": 0.26737
+          },
+          {
+            "fx": -48,
+            "fy": 32,
+            "cyclesPerMm": 2.884,
+            "periodMm": 0.347,
+            "waveAngleDeg": 146.3,
+            "powerShare": 0.03929
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.944,
+          "bc5": 0.9312
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.8967,
+          "bc5": 0.9019
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 2.466,
+          "uncompressedP95": 6.398,
+          "bc5Mean": 2.968,
+          "bc5P95": 7.952
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 43.84,
+          "poreAo": 35.12,
+          "height": 33.7,
+          "microLuma": 41.23
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "meanCo": 0,
+        "meanCg": 0,
+        "dyeSwatchMeanDeltaE00": 0.2078,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "wool_twill",
+      "zone": "textile",
+      "weaveType": "twill_2_2_45deg",
+      "label": "2/2 Diagonal 45-Deg Tailored Worsted Wool Twill",
+      "file": "wool_twill.s6k",
+      "bytes": 878613,
+      "sha256": "c2039aeba2100fbf4760c100f978988d38f8771a65349caf4a3536e60ae3391f",
+      "goldenDecodeVector": {
+        "file": "wool_twill.golden64.json",
+        "sha256": "4f1e3bfaa2b3901e5d68c8612d45060b2b1fc7808934296be664ed78104ada0c",
+        "combinedSamplesSha256": "f196430414072044edd174505720647ddf29d75778300e63b139132c83d07e1b"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 25,
+      "heightRangeUm": 220,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.02441,
+      "recommendedNormalRange": 1,
+      "recommendedTint": "charcoal",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "yarnsPerTile": 64
+      },
+      "expectedFftPeaksCycPerMm": [
+        0.905,
+        2.56
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0,
+          "bc5": 0.0043
+        },
+        "orientationAnisotropyRatio": 1.59,
+        "freqRatioHV": 2.845,
+        "dominantFeatureAngleDeg": 69.1,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 64,
+            "fy": 0,
+            "cyclesPerMm": 2.56,
+            "periodMm": 0.391,
+            "waveAngleDeg": 0,
+            "powerShare": 0.27739
+          },
+          {
+            "fx": -16,
+            "fy": 16,
+            "cyclesPerMm": 0.905,
+            "periodMm": 1.105,
+            "waveAngleDeg": 135,
+            "powerShare": 0.20524
+          },
+          {
+            "fx": 0,
+            "fy": 64,
+            "cyclesPerMm": 2.56,
+            "periodMm": 0.391,
+            "waveAngleDeg": 90,
+            "powerShare": 0.15916
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.8995,
+          "bc5": 0.8864
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.8803,
+          "bc5": 0.8982
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 3.758,
+          "uncompressedP95": 8.5,
+          "bc5Mean": 4.479,
+          "bc5P95": 10.265
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 41.86,
+          "poreAo": 31.73,
+          "height": 30.47,
+          "microLuma": 36.02
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "meanCo": 0,
+        "meanCg": 0,
+        "dyeSwatchMeanDeltaE00": 0.2194,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    },
+    {
+      "id": "canvas_shoe",
+      "zone": "textile",
+      "weaveType": "plain_duck_canvas_1x1",
+      "label": "Heavyweight 1x1 Plain-Weave Duck Cotton Canvas",
+      "file": "canvas_shoe.s6k",
+      "bytes": 897011,
+      "sha256": "3ccb9c07ef38f55789441b45999ecbbb4763b443452c7c73be8212a31cc0a4c7",
+      "goldenDecodeVector": {
+        "file": "canvas_shoe.golden64.json",
+        "sha256": "d51d2a9ca1b7fbaabe9aa01599afbde0b0e91e4af63770868d9ff84d03548457",
+        "combinedSamplesSha256": "3bda73c300b671a219e951ff47127f30b24ea52396025909cb0c2b09cd5567be"
+      },
+      "license": "MIT",
+      "generator": "tools/s6k-gen-textiles.py",
+      "generatorSeed": 6801,
+      "trainerSeed": 1337,
+      "format": "NTCB",
+      "grids": {
+        "G0": [
+          128,
+          128,
+          16,
+          6
+        ],
+        "G1": [
+          512,
+          512,
+          8,
+          3
+        ],
+        "hasFineNca": false
+      },
+      "tileable": true,
+      "physicalTileMm": 30,
+      "heightRangeUm": 310,
+      "recommendedResolution": 1024,
+      "recommendedMmPerTexel": 0.0293,
+      "recommendedNormalRange": 0.99,
+      "recommendedTint": "olive",
+      "normalConvention": "opengl",
+      "neutralAlbedo": true,
+      "neutralAlbedoMean": 0.5,
+      "linearAlbedoMips": true,
+      "stitchCounts": {
+        "weftYarnsPerTile": 40,
+        "warpYarnsPerTile": 44
+      },
+      "expectedFftPeaksCycPerMm": [
+        1.333,
+        1.467
+      ],
+      "verifiedMetrics1024": {
+        "seamWrapExcessMax": {
+          "uncompressed": 0,
+          "bc5": 0.00365
+        },
+        "orientationAnisotropyRatio": 1.005,
+        "freqRatioHV": 1.133,
+        "dominantFeatureAngleDeg": 91.2,
+        "topWeavePeriodPeaks": [
+          {
+            "fx": 0,
+            "fy": 40,
+            "cyclesPerMm": 1.333,
+            "periodMm": 0.75,
+            "waveAngleDeg": 90,
+            "powerShare": 0.3508
+          },
+          {
+            "fx": 44,
+            "fy": 0,
+            "cyclesPerMm": 1.467,
+            "periodMm": 0.682,
+            "waveAngleDeg": 0,
+            "powerShare": 0.3432
+          },
+          {
+            "fx": -44,
+            "fy": 40,
+            "cyclesPerMm": 1.982,
+            "periodMm": 0.505,
+            "waveAngleDeg": 137.7,
+            "powerShare": 0.03288
+          }
+        ],
+        "corrNormalNegGradHeight": {
+          "uncompressed": 0.8893,
+          "bc5": 0.8754
+        },
+        "corrPixelHeightAo": {
+          "uncompressed": 0.8661,
+          "bc5": 0.8747
+        },
+        "normalAngErrVsSourceDeg": {
+          "uncompressedMean": 4.413,
+          "uncompressedP95": 9.541,
+          "bc5Mean": 5.189,
+          "bc5P95": 11.18
+        },
+        "bc7ScalarPsnrVsSourceDb": {
+          "roughness": 41.99,
+          "poreAo": 32.05,
+          "height": 30.07,
+          "microLuma": 36.72
+        },
+        "maxMipDriftFromHalfAll11Mips": 0.00196,
+        "meanCo": 0,
+        "meanCg": 0,
+        "dyeSwatchMeanDeltaE00": 0.2659,
+        "residentMiB": {
+          "detailHybridBc5Bc7": 2.667,
+          "detailHybridRg8Rgba8": 8,
+          "detailCompact1TexBc7": 1.333,
+          "detailCompact1TexRgba8": 5.333
+        },
+        "postDisposeLiveBytes": 0,
+        "allGatesPassed": true
+      }
+    }
+  ]
+}

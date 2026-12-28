@@ -127,7 +127,7 @@ void main()
     }
     int sx_0 = int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.x;
     int sy_0 = int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.y;
-
+    uvec2 dstXY_0 = uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w));
 
     ivec4 _S3 = ivec4(sx_0, sy_0, 0, 0);
     ivec4 _S4 = ivec4(sx_0, sy_0, 1, 0);
@@ -136,17 +136,55 @@ void main()
     vec4 p0_0 = u_weights_0._data[uint(0U)] + u_weights_0._data[uint(2U)] * (texelFetch((srcState_0), ((_S3)).xyz, ((_S3)).w));
     vec4 p1_0 = u_weights_0._data[uint(1U)] + u_weights_0._data[uint(3U)] * (texelFetch((srcState_0), ((_S4)).xyz, ((_S4)).w));
 
+    vec3 alb_srgb_0 = nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z);
+    float rgh_0 = clamp(p0_0.w, 0.045000001788139343, 0.98000001907348633);
 
+#line 274
+    float nr_0;
+    if((u_cfg_0.aux_0.x) > 0.0)
+    {
 
+#line 275
+        nr_0 = clamp(u_cfg_0.aux_0.x, 0.05000000074505806, 1.0);
+
+#line 275
+    }
+    else
+    {
+
+#line 275
+        nr_0 = 1.0;
+
+#line 275
+    }
     vec2 nxy_0 = clamp_normal_disk_0(p1_0.xy, 0.95999997854232788);
+
+#line 276
+    vec2 nEnc_0;
+    if(nr_0 < 0.99989998340606689)
+    {
+
+#line 277
+        nEnc_0 = clamp(nxy_0 / nr_0, vec2(-1.0, -1.0), vec2(1.0, 1.0));
+
+#line 277
+    }
+    else
+    {
+
+#line 277
+        nEnc_0 = nxy_0;
+
+#line 277
+    }
     float ao_0 = clamp(p1_0.z, 0.0, 1.0);
     float height_0 = clamp(p1_0.w, 0.0, 1.0);
 
-    ivec2 _S5 = ivec2(uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w)));
+    ivec2 _S5 = ivec2(dstXY_0);
 
-#line 279
-    imageStore((outAlbedoRough_0), (_S5), vec4(nca_ycocg_to_srgb_0(p0_0.x, p0_0.y, p0_0.z), clamp(p0_0.w, 0.045000001788139343, 0.98000001907348633)));
-    imageStore((outNormalAoHeight_0), (_S5), vec4(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, ao_0, height_0));
+#line 281
+    imageStore((outAlbedoRough_0), (_S5), vec4(alb_srgb_0, rgh_0));
+    imageStore((outNormalAoHeight_0), (_S5), vec4(0.5 + 0.5 * nEnc_0.x, 0.5 + 0.5 * nEnc_0.y, ao_0, height_0));
     return;
 }
 

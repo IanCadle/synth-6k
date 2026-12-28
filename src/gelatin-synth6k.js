@@ -14,6 +14,8 @@ import {
   S6kSizeError,
   Synth6kBaker,
   bcnRowStrideVec4,
+  normalizeDetailOptions,
+  textureMipChainBytes,
   validateBakeSize,
   validateRectDimensions,
 } from './s6k-baker.js';
@@ -722,6 +724,214 @@ export function createGelatinSynth6k(deviceOrCtx, {
     }, { wait: true });
   }
 
+  async function bakeDetailAtlas(slots = [], opts = {}) {
+    baker._assertNotLost();
+    const {
+      size = 1024,
+      outputProfile = 'detail-hybrid',
+      compression = 'auto',
+      scalarScale = 1,
+      detailAlpha = 'height',
+      normalPrecision = '8bit',
+      normalRange = 1.0,
+      linearAlbedoMips = false,
+      generateMips = true,
+      layerCount = null,
+      totalLayers = null,
+      extraUsage = 0,
+      label: atlasLabel = `${label}-detail-atlas`,
+      pipeline = true,
+      onProgress = null,
+    } = opts;
+
+    const t0 = performance.now();
+    validateBakeSize(device, size, { min: 64, max: 4096, label: 'bakeDetailAtlas size' });
+    if (!Array.isArray(slots)) {
+      throw new TypeError('[synth-6k/gelatin] bakeDetailAtlas expects slots to be an array.');
+    }
+    if (outputProfile !== 'detail-hybrid' && outputProfile !== 'detail-compact-1tex') {
+      throw new S6kBakeError(
+        `[synth-6k/gelatin] bakeDetailAtlas requires outputProfile 'detail-hybrid' or 'detail-compact-1tex', got "${outputProfile}"`,
+        { code: 'INVALID_OUTPUT_PROFILE' },
+      );
+    }
+
+    const detailOpts = normalizeDetailOptions({
+      outputProfile,
+      compression,
+      scalarScale,
+      detailAlpha,
+      normalPrecision,
+      normalRange,
+      linearAlbedoMips,
+    });
+    const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
+    const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
+    const fmt = baker._resolveProfileFormats(detailOpts, 'auto');
+
+    let maxLayer = -1;
+    const normalized = slots.map((slot, idx) => {
+      if (!slot || typeof slot !== 'object' || slot.preset === undefined || slot.preset === null) {
+        throw new TypeError(`[synth-6k/gelatin] Detail atlas slot #${idx} must be an object with a preset.`);
+      }
+      const layer = normalizeLayerIndex(slot.layer !== undefined ? slot.layer : idx, `slots[${idx}].layer`);
+      maxLayer = Math.max(maxLayer, layer);
+      return { slot, layer };
+    });
+
+    const requestedLayers = layerCount ?? totalLayers;
+    const resolvedLayers = requestedLayers !== null && requestedLayers !== undefined
+      ? requestedLayers
+      : Math.max(1, maxLayer + 1);
+    if (!Number.isSafeInteger(resolvedLayers) || resolvedLayers < 1) {
+      throw new RangeError(`[synth-6k/gelatin] layerCount must be a positive integer, got ${resolvedLayers}`);
+    }
+    if (maxLayer >= resolvedLayers) {
+      throw new RangeError(`[synth-6k/gelatin] Slot layer index ${maxLayer} exceeds detail atlas layerCount (${resolvedLayers}).`);
+    }
+
+    await baker.ensureReady({ astc: fmt.isASTC });
+
+    const mipCountNormal = generateMips ? (Math.floor(Math.log2(size)) + 1) : 1;
+    const scalarSize = (isHybrid && detailOpts.scalarScale === 0.5) ? Math.max(4, size >> 1) : size;
+    const mipCountScalar = isHybrid ? (generateMips ? (Math.floor(Math.log2(scalarSize)) + 1) : 1) : 0;
+    const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | extraUsage;
+
+    return baker._runGuarded(async (owned) => {
+      const normalOrCompactAtlas = createTex({
+        label: isHybrid ? `${atlasLabel}-normal` : `${atlasLabel}-compact`,
+        size: [size, size, resolvedLayers],
+        mipLevelCount: mipCountNormal,
+        format: isHybrid ? fmt.formatNormal : fmt.formatCompact,
+        usage,
+      }, 'materials');
+      owned.push(normalOrCompactAtlas);
+
+      let scalarAtlas = null;
+      if (isHybrid) {
+        scalarAtlas = createTex({
+          label: `${atlasLabel}-scalar`,
+          size: [scalarSize, scalarSize, resolvedLayers],
+          mipLevelCount: mipCountScalar,
+          format: fmt.formatScalar,
+          usage,
+        }, 'materials');
+        owned.push(scalarAtlas);
+      }
+
+      const reports = [];
+      const waitPerSlot = !pipeline;
+      const total = normalized.length;
+      for (let i = 0; i < total; i++) {
+        const { slot, layer } = normalized[i];
+        const res = await baker.bakeMaterial(slot.preset, {
+          size,
+          mode: slot.mode ?? 'auto',
+          outputProfile: detailOpts.outputProfile,
+          compression: detailOpts.compression,
+          scalarScale: detailOpts.scalarScale,
+          detailAlpha: detailOpts.detailAlpha,
+          normalPrecision: detailOpts.normalPrecision,
+          normalRange: slot.normalRange ?? detailOpts.normalRange,
+          linearAlbedoMips: slot.linearAlbedoMips ?? detailOpts.linearAlbedoMips,
+          generateMips,
+          seedOffset: slot.seedOffset ?? 0,
+          detailSeed: slot.detailSeed ?? null,
+          detailStrength: slot.detailStrength ?? 1.0,
+          maxResidual: slot.maxResidual ?? null,
+          antiRepeat: slot.antiRepeat ?? null,
+          targetTex0: normalOrCompactAtlas,
+          targetTex1: isHybrid ? scalarAtlas : null,
+          targetLayer0: layer,
+          targetLayer1: isHybrid ? layer : null,
+          wait: waitPerSlot,
+          _reentrant: true,
+        });
+        const report = {
+          kind: 'detail',
+          slug: slot.name ?? res.slug,
+          layer,
+          normalRange: res.normalRange,
+          linearAlbedoMips: res.linearAlbedoMips,
+          bakeMs: res.bakeMs,
+        };
+        reports.push(report);
+        if (typeof onProgress === 'function') {
+          onProgress({ index: i, completed: i + 1, total, slot, ...report });
+        }
+      }
+
+      if (pipeline) {
+        await baker._raceLost(device.queue.onSubmittedWorkDone());
+        baker._flushDeferredDestroy();
+      }
+
+      const normalBytes = textureMipChainBytes(size, mipCountNormal, isHybrid ? fmt.formatNormal : fmt.formatCompact) * resolvedLayers;
+      const scalarBytes = isHybrid ? (textureMipChainBytes(scalarSize, mipCountScalar, fmt.formatScalar) * resolvedLayers) : 0;
+      const residentBytes = normalBytes + scalarBytes;
+
+      const normalViewDesc = {
+        dimension: '2d-array',
+        baseMipLevel: 0,
+        mipLevelCount: mipCountNormal,
+        baseArrayLayer: 0,
+        arrayLayerCount: resolvedLayers,
+      };
+      const normalView = normalOrCompactAtlas.createView(normalViewDesc);
+      const scalarView = scalarAtlas
+        ? scalarAtlas.createView({
+          dimension: '2d-array',
+          baseMipLevel: 0,
+          mipLevelCount: mipCountScalar,
+          baseArrayLayer: 0,
+          arrayLayerCount: resolvedLayers,
+        })
+        : null;
+
+      const disposeAtlas = () => {
+        normalOrCompactAtlas.destroy();
+        scalarAtlas?.destroy();
+      };
+
+      return {
+        outputProfile: detailOpts.outputProfile,
+        compression: fmt.resolvedCompression,
+        normalAtlas: normalOrCompactAtlas,
+        scalarAtlas,
+        compactAtlas: isCompact ? normalOrCompactAtlas : null,
+        normalView,
+        scalarView,
+        compactView: isCompact ? normalView : null,
+        formatNormal: isHybrid ? fmt.formatNormal : fmt.formatCompact,
+        formatScalar: isHybrid ? fmt.formatScalar : null,
+        formatCompact: isCompact ? fmt.formatCompact : null,
+        isBC: fmt.isBC,
+        isASTC: fmt.isASTC,
+        isCompressed: fmt.isCompressed,
+        size,
+        normalSize: size,
+        scalarSize: isHybrid ? scalarSize : null,
+        scalarScale: isHybrid ? detailOpts.scalarScale : null,
+        detailAlpha: isCompact ? detailOpts.detailAlpha : null,
+        normalPrecision: isHybrid ? detailOpts.normalPrecision : null,
+        normalRange: detailOpts.normalRange,
+        linearAlbedoMips: detailOpts.linearAlbedoMips,
+        layerCount: resolvedLayers,
+        mipCount: mipCountNormal,
+        mipCountNormal,
+        mipCountScalar,
+        totalBakeMs: +(performance.now() - t0).toFixed(2),
+        residentBytes,
+        residentMiB: +(residentBytes / 1048576).toFixed(3),
+        layers: reports,
+        ledgerSnapshot: vramSnapshot(),
+        memoryReport: getMemoryReport(),
+        dispose: disposeAtlas,
+        destroy: disposeAtlas,
+      };
+    }, { wait: true });
+  }
+
   function createVirtualCache(vcOpts = {}) {
     const vc = new S6kVirtualTileCache(baker, vcOpts);
     vcaches.add(vc);
@@ -745,6 +955,34 @@ export function createGelatinSynth6k(deviceOrCtx, {
     return null;
   }
 
+  function getMemoryReport() {
+    if (activeLedger) return activeLedger.getMemoryReport();
+    if (gelatinLedger && typeof gelatinLedger.snapshot === 'function') {
+      const snap = normalizeGelatinSnapshot(gelatinLedger.snapshot());
+      const byCat = snap?.byCategoryBytes ?? {};
+      const residentTextures = Number(byCat.materials ?? snap?.liveBytes ?? 0);
+      const retainedScratch = Number((byCat['materials-scratch'] ?? 0) + (byCat['materials-staging'] ?? 0));
+      const transientPeak = Math.max(retainedScratch, Math.max(0, (snap?.peakBytes ?? 0) - residentTextures));
+      const postDisposeLiveBytes = snap?.liveBytes ?? 0;
+      return {
+        residentTextures,
+        retainedScratch,
+        transientPeak,
+        postDisposeLiveBytes,
+        liveBytes: postDisposeLiveBytes,
+        peakBytes: snap?.peakBytes ?? 0,
+        activeHandles: snap?.activeHandles ?? 0,
+        residentTexturesMiB: +(residentTextures / 1048576).toFixed(3),
+        retainedScratchMiB: +(retainedScratch / 1048576).toFixed(3),
+        transientPeakMiB: +(transientPeak / 1048576).toFixed(3),
+        postDisposeLiveBytesMiB: +(postDisposeLiveBytes / 1048576).toFixed(3),
+        byCategoryBytes: { ...byCat },
+        snapshot: snap,
+      };
+    }
+    return null;
+  }
+
   function dispose() {
     for (const vc of [...vcaches]) vc.dispose();
     vcaches.clear();
@@ -764,6 +1002,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
     bakeMaterial,
     bakeGelatinMaterial,
     bakeAtlasArray,
+    bakeDetailAtlas,
     encodeLayerToTexture,
     encodeLayerToAtlas,
     encodeLayerPairToAtlas,
@@ -779,6 +1018,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
     packLiveUniform,
     releaseScratch,
     vramSnapshot,
+    getMemoryReport,
     dispose,
   };
 }

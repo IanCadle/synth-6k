@@ -343,46 +343,46 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 }
 
 
-#line 106 0
+#line 107 0
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
 
-#line 107
+#line 108
     uint w_1;
 
-#line 107
+#line 108
     uint h_0;
     ((w_1) = textureSize((inTex0_0), 0).x), ((h_0) = textureSize((inTex0_0), 0).y);
 
-#line 108
+#line 109
     bool _S15;
     if((gl_GlobalInvocationID.x) >= w_1)
     {
 
-#line 109
+#line 110
         _S15 = true;
 
-#line 109
+#line 110
     }
     else
     {
 
-#line 109
+#line 110
         _S15 = (gl_GlobalInvocationID.y) >= h_0;
 
-#line 109
-    }
-
-#line 109
-    if(_S15)
-    {
-
-#line 109
-        return;
+#line 110
     }
 
 #line 110
+    if(_S15)
+    {
+
+#line 110
+        return;
+    }
+
+#line 111
     S6kLiveParams_0 lp_1;
     lp_1.wetPatinaWearRgh_0 = u_live_0.p0_0;
     lp_1.coatKcDepth_0 = u_live_0.p1_0;

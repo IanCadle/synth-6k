@@ -89,8 +89,8 @@ struct S6kLivingUniform {
     float4 p1; // preview: coatKcDepth      | spot: (radius, heightDelta, wet, pat) | antiRepeat: (scale, seed, tileOffX, tileOffY)
     float4 p2; // preview: coatScMeanRgh    | spot: (wear, rimStrength, normalStr, shape[0=circle,1=capsule]) | antiRepeat: (meanAlbLin.rgb, contrastPreserve)
     float4 p3; // preview: meanAlbNonTile   | spot: (dirtyX, dirtyY, dirtyW, dirtyH) | antiRepeat: (meanRgh, rotateFlags, wrapPeriod, sharpen)
-    float4 p4; // spot: (texW, texH, wrap, 0)
-    float4 p5; // spot: (coatKc.rgb, coatDepth)
+    float4 p4; // spot: (texW, texH, wrap, 0) | antiRepeat: (uvRepeat, normalRange, flowStrength, linearAlbFlag)
+    float4 p5; // spot: (coatKc.rgb, coatDepth) | antiRepeatFlow: (flowW, flowH, 0, 0)
     float4 p6; // spot: (coatSc.rgb, roughBias)
     float4 p7; // reserved
 };
@@ -100,6 +100,7 @@ struct S6kLivingUniform {
 [[vk::binding(2, 0)]] Texture2D<float4> inTex1;
 [[vk::binding(3, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> outTex0;
 [[vk::binding(4, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> outTex1;
+[[vk::binding(5, 0)]] Texture2D<float4> flowTex;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -284,6 +285,33 @@ float2 ar_rot_nxy(float2 nxy, uint rotMode) {
     return nxy;
 }
 
+float ar_angle_diff(float a, float b) {
+    float d = a - b;
+    return atan2(sin(d), cos(d));
+}
+
+float ar_sample_flow_alpha(Texture2D<float4> fTex, float2 uvFlow, uint fw, uint fh) {
+    float4 s = ar_bilerp_tex(fTex, uvFlow, fw, fh);
+    float2 t = s.xy * 2.0 - 1.0;
+    if (dot(t, t) < 1e-6) return 0.0;
+    return atan2(t.y, t.x);
+}
+
+// Exact covariant OpenGL Y-up tangent-space normal transform under arbitrary local Jacobian J = [col0, col1]
+// where col0 = d(uv_src)/d(u_dst), col1 = d(uv_src)/d(v_dst) in (u_right, v_down) image coordinates.
+float3 ar_covariant_normal_gl(float2 rawNxy, float nr, float2 col0, float2 col1) {
+    float2 nxy = (rawNxy * 2.0 - 1.0) * nr;
+    float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.01));
+    float2 g_gl = nxy / max(nz, 0.15);
+    float2 g_vdown = float2(g_gl.x, -g_gl.y);
+    float2 g_out_vdown = float2(dot(col0, g_vdown), dot(col1, g_vdown));
+    return normalize(float3(g_out_vdown.x, -g_out_vdown.y, 1.0));
+}
+
+float2 ar_hex_center_uv(int2 vUnwrapped, float hexScale) {
+    return float2(float(vUnwrapped.x) + 0.5 * float(vUnwrapped.y), float(vUnwrapped.y)) / hexScale;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
@@ -299,10 +327,12 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     float3 meanAlb = u_live.p2.xyz;
     float contrastAmt = clamp(u_live.p2.w, 0.0, 1.0);
     float meanRgh = clamp(u_live.p3.x, 0.045, 0.98);
-    uint rotFlags = uint(max(u_live.p3.y, 0.0)); // 0=translate-only, 1=0/180, 2=0/90/180/270
+    uint rotFlags = uint(max(u_live.p3.y, 0.0)); // 0=none, 1=0/180, 2=0/90/180/270, 3=free continuous angle
     int wrapPeriod = int(round(max(u_live.p3.z, 0.0)));
     float heightSharp = clamp(u_live.p3.w, 0.0, 1.0);
     float uvRepeat = u_live.p4.x > 1e-4 ? u_live.p4.x : 1.0;
+    float nr = u_live.p4.y > 0.0 ? clamp(u_live.p4.y, 0.05, 1.0) : 1.0;
+    bool linearAlb = u_live.p4.w >= 0.5;
 
     float2 uv = ((float2(gid.xy) + 0.5) / float2(float(outW), float(outH))) * uvRepeat + tileOff;
 
@@ -313,14 +343,17 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     int2 vBase = int2(floor(skewed));
     float2 f = skewed - floor(skewed);
 
-    int2 v0 = vBase;
-    int2 v1 = (f.x > f.y) ? (vBase + int2(1, 0)) : (vBase + int2(0, 1));
-    int2 v2 = vBase + int2(1, 1);
+    int2 v0_u = vBase;
+    int2 v1_u = (f.x > f.y) ? (vBase + int2(1, 0)) : (vBase + int2(0, 1));
+    int2 v2_u = vBase + int2(1, 1);
 
     float w0 = 1.0 - max(f.x, f.y);
     float w1 = abs(f.x - f.y);
     float w2 = min(f.x, f.y);
 
+    int2 v0 = v0_u;
+    int2 v1 = v1_u;
+    int2 v2 = v2_u;
     if (wrapPeriod > 0) {
         uint wpX = uint(wrapPeriod);
         uint wpY = wpX * 2u;
@@ -333,13 +366,31 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     float3 h1 = ar_hash3(v1, seed);
     float3 h2 = ar_hash3(v2, seed);
 
+    bool isFree = (rotFlags == 3u);
     uint r0 = rotFlags == 2u ? (uint(h0.z * 4.0) & 3u) : (rotFlags == 1u ? (h0.z > 0.5 ? 1u : 0u) : 0u);
     uint r1 = rotFlags == 2u ? (uint(h1.z * 4.0) & 3u) : (rotFlags == 1u ? (h1.z > 0.5 ? 1u : 0u) : 0u);
     uint r2 = rotFlags == 2u ? (uint(h2.z * 4.0) & 3u) : (rotFlags == 1u ? (h2.z > 0.5 ? 1u : 0u) : 0u);
 
-    float2 uv0 = ar_rot_uv(uv, r0) + h0.xy;
-    float2 uv1 = ar_rot_uv(uv, r1) + h1.xy;
-    float2 uv2 = ar_rot_uv(uv, r2) + h2.xy;
+    float2 uv0, uv1, uv2;
+    float c0 = 1.0, s0a = 0.0, c1 = 1.0, s1a = 0.0, c2 = 1.0, s2a = 0.0;
+    if (isFree) {
+        float a0f = h0.z * 6.28318530718;
+        float a1f = h1.z * 6.28318530718;
+        float a2f = h2.z * 6.28318530718;
+        c0 = cos(a0f); s0a = sin(a0f);
+        c1 = cos(a1f); s1a = sin(a1f);
+        c2 = cos(a2f); s2a = sin(a2f);
+        float2 d0 = uv - ar_hex_center_uv(v0_u, hexScale);
+        float2 d1 = uv - ar_hex_center_uv(v1_u, hexScale);
+        float2 d2 = uv - ar_hex_center_uv(v2_u, hexScale);
+        uv0 = float2(c0 * d0.x + s0a * d0.y, -s0a * d0.x + c0 * d0.y) + h0.xy;
+        uv1 = float2(c1 * d1.x + s1a * d1.y, -s1a * d1.x + c1 * d1.y) + h1.xy;
+        uv2 = float2(c2 * d2.x + s2a * d2.y, -s2a * d2.x + c2 * d2.y) + h2.xy;
+    } else {
+        uv0 = ar_rot_uv(uv, r0) + h0.xy;
+        uv1 = ar_rot_uv(uv, r1) + h1.xy;
+        uv2 = ar_rot_uv(uv, r2) + h2.xy;
+    }
 
     float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
     float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
@@ -361,30 +412,227 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     float W1 = p1 * invSum;
     float W2 = p2 * invSum;
 
-    // Heitz-Neyret variance-preserving linear blend (preserves local micro-contrast across transitions!)
+    // Heitz-Neyret variance-preserving blend (preserves local micro-contrast across transitions!)
     float wNorm = sqrt(max(W0 * W0 + W1 * W1 + W2 * W2, 0.34));
     float invVar = lerp(1.0, min(1.0 / wNorm, 1.55), contrastAmt);
 
-    float3 lin0 = srgb_to_linear(a0.rgb);
-    float3 lin1 = srgb_to_linear(a1.rgb);
-    float3 lin2 = srgb_to_linear(a2.rgb);
-    float3 linBlend = W0 * lin0 + W1 * lin1 + W2 * lin2;
-    float3 linOut = clamp(meanAlb + (linBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    float3 albOut;
+    if (linearAlb) {
+        float3 encBlend = W0 * a0.rgb + W1 * a1.rgb + W2 * a2.rgb;
+        albOut = clamp(meanAlb + (encBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    } else {
+        float3 lin0 = srgb_to_linear(a0.rgb);
+        float3 lin1 = srgb_to_linear(a1.rgb);
+        float3 lin2 = srgb_to_linear(a2.rgb);
+        float3 linBlend = W0 * lin0 + W1 * lin1 + W2 * lin2;
+        float3 linOut = clamp(meanAlb + (linBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+        albOut = linear_to_srgb(linOut);
+    }
 
     float rghBlend = W0 * a0.a + W1 * a1.a + W2 * a2.a;
     float rghOut = clamp(meanRgh + (rghBlend - meanRgh) * invVar, 0.045, 0.98);
 
-    float2 nx0 = ar_rot_nxy(n0.xy * 2.0 - 1.0, r0);
-    float2 nx1 = ar_rot_nxy(n1.xy * 2.0 - 1.0, r1);
-    float2 nx2 = ar_rot_nxy(n2.xy * 2.0 - 1.0, r2);
-    float3 N0 = normalize(float3(nx0, sqrt(max(1.0 - dot(nx0, nx0), 0.01))));
-    float3 N1 = normalize(float3(nx1, sqrt(max(1.0 - dot(nx1, nx1), 0.01))));
-    float3 N2 = normalize(float3(nx2, sqrt(max(1.0 - dot(nx2, nx2), 0.01))));
+    float3 N0, N1, N2;
+    if (isFree) {
+        N0 = ar_covariant_normal_gl(n0.xy, nr, float2(c0, -s0a), float2(s0a, c0));
+        N1 = ar_covariant_normal_gl(n1.xy, nr, float2(c1, -s1a), float2(s1a, c1));
+        N2 = ar_covariant_normal_gl(n2.xy, nr, float2(c2, -s2a), float2(s2a, c2));
+    } else {
+        float2 nx0 = ar_rot_nxy((n0.xy * 2.0 - 1.0) * nr, r0);
+        float2 nx1 = ar_rot_nxy((n1.xy * 2.0 - 1.0) * nr, r1);
+        float2 nx2 = ar_rot_nxy((n2.xy * 2.0 - 1.0) * nr, r2);
+        N0 = normalize(float3(nx0, sqrt(max(1.0 - dot(nx0, nx0), 0.01))));
+        N1 = normalize(float3(nx1, sqrt(max(1.0 - dot(nx1, nx1), 0.01))));
+        N2 = normalize(float3(nx2, sqrt(max(1.0 - dot(nx2, nx2), 0.01))));
+    }
     float3 Nout = normalize(W0 * N0 + W1 * N1 + W2 * N2);
+    float2 nEnc = (nr < 0.9999) ? clamp(Nout.xy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : Nout.xy;
 
     float aoOut = clamp(W0 * n0.b + W1 * n1.b + W2 * n2.b, 0.0, 1.0);
     float hOut  = clamp(W0 * n0.a + W1 * n1.a + W2 * n2.a, 0.0, 1.0);
 
-    outTex0.Store(gid.xy, float4(linear_to_srgb(linOut), rghOut));
-    outTex1.Store(gid.xy, float4(0.5 + 0.5 * Nout.x, 0.5 + 0.5 * Nout.y, aoOut, hOut));
+    outTex0.Store(gid.xy, float4(albOut, rghOut));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * nEnc.x, 0.5 + 0.5 * nEnc.y, aoOut, hOut));
+}
+
+// -----------------------------------------------------------------------------
+// Covariant Tangent-Flow Stochastic Hexagonal Anti-Repetition (6-binding lazy kernel)
+// Supports rotateMode: none(0), 180/flip180(1), 90(2), free(3), flow(4), flow-flip180(5)
+// Rotates strictly around unwrapped hex cell centers (wrapping ONLY cell hash & flowTex lookup)
+// and applies exact covariant OpenGL Y-up normal transformation S * J_i^T * S!
+// -----------------------------------------------------------------------------
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
+    uint outW = uint(max(u_live.p0.x, 1.0));
+    uint outH = uint(max(u_live.p0.y, 1.0));
+    if (gid.x >= outW || gid.y >= outH) return;
+
+    uint srcW = uint(max(u_live.p0.z, 1.0));
+    uint srcH = uint(max(u_live.p0.w, 1.0));
+    float hexScale = max(u_live.p1.x, 0.25);
+    uint seed = uint(max(u_live.p1.y, 0.0));
+    float2 tileOff = u_live.p1.zw;
+    float3 meanAlb = u_live.p2.xyz;
+    float contrastAmt = clamp(u_live.p2.w, 0.0, 1.0);
+    float meanRgh = clamp(u_live.p3.x, 0.045, 0.98);
+    uint rotFlags = uint(max(u_live.p3.y, 0.0)); // 0=none, 1=180/flip180, 2=90, 3=free, 4=flow, 5=flow-flip180
+    int wrapPeriod = int(round(max(u_live.p3.z, 0.0)));
+    float heightSharp = clamp(u_live.p3.w, 0.0, 1.0);
+    float uvRepeat = u_live.p4.x > 1e-4 ? u_live.p4.x : 1.0;
+    float nr = u_live.p4.y > 0.0 ? clamp(u_live.p4.y, 0.05, 1.0) : 1.0;
+    float flowStrength = u_live.p4.z;
+    bool linearAlb = u_live.p4.w >= 0.5;
+    uint flowW = uint(max(u_live.p5.x, 1.0));
+    uint flowH = uint(max(u_live.p5.y, 1.0));
+
+    float2 uv = ((float2(gid.xy) + 0.5) / float2(float(outW), float(outH))) * uvRepeat + tileOff;
+
+    float2 p = uv * hexScale;
+    float2 skewed = float2(p.x - 0.5 * p.y, p.y);
+    int2 vBase = int2(floor(skewed));
+    float2 f = skewed - floor(skewed);
+
+    int2 v0_u = vBase;
+    int2 v1_u = (f.x > f.y) ? (vBase + int2(1, 0)) : (vBase + int2(0, 1));
+    int2 v2_u = vBase + int2(1, 1);
+
+    float w0 = 1.0 - max(f.x, f.y);
+    float w1 = abs(f.x - f.y);
+    float w2 = min(f.x, f.y);
+
+    int2 v0 = v0_u;
+    int2 v1 = v1_u;
+    int2 v2 = v2_u;
+    if (wrapPeriod > 0) {
+        uint wpX = uint(wrapPeriod);
+        uint wpY = wpX * 2u;
+        v0 = int2(ar_wrap_i(v0.x, wpX), ar_wrap_i(v0.y, wpY));
+        v1 = int2(ar_wrap_i(v1.x, wpX), ar_wrap_i(v1.y, wpY));
+        v2 = int2(ar_wrap_i(v2.x, wpX), ar_wrap_i(v2.y, wpY));
+    }
+
+    float3 h0 = ar_hash3(v0, seed);
+    float3 h1 = ar_hash3(v1, seed);
+    float3 h2 = ar_hash3(v2, seed);
+
+    float2 d0 = uv - ar_hex_center_uv(v0_u, hexScale);
+    float2 d1 = uv - ar_hex_center_uv(v1_u, hexScale);
+    float2 d2 = uv - ar_hex_center_uv(v2_u, hexScale);
+
+    bool useFlow = (rotFlags == 4u) || (rotFlags == 5u);
+    float psi = 0.0;
+    float dpsi_du = 0.0;
+    float dpsi_dv = 0.0;
+    if (useFlow && abs(flowStrength) > 1e-6) {
+        float2 uvFlow = uv / uvRepeat;
+        float epsU = 0.5 / float(outW);
+        float epsV = 0.5 / float(outH);
+        float alphaC = ar_sample_flow_alpha(flowTex, uvFlow, flowW, flowH);
+        float alphaXp = ar_sample_flow_alpha(flowTex, uvFlow + float2(epsU, 0.0), flowW, flowH);
+        float alphaXm = ar_sample_flow_alpha(flowTex, uvFlow - float2(epsU, 0.0), flowW, flowH);
+        float alphaYp = ar_sample_flow_alpha(flowTex, uvFlow + float2(0.0, epsV), flowW, flowH);
+        float alphaYm = ar_sample_flow_alpha(flowTex, uvFlow - float2(0.0, epsV), flowW, flowH);
+        psi = alphaC * flowStrength;
+        dpsi_du = (ar_angle_diff(alphaXp, alphaXm) / (2.0 * epsU * uvRepeat)) * flowStrength;
+        dpsi_dv = (ar_angle_diff(alphaYp, alphaYm) / (2.0 * epsV * uvRepeat)) * flowStrength;
+    }
+
+    float phi0 = 0.0, phi1 = 0.0, phi2 = 0.0;
+    if (rotFlags == 1u) {
+        phi0 = h0.z > 0.5 ? 3.14159265359 : 0.0;
+        phi1 = h1.z > 0.5 ? 3.14159265359 : 0.0;
+        phi2 = h2.z > 0.5 ? 3.14159265359 : 0.0;
+    } else if (rotFlags == 2u) {
+        phi0 = float(uint(h0.z * 4.0) & 3u) * 1.57079632679;
+        phi1 = float(uint(h1.z * 4.0) & 3u) * 1.57079632679;
+        phi2 = float(uint(h2.z * 4.0) & 3u) * 1.57079632679;
+    } else if (rotFlags == 3u) {
+        phi0 = h0.z * 6.28318530718;
+        phi1 = h1.z * 6.28318530718;
+        phi2 = h2.z * 6.28318530718;
+    } else if (rotFlags == 4u) {
+        phi0 = psi;
+        phi1 = psi;
+        phi2 = psi;
+    } else if (rotFlags == 5u) {
+        phi0 = psi + (h0.z > 0.5 ? 3.14159265359 : 0.0);
+        phi1 = psi + (h1.z > 0.5 ? 3.14159265359 : 0.0);
+        phi2 = psi + (h2.z > 0.5 ? 3.14159265359 : 0.0);
+    }
+
+    float c0 = cos(phi0), s0a = sin(phi0);
+    float c1 = cos(phi1), s1a = sin(phi1);
+    float c2 = cos(phi2), s2a = sin(phi2);
+
+    float2 uRot0 = float2(c0 * d0.x + s0a * d0.y, -s0a * d0.x + c0 * d0.y);
+    float2 uRot1 = float2(c1 * d1.x + s1a * d1.y, -s1a * d1.x + c1 * d1.y);
+    float2 uRot2 = float2(c2 * d2.x + s2a * d2.y, -s2a * d2.x + c2 * d2.y);
+
+    float2 uv0 = uRot0 + h0.xy;
+    float2 uv1 = uRot1 + h1.xy;
+    float2 uv2 = uRot2 + h2.xy;
+
+    // Exact analytical Jacobian J_i = d(R(phi_i(uv)) * (uv - c_i)) / d(uv)
+    // Note R'(phi) * d = (uRot.y, -uRot.x)
+    float2 dRot0 = float2(uRot0.y, -uRot0.x);
+    float2 dRot1 = float2(uRot1.y, -uRot1.x);
+    float2 dRot2 = float2(uRot2.y, -uRot2.x);
+
+    float2 j0c0 = float2(c0, -s0a) + dRot0 * dpsi_du;
+    float2 j0c1 = float2(s0a, c0)  + dRot0 * dpsi_dv;
+    float2 j1c0 = float2(c1, -s1a) + dRot1 * dpsi_du;
+    float2 j1c1 = float2(s1a, c1)  + dRot1 * dpsi_dv;
+    float2 j2c0 = float2(c2, -s2a) + dRot2 * dpsi_du;
+    float2 j2c1 = float2(s2a, c2)  + dRot2 * dpsi_dv;
+
+    float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
+    float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
+    float4 a2 = ar_bilerp_tex(inTex0, uv2, srcW, srcH);
+
+    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
+    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
+    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
+
+    float s0 = max(w0 + heightSharp * 0.42 * (n0.a - 0.5), 1e-4);
+    float s1 = max(w1 + heightSharp * 0.42 * (n1.a - 0.5), 1e-4);
+    float s2 = max(w2 + heightSharp * 0.42 * (n2.a - 0.5), 1e-4);
+    float p0 = s0 * s0 * s0;
+    float p1 = s1 * s1 * s1;
+    float p2 = s2 * s2 * s2;
+    float invSum = 1.0 / max(p0 + p1 + p2, 1e-6);
+    float W0 = p0 * invSum;
+    float W1 = p1 * invSum;
+    float W2 = p2 * invSum;
+
+    float wNorm = sqrt(max(W0 * W0 + W1 * W1 + W2 * W2, 0.34));
+    float invVar = lerp(1.0, min(1.0 / wNorm, 1.55), contrastAmt);
+
+    float3 albOut;
+    if (linearAlb) {
+        float3 encBlend = W0 * a0.rgb + W1 * a1.rgb + W2 * a2.rgb;
+        albOut = clamp(meanAlb + (encBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    } else {
+        float3 lin0 = srgb_to_linear(a0.rgb);
+        float3 lin1 = srgb_to_linear(a1.rgb);
+        float3 lin2 = srgb_to_linear(a2.rgb);
+        float3 linBlend = W0 * lin0 + W1 * lin1 + W2 * lin2;
+        float3 linOut = clamp(meanAlb + (linBlend - meanAlb) * invVar, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+        albOut = linear_to_srgb(linOut);
+    }
+
+    float rghBlend = W0 * a0.a + W1 * a1.a + W2 * a2.a;
+    float rghOut = clamp(meanRgh + (rghBlend - meanRgh) * invVar, 0.045, 0.98);
+
+    float3 N0 = ar_covariant_normal_gl(n0.xy, nr, j0c0, j0c1);
+    float3 N1 = ar_covariant_normal_gl(n1.xy, nr, j1c0, j1c1);
+    float3 N2 = ar_covariant_normal_gl(n2.xy, nr, j2c0, j2c1);
+    float3 Nout = normalize(W0 * N0 + W1 * N1 + W2 * N2);
+    float2 nEnc = (nr < 0.9999) ? clamp(Nout.xy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : Nout.xy;
+
+    float aoOut = clamp(W0 * n0.b + W1 * n1.b + W2 * n2.b, 0.0, 1.0);
+    float hOut  = clamp(W0 * n0.a + W1 * n1.a + W2 * n2.a, 0.0, 1.0);
+
+    outTex0.Store(gid.xy, float4(albOut, rghOut));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * nEnc.x, 0.5 + 0.5 * nEnc.y, aoOut, hOut));
 }

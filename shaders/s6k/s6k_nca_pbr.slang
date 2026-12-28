@@ -272,12 +272,14 @@ void cs_nca_pack_pbr(uint3 gid : SV_DispatchThreadID) {
 
     float3 alb_srgb = nca_ycocg_to_srgb(p0.x, p0.y, p0.z);
     float rgh = clamp(p0.w, 0.045, 0.98);
+    float nr = u_cfg.aux.x > 0.0 ? clamp(u_cfg.aux.x, 0.05, 1.0) : 1.0;
     float2 nxy = clamp_normal_disk(p1.xy, 0.96);
+    float2 nEnc = (nr < 0.9999) ? clamp(nxy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : nxy;
     float ao = clamp(p1.z, 0.0, 1.0);
     float height = clamp(p1.w, 0.0, 1.0);
 
     outAlbedoRough.Store(dstXY, float4(alb_srgb, rgh));
-    outNormalAoHeight.Store(dstXY, float4(0.5 + 0.5 * nxy.x, 0.5 + 0.5 * nxy.y, ao, height));
+    outNormalAoHeight.Store(dstXY, float4(0.5 + 0.5 * nEnc.x, 0.5 + 0.5 * nEnc.y, ao, height));
 }
 
 // Kernel 4: Legacy v4.0 + v5.0 single-scalar Aux packer (Metallic / Thickness / Opacity -> R/G/B/A or Grayscale)

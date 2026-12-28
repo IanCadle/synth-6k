@@ -13,20 +13,29 @@ export {
 export type {
   GelatinPbrMaterialProps,
   S6kAntiRepeatOptions,
+  S6kAntiRepeatRotateMode,
   S6kAstcEncodeOptions,
   S6kAstcEncodeResult,
   S6kBakeAuxPackTarget,
   S6kBakeGelatinMaterialOptions,
   S6kBakeMaterialOptions,
   S6kBakedMaterial,
+  S6kCompressionMode,
+  S6kDetailAlpha,
   S6kEncodeLayerOptions,
   S6kEncodeLayerPairOptions,
   S6kEnsureReadyOptions,
+  S6kFlowTextureData,
+  S6kFlowTextureInput,
   S6kGelatinMaterial,
+  S6kMemoryReport,
+  S6kNormalPrecision,
+  S6kOutputProfile,
   S6kPackAuxOptions,
   S6kPackAuxResult,
   S6kPassthroughCallback,
   S6kPassthroughSource,
+  S6kScalarScale,
   S6kSurfaceEdit,
   S6kSurfaceEditResult,
 } from './baker.js';
@@ -90,6 +99,12 @@ export type {
 } from './schema.js';
 
 export { S6kVirtualTileCache } from './virtual-cache.js';
+export type {
+  S6kVirtualCacheOutputProfile,
+  S6kVirtualTileCacheOptions,
+  S6kVirtualTileCacheRegisterOptions,
+  S6kVirtualTileCacheStats,
+} from './virtual-cache.js';
 
 export {
   S6kPlannerError,
@@ -173,18 +188,25 @@ declare module './baker.js' {
 
 import type {
   S6kAntiRepeatOptions,
+  S6kAntiRepeatRotateMode,
   S6kAstcEncodeOptions,
   S6kAstcEncodeResult,
   S6kBakeGelatinMaterialOptions,
   S6kBakeMaterialOptions,
   S6kBakedMaterial,
+  S6kCompressionMode,
+  S6kDetailAlpha,
   S6kEncodeLayerOptions,
   S6kEncodeLayerPairOptions,
   S6kEnsureReadyOptions,
   S6kGelatinMaterial,
+  S6kMemoryReport,
+  S6kNormalPrecision,
+  S6kOutputProfile,
   S6kPackAuxOptions,
   S6kPackAuxResult,
   S6kPassthroughSource,
+  S6kScalarScale,
   S6kSurfaceEdit,
   S6kSurfaceEditResult,
   Synth6kBaker,
@@ -192,7 +214,7 @@ import type {
 import type { S6kDecodedPreset, S6kPresetInput } from './codec.js';
 import type { GpuResourceLedger, S6kLedgerSnapshot } from './ledger.js';
 import type { S6kAuxChannel, S6kBcMode, S6kColorSpace } from './schema.js';
-import type { S6kVirtualTileCache } from './virtual-cache.js';
+import type { S6kVirtualTileCache, S6kVirtualTileCacheOptions } from './virtual-cache.js';
 import type {
   S6kBudgetBoundsOptions,
   S6kBudgetBoundsResult,
@@ -305,6 +327,91 @@ export interface S6kAtlasArray {
   destroy(): void;
 }
 
+export interface S6kDetailAtlasSlot {
+  preset: S6kPresetInput;
+  layer?: number;
+  name?: string;
+  seedOffset?: number;
+  detailSeed?: number | null;
+  detailStrength?: number;
+  maxResidual?: number | null;
+  normalRange?: number;
+  linearAlbedoMips?: boolean;
+  antiRepeat?: boolean | S6kAntiRepeatOptions | null;
+  mode?: 'auto' | 'tiled' | 'monolithic';
+}
+
+export interface S6kDetailAtlasLayerReport {
+  kind: 'detail';
+  slug: string;
+  layer: number;
+  normalRange: number;
+  linearAlbedoMips: boolean;
+  bakeMs: number;
+}
+
+export interface S6kDetailAtlasProgressEvent extends S6kDetailAtlasLayerReport {
+  index: number;
+  completed: number;
+  total: number;
+  slot: S6kDetailAtlasSlot;
+}
+
+export interface S6kBakeDetailAtlasOptions {
+  size?: number;
+  outputProfile?: 'detail-hybrid' | 'detail-compact-1tex';
+  compression?: S6kCompressionMode;
+  scalarScale?: S6kScalarScale;
+  detailAlpha?: S6kDetailAlpha;
+  normalPrecision?: S6kNormalPrecision;
+  normalRange?: number;
+  linearAlbedoMips?: boolean;
+  generateMips?: boolean;
+  layerCount?: number | null;
+  totalLayers?: number | null;
+  extraUsage?: number;
+  label?: string;
+  pipeline?: boolean;
+  onProgress?: ((ev: S6kDetailAtlasProgressEvent) => void) | null;
+}
+
+export interface S6kDetailAtlas {
+  outputProfile: 'detail-hybrid' | 'detail-compact-1tex';
+  compression: 'bc' | 'astc' | 'uncompressed';
+  normalAtlas: GPUTexture;
+  scalarAtlas: GPUTexture | null;
+  compactAtlas: GPUTexture | null;
+  normalView: GPUTextureView;
+  scalarView: GPUTextureView | null;
+  compactView: GPUTextureView | null;
+  formatNormal: GPUTextureFormat;
+  formatScalar: GPUTextureFormat | null;
+  formatCompact: GPUTextureFormat | null;
+  isBC: boolean;
+  isASTC: boolean;
+  isCompressed: boolean;
+  size: number;
+  normalSize: number;
+  scalarSize: number | null;
+  scalarScale: S6kScalarScale | null;
+  detailAlpha: S6kDetailAlpha | null;
+  normalPrecision: S6kNormalPrecision | null;
+  normalRange: number;
+  linearAlbedoMips: boolean;
+  layerCount: number;
+  mipCount: number;
+  mipCountNormal: number;
+  mipCountScalar: number;
+  totalBakeMs: number;
+  residentBytes: number;
+  residentMiB: number;
+  layers: S6kDetailAtlasLayerReport[];
+  ledgerSnapshot: S6kLedgerSnapshot | null;
+  memoryReport: S6kMemoryReport | null;
+  dispose(): void;
+  destroy(): void;
+}
+
 export interface S6kLiveUniformParams {
   wetness?: number;
   patina?: number;
@@ -339,21 +446,23 @@ export interface GelatinSynth6kInstance {
   bakeMaterial(presetInput: S6kPresetInput, opts?: S6kBakeMaterialOptions): Promise<S6kBakedMaterial>;
   bakeGelatinMaterial(presetInput: S6kPresetInput, opts?: S6kBakeGelatinMaterialOptions): Promise<S6kGelatinMaterial>;
   bakeAtlasArray(slots?: readonly S6kAtlasSlot[], opts?: S6kBakeAtlasArrayOptions): Promise<S6kAtlasArray>;
+  bakeDetailAtlas(slots?: readonly S6kDetailAtlasSlot[], opts?: S6kBakeDetailAtlasOptions): Promise<S6kDetailAtlas>;
   encodeLayerToTexture(targetTexture: GPUTexture | { texture: GPUTexture }, layer: number, source: S6kPassthroughSource, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; mipCount: number; format: GPUTextureFormat }>;
   encodeLayerToAtlas(srcTex: S6kPassthroughSource, srcLayer: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayer: number, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; mipCount: number; format: GPUTextureFormat }>;
   encodeLayerPairToAtlas(srcA: S6kPassthroughSource, srcLayerA: number, srcB: S6kPassthroughSource, srcLayerB: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayerA: number, dstLayerB: number, opts?: S6kEncodeLayerPairOptions): Promise<{ bakeMs: number; layers: [number, number]; size: number; mipCount: number; format: GPUTextureFormat }>;
   encodeAstc4x4Blocks(srcRgbaOrTex: Uint8Array | GPUTexture, width: number, height?: number, opts?: S6kAstcEncodeOptions): Promise<S6kAstcEncodeResult>;
-  applyAntiRepeat(src0Tex: GPUTexture, src1Tex: GPUTexture, opts?: S6kAntiRepeatOptions): Promise<{ tex0: GPUTexture; tex1: GPUTexture; width: number; height: number; bakeMs: number; readRGBA8(which: 0 | 1): Promise<Uint8Array>; destroy(): void }>;
+  applyAntiRepeat(src0Tex: GPUTexture, src1Tex: GPUTexture, opts?: S6kAntiRepeatOptions): Promise<{ tex0: GPUTexture; tex1: GPUTexture; width: number; height: number; rotateMode: S6kAntiRepeatRotateMode; normalRange: number; bakeMs: number; readRGBA8(which: 0 | 1): Promise<Uint8Array>; destroy(): void }>;
   applySurfaceEdit(tex0: GPUTexture, tex1: GPUTexture, edit?: S6kSurfaceEdit, opts?: { layer?: number; wait?: boolean }): Promise<S6kSurfaceEditResult>;
   packAuxChannel(presetInput: S6kPresetInput, dstTexOrAtlas: GPUTexture | S6kAtlasArray, channelIdx?: S6kAuxChannel, opts?: S6kPackAuxOptions): Promise<S6kPackAuxResult>;
   copyAtlasLayer(atlasOrTex: GPUTexture | S6kAtlasArray, srcLayer: number, dstLayer: number, opts?: { mipCount?: number | null; wait?: boolean }): Promise<void>;
-  createVirtualCache(opts?: { maxMaterials?: number; poolSlots?: number; coarseSize?: number; virtualSize?: number; bc5Normals?: boolean }): S6kVirtualTileCache;
+  createVirtualCache(opts?: S6kVirtualTileCacheOptions): S6kVirtualTileCache;
   optimiseMaterials(materials: S6kPlannerMaterialsInput, options: S6kOptimiseMaterialsOptions): S6kOptimiseMaterialsResult;
   optimizeMaterials(materials: S6kPlannerMaterialsInput, options: S6kOptimiseMaterialsOptions): S6kOptimiseMaterialsResult;
   estimateBudgetBounds(materials: S6kPlannerMaterialsInput, options?: S6kBudgetBoundsOptions): S6kBudgetBoundsResult;
   packLiveUniform: typeof packLiveUniform;
   releaseScratch(): void;
   vramSnapshot(): S6kLedgerSnapshot | null;
+  getMemoryReport(): S6kMemoryReport | null;
   dispose(): void;
 }
 
