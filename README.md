@@ -1,6 +1,6 @@
-# Synth-6K v6.7.0
+# Synth-6K v7.0.0
 
-**WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
+**Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
 **Live Zero-Install WebGPU Studio:** https://iancadle.github.io/synth-6k/
 
@@ -101,18 +101,19 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 1. **AVIF Beats Synth-6K on Pixel-Aligned Albedo (and Native-4K Normals) at Matched Bytes:** At `1024²` same bytes, AVIF wins albedo PSNR (`8/11` v6.0, `9/10` unseen) and VGG-19 cosine (`8/11`–`10/11`), while Synth-6K wins 1K normals (`9/11` v6.0, `10/10` unseen) and roughness (`7/11`–`9/10`). At native `4096²` matched bytes (`~4 MiB/mat`), AVIF wins pixel-aligned PSNR, normals (especially with `4:4:4` normal tuning), and roughness; Synth-6K wins on **33% lower resident BC7 VRAM** vs. conventional 3-map glTF BC7 (`42.67` vs. `64.00 MiB`, `6×` lower than mipped RGBA8 AVIF; an engine repacking AVIF into a custom 2-layer packed BC7 layout reaches the same `42.67 MiB` by adding a custom packing pass and dropping metallic/extra maps), stronger 4K micro-contrast (`0.933×`), single-file 12-channel packaging (including Height), direct GPU BC7/ASTC baking, `5 KiB` stochastic synthesis, anti-repetition, and localized spot edits.
 2. **Standard `presets/ntc/` Is 1K-Targeted:** For genuine `4096²` detail surpassing 1K-bicubic on 4/4 hero and 9/10 unseen 4K scans (10/10 vs 1K-bilinear), train with `--train-4k` (`3.63–4.49 MiB`, `presets/ntc-4k/`, `9.5×–11.8×` smaller than `42.67 MiB` 4K mipped BC7).
 3. **ASTC 4×4 Mobile Hardware Untested:** `cs_encode_astc_pair` produces `131,072/131,072` Khronos C.2 spec-valid `astc-4x4-unorm` blocks (`40.39 dB` `tex0`, `28.80 dB` `tex1`), verified bit-for-bit by an independent reference decoder on desktop — **it has not yet been hardware-sampled on a physical Android or iOS device**.
-4. **WebGPU-Only Runtime:** Only **WebGPU** (Dawn in Node.js and Chromium) has a working, tested runtime today. Unfinished Unity and Godot placeholder adapters were removed in `v6.1.0`. Precompiled SPIR-V (`spirv-val`), GLSL 450, and HLSL (`dxc`/`fxc`) kernels in `build/shaders/` are build-validated shader artifacts for future native engines.
+4. **Native Vulkan 1.2+ & DirectX 12 C11/C++20 SDK (`v7.0.0`) Scope & `v7.1` Roadmap:** `v7.0.0` ships a production, CI-verified native C11/C++20 SDK (`native/`: `libsynth6k_core`, `libsynth6k_planner`, `libsynth6k_vk`, `libsynth6k_dx12`, `s6k-bake-native` CLI, `find_package(Synth6K)`) covering all **29** Phase-1 compute kernels (`33` DX12 PSOs / `29` Vulkan PSOs), full `detail-hybrid`/`detail-compact-1tex`/`pbr-2tex`/glTF PBR/Mode-Q/cutout/emissive/anisotropy/anti-repeat/spot-edit/living-preview/ASTC 4×4 paths, and **76/76 PASS** 3-way hardware parity against Dawn WebGPU (`evidence/benchmark-v70-native-parity.json`). Legacy v4 `CORE`-only synthesis (`19` kernels — returns `S6K_ERR_UNSUPPORTED_LEGACY_CORE`), native `S6kVirtualTileCache`, 2-pass global cutout mip-1, and Godot 4 GDExtension / Unreal 5 RHI wrappers are explicitly deferred to `v7.1`.
 5. **Default `detailSeed` vs. `antiRepeat`:** Tier 2's built-in `detailSeed` micro-perturbation is subtle (`0.021/255` mean delta at `detailStrength = 1.0`). To visibly eliminate tile repetition on large walls and terrain, use `bakeMaterial(bytes, { antiRepeat: { enabled: true, uvRepeat: 4 } })` or `applyAntiRepeat()`.
-6. **Hardware & Browser Support Matrix:**
+6. **Hardware & Runtime Support Matrix:**
 
 | Target | Status | Notes |
 |---|---|---|
-| Windows 11 + NVIDIA RTX 3060 (Dawn Node.js & Chromium WebGPU) | **Tested** | Full automated GPU test, micro-detail 4-negative-control, native-4K visual regression & verification suites (`0 B` GPU leak) |
-| Linux CI + Mesa Lavapipe (Software Vulkan via Dawn) | **Verified Green in CI** | `.github/workflows/ci.yml`: `unit-types-pack` (pinned Slang `v2026.24.2` `--rebuild` shader & micro-detail WGSL drift guard, 132-preset AUTO suite, perceptual guard, fuzzing, `< 5 MB` pack) + `gpu-lavapipe` (incl. `test/micro-detail-gpu.test.mjs`, `test/wrapped-paint.test.mjs`, `test/studio-camera.test.mjs`, `test/visual-regression-4k.test.mjs`, BC7 & ASTC 4×4 on `llvmpipe`) |
-| AMD / Intel GPUs (Windows / Linux) | **Untested** | — |
-| Apple Silicon / macOS / Safari WebGPU / Firefox WebGPU | **Untested** | — |
-| Physical Android & iOS phones | **Untested** | ASTC 4×4 validated by Khronos C.2 decoder on desktop only |
-| Vulkan / DirectX 12 / Unity / Godot runtimes | **Not implemented** | 42 production compute + 2 micro-detail test Slang kernels validated at build time only |
+| Windows 11 + NVIDIA RTX 3060 (**Native Vulkan 1.2+**, **Native DirectX 12**, & **WebGPU** Dawn/Chromium) | **Verified (`v7.0.0`)** | **76/76 PASS** 3-way cross-API parity (`38/38` VK + `38/38` DX12 vs. Dawn WebGPU, [`evidence/benchmark-v70-native-parity.json`](evidence/benchmark-v70-native-parity.json)), `0` Validation / Debug Layer errors, `0`-byte `4096²` Mode-Q seam, `0 B` GPU leak |
+| Linux CI + Mesa Lavapipe (**Native Vulkan 1.2 + Clang ASan/UBSan** & **WebGPU**) | **Verified Green in CI** | `.github/workflows/ci.yml`: `native-linux-vulkan` (Clang pure-C ASan+UBSan codec/planner + `VK_LAYER_KHRONOS_validation` on Lavapipe + `s6k-bake-native` + `find_package`), `unit-types-pack` (pinned Slang `v2026.24.2` `--rebuild` guard, `< 5 MiB` pack), and `gpu-lavapipe` (WebGPU full suite) |
+| Windows CI + Microsoft WARP (**Native DirectX 12**) | **Verified Green in CI** | `.github/workflows/ci.yml`: `native-windows-dx12` (MSVC Release, all **33** signed DXIL `-O2` PSOs, `ID3D12Debug` + `ID3D12InfoQueue` `0` errors, `100%` 0-LSB WARP parity, `s6k-bake-native`, `find_package`) |
+| AMD / Intel GPUs (Windows / Linux) | **Untested (`v7.1`)** | Spec-compliant Vulkan 1.2+ / DX12; multi-vendor hardware verification planned for `v7.1` |
+| Apple Silicon / macOS / MoltenVK / Safari & Firefox WebGPU | **Untested (`v7.1`)** | — |
+| Physical Android & iOS phones | **Untested (`v7.1`)** | Raw ASTC 4×4 blocks validated via independent Khronos Spec C.2 CPU decoder (`0` invalid blocks) on desktop |
+| Godot 4 GDExtension & Unreal 5 RHI Engine Plugins | **Planned (`v7.1`)** | Engine-injection recording APIs (`s6k_vk_record_*` / `s6k_dx12_record_*`) shipped in `v7.0.0`; engine plugin wrappers pending live integration spike in `v7.1` |
 
 ---
 
@@ -127,7 +128,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 **Engineering & Verification Guarantees (`v6.4.1`):**
 - **Full-`4096²` `0`-Byte Seam & Outer-Rim Parity:** Fixed `danger_sign`'s `borderClamp` halo wrap in `shaders/s6k/s6k_ntc_blueprint.slang` + `src/s6k-baker.js`; **`0` differing bytes across 100% of all `4096×4096` pixels (including outer 16px rim)** in both RGBA8 (`134,217,728` bytes) and mipped BC7 (`33,554,432` bytes) on `4/4` hero and `10/10` unseen scans.
-- **Pinned Slang `v2026.24.2` CI Rebuild Drift Guard:** `tools/check-shader-freshness.mjs --rebuild` runs on every PR in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), compiling every `.slang` module with pinned `slangc 2026.24.2` and asserting byte-for-byte parity across all 17 `.slang` sources, 14 WGSL modules, `src/compiled-wgsl.js`, and the namespaced `src/s6k-micro-detail-wgsl.js` library (`test/shader-freshness.test.mjs`).
+- **Pinned Slang `v2026.24.2` CI Rebuild Drift Guard:** `tools/check-shader-freshness.mjs --rebuild` runs on every PR in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), compiling every `.slang` module with pinned `slangc 2026.24.2` (`-line-directive-mode none`, signed `dxc -O2` DXIL on Windows, `spirv-val --target-env vulkan1.2`) and asserting byte-for-byte parity across all **24** `.slang` sources, **21** WGSL modules (`0` inline WGSL in `src/s6k-baker.js`), `src/compiled-wgsl.js`, `src/s6k-micro-detail-wgsl.js`, and `native/generated/s6k_shader_abi.h` (`test/shader-freshness.test.mjs`).
 - **Opt-In Single-Source Slang Close-Up Micro-Detail (`v6.6.0`, `synth-6k/micro-detail`):** Zero-VRAM, zero-wire-byte procedural micro-normals & symmetric micro-roughness compiled from standalone `shaders/s6k/s6k_micro_detail_lib.slang` (`OFF`, `GRANULAR`, `FIBROUS` `0°/90°` `r ∈ {1,2,4,8}`, `GLAZE`; conservative harmonic-free `AUTO` policy verified across all 132 tracked presets; thin-stroke-safe 4-tap mip-0 Edge Guard with `0` strong-edge flips and `2.4%` worst edge-to-flat RMS on `danger_sign`; unified single-eval band-0 persistence; steep-normal-preserving partial-derivative blend; verified by `test/micro-detail-gpu.test.mjs` including 4 active negative controls).
 - **Committed CC0-1.0 4K Visual-Regression & Blur-Control CI Test (`test/visual-regression-4k.test.mjs`):** Ships `132.1 KiB` of lossless `64×64` 1:1 native-4K CC0 crops (`test/fixtures/cc0-crops/`: `red_brick`, `ornate_mosaic`, `danger_sign` at 2 spatial locations each) with an active `sigma=2.0` Gaussian blur negative control (rejects `6/6` blurred crops), live `4096²` RGBA8/BC7 visual gates, full-`4096²` seam checks, and `0 B` GPU leak assertions.
 - **Contributor Importer Preflight (`tools/s6k-import-material.mjs`):** `checkImportPrerequisites()` verifies Python, Pillow, NumPy, PyTorch, and CUDA availability before preprocessing/training and fails fast with actionable instructions when CUDA is absent unless `--allow-cpu` is explicitly passed (`test/import-material.test.mjs`).
@@ -138,7 +139,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v6.7.0`, clean **`2.0 MiB`** packed tarball via `npm pack`, down from `249.5 MB`) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-6.7.0.tgz`).
+> **Package availability:** `synth-6k` (`v7.0.0`, clean **`~2.0 MiB`** packed tarball via `npm pack`, keeping `native/` and `build/shaders/` out of the npm tarball) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-7.0.0.tgz`), or consume the native C11/C++20 SDK via CMake `find_package(Synth6K 7.0 REQUIRED)`.
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
@@ -335,16 +336,61 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 
 ---
 
+## Native Vulkan 1.2+ & DirectX 12 C11 / C++20 SDK (`v7.0.0`)
+
+Synth-6K `v7.0.0` compiles the exact same single-source Slang compute shaders into embedded **SPIR-V (`vulkan1.2`)** and **signed DXIL (`cs_6_0 -O2`)** behind a zero-dependency C11 ABI (`native/include/synth6k/`) and shared two-stage CPU Bake Planner (`libsynth6k_planner`), supporting both **standalone synchronous baking** and **zero-stall engine command-buffer injection** (`0` `SetDescriptorHeaps`, `0` GPU waits, `0` hard `vulkan-1` link, 3-phase preflight-before-recording failure isolation, `0 B` post-dispose live VRAM):
+
+### Build, Install & Consume via CMake (`find_package(Synth6K 7.0 REQUIRED)`)
+
+```bash
+# Configure & build native SDK (auto-enables Vulkan on Linux/Windows and DirectX 12 on Windows)
+cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --config Release --parallel
+
+# Run native codec, planner, Vulkan, and DirectX 12 CTest suites
+node tools/export-native-codec-fixtures.mjs
+ctest --test-dir native/build -C Release --output-on-failure
+
+# Install and consume from any external C11 / C++20 CMake project
+cmake --install native/build --config Release --prefix native/out/install
+# In consumer CMakeLists.txt:
+#   find_package(Synth6K 7.0 REQUIRED)
+#   target_link_libraries(my_app PRIVATE Synth6K::core Synth6K::planner Synth6K::vk) # or Synth6K::dx12
+```
+
+### Standalone CLI (`s6k-bake-native`) & 3-Way Cross-API Verification
+
+```bash
+# Bake any .s6k preset natively on Vulkan 1.2+ or DirectX 12 (with Validation / Debug Layer enabled)
+./native/build/s6k-bake-native --backend vk --preset presets/skin/skin_fine_young.s6k \
+  --out-dir ./out-vk --size 1024 --profile detail-hybrid --compression auto \
+  --normal-range 0.45 --linear-albedo-mips --validate --json-out ./out-vk/report.json
+
+# Run the full 38-case per-backend 3-way hardware parity suite (Vulkan + DX12 vs. live Dawn WebGPU)
+node tools/verify-native-parity.mjs --backend both --suite full --out evidence/benchmark-v70-native-parity.json
+```
+
+**Measured 3-Way Hardware Parity (`RTX 3060`, `tools/verify-native-parity.mjs` -> [`evidence/benchmark-v70-native-parity.json`](evidence/benchmark-v70-native-parity.json)):**
+
+| Native Backend (`v7.0.0`) | Parity Cases Passed | Validation / Debug Errors | Post-Dispose VRAM | Median Bake Time | Uncomp `<= 1 LSB` Frac | Max BC5 Angular Mean | Min BC7 Decoded PSNR | Max Mip Neutrality Drift *(Skin / Textile)* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Vulkan 1.2+ (`Synth6K::vk`, 29 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `23.58 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`56.12 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+| **DirectX 12 (`Synth6K::dx12`, 33 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `35.88 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`62.26 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+
+> Both native backends also pass **`0`-byte `4096²` Mode-Q tiled-vs-monolithic seam parity** (`0 / 134,217,728` differing bytes on `danger_sign.s6k`), **`147/147` `memcmp == 0` C11 codec parity + `4,020/4,020` fuzz parity**, **`26/26` (`2,659` ops) planner parity**, and **independent pure-CPU Khronos Spec C.2 raw ASTC 4×4 validation (`0` invalid blocks)** even on desktop GPUs without hardware sampled ASTC.
+
+---
+
 ## Single-Source Slang Shaders (`shaders/s6k/*.slang`)
 
-All **42** production compute kernels across 13 modules (including `cs_encode_astc_pair`, `cs_antirepeat_blend`, `cs_antirepeat_flow`, and `cs_spot_edit`) plus the **2** standalone micro-detail test entry points (`cs_micro_detail_test` & `fs_micro_detail_test` generating the namespaced `src/s6k-micro-detail-wgsl.js` library) compile via pinned **`slangc 2026.24.2`** (`npm run compile-shaders`) with `0` warnings and `0` register spills, guarded against source/generated drift on every PR by `node tools/check-shader-freshness.mjs --rebuild`. **Only WGSL (WebGPU) has a tested runtime today**; SPIR-V, GLSL 450, and HLSL outputs are precompiled and validator-checked only:
+All **50** production compute kernels across **21** WGSL modules (`0` inline WGSL remaining in `src/s6k-baker.js` — `29` Phase-1 kernels embedded into `libsynth6k_vk` & `libsynth6k_dx12`, `19` legacy `CORE`-only deferred to `v7.1`, `2` diagnostics) plus the **2** standalone micro-detail test entry points (`cs_micro_detail_test` & `fs_micro_detail_test` generating `src/s6k-micro-detail-wgsl.js`, **52** total) compile via pinned **`slangc 2026.24.2`** + signed Vulkan SDK **`dxc 1.9.0.5512 -O2`** (`npm run compile-shaders`) with `-line-directive-mode none`, `0` host paths, `0` `Float16`/`Int16` capabilities in Phase-1 SPIR-V, independent SPIR-V/HLSL ABI reflection (`native/generated/s6k_shader_abi.h`), and byte-exact CI drift verification (`node tools/check-shader-freshness.mjs --rebuild`):
 
 | Target | Output Directory | Build Validation | Tested Runtime Status |
 |---|---|---|---|
-| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity | **Tested** (Node Dawn + Chromium on RTX 3060, Linux Mesa Lavapipe CI) |
-| **SPIR-V** | `build/shaders/spirv/*.spv` (**42** prod + **2** test) | `spirv-val` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **GLSL 450** | `build/shaders/glsl/*.glsl` (**42** prod + **2** test) | `slangc` (`0` errors) | **No runtime yet** (shader artifact only) |
-| **HLSL 6.0** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**42** `cs_6_0` + **2** test `cs_6_0`/`ps_6_0`) | `dxc -T cs_6_0` / `-T ps_6_0` & `fxc` (`0` errors) | **No runtime yet** (shader artifact only) |
+| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity | **Verified** (Node Dawn + Chromium on RTX 3060, Linux Mesa Lavapipe CI) |
+| **SPIR-V (`vulkan1.2`)** | `build/shaders/spirv/*.spv` (**50** prod + **2** test; **29** embedded in `Synth6K::vk`) | `spirv-val --target-env vulkan1.2` (`0` errors) + ABI reflection | **Verified (`v7.0.0`)** (`libsynth6k_vk` on RTX 3060 + Linux Mesa Lavapipe CI, `0` validation errors) |
+| **HLSL 6.0 / DXIL** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**50** `cs_6_0 -O2` + **2** test; **29** embedded in `Synth6K::dx12` / **33** PSOs) | Signed `dxc 1.9.0.5512 -O2` (`0` errors) + ABI reflection | **Verified (`v7.0.0`)** (`libsynth6k_dx12` on RTX 3060 + Windows Microsoft WARP CI, `0` Debug Layer errors) |
+| **GLSL 450** | `build/shaders/glsl/*.glsl` (**50** prod + **2** test) | `slangc` (`0` errors) | Build-validated shader artifact |
 
 ---
 
@@ -353,8 +399,9 @@ All **42** production compute kernels across 13 modules (including `cs_encode_as
 - **[`docs/FORMAT.md`](docs/FORMAT.md)** — Complete third-party-implementable `"S6K2"` binary format specification (64-byte header, Castagnoli CRC32C check vector, FourCC directory, Codecs `0..4`, `CORE`/`NCAP`/`NTCB` layouts, quantization math, `S6K_CODEC_LIMITS`)
 - **[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md)** — Full 11-material `1K/2K/4K` multi-resolution audit, head-to-head 1K & native-4K AVIF/KTX2 tables (wins + losses), F2 True-4K Pareto sweep, ASTC 4×4 verification, and 34-material Tier 1 suitability & provenance tables
 - **[`CHANGELOG.md`](CHANGELOG.md)** · **[`CONTRIBUTING.md`](CONTRIBUTING.md)** · **[`SECURITY.md`](SECURITY.md)**
+- `native/` — Zero-dependency C11/C++20 Native SDK (`include/synth6k/*.h`, `generated/s6k_shader_abi.h`, `src/core/`, `src/planner/`, `src/vk/`, `src/dx12/`, `tools/s6k_bake_native.c`, `cmake/`, `tests/`, `CMakeLists.txt` exporting `Synth6K::core`, `Synth6K::planner`, `Synth6K::vk`, `Synth6K::dx12`)
 - `src/` & `types/` — Zero-dependency WebGPU SDK (`gelatin-synth6k.js`, `s6k-baker.js`, `s6k-codec.js`, `s6k-micro-detail.js`, `s6k-micro-detail-wgsl.js`, `s6k-worker-decode.js`, `s6k-pack-planner.js`, `s6k-schema.js`, `s6k-virtual-cache.js`, `s6k-ledger.js`) with exact per-entry TypeScript `.d.ts` declarations (`0` `node:*` imports in browser bundles)
-- `shaders/s6k/*.slang` & `build/shaders/` — 42 production compute + 2 micro-detail test Slang entries compiled with pinned `slangc 2026.24.2` to WGSL (+ `src/s6k-micro-detail-wgsl.js`), SPIR-V, GLSL 450, and HLSL (`cs_6_0`/`ps_6_0`)
+- `shaders/s6k/*.slang` & `build/shaders/` — **50** production compute + **2** micro-detail test Slang entries compiled with pinned `slangc 2026.24.2` + signed `dxc 1.9.0.5512 -O2` to WGSL (+ `src/s6k-micro-detail-wgsl.js`), SPIR-V (`vulkan1.2`), GLSL 450, and HLSL/DXIL (`cs_6_0`/`ps_6_0`)
 - `datasets/pbr-bench/manifest.json` & `datasets/pbr-unseen-4k/manifest.json` — 100% public CC0-1.0 provenance (`41` bench + `10` unseen 4K materials with direct HTTPS URLs + SHA-256 + Tier 1 suitability ratings)
 - `test/fixtures/cc0-crops/` — Committed `132.1 KiB` CC0-1.0 `64×64` 1:1 native-4K reference crops powering `test/visual-regression-4k.test.mjs`
 - `presets/` — Packed `.s6k` presets (`classic/`, `ultra/`, `blueprint/`, `ntc/`, `ntc-4k/`, `skin/`, `textiles/`, `uw-v6/`)

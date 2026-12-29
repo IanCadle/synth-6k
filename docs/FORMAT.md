@@ -358,15 +358,15 @@ All 7 framed payloads MUST sum to **exactly** `slice.byteLength` (no truncation,
    - Seg 0: `w0_q[64 * 56]` (`3,584` signed 8-bit ints)
    - Seg 1: `w1_q[64 * 64]` (`4,096` signed 8-bit ints)
    - Seg 2: `w2_q[16 * 64]` (`1,024` signed 8-bit ints)
-2. **Coarse Grid `G0` (4 RGBA Groups):** For `grp = 0..3`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED (Section 6.4) at dimensions `(W0, H0)` and bit depth `bits0`, outputting tightly packed `RGBA8` (`W0 * H0 * 4` bytes, storing quantized integers in `[0 .. (1 << bits0) - 1]`, later uploaded as `rgba8unorm` so hardware sampling yields `q / 255.0`).
-3. **Fine Grid `G1` (2 RGBA Groups):** For `grp = 0..1`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED at dimensions `(W1, H1)` and bit depth `bits1`, outputting tightly packed `RGBA8` (`W1 * H1 * 4` bytes).
+2. **Coarse Grid `G0` (4 RGBA Groups):** For `grp = 0..3`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED (Section 6.4) at dimensions `(W0, H0)` and bit depth `bits0`, outputting tightly packed `RGBA8` (`W0 * H0 * 4` bytes). After 2D-MED completes, each quantized symbol `q ∈ [0 .. (1 << bits0) - 1]` is expanded across the full `[0..255]` `UNORM8` range by multiplying each channel byte by **`mul0 = (bits0 <= 7) ? floor(255 / ((1 << bits0) - 1)) : 1`** (zero carry across byte lanes since `((1 << bits0) - 1) * mul0 <= 255`; prevents 8-bit integer bilinear quantization staircase on software/mobile UNORM8 TMUs while remaining 0-ULP identical on float TMUs).
+3. **Fine Grid `G1` (2 RGBA Groups):** For `grp = 0..1`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED at dimensions `(W1, H1)` and bit depth `bits1`, outputting tightly packed `RGBA8` (`W1 * H1 * 4` bytes) with post-2D-MED `UNORM8` expansion by **`mul1 = (bits1 <= 7) ? floor(255 / ((1 << bits1) - 1)) : 1`**.
 
 #### `NTCB` GPU Buffers (`uNtcF32` & `pbrWeightsF32`)
 
 - **`uNtcF32` (`8,896` floats = `2,224 × vec4<f32>` = `35,584 B`):**
-  - `[0..15]`: `g0Scale[c] * 255.0` (pre-multiplied by `255.0` so `texel * (g0Scale*255) + g0Min == q * g0Scale + g0Min` on `rgba8unorm` textures!)
+  - `[0..15]`: `g0Scale[c] * (255.0 / mul0)` evaluated in IEEE-754 `binary64` (`double`) and cast once to `f32` (so hardware `rgba8unorm` sampling `(q * mul0) / 255.0` times `g0Scale * (255.0 / mul0)` yields exact `q * g0Scale + g0Min`!)
   - `[16..31]`: `g0Min[0..15]`
-  - `[32..39]`: `g1Scale[c] * 255.0`
+  - `[32..39]`: `g1Scale[c] * (255.0 / mul1)` evaluated in IEEE-754 `binary64` (`double`) and cast once to `f32`
   - `[40..47]`: `g1Min[0..7]`
   - `[48..63]`: `b2[0..15]`
   - `[64..3647]`: `W0[h * 56 + i] = w0_q[h*56 + i] * w0_s[h]` (`64 × 56`)
@@ -375,6 +375,7 @@ All 7 framed payloads MUST sum to **exactly** `slice.byteLength` (no truncation,
   - `[7808..7871]`: `b1[0..63]`
   - `[7872..8895]`: `W2_T[j * 16 + c] = w2_q[c*64 + j] * w2_s[c]` (`64 × 16`, transposed from `[16, 64]`)
 - **`pbrWeightsF32` (`256` floats):** Identical to words `0..255` of `NCAP`'s `gpuWeightsF32` header (with `noiseScale`, `anchorGain`, and `harmonics` zeroed).
+- **Float Parity Note:** All dequantization products (`gScale * (255.0 / mul)`, `q * s`, `ampU8 / 255.0`, `(phiU8 / 256.0) * 2π`) MUST be evaluated in IEEE-754 `binary64` (`double`) with FMA contraction disabled (`/fp:precise` or `-ffp-contract=off`) and cast once to `f32` to guarantee 0-ULP bit-exact parity across JS, C, C++, Rust, and Python decoders.
 
 ---
 

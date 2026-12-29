@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// Synth-6K Shader Freshness & Pinned-Slang Determinism Verifier (tools/check-shader-freshness.mjs)
+// Synth-6K Shader Freshness & Pinned-Slang/DXC Determinism Verifier (tools/check-shader-freshness.mjs)
 // Default mode (zero external binaries, runs in unit tests):
 //   1. Every shaders/s6k/*.slang file (including shared headers) matches compile-report.json sourceHashes.
 //   2. Every build/shaders/wgsl/*.wgsl matches wgslHashes AND S6K_WGSL[mod.key] byte-for-byte (LF-normalized).
 //   3. src/compiled-wgsl.js matches compiledWgslJsSha256 with exact 1:1 module key parity.
-// --rebuild mode (CI / local with pinned Slang v2026.24.2 via SLANGC_BIN):
-//   Recompiles every module in compile-report.json to a temp directory via `slangc -I shaders/s6k -target wgsl`
-//   and asserts byte-for-byte equality against BOTH build/shaders/wgsl/<stem>.wgsl AND S6K_WGSL[mod.key].
+//   4. Every build/shaders/spirv/*.spv, hlsl/*.hlsl (zero host #line paths!), and dxil/*.dxil matches recorded hashes.
+//   5. native/generated/s6k_shader_abi.h matches recorded SHA-256 AND independent SPIR-V/HLSL reflection byte-for-byte.
+// --rebuild mode (CI / local with pinned Slang v2026.24.2 via SLANGC_BIN and optional pinned dxc 1.9.0.5512 via DXC_BIN):
+//   Recompiles every module in compile-report.json using shared SLANG_COMMON_FLAGS from cwd=rootDir:
+//   - Asserts byte-for-byte WGSL, S6K_WGSL, and S6K_MICRO_DETAIL_WGSL parity.
+//   - Asserts byte-for-byte SPIR-V and HLSL parity across all entries (and spirv-val --target-env vulkan1.2 if available).
+//   - On Windows (or when dxc is present), checks dxc == 1.9.0.5512 and asserts byte-for-byte DXIL parity;
+//     on Linux CI without dxc, verifies stored dxilHashes against on-disk build/shaders/dxil/*.dxil without requiring dxc.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -14,12 +19,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  PINNED_DXC_RELEASE,
   PINNED_SLANG_RELEASE,
   ROOT,
+  SHADER_ABI_HEADER_REL,
+  SPIRV_VAL_TARGET_ENV,
+  buildShaderAbiHeader,
+  buildSlangArgs,
+  checkHlslForHostPaths,
   collectSlangSourceHashes,
+  detectDxcVersion,
+  detectSlangVersion,
   extractMicroDetailWgslLibrary,
   formatMicroDetailWgslJs,
+  normalizeEntrySpec,
   normalizeLf,
+  sha256Bytes,
   sha256Text,
   validateMicroDetailWgslLibrary,
 } from './compile-portable-shaders.mjs';
@@ -40,15 +55,27 @@ function firstDiffSummary(expected, actual) {
   return `length mismatch (${expected.length} vs ${actual.length})`;
 }
 
+function isBinaryAvailable(bin, versionArgs = ['--version']) {
+  const res = spawnSync(bin, versionArgs, { encoding: 'utf8' });
+  return !res.error && res.status === 0;
+}
+
 export async function checkShaderFreshness({
   rootDir = ROOT,
   rebuild = false,
+  wgslOnly = false,
   slangcBin = process.env.SLANGC_BIN || 'slangc',
+  spirvValBin = process.env.SPIRV_VAL_BIN || 'spirv-val',
+  dxcBin = process.env.DXC_BIN || 'dxc',
 } = {}) {
   const errors = [];
   const shaderDir = path.join(rootDir, 'shaders', 's6k');
-  const wgslDir = path.join(rootDir, 'build', 'shaders', 'wgsl');
-  const reportPath = path.join(rootDir, 'build', 'shaders', 'compile-report.json');
+  const outBase = path.join(rootDir, 'build', 'shaders');
+  const wgslDir = path.join(outBase, 'wgsl');
+  const spvDir = path.join(outBase, 'spirv');
+  const hlslDir = path.join(outBase, 'hlsl');
+  const dxilDir = path.join(outBase, 'dxil');
+  const reportPath = path.join(outBase, 'compile-report.json');
   const compiledJsPath = path.join(rootDir, 'src', 'compiled-wgsl.js');
 
   if (!existsSync(reportPath)) {
@@ -128,6 +155,7 @@ export async function checkShaderFreshness({
   // 3. Verify build/shaders/wgsl/*.wgsl hashes AND byte-for-byte parity with S6K_WGSL[mod.key]
   const expectedWgslFiles = new Set();
   const expectedKeys = new Set();
+  const expectedEntries = [];
   if (Array.isArray(report.modules)) {
     for (const mod of report.modules) {
       const stem = mod.file.replace(/\.slang$/, '');
@@ -135,6 +163,11 @@ export async function checkShaderFreshness({
       const wgslPath = path.join(wgslDir, wgslName);
       expectedWgslFiles.add(wgslName);
       expectedKeys.add(mod.key);
+      if (Array.isArray(mod.entries)) {
+        for (const e of mod.entries) {
+          expectedEntries.push({ file: mod.file, ...normalizeEntrySpec(e.entry ? { name: e.entry, stage: e.stage } : e) });
+        }
+      }
 
       if (!existsSync(wgslPath)) {
         errors.push(`Missing compiled WGSL artifact: build/shaders/wgsl/${wgslName}`);
@@ -235,7 +268,6 @@ export async function checkShaderFreshness({
           );
         }
 
-        // Strict token / namespace / facade validation
         const val = validateMicroDetailWgslLibrary(exportedWgsl);
         if (!val.ok) {
           for (const verr of val.errors) {
@@ -243,7 +275,6 @@ export async function checkShaderFreshness({
           }
         }
 
-        // Re-extract from disk source WGSL and assert byte-exact parity
         const srcWgslPath = path.join(wgslDir, meta.sourceWgsl);
         if (existsSync(srcWgslPath)) {
           try {
@@ -270,27 +301,142 @@ export async function checkShaderFreshness({
     }
   }
 
-  // 4. Optional --rebuild verification using pinned Slang compiler
-  let rebuildSlangVersion = null;
-  if (rebuild && Array.isArray(report.modules)) {
-    const verRes = spawnSync(slangcBin, ['-v'], { encoding: 'utf8' });
-    if (verRes.error) {
-      errors.push(`--rebuild failed to execute ${slangcBin} -v: ${verRes.error.message}`);
-    } else if (verRes.status !== 0) {
-      errors.push(`--rebuild ${slangcBin} -v failed (code=${verRes.status}): ${(verRes.stderr || verRes.stdout || '').trim()}`);
+  // 3c. Verify SPIR-V, HLSL (zero host #line paths!), DXIL hashes, and native/generated/s6k_shader_abi.h
+  let checkedSpirv = 0;
+  let checkedHlsl = 0;
+  let checkedDxil = 0;
+  if (!wgslOnly && !report.wgslOnly) {
+    if (report.spirvHashes && typeof report.spirvHashes === 'object' && Object.keys(report.spirvHashes).length > 0) {
+      for (const { name: ep } of expectedEntries) {
+        const spvName = `${ep}.spv`;
+        const spvPath = path.join(spvDir, spvName);
+        if (!existsSync(spvPath)) {
+          errors.push(`Missing compiled SPIR-V artifact: build/shaders/spirv/${spvName}`);
+          continue;
+        }
+        const actual = sha256Bytes(readFileSync(spvPath));
+        if (report.spirvHashes[spvName] !== actual) {
+          errors.push(
+            `build/shaders/spirv/${spvName} SHA-256 mismatch `
+            + `(recorded=${String(report.spirvHashes[spvName]).slice(0, 12)}, actual=${actual.slice(0, 12)})`,
+          );
+        }
+        checkedSpirv++;
+      }
     } else {
-      rebuildSlangVersion = `${verRes.stdout || ''}\n${verRes.stderr || ''}`.trim().split(/\r?\n/)[0].trim();
+      errors.push('compile-report.json is missing "spirvHashes" (re-run npm run compile-shaders)');
+    }
+
+    if (report.hlslHashes && typeof report.hlslHashes === 'object' && Object.keys(report.hlslHashes).length > 0) {
+      for (const { name: ep } of expectedEntries) {
+        const hlslName = `${ep}.hlsl`;
+        const hlslPath = path.join(hlslDir, hlslName);
+        if (!existsSync(hlslPath)) {
+          errors.push(`Missing compiled HLSL artifact: build/shaders/hlsl/${hlslName}`);
+          continue;
+        }
+        const hlslText = normalizeLf(readFileSync(hlslPath, 'utf8'));
+        const actual = sha256Text(hlslText);
+        if (report.hlslHashes[hlslName] !== actual) {
+          errors.push(
+            `build/shaders/hlsl/${hlslName} SHA-256 mismatch `
+            + `(recorded=${String(report.hlslHashes[hlslName]).slice(0, 12)}, actual=${actual.slice(0, 12)})`,
+          );
+        }
+        const hostHits = checkHlslForHostPaths(hlslText, `build/shaders/hlsl/${hlslName}`);
+        for (const h of hostHits) errors.push(h);
+        checkedHlsl++;
+      }
+    } else {
+      errors.push('compile-report.json is missing "hlslHashes" (re-run npm run compile-shaders)');
+    }
+
+    if (report.dxilHashes && typeof report.dxilHashes === 'object' && Object.keys(report.dxilHashes).length > 0) {
+      for (const { name: ep } of expectedEntries) {
+        const dxilName = `${ep}.dxil`;
+        const dxilPath = path.join(dxilDir, dxilName);
+        if (!existsSync(dxilPath)) {
+          errors.push(`Missing compiled DXIL artifact: build/shaders/dxil/${dxilName}`);
+          continue;
+        }
+        const actual = sha256Bytes(readFileSync(dxilPath));
+        if (report.dxilHashes[dxilName] !== actual) {
+          errors.push(
+            `build/shaders/dxil/${dxilName} SHA-256 mismatch `
+            + `(recorded=${String(report.dxilHashes[dxilName]).slice(0, 12)}, actual=${actual.slice(0, 12)})`,
+          );
+        }
+        checkedDxil++;
+      }
+    } else {
+      errors.push('compile-report.json is missing "dxilHashes" (re-run npm run compile-shaders)');
+    }
+
+    // Verify native/generated/s6k_shader_abi.h freshness & deterministic reflection parity
+    const abiRel = report.shaderAbiHeaderPath || SHADER_ABI_HEADER_REL;
+    const abiAbs = path.join(rootDir, abiRel);
+    if (!existsSync(abiAbs)) {
+      errors.push(`Missing generated shader ABI header: ${abiRel}`);
+    } else {
+      const abiDisk = normalizeLf(readFileSync(abiAbs, 'utf8'));
+      const abiSha = sha256Text(abiDisk);
+      if (!report.shaderAbiHeaderSha256 || report.shaderAbiHeaderSha256 !== abiSha) {
+        errors.push(
+          `${abiRel} SHA-256 mismatch `
+          + `(recorded=${String(report.shaderAbiHeaderSha256).slice(0, 12)}, actual=${abiSha.slice(0, 12)})`,
+        );
+      }
+      if (checkedSpirv === expectedEntries.length && checkedHlsl === expectedEntries.length) {
+        try {
+          const regenerated = buildShaderAbiHeader({
+            rootDir,
+            slangVersion: report.slangVersion || PINNED_SLANG_RELEASE,
+            dxcVersion: report.dxcVersion || PINNED_DXC_RELEASE,
+          });
+          if (regenerated.headerText !== abiDisk) {
+            errors.push(`${abiRel} differs from live SPIR-V/HLSL reflection: ${firstDiffSummary(regenerated.headerText, abiDisk)}`);
+          }
+        } catch (err) {
+          errors.push(`Independent SPIR-V/HLSL reflection check failed: ${err.message}`);
+        }
+      }
+    }
+  }
+
+  // 4. Optional --rebuild verification using pinned Slang compiler (and pinned DXC when available)
+  let rebuildSlangVersion = null;
+  let rebuildDxcVersion = null;
+  if (rebuild && Array.isArray(report.modules)) {
+    try {
+      rebuildSlangVersion = detectSlangVersion(slangcBin, { enforcePinned: true });
+    } catch (err) {
+      errors.push(`--rebuild ${err.message}`);
+    }
+
+    const canRunSpirvVal = !wgslOnly && isBinaryAvailable(spirvValBin, ['--version']);
+    const tryDxc = !wgslOnly && (Boolean(process.env.DXC_BIN) || process.platform === 'win32') && isBinaryAvailable(dxcBin, ['--version']);
+    let canRunDxc = false;
+    if (tryDxc) {
+      try {
+        rebuildDxcVersion = detectDxcVersion(dxcBin, { enforcePinned: true });
+        canRunDxc = true;
+      } catch (err) {
+        errors.push(`--rebuild ${err.message}`);
+      }
+    }
+
+    if (rebuildSlangVersion) {
       const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-shader-freshness-'));
       try {
         for (const mod of report.modules) {
-          const srcPath = path.join(shaderDir, mod.file);
           const stem = mod.file.replace(/\.slang$/, '');
           const wgslName = `${stem}.wgsl`;
           const diskWgslPath = path.join(wgslDir, wgslName);
           const tmpWgslPath = path.join(tmpDir, wgslName);
 
-          const res = spawnSync(slangcBin, [srcPath, '-I', shaderDir, '-target', 'wgsl', '-o', tmpWgslPath], {
+          const res = spawnSync(slangcBin, buildSlangArgs(mod.file, ['-target', 'wgsl', '-o', tmpWgslPath]), {
             encoding: 'utf8',
+            cwd: rootDir,
           });
           if (res.error) {
             errors.push(`--rebuild slangc error on ${mod.file}: ${res.error.message}`);
@@ -338,6 +484,80 @@ export async function checkShaderFreshness({
               errors.push(`--rebuild library extraction failed for ${mod.libraryOut}: ${err.message}`);
             }
           }
+
+          if (wgslOnly || !Array.isArray(mod.entries)) continue;
+
+          for (const rawEp of mod.entries) {
+            const { name: ep, stage } = normalizeEntrySpec(rawEp.entry ? { name: rawEp.entry, stage: rawEp.stage } : rawEp);
+            const hlslProfile = stage === 'fragment' ? 'ps_6_0' : 'cs_6_0';
+
+            // Rebuild SPIR-V + byte-exact compare + optional spirv-val --target-env vulkan1.2
+            const tmpSpvPath = path.join(tmpDir, `${ep}.spv`);
+            const spvRes = spawnSync(slangcBin, buildSlangArgs(mod.file, ['-target', 'spirv', '-entry', ep, '-o', tmpSpvPath]), {
+              encoding: 'utf8',
+              cwd: rootDir,
+            });
+            if (spvRes.error || spvRes.status !== 0) {
+              errors.push(`--rebuild spirv failed on ${ep}: ${spvRes.error?.message || spvRes.stderr || spvRes.stdout}`);
+            } else {
+              if (canRunSpirvVal) {
+                const valRes = spawnSync(spirvValBin, ['--target-env', SPIRV_VAL_TARGET_ENV, tmpSpvPath], { encoding: 'utf8' });
+                if (valRes.status !== 0) {
+                  errors.push(`--rebuild spirv-val (${SPIRV_VAL_TARGET_ENV}) failed on ${ep}: ${(valRes.stderr || valRes.stdout || '').trim()}`);
+                }
+              }
+              const diskSpv = path.join(spvDir, `${ep}.spv`);
+              if (existsSync(diskSpv)) {
+                const a = readFileSync(tmpSpvPath);
+                const b = readFileSync(diskSpv);
+                if (!a.equals(b)) {
+                  errors.push(`--rebuild drift vs build/shaders/spirv/${ep}.spv (${a.byteLength} B vs ${b.byteLength} B)`);
+                }
+              }
+            }
+
+            // Rebuild HLSL + byte-exact compare + optional DXIL rebuild when dxc is installed
+            const tmpHlslPath = path.join(tmpDir, `${ep}.hlsl`);
+            const hlslRes = spawnSync(
+              slangcBin,
+              buildSlangArgs(mod.file, ['-target', 'hlsl', '-profile', hlslProfile, '-entry', ep, '-o', tmpHlslPath]),
+              { encoding: 'utf8', cwd: rootDir },
+            );
+            if (hlslRes.error || hlslRes.status !== 0) {
+              errors.push(`--rebuild hlsl failed on ${ep}: ${hlslRes.error?.message || hlslRes.stderr || hlslRes.stdout}`);
+            } else {
+              const rebuiltHlsl = normalizeLf(readFileSync(tmpHlslPath, 'utf8'));
+              const hostHits = checkHlslForHostPaths(rebuiltHlsl, `rebuilt ${ep}.hlsl`);
+              for (const h of hostHits) errors.push(h);
+              const diskHlsl = path.join(hlslDir, `${ep}.hlsl`);
+              if (existsSync(diskHlsl)) {
+                const disk = normalizeLf(readFileSync(diskHlsl, 'utf8'));
+                if (rebuiltHlsl !== disk) {
+                  errors.push(`--rebuild drift vs build/shaders/hlsl/${ep}.hlsl: ${firstDiffSummary(rebuiltHlsl, disk)}`);
+                }
+              }
+
+              if (canRunDxc) {
+                const tmpDxilPath = path.join(tmpDir, `${ep}.dxil`);
+                const dxcRes = spawnSync(dxcBin, ['-O2', '-T', hlslProfile, '-E', ep, tmpHlslPath, '-Fo', tmpDxilPath], {
+                  encoding: 'utf8',
+                  cwd: rootDir,
+                });
+                if (dxcRes.error || dxcRes.status !== 0) {
+                  errors.push(`--rebuild dxc failed on ${ep}: ${dxcRes.error?.message || dxcRes.stderr || dxcRes.stdout}`);
+                } else {
+                  const diskDxil = path.join(dxilDir, `${ep}.dxil`);
+                  if (existsSync(diskDxil)) {
+                    const a = readFileSync(tmpDxilPath);
+                    const b = readFileSync(diskDxil);
+                    if (!a.equals(b)) {
+                      errors.push(`--rebuild drift vs build/shaders/dxil/${ep}.dxil (${a.byteLength} B vs ${b.byteLength} B)`);
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       } finally {
         rmSync(tmpDir, { recursive: true, force: true });
@@ -351,20 +571,27 @@ export async function checkShaderFreshness({
     checkedSources: actualSlangFiles.length,
     checkedModules: Array.isArray(report.modules) ? report.modules.length : 0,
     checkedLibraries,
+    checkedSpirv,
+    checkedHlsl,
+    checkedDxil,
     slangVersion: report.slangVersion ?? null,
+    dxcVersion: report.dxcVersion ?? null,
     pinnedSlangRelease: report.pinnedSlangRelease ?? PINNED_SLANG_RELEASE,
+    pinnedDxcRelease: report.pinnedDxcRelease ?? PINNED_DXC_RELEASE,
     rebuildSlangVersion,
+    rebuildDxcVersion,
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = new Set(process.argv.slice(2));
   if (args.has('--help') || args.has('-h')) {
-    console.log('Usage: node tools/check-shader-freshness.mjs [--rebuild]');
+    console.log('Usage: node tools/check-shader-freshness.mjs [--rebuild] [--wgsl-only]');
     process.exit(0);
   }
   const rebuild = args.has('--rebuild');
-  const result = await checkShaderFreshness({ rebuild });
+  const wgslOnly = args.has('--wgsl-only');
+  const result = await checkShaderFreshness({ rebuild, wgslOnly });
   if (!result.ok) {
     console.error(`Shader freshness check FAILED (${result.errors.length} issue(s)):`);
     for (const err of result.errors) {
@@ -372,11 +599,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     }
     process.exit(1);
   }
+  const dxcTag = result.rebuildDxcVersion ? `, dxc ${result.rebuildDxcVersion}` : '';
   const modeLabel = rebuild
-    ? `REBUILD BYTE-EXACT (slangc ${result.rebuildSlangVersion})`
-    : `HASH + BUNDLE PARITY (recorded slangc ${result.slangVersion || 'unknown'})`;
+    ? `REBUILD BYTE-EXACT (slangc ${result.rebuildSlangVersion}${dxcTag})`
+    : `HASH + BUNDLE PARITY (recorded slangc ${result.slangVersion || 'unknown'}, dxc ${result.dxcVersion || 'unknown'})`;
   console.log(
     `[OK] Shader freshness passed [${modeLabel}]: `
-    + `${result.checkedSources} .slang sources, ${result.checkedModules} WGSL modules & src/compiled-wgsl.js in sync.`,
+    + `${result.checkedSources} .slang sources, ${result.checkedModules} WGSL modules, `
+    + `${result.checkedSpirv} SPIR-V, ${result.checkedHlsl} HLSL, ${result.checkedDxil} DXIL, ABI header & src/compiled-wgsl.js in sync.`,
   );
 }

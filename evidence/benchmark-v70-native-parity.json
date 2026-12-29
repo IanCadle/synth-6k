@@ -1,0 +1,4185 @@
+{
+  "schemaVersion": "1.0.0",
+  "timestamp": "2026-12-29T00:08:45.127Z",
+  "commit": "45b511b3d1c2f5bcd71985dfef7e0c0c1318ebb2",
+  "shortCommit": "45b511b",
+  "branch": "feat/v7.0-native-vk-dx12",
+  "platform": "win32",
+  "arch": "x64",
+  "referenceAdapter": {
+    "backend": "webgpu-dawn",
+    "vendor": "nvidia",
+    "architecture": "ampere",
+    "device": "nvidia-geforce-rtx-3060",
+    "description": "D3D12 driver version 32.0.16.1088",
+    "isSoftwareFallback": false,
+    "supportsBC": true,
+    "supportsASTC": false
+  },
+  "fixtures": [
+    "presets/skin/skin_fine_young.s6k",
+    "presets/skin/skin_sebaceous_tzone.s6k",
+    "presets/skin/skin_anisotropic_crease.s6k",
+    "presets/skin/skin_vermilion_lip.s6k",
+    "presets/skin/skin_palm_knuckle.s6k",
+    "presets/textiles/cotton_jersey.s6k",
+    "presets/textiles/chunky_rib_knit.s6k",
+    "presets/textiles/pique_polo.s6k",
+    "presets/textiles/oxford_weave.s6k",
+    "presets/textiles/wool_twill.s6k",
+    "presets/textiles/canvas_shoe.s6k",
+    "presets/blueprint/red_brick.s6k",
+    "presets/blueprint/danger_sign.s6k",
+    "presets/classic/chainlink_fence.s6k",
+    "presets/blueprint/molten_lava.s6k",
+    "presets/blueprint/brushed_steel.s6k",
+    "presets/classic/sand_dry.s6k",
+    "presets/blueprint/chainlink_fence.s6k"
+  ],
+  "backends": [
+    {
+      "backend": "vk",
+      "cliPath": "native/build/s6k-bake-native.exe",
+      "software": false,
+      "validate": true,
+      "compareMode": "same-device",
+      "adapter": "NVIDIA GeForce RTX 3060",
+      "driver": "0x98960000",
+      "enabledFeatures": {
+        "supportsBC": true,
+        "supportsASTC": false,
+        "supportsUnorm16": true
+      },
+      "validationErrorCount": 0,
+      "executedCount": 38,
+      "passedCount": 38,
+      "failedCount": 0,
+      "skippedCount": 0,
+      "skips": [],
+      "cases": [
+        {
+          "id": "skin_fine_young__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 39.812,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_hybrid__bc",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 30.55,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 73.46,
+              "maxMae": 0.000008,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000006,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 75.81
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_sebaceous_tzone__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 35.789,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_sebaceous_tzone__detail_hybrid__bc",
+          "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 36.546,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 71.47,
+              "maxMae": 0.000007,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000007,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 72.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_anisotropic_crease__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 28.357,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_anisotropic_crease__detail_hybrid__bc",
+          "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 28.088,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 70.83,
+              "maxMae": 0.000006,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000006,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 75.19
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_vermilion_lip__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 26.932,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_vermilion_lip__detail_hybrid__bc",
+          "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 25.834,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 72.79,
+              "maxMae": 0.000006,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000005,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 75.21
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_palm_knuckle__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 20.383,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_palm_knuckle__detail_hybrid__bc",
+          "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 22.719,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 69.8,
+              "maxMae": 0.000006,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000006,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 75.2
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_hybrid_16bit__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 9.367,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg16unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 2e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 0,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_compact_1tex__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 10.697,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "cotton_jersey__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/cotton_jersey.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 23.424,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "cotton_jersey__detail_hybrid__bc",
+          "preset": "presets/textiles/cotton_jersey.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 24.45,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 65.8,
+              "maxMae": 0.000067,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 80.2
+              }
+            }
+          ]
+        },
+        {
+          "id": "chunky_rib_knit__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 22.349,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "chunky_rib_knit__detail_hybrid__bc",
+          "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 23.584,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00245,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 65.22,
+              "maxMae": 0.000031,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 77.35
+              }
+            }
+          ]
+        },
+        {
+          "id": "pique_polo__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/pique_polo.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 21.131,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "pique_polo__detail_hybrid__bc",
+          "preset": "presets/textiles/pique_polo.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 25.356,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 74.71,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 76.78
+              }
+            }
+          ]
+        },
+        {
+          "id": "oxford_weave__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/oxford_weave.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 20.178,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "oxford_weave__detail_hybrid__bc",
+          "preset": "presets/textiles/oxford_weave.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 22.986,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 70.1,
+              "maxMae": 0.000025,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000006,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 71.47
+              }
+            }
+          ]
+        },
+        {
+          "id": "wool_twill__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/wool_twill.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 20.928,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "wool_twill__detail_hybrid__bc",
+          "preset": "presets/textiles/wool_twill.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 23.863,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 67.26,
+              "maxMae": 0.000025,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 74.3
+              }
+            }
+          ]
+        },
+        {
+          "id": "canvas_shoe__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/canvas_shoe.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 22.996,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "canvas_shoe__detail_hybrid__bc",
+          "preset": "presets/textiles/canvas_shoe.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 24.105,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 72.21,
+              "maxMae": 0.000015,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 74.72
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_red_brick__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/red_brick.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 13.038,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_red_brick__pbr_2tex__bc",
+          "preset": "presets/blueprint/red_brick.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 14.354,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 69.87,
+              "maxMae": 0.000016,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000016,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 69.87
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 73.21,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 73.21
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_danger_sign__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/danger_sign.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 11.033,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_danger_sign__pbr_2tex__bc",
+          "preset": "presets/blueprint/danger_sign.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 14.311,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 71.38,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.6
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 71.97,
+              "maxMae": 0.000004,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 74.25
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_chainlink_fence__pbr_2tex__uncompressed",
+          "preset": "presets/classic/chainlink_fence.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 16.157,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000613,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000382,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0002451,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000425,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 11.36,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__pbr_2tex__bc",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 17.815,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 70.18,
+              "maxMae": 0.000019,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000019,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 70.18
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 70.84,
+              "maxMae": 0.000004,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000004,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 73.62
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 73.309,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__pbr_2tex__bc",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 115.066,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.42,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 83.44
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 62.32,
+              "maxMae": 0.000034,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000034,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 62.32
+              }
+            }
+          ]
+        },
+        {
+          "id": "classic_sand_dry__pbr_2tex__uncompressed",
+          "preset": "presets/classic/sand_dry.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 22.688,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000191,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000171,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000766,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000319,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_chainlink_fence__gltf_pbr__bc",
+          "preset": "presets/blueprint/chainlink_fence.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 30.25,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": {
+            "passed": true,
+            "cov0": 0.36346,
+            "maxDriftM0To6": 0.10565,
+            "maxRefDriftM0To6": 0.10565,
+            "maxNatVsRefDiffM0To6": 0,
+            "gates": {
+              "mips0To6Coverage": true,
+              "mips0To6RefParity": true,
+              "smallMipsScaleOne": true
+            }
+          },
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 63.55,
+              "maxMae": 0.000019,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000012,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 68.02
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 108.34,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 108.34
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 62.24,
+              "maxMae": 0.000145,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000145,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 62.24
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 56.12,
+              "maxMae": 0.00011,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000009,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 69.45
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__gltf_pbr__uncompressed",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 28.004,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "height",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "emissive",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__gltf_pbr__bc",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 30.551,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 81.86,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 84.97
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 72.32,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 72.32
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 77.37,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.53
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 58.17,
+              "maxMae": 0.000136,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000015,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 70.09
+              }
+            },
+            {
+              "slot": "emissive",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 92.9,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 92.9
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__gltf_pbr__bc",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 52.137,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.07,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.34
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 68.94,
+              "maxMae": 0.000033,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 80.45
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 62.43,
+              "maxMae": 0.000129,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000129,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 62.43
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 66.94,
+              "maxMae": 0.000022,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000022,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 66.94
+              }
+            },
+            {
+              "slot": "anisotropy",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.36,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 79.36
+              }
+            }
+          ]
+        }
+      ],
+      "allPassed": true
+    },
+    {
+      "backend": "dx12",
+      "cliPath": "native/build/s6k-bake-native.exe",
+      "software": false,
+      "validate": true,
+      "compareMode": "same-device",
+      "adapter": "NVIDIA GeForce RTX 3060",
+      "driver": "WDDM",
+      "enabledFeatures": {
+        "supportsBC": true,
+        "supportsASTC": false,
+        "supportsUnorm16": true
+      },
+      "validationErrorCount": 0,
+      "executedCount": 38,
+      "passedCount": 38,
+      "failedCount": 0,
+      "skippedCount": 0,
+      "skips": [],
+      "cases": [
+        {
+          "id": "skin_fine_young__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 49.581,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 0,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_hybrid__bc",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 59.21,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 80.52,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 80.52
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_sebaceous_tzone__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 36.082,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_sebaceous_tzone__detail_hybrid__bc",
+          "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 83.021,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 75.88,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 82.08
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_anisotropic_crease__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 31.832,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 0,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_anisotropic_crease__detail_hybrid__bc",
+          "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 55.59,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 72.44,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 83.48
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_vermilion_lip__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 31.996,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_vermilion_lip__detail_hybrid__bc",
+          "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 457.674,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 78.59,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 83.02
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_palm_knuckle__detail_hybrid__uncompressed",
+          "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 76.204,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_palm_knuckle__detail_hybrid__bc",
+          "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 63.918,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 87.36,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 87.36
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_hybrid_16bit__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 20.891,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg16unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 2e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 0,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "skin_fine_young__detail_compact_1tex__uncompressed",
+          "preset": "presets/skin/skin_fine_young.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 233.409,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "cotton_jersey__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/cotton_jersey.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 39.194,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "cotton_jersey__detail_hybrid__bc",
+          "preset": "presets/textiles/cotton_jersey.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 78.648,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 86.19,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 90
+              }
+            }
+          ]
+        },
+        {
+          "id": "chunky_rib_knit__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 36.267,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "chunky_rib_knit__detail_hybrid__bc",
+          "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 59.461,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00245,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 75.09,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 78.8
+              }
+            }
+          ]
+        },
+        {
+          "id": "pique_polo__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/pique_polo.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 121.188,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "pique_polo__detail_hybrid__bc",
+          "preset": "presets/textiles/pique_polo.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 109.321,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 79.14,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 86.53
+              }
+            }
+          ]
+        },
+        {
+          "id": "oxford_weave__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/oxford_weave.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 34.488,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "oxford_weave__detail_hybrid__bc",
+          "preset": "presets/textiles/oxford_weave.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 84.022,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 80.33,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 82.86
+              }
+            }
+          ]
+        },
+        {
+          "id": "wool_twill__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/wool_twill.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 35.879,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "wool_twill__detail_hybrid__bc",
+          "preset": "presets/textiles/wool_twill.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 42.759,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 91.85,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 91.85
+              }
+            }
+          ]
+        },
+        {
+          "id": "canvas_shoe__detail_hybrid__uncompressed",
+          "preset": "presets/textiles/canvas_shoe.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 20.995,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rg8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "canvas_shoe__detail_hybrid__bc",
+          "preset": "presets/textiles/canvas_shoe.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 39.37,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": 0.00196,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc5-rg-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": null,
+              "maxMeanDeg": 0.0001,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": null,
+                "meanDeg": 0,
+                "p99Deg": 0,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 11,
+              "passed": true,
+              "minPsnrRgbaDb": 79.11,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 85.87
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_red_brick__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/red_brick.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 13.493,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 2e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_red_brick__pbr_2tex__bc",
+          "preset": "presets/blueprint/red_brick.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 27.602,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 69.91,
+              "maxMae": 0.000016,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000016,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 69.91
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 72.98,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 80.38
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_danger_sign__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/danger_sign.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 13.344,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "bp_danger_sign__pbr_2tex__bc",
+          "preset": "presets/blueprint/danger_sign.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 29.639,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 81.87,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.87
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 71.97,
+              "maxMae": 0.000004,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 77.99
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_chainlink_fence__pbr_2tex__uncompressed",
+          "preset": "presets/classic/chainlink_fence.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 16.601,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000613,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.000036,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0002451,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000402,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 12.886,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__pbr_2tex__bc",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 30.479,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 70.19,
+              "maxMae": 0.000018,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000018,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 70.19
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 71.14,
+              "maxMae": 0.000004,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000004,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 71.14
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__pbr_2tex__uncompressed",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 12.271,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__pbr_2tex__bc",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 27.902,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 80.28,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 82.68
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 63.33,
+              "maxMae": 0.00003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.00003,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 63.33
+              }
+            }
+          ]
+        },
+        {
+          "id": "classic_sand_dry__pbr_2tex__uncompressed",
+          "preset": "presets/classic/sand_dry.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 16.963,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "tex0",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000306,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000255,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "tex1",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0.0000766,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0.0000492,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_chainlink_fence__gltf_pbr__bc",
+          "preset": "presets/blueprint/chainlink_fence.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 33.155,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": {
+            "passed": true,
+            "cov0": 0.36346,
+            "maxDriftM0To6": 0.10565,
+            "maxRefDriftM0To6": 0.10565,
+            "maxNatVsRefDiffM0To6": 0,
+            "gates": {
+              "mips0To6Coverage": true,
+              "mips0To6RefParity": true,
+              "smallMipsScaleOne": true
+            }
+          },
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 63.28,
+              "maxMae": 0.000019,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.00001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 69.63
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 90.01,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 108.34
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 62.26,
+              "maxMae": 0.000144,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000144,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 62.26
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__gltf_pbr__uncompressed",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 15.457,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": 1,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 1e-7,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 1e-7,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
+              "slot": "emissive",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_molten_lava__gltf_pbr__bc",
+          "preset": "presets/blueprint/molten_lava.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 31.442,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 81.9,
+              "maxMae": 0.000001,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 83.37
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 72.3,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 72.3
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.01,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 84.34
+              }
+            },
+            {
+              "slot": "emissive",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 87.54,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 87.54
+              }
+            }
+          ]
+        },
+        {
+          "id": "v5_brushed_steel__gltf_pbr__bc",
+          "preset": "presets/blueprint/brushed_steel.s6k",
+          "status": "PASS",
+          "mode": "same-device",
+          "bakeMs": 31.196,
+          "postDisposeLiveBytes": 0,
+          "validationErrorCount": 0,
+          "neutralityMaxDrift": null,
+          "cutout": null,
+          "aggregateUncompFracWithin1Lsb": null,
+          "textures": [
+            {
+              "slot": "baseColor",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.03,
+              "maxMae": 0.000003,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.93
+              }
+            },
+            {
+              "slot": "normal",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 68.94,
+              "maxMae": 0.000033,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.78
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 62.44,
+              "maxMae": 0.000128,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000128,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 62.44
+              }
+            }
+          ]
+        }
+      ],
+      "allPassed": true
+    }
+  ],
+  "totalExecuted": 76,
+  "totalPassed": 76,
+  "totalFailed": 0,
+  "totalSkipped": 0,
+  "totalValidationErrors": 0,
+  "allPassed": true
+}

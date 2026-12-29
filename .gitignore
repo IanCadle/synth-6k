@@ -32,6 +32,10 @@ presets/ntc-raw/
 # Auto-cached torchvision VGG-19 feature weights (keep tiny 38 KiB s6k_meta_prior.pt)
 tools/s6k_vgg19_feat.pt
 
+# Native C/C++ build artifacts & exported test fixtures
+native/build/
+native/out/
+
 # OS & editor junk
 .DS_Store
 Thumbs.db
