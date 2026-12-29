@@ -14,6 +14,8 @@ import {
   S6K_FOURCC,
   S6K_HARMONIC_MAX,
   S6K_MAGIC,
+  S6K_MESO_CODEC,
+  S6K_MESO_LIMITS,
   S6K_NCA_HEADER_WORDS,
   S6K_NCAP_FLAG,
   S6K_NTCB_FLAG,
@@ -87,26 +89,234 @@ export function f16ToF32(h) {
   return _f32[0];
 }
 
-export function f32ToF16(val) {
+export function f32ToF16(val, { nonFinite = 'throw', overflow = 'clamp' } = {}) {
   if (!Number.isFinite(val)) {
+    if (nonFinite === 'ieee') {
+      if (Number.isNaN(val)) return 0x7e00;
+      return val < 0 ? 0xfc00 : 0x7c00;
+    }
+    if (nonFinite === 'zero') return 0x0000;
     throw new S6kFormatError(`Non-finite float value in F16 encoder: ${val}`, 'NON_FINITE_FLOAT');
   }
   _f32[0] = val;
   const x = _u32[0];
   const sign = (x >>> 16) & 0x8000;
-  let exp = ((x >>> 23) & 0xff) - 127 + 15;
-  let mant = x & 0x007fffff;
+  const exp = ((x >>> 23) & 0xff) - 127 + 15;
+  const mant = x & 0x007fffff;
   if (exp <= 0) {
     if (exp < -10) return sign;
-    mant = (mant | 0x00800000) >>> (1 - exp);
-    return sign | ((mant + 0x00001000) >>> 13);
+    const shift = 1 - exp; // 1..11
+    const fullMant = mant | 0x00800000;
+    const lostSticky = (fullMant & ((1 << shift) - 1)) !== 0;
+    const shifted = fullMant >>> shift;
+    let half = shifted >>> 13;
+    const roundBit = (shifted >>> 12) & 1;
+    const sticky = lostSticky || (shifted & 0x0fff) !== 0 || (half & 1) === 1;
+    if (roundBit && sticky) half++;
+    return sign | half;
   }
-  if (exp >= 31) return sign | 0x7bff;
+  if (exp >= 31) {
+    return overflow === 'inf' ? (sign | 0x7c00) : (sign | 0x7bff);
+  }
   let half = sign | (exp << 10) | (mant >>> 13);
   const roundBit = (mant >>> 12) & 1;
   const sticky = (mant & 0x0fff) !== 0 || ((half & 1) === 1);
   if (roundBit && sticky) half++;
-  return (half & 0x7fff) >= 0x7c00 ? (sign | 0x7bff) : half;
+  if ((half & 0x7fff) >= 0x7c00) {
+    return overflow === 'inf' ? (sign | 0x7c00) : (sign | 0x7bff);
+  }
+  return half;
+}
+
+// -----------------------------------------------------------------------------
+// Zero-Dependency Bounds-Checked Standard LZ4 Raw Block Codec (2.1 / 2.2)
+// -----------------------------------------------------------------------------
+const LZ4_HASH_BITS = 12;
+const LZ4_HASH_SIZE = 1 << LZ4_HASH_BITS;
+
+export function lz4BlockEncode(srcInput) {
+  const src = toUint8View(srcInput, 'LZ4 encode input');
+  const srcLen = src.byteLength;
+  if (srcLen === 0) return new Uint8Array(0);
+
+  // Worst-case expansion is 1 token + len/255 + len bytes
+  const out = new Uint8Array(srcLen + Math.ceil(srcLen / 255) + 16);
+  let op = 0;
+
+  if (srcLen < 13) {
+    let lit = srcLen;
+    if (lit >= 15) {
+      out[op++] = 0xf0;
+      lit -= 15;
+      while (lit >= 255) { out[op++] = 255; lit -= 255; }
+      out[op++] = lit;
+    } else {
+      out[op++] = lit << 4;
+    }
+    out.set(src, op);
+    op += srcLen;
+    return out.slice(0, op);
+  }
+
+  const hashTable = new Int32Array(LZ4_HASH_SIZE);
+  hashTable.fill(-1);
+  const mflimit = srcLen - 12;
+  const matchLimit = srcLen - 5;
+
+  let ip = 0;
+  let anchor = 0;
+
+  while (ip <= mflimit) {
+    const seq = (src[ip] | (src[ip + 1] << 8) | (src[ip + 2] << 16) | (src[ip + 3] << 24)) >>> 0;
+    const h = (Math.imul(seq, 2654435761) >>> (32 - LZ4_HASH_BITS)) & (LZ4_HASH_SIZE - 1);
+    const ref = hashTable[h];
+    hashTable[h] = ip;
+
+    if (ref < 0 || (ip - ref) > 0xffff || (ip - ref) === 0
+      || src[ref] !== src[ip] || src[ref + 1] !== src[ip + 1]
+      || src[ref + 2] !== src[ip + 2] || src[ref + 3] !== src[ip + 3]) {
+      ip++;
+      continue;
+    }
+
+    // Found >= 4-byte match; extend greedily up to matchLimit
+    let mLen = 4;
+    while (ip + mLen < matchLimit && src[ref + mLen] === src[ip + mLen]) mLen++;
+
+    const litLen = ip - anchor;
+    const mlCode = mLen - 4;
+    const tokenLit = litLen >= 15 ? 15 : litLen;
+    const tokenMat = mlCode >= 15 ? 15 : mlCode;
+    out[op++] = (tokenLit << 4) | tokenMat;
+
+    if (litLen >= 15) {
+      let rem = litLen - 15;
+      while (rem >= 255) { out[op++] = 255; rem -= 255; }
+      out[op++] = rem;
+    }
+    for (let k = 0; k < litLen; k++) out[op++] = src[anchor + k];
+
+    const off = ip - ref;
+    out[op++] = off & 0xff;
+    out[op++] = (off >>> 8) & 0xff;
+
+    if (mlCode >= 15) {
+      let rem = mlCode - 15;
+      while (rem >= 255) { out[op++] = 255; rem -= 255; }
+      out[op++] = rem;
+    }
+
+    ip += mLen;
+    anchor = ip;
+    if (ip > mflimit) break;
+    // Populate hash entry 2 bytes back for better ratio
+    const prevIp = ip - 2;
+    const pseq = (src[prevIp] | (src[prevIp + 1] << 8) | (src[prevIp + 2] << 16) | (src[prevIp + 3] << 24)) >>> 0;
+    const ph = (Math.imul(pseq, 2654435761) >>> (32 - LZ4_HASH_BITS)) & (LZ4_HASH_SIZE - 1);
+    hashTable[ph] = prevIp;
+  }
+
+  // Emit final literals sequence (no match)
+  const lastLit = srcLen - anchor;
+  if (lastLit >= 15) {
+    out[op++] = 0xf0;
+    let rem = lastLit - 15;
+    while (rem >= 255) { out[op++] = 255; rem -= 255; }
+    out[op++] = rem;
+  } else {
+    out[op++] = lastLit << 4;
+  }
+  for (let k = 0; k < lastLit; k++) out[op++] = src[anchor + k];
+
+  return out.slice(0, op);
+}
+
+export function lz4BlockDecode(srcInput, dstLen, dstOut = null, dstOffset = 0) {
+  const src = toUint8View(srcInput, 'LZ4 decode input');
+  if (!Number.isInteger(dstLen) || dstLen < 0 || dstLen > S6K_CODEC_LIMITS.MAX_NTCB_RGBA_BYTES) {
+    throw new S6kFormatError(`Invalid LZ4 output length: ${dstLen}`, 'INVALID_LZ4_STREAM');
+  }
+  const srcLen = src.byteLength;
+  const dst = dstOut ? toUint8View(dstOut, 'LZ4 destination buffer') : new Uint8Array(dstLen);
+  if (!Number.isInteger(dstOffset) || dstOffset < 0 || dstOffset + dstLen > dst.byteLength) {
+    throw new S6kFormatError('LZ4 destination buffer too small', 'INVALID_LZ4_STREAM');
+  }
+  if (dstLen === 0) {
+    if (srcLen !== 0) {
+      throw new S6kFormatError(`LZ4 stream length mismatch for 0-byte output: ${srcLen} B`, 'INVALID_LZ4_STREAM');
+    }
+    return dst;
+  }
+  if (srcLen === 0) {
+    throw new S6kFormatError('Truncated LZ4 block: empty stream', 'INVALID_LZ4_STREAM');
+  }
+  // Exact mathematical upper bound: 1 input byte can expand by at most 255 bytes (+19 initial token/minmatch)
+  if (dstLen > srcLen * 255 + 19) {
+    throw new S6kFormatError(
+      `LZ4 block impossibly small: ${srcLen} B cannot expand to ${dstLen} B`,
+      'INVALID_LZ4_STREAM',
+    );
+  }
+
+  let ip = 0;
+  let op = dstOffset;
+  const opEnd = dstOffset + dstLen;
+
+  while (ip < srcLen) {
+    const token = src[ip++];
+    let litLen = token >>> 4;
+    if (litLen === 15) {
+      let add = 255;
+      while (add === 255) {
+        if (ip >= srcLen) throw new S6kFormatError('Truncated LZ4 literal length', 'INVALID_LZ4_STREAM');
+        add = src[ip++];
+        litLen += add;
+        if (op + litLen > opEnd) throw new S6kFormatError('LZ4 literal length overflow', 'INVALID_LZ4_STREAM');
+      }
+    }
+    if (ip + litLen > srcLen) {
+      throw new S6kFormatError('Truncated LZ4 literal payload', 'INVALID_LZ4_STREAM');
+    }
+    if (op + litLen > opEnd) {
+      throw new S6kFormatError('LZ4 literal output overrun', 'INVALID_LZ4_STREAM');
+    }
+    for (let k = 0; k < litLen; k++) dst[op++] = src[ip++];
+
+    if (ip === srcLen) break; // Final sequence has no match
+
+    if (ip + 2 > srcLen) {
+      throw new S6kFormatError('Truncated LZ4 match offset', 'INVALID_LZ4_STREAM');
+    }
+    const offset = src[ip] | (src[ip + 1] << 8);
+    ip += 2;
+    if (offset === 0 || offset > (op - dstOffset)) {
+      throw new S6kFormatError(`Invalid LZ4 match offset ${offset} at output pos ${op - dstOffset}`, 'INVALID_LZ4_STREAM');
+    }
+
+    let matchLen = (token & 0x0f) + 4;
+    if ((token & 0x0f) === 15) {
+      let add = 255;
+      while (add === 255) {
+        if (ip >= srcLen) throw new S6kFormatError('Truncated LZ4 match length', 'INVALID_LZ4_STREAM');
+        add = src[ip++];
+        matchLen += add;
+        if (op + matchLen > opEnd) throw new S6kFormatError('LZ4 match length overflow', 'INVALID_LZ4_STREAM');
+      }
+    }
+    if (op + matchLen > opEnd) {
+      throw new S6kFormatError('LZ4 match output overrun', 'INVALID_LZ4_STREAM');
+    }
+    let mPos = op - offset;
+    for (let k = 0; k < matchLen; k++) dst[op++] = dst[mPos++];
+  }
+
+  if (ip !== srcLen || op !== opEnd) {
+    throw new S6kFormatError(
+      `LZ4 block size mismatch: consumed ${ip}/${srcLen} B, wrote ${op - dstOffset}/${dstLen} B`,
+      'INVALID_LZ4_STREAM',
+    );
+  }
+  return dst;
 }
 
 // -----------------------------------------------------------------------------
@@ -2008,10 +2218,24 @@ export function encodeNtcbSection(ntcb) {
   const hasEmissiveHdr = Boolean(slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE || ntcb.emissiveIntensity !== undefined || ((ntcb.flags ?? 0) & S6K_NTCB_FLAG.EMISSIVE_HDR));
   const hasEmissiveRamp = Boolean(slots.channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP);
 
+  let gridCodec = ntcb.gridCodec ?? null;
+  if (gridCodec === null) {
+    const fRaw = Boolean((ntcb.flags ?? 0) & S6K_NTCB_FLAG.RAW_GRIDS);
+    const fLz4 = Boolean((ntcb.flags ?? 0) & S6K_NTCB_FLAG.LZ4_GRIDS);
+    if (fRaw && fLz4) {
+      throw new S6kFormatError('NTCB RAW_GRIDS and LZ4_GRIDS flags are mutually exclusive', 'INVALID_NTCB_FLAGS');
+    }
+    gridCodec = fRaw ? 'raw' : (fLz4 ? 'lz4' : 'rans');
+  } else if (gridCodec !== 'rans' && gridCodec !== 'raw' && gridCodec !== 'lz4') {
+    throw new S6kFormatError(`Unsupported NTCB gridCodec: ${gridCodec}`, 'INVALID_NTCB_FLAGS');
+  }
+
   const flags = (borderClamp ? S6K_NTCB_FLAG.BORDER_CLAMP : 0)
     | (hasFineNca ? S6K_NTCB_FLAG.HAS_FINE_NCA : 0)
     | (hasAlphaMeta ? S6K_NTCB_FLAG.ALPHA_META : 0)
-    | (hasEmissiveHdr ? S6K_NTCB_FLAG.EMISSIVE_HDR : 0);
+    | (hasEmissiveHdr ? S6K_NTCB_FLAG.EMISSIVE_HDR : 0)
+    | (gridCodec === 'raw' ? S6K_NTCB_FLAG.RAW_GRIDS : 0)
+    | (gridCodec === 'lz4' ? S6K_NTCB_FLAG.LZ4_GRIDS : 0);
 
   // Encode MLP Q8 weights via ABAC32 (~7.5-8.0 KiB)
   const mlpBytes = abac32EncodeNcapSymbols([
@@ -2020,24 +2244,59 @@ export function encodeNtcbSection(ntcb) {
     { data: ntcb.w2_q, bits: 8, unsigned: false },
   ]);
 
-  // Encode G0 (4 RGBA groups) & G1 (2 RGBA groups) via 4-way RGBA-group 2D-MED + M=4096 rANS32!
+  const packInterleavedGroup = (srcPlanar, srcRgba, grp, W, H, bits) => {
+    const layerBytes = W * H * 4;
+    if (srcRgba) {
+      return srcRgba.subarray(grp * layerBytes, (grp + 1) * layerBytes);
+    }
+    const planeLen = W * H;
+    const mul = unorm8ExpandMul(bits);
+    const qMask = (1 << bits) - 1;
+    const p0 = srcPlanar.subarray((grp * 4 + 0) * planeLen, (grp * 4 + 1) * planeLen);
+    const p1 = srcPlanar.subarray((grp * 4 + 1) * planeLen, (grp * 4 + 2) * planeLen);
+    const p2 = srcPlanar.subarray((grp * 4 + 2) * planeLen, (grp * 4 + 3) * planeLen);
+    const p3 = srcPlanar.subarray((grp * 4 + 3) * planeLen, (grp * 4 + 4) * planeLen);
+    const outRgba = new Uint8Array(layerBytes);
+    for (let i = 0; i < planeLen; i++) {
+      const o = i * 4;
+      outRgba[o + 0] = (p0[i] & qMask) * mul;
+      outRgba[o + 1] = (p1[i] & qMask) * mul;
+      outRgba[o + 2] = (p2[i] & qMask) * mul;
+      outRgba[o + 3] = (p3[i] & qMask) * mul;
+    }
+    return outRgba;
+  };
+
+  // Encode G0 (4 RGBA groups) & G1 (2 RGBA groups) via rANS32, RAW, or LZ4!
   const g0PlaneLen = W0 * H0;
   const g1PlaneLen = W1 * H1;
   const g0Groups = [];
   for (let grp = 0; grp < 4; grp++) {
-    const planes = [0, 1, 2, 3].map((k) => {
-      const c = grp * 4 + k;
-      return ntcb.g0_q.subarray(c * g0PlaneLen, (c + 1) * g0PlaneLen);
-    });
-    g0Groups.push(rans4EncodeRgbaGroup(planes, W0, H0, bits0));
+    if (gridCodec === 'raw') {
+      g0Groups.push(packInterleavedGroup(ntcb.g0_q, ntcb.g0Rgba, grp, W0, H0, bits0));
+    } else if (gridCodec === 'lz4') {
+      g0Groups.push(lz4BlockEncode(packInterleavedGroup(ntcb.g0_q, ntcb.g0Rgba, grp, W0, H0, bits0)));
+    } else {
+      const planes = [0, 1, 2, 3].map((k) => {
+        const c = grp * 4 + k;
+        return ntcb.g0_q.subarray(c * g0PlaneLen, (c + 1) * g0PlaneLen);
+      });
+      g0Groups.push(rans4EncodeRgbaGroup(planes, W0, H0, bits0));
+    }
   }
   const g1Groups = [];
   for (let grp = 0; grp < 2; grp++) {
-    const planes = [0, 1, 2, 3].map((k) => {
-      const c = grp * 4 + k;
-      return ntcb.g1_q.subarray(c * g1PlaneLen, (c + 1) * g1PlaneLen);
-    });
-    g1Groups.push(rans4EncodeRgbaGroup(planes, W1, H1, bits1));
+    if (gridCodec === 'raw') {
+      g1Groups.push(packInterleavedGroup(ntcb.g1_q, ntcb.g1Rgba, grp, W1, H1, bits1));
+    } else if (gridCodec === 'lz4') {
+      g1Groups.push(lz4BlockEncode(packInterleavedGroup(ntcb.g1_q, ntcb.g1Rgba, grp, W1, H1, bits1)));
+    } else {
+      const planes = [0, 1, 2, 3].map((k) => {
+        const c = grp * 4 + k;
+        return ntcb.g1_q.subarray(c * g1PlaneLen, (c + 1) * g1PlaneLen);
+      });
+      g1Groups.push(rans4EncodeRgbaGroup(planes, W1, H1, bits1));
+    }
   }
 
   const headBytes = 20
@@ -2145,9 +2404,16 @@ export function decodeNtcbSection(sliceInput) {
   const validNtcbFlags = S6K_NTCB_FLAG.BORDER_CLAMP
     | S6K_NTCB_FLAG.HAS_FINE_NCA
     | S6K_NTCB_FLAG.ALPHA_META
-    | S6K_NTCB_FLAG.EMISSIVE_HDR;
+    | S6K_NTCB_FLAG.EMISSIVE_HDR
+    | S6K_NTCB_FLAG.RAW_GRIDS
+    | S6K_NTCB_FLAG.LZ4_GRIDS;
   if ((flags & ~validNtcbFlags) !== 0) {
     throw new S6kFormatError(`Invalid NTCB flags: 0x${flags.toString(16)} (reserved bits set)`, 'INVALID_NTCB_FLAGS');
+  }
+  const isRawGrids = (flags & S6K_NTCB_FLAG.RAW_GRIDS) !== 0;
+  const isLz4Grids = (flags & S6K_NTCB_FLAG.LZ4_GRIDS) !== 0;
+  if (isRawGrids && isLz4Grids) {
+    throw new S6kFormatError('Invalid NTCB flags: RAW_GRIDS (0x10) and LZ4_GRIDS (0x20) are mutually exclusive', 'INVALID_NTCB_FLAGS');
   }
   const channelMask = dv.getUint8(2);
   const bitsPacked = dv.getUint8(3);
@@ -2235,7 +2501,21 @@ export function decodeNtcbSection(sliceInput) {
     }
     const grpLen = dv.getUint32(scan, true);
     scan += 4;
-    if (grpLen < 32 || scan + grpLen > slice.byteLength) {
+    if (isRawGrids) {
+      if (grpLen !== g0LayerBytes) {
+        throw new S6kFormatError(`Invalid NTCB RAW G0[${grp}] length: ${grpLen} != ${g0LayerBytes}`, 'NTCB_LENGTH_MISMATCH');
+      }
+      if (scan + grpLen > slice.byteLength) {
+        throw new S6kFormatError(`Truncated NTCB RAW G0[${grp}] payload`, 'TRUNCATED_NTCB');
+      }
+    } else if (isLz4Grids) {
+      if (grpLen < 1 || scan + grpLen > slice.byteLength) {
+        throw new S6kFormatError(`Invalid NTCB LZ4 G0[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
+      }
+      if (g0LayerBytes > grpLen * 255 + 19) {
+        throw new S6kFormatError(`Invalid NTCB LZ4 G0[${grp}] expansion bound`, 'INVALID_LZ4_STREAM');
+      }
+    } else if (grpLen < 32 || scan + grpLen > slice.byteLength) {
       throw new S6kFormatError(`Invalid NTCB G0[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
     }
     g0Specs.push({ off: scan, len: grpLen });
@@ -2251,7 +2531,21 @@ export function decodeNtcbSection(sliceInput) {
     }
     const grpLen = dv.getUint32(scan, true);
     scan += 4;
-    if (grpLen < 32 || scan + grpLen > slice.byteLength) {
+    if (isRawGrids) {
+      if (grpLen !== g1LayerBytes) {
+        throw new S6kFormatError(`Invalid NTCB RAW G1[${grp}] length: ${grpLen} != ${g1LayerBytes}`, 'NTCB_LENGTH_MISMATCH');
+      }
+      if (scan + grpLen > slice.byteLength) {
+        throw new S6kFormatError(`Truncated NTCB RAW G1[${grp}] payload`, 'TRUNCATED_NTCB');
+      }
+    } else if (isLz4Grids) {
+      if (grpLen < 1 || scan + grpLen > slice.byteLength) {
+        throw new S6kFormatError(`Invalid NTCB LZ4 G1[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
+      }
+      if (g1LayerBytes > grpLen * 255 + 19) {
+        throw new S6kFormatError(`Invalid NTCB LZ4 G1[${grp}] expansion bound`, 'INVALID_LZ4_STREAM');
+      }
+    } else if (grpLen < 32 || scan + grpLen > slice.byteLength) {
       throw new S6kFormatError(`Invalid NTCB G1[${grp}] payload length: ${grpLen}`, 'TRUNCATED_NTCB');
     }
     g1Specs.push({ off: scan, len: grpLen });
@@ -2264,11 +2558,13 @@ export function decodeNtcbSection(sliceInput) {
   }
 
   // Preflight all 6 rANS32 group headers + Shannon lower bounds BEFORE allocating multi-MB RGBA grids!
-  for (let grp = 0; grp < 4; grp++) {
-    preflightRans4Group(slice.subarray(g0Specs[grp].off, g0Specs[grp].off + g0Specs[grp].len), W0, H0, bits0);
-  }
-  for (let grp = 0; grp < 2; grp++) {
-    preflightRans4Group(slice.subarray(g1Specs[grp].off, g1Specs[grp].off + g1Specs[grp].len), W1, H1, bits1);
+  if (!isRawGrids && !isLz4Grids) {
+    for (let grp = 0; grp < 4; grp++) {
+      preflightRans4Group(slice.subarray(g0Specs[grp].off, g0Specs[grp].off + g0Specs[grp].len), W0, H0, bits0);
+    }
+    for (let grp = 0; grp < 2; grp++) {
+      preflightRans4Group(slice.subarray(g1Specs[grp].off, g1Specs[grp].off + g1Specs[grp].len), W1, H1, bits1);
+    }
   }
 
   let pos = 20;
@@ -2336,13 +2632,27 @@ export function decodeNtcbSection(sliceInput) {
   const g0Rgba = new Uint8Array(4 * g0LayerBytes);
   for (let grp = 0; grp < 4; grp++) {
     const { off, len } = g0Specs[grp];
-    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W0, H0, bits0, g0Rgba, grp * g0LayerBytes, mul0);
+    const grpSlice = slice.subarray(off, off + len);
+    if (isRawGrids) {
+      g0Rgba.set(grpSlice, grp * g0LayerBytes);
+    } else if (isLz4Grids) {
+      lz4BlockDecode(grpSlice, g0LayerBytes, g0Rgba, grp * g0LayerBytes);
+    } else {
+      rans4DecodeRgbaGroup(grpSlice, W0, H0, bits0, g0Rgba, grp * g0LayerBytes, mul0);
+    }
   }
 
   const g1Rgba = new Uint8Array(2 * g1LayerBytes);
   for (let grp = 0; grp < 2; grp++) {
     const { off, len } = g1Specs[grp];
-    rans4DecodeRgbaGroup(slice.subarray(off, off + len), W1, H1, bits1, g1Rgba, grp * g1LayerBytes, mul1);
+    const grpSlice = slice.subarray(off, off + len);
+    if (isRawGrids) {
+      g1Rgba.set(grpSlice, grp * g1LayerBytes);
+    } else if (isLz4Grids) {
+      lz4BlockDecode(grpSlice, g1LayerBytes, g1Rgba, grp * g1LayerBytes);
+    } else {
+      rans4DecodeRgbaGroup(grpSlice, W1, H1, bits1, g1Rgba, grp * g1LayerBytes, mul1);
+    }
   }
 
   const uNtcF32 = buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, mul0, mul1, w0_q, w0_s, b0, w1_q, w1_s, b1, w2_q, w2_s, b2 });
@@ -2381,7 +2691,138 @@ export function decodeNtcbSection(sliceInput) {
 }
 
 // -----------------------------------------------------------------------------
-// Encode / Decode Full .s6k v2.0-v6.0 Binary Container (CORE + NCAP + NTCB!)
+// Optional Dual-Scale Meso Detail Tile Section ("MESO", codec = 5, Wave 7 2.2)
+// 16-byte LE header: [f32 mesoTileMm, f32 mesoNormalRange, u16 w, u16 h, u32 payloadCodec]
+// Payload: RGBA8 (MesoLuma, MesoRoughVar, MesoNx, MesoNy), RAW (0) or LZ4 block (1)
+// -----------------------------------------------------------------------------
+function isPow2InRange(n, lo, hi) {
+  return Number.isInteger(n) && n >= lo && n <= hi && (n & (n - 1)) === 0;
+}
+
+export function encodeMesoSection(meso) {
+  if (!meso || typeof meso !== 'object') {
+    throw new S6kFormatError('Invalid MESO section input', 'INVALID_MESO_HEADER');
+  }
+  const tileMmRaw = meso.mesoTileMm;
+  const normalRangeRaw = meso.mesoNormalRange ?? 1.0;
+  if (typeof tileMmRaw !== 'number' || !Number.isFinite(tileMmRaw)) {
+    throw new S6kFormatError(`Invalid MESO non-finite mesoTileMm: ${tileMmRaw}`, 'NON_FINITE_FLOAT');
+  }
+  const tileMm32 = Math.fround(tileMmRaw);
+  if (!Number.isFinite(tileMm32)) {
+    throw new S6kFormatError(`MESO mesoTileMm overflows float32: ${tileMmRaw}`, 'NON_FINITE_FLOAT');
+  }
+  if (tileMm32 <= 0) {
+    throw new S6kFormatError(`Invalid MESO mesoTileMm: ${tileMmRaw} (must be > 0 in float32)`, 'INVALID_MESO_HEADER');
+  }
+  if (typeof normalRangeRaw !== 'number' || !Number.isFinite(normalRangeRaw)) {
+    throw new S6kFormatError(`Invalid MESO non-finite mesoNormalRange: ${normalRangeRaw}`, 'NON_FINITE_FLOAT');
+  }
+  const normalRange32 = Math.fround(normalRangeRaw);
+  if (!Number.isFinite(normalRange32)) {
+    throw new S6kFormatError(`MESO mesoNormalRange overflows float32: ${normalRangeRaw}`, 'NON_FINITE_FLOAT');
+  }
+  if (normalRange32 <= 0 || normalRange32 > 1.0) {
+    throw new S6kFormatError(`Invalid MESO mesoNormalRange: ${normalRangeRaw} (must be in (0, 1])`, 'INVALID_MESO_HEADER');
+  }
+
+  const width = meso.width | 0;
+  const height = meso.height | 0;
+  if (!isPow2InRange(width, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)
+    || !isPow2InRange(height, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)) {
+    throw new S6kFormatError(
+      `Invalid MESO dimensions ${width}x${height}: must be power-of-two in ${S6K_MESO_LIMITS.MIN_DIM}..${S6K_MESO_LIMITS.MAX_DIM}`,
+      'INVALID_MESO_DIMS',
+    );
+  }
+
+  const rgba = toUint8View(meso.rgba, 'MESO rgba');
+  const expectedBytes = width * height * 4;
+  if (rgba.byteLength !== expectedBytes) {
+    throw new S6kFormatError(
+      `MESO rgba length ${rgba.byteLength} B != expected ${expectedBytes} B`,
+      'MESO_LENGTH_MISMATCH',
+    );
+  }
+
+  const payloadCodec = meso.payloadCodec ?? S6K_MESO_CODEC.LZ4;
+  if (payloadCodec !== S6K_MESO_CODEC.RAW && payloadCodec !== S6K_MESO_CODEC.LZ4) {
+    throw new S6kFormatError(`Invalid MESO payloadCodec: ${payloadCodec}`, 'INVALID_MESO_HEADER');
+  }
+
+  const payload = payloadCodec === S6K_MESO_CODEC.LZ4 ? lz4BlockEncode(rgba) : rgba;
+  const out = new Uint8Array(S6K_MESO_LIMITS.HEADER_BYTES + payload.byteLength);
+  const dv = new DataView(out.buffer);
+  dv.setFloat32(0, tileMm32, true);
+  dv.setFloat32(4, normalRange32, true);
+  dv.setUint16(8, width, true);
+  dv.setUint16(10, height, true);
+  dv.setUint32(12, payloadCodec, true);
+  out.set(payload, S6K_MESO_LIMITS.HEADER_BYTES);
+  return { bytes: out };
+}
+
+export function decodeMesoSection(sliceInput) {
+  const slice = toUint8View(sliceInput, 'MESO section');
+  if (slice.byteLength < S6K_MESO_LIMITS.HEADER_BYTES) {
+    throw new S6kFormatError(`Truncated MESO header: ${slice.byteLength} B < ${S6K_MESO_LIMITS.HEADER_BYTES} B`, 'TRUNCATED_MESO');
+  }
+  const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
+  const mesoTileMm = dv.getFloat32(0, true);
+  const mesoNormalRange = dv.getFloat32(4, true);
+  const width = dv.getUint16(8, true);
+  const height = dv.getUint16(10, true);
+  const payloadCodec = dv.getUint32(12, true);
+
+  if (!Number.isFinite(mesoTileMm) || !Number.isFinite(mesoNormalRange)) {
+    throw new S6kFormatError('Non-finite float32 in MESO header', 'NON_FINITE_FLOAT');
+  }
+  if (mesoTileMm <= 0 || mesoNormalRange <= 0 || mesoNormalRange > 1.0) {
+    throw new S6kFormatError(
+      `Invalid MESO header scales: mesoTileMm=${mesoTileMm}, mesoNormalRange=${mesoNormalRange}`,
+      'INVALID_MESO_HEADER',
+    );
+  }
+  if (!isPow2InRange(width, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)
+    || !isPow2InRange(height, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)) {
+    throw new S6kFormatError(`Invalid MESO dimensions: ${width}x${height}`, 'INVALID_MESO_DIMS');
+  }
+  if (payloadCodec !== S6K_MESO_CODEC.RAW && payloadCodec !== S6K_MESO_CODEC.LZ4) {
+    throw new S6kFormatError(`Unsupported MESO payloadCodec: ${payloadCodec}`, 'INVALID_MESO_HEADER');
+  }
+
+  const expectedBytes = width * height * 4;
+  const payloadSlice = slice.subarray(S6K_MESO_LIMITS.HEADER_BYTES);
+  let rgba;
+  if (payloadCodec === S6K_MESO_CODEC.RAW) {
+    if (payloadSlice.byteLength !== expectedBytes) {
+      throw new S6kFormatError(
+        `MESO RAW payload length ${payloadSlice.byteLength} B != ${expectedBytes} B`,
+        'MESO_LENGTH_MISMATCH',
+      );
+    }
+    rgba = new Uint8Array(expectedBytes);
+    rgba.set(payloadSlice);
+  } else {
+    if (payloadSlice.byteLength < 1 || expectedBytes > payloadSlice.byteLength * 255 + 19) {
+      throw new S6kFormatError('Invalid MESO LZ4 payload length', 'INVALID_LZ4_STREAM');
+    }
+    rgba = lz4BlockDecode(payloadSlice, expectedBytes);
+  }
+
+  return {
+    mesoTileMm,
+    mesoNormalRange,
+    width,
+    height,
+    payloadCodec,
+    rgba,
+    encodedBytes: slice.byteLength,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Encode / Decode Full .s6k v2.0-v7.1 Binary Container (CORE + NCAP + NTCB + MESO!)
 // -----------------------------------------------------------------------------
 export function encodeS6k({
   slug = 'material',
@@ -2393,7 +2834,7 @@ export function encodeS6k({
   physSizeM = 1.0,
   heightScaleM = 0.08,
   coreF32,
-  extraSections = {}, // { HARM?, ATOM?, MPDE?, OT3P?, NCAP?, NTCB? }
+  extraSections = {}, // { HARM?, ATOM?, MPDE?, OT3P?, NCAP?, NTCB?, MESO? }
   useAbac = true,
 }) {
   if (!(coreF32 instanceof Float32Array) || coreF32.length !== CORE_WORDS) {
@@ -2414,13 +2855,21 @@ export function encodeS6k({
   if (typeof physSizeM !== 'number' || !Number.isFinite(physSizeM)) {
     throw new S6kFormatError(`Invalid .s6k non-finite physSizeM: ${physSizeM}`, 'NON_FINITE_FLOAT');
   }
-  if (physSizeM <= 0) {
-    throw new S6kFormatError(`Invalid .s6k physSizeM: ${physSizeM} (must be > 0)`, 'INVALID_HEADER');
+  const phys32 = Math.fround(physSizeM);
+  if (!Number.isFinite(phys32)) {
+    throw new S6kFormatError(`Invalid .s6k physSizeM overflows float32: ${physSizeM}`, 'NON_FINITE_FLOAT');
+  }
+  if (phys32 <= 0) {
+    throw new S6kFormatError(`Invalid .s6k physSizeM: ${physSizeM} (must be > 0 in float32)`, 'INVALID_HEADER');
   }
   if (typeof heightScaleM !== 'number' || !Number.isFinite(heightScaleM)) {
     throw new S6kFormatError(`Invalid .s6k non-finite heightScaleM: ${heightScaleM}`, 'NON_FINITE_FLOAT');
   }
-  if (heightScaleM < 0) {
+  const height32 = Math.fround(heightScaleM);
+  if (!Number.isFinite(height32)) {
+    throw new S6kFormatError(`Invalid .s6k heightScaleM overflows float32: ${heightScaleM}`, 'NON_FINITE_FLOAT');
+  }
+  if (heightScaleM < 0 || height32 < 0) {
     throw new S6kFormatError(`Invalid .s6k heightScaleM: ${heightScaleM} (must be >= 0)`, 'INVALID_HEADER');
   }
 
@@ -2436,6 +2885,8 @@ export function encodeS6k({
       secSpecs.push({ name, fourcc, data: payload, kind: 'ncap' });
     } else if (name === 'NTCB') {
       secSpecs.push({ name, fourcc, data: payload, kind: 'ntcb' });
+    } else if (name === 'MESO') {
+      secSpecs.push({ name, fourcc, data: payload, kind: 'meso' });
     } else if (payload.length > 0) {
       if (!Number.isInteger(payload.length) || payload.length > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS || payload.length > 0xffff) {
         throw new S6kFormatError(
@@ -2467,6 +2918,10 @@ export function encodeS6k({
     if (s.kind === 'ntcb') {
       const { bytes } = encodeNtcbSection(s.data);
       return { fourcc: s.fourcc, codec: S6K_CODEC.RANS_NTCB, words: 0, bytes };
+    }
+    if (s.kind === 'meso') {
+      const { bytes } = encodeMesoSection(s.data);
+      return { fourcc: s.fourcc, codec: S6K_CODEC.MESO_TILE, words: 0, bytes };
     }
     const plane = encodeF16PlaneBytes(s.data, s.kind === 'core');
     if (useAbac) {
@@ -2512,8 +2967,8 @@ export function encodeS6k({
   dv.setUint16(0x1a, haloPx, true);
   dv.setUint16(0x1c, encodedSecs.length, true);
   dv.setUint16(0x1e, CORE_WORDS, true);
-  dv.setFloat32(0x20, physSizeM, true);
-  dv.setFloat32(0x24, heightScaleM, true);
+  dv.setFloat32(0x20, phys32, true);
+  dv.setFloat32(0x24, height32 === 0 ? 0 : height32, true);
   const slugBytes = new TextEncoder().encode(String(slug ?? 'material').slice(0, 23));
   u8.set(slugBytes.length > 23 ? slugBytes.subarray(0, 23) : slugBytes, 0x28);
 
@@ -2636,7 +3091,7 @@ export function decodeS6k(input) {
     }
     seenFourcc.add(fourcc);
 
-    if (codec > S6K_CODEC.RANS_NTCB) {
+    if (codec > S6K_CODEC.MESO_TILE) {
       throw new S6kFormatError(`Unsupported .s6k section codec: ${codec} (section ${name})`, 'UNSUPPORTED_CODEC');
     }
     if (offset < dirEnd || offset > totalBytes || length === 0 || offset + length > totalBytes) {
@@ -2669,6 +3124,13 @@ export function decodeS6k(input) {
       }
       if (words !== 0) {
         throw new S6kFormatError(`Invalid NTCB section words=${words} (expected 0)`, 'INVALID_SECTION_WORDS');
+      }
+    } else if (codec === S6K_CODEC.MESO_TILE) {
+      if (fourcc !== S6K_FOURCC.MESO) {
+        throw new S6kFormatError(`Codec MESO_TILE used on non-MESO section ${name}`, 'INVALID_SECTION_CODEC');
+      }
+      if (words !== 0) {
+        throw new S6kFormatError(`Invalid MESO section words=${words} (expected 0)`, 'INVALID_SECTION_WORDS');
       }
     } else if (codec === S6K_CODEC.RAW_F32) {
       if (words < 1 || words > S6K_CODEC_LIMITS.MAX_F32_SECTION_WORDS) {
@@ -2722,6 +3184,8 @@ export function decodeS6k(input) {
       }
     } else if (codec === S6K_CODEC.RANS_NTCB) {
       decodedSec = decodeNtcbSection(slice);
+    } else if (codec === S6K_CODEC.MESO_TILE) {
+      decodedSec = decodeMesoSection(slice);
     } else if (codec === S6K_CODEC.RAW_F32) {
       decodedSec = new Float32Array(slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength));
       for (let k = 0; k < decodedSec.length; k++) {

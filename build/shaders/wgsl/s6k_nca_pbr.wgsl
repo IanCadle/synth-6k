@@ -900,9 +900,15 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     var _S86 : i32 = i32(gid_5.y);
     var dstXY_3 : vec2<u32> = vec2<u32>(u32(_S85 + u_cfg_0.tile_0.z), u32(_S86 + u_cfg_0.tile_0.w));
     var _S87 : vec3<i32> = vec3<i32>(vec2<i32>(_S85 + u_cfg_0.tile_0.x, _S86 + u_cfg_0.tile_0.y), i32(0));
-    var albRgh_0 : vec4<f32> = (textureLoad((srcAuxOrAlb_0), ((_S87)).xy, ((_S87)).z));
     var nrmAoH_0 : vec4<f32> = (textureLoad((srcNrmAoH_0), ((_S87)).xy, ((_S87)).z));
     var packMode_0 : u32 = u_cfg_0.flags_0.y;
+    if(packMode_0 == u32(2))
+    {
+        var aoOnly_0 : f32 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
+        textureStore((outAlbedoRough_0), (dstXY_3), (vec4<f32>(aoOnly_0, aoOnly_0, aoOnly_0, 1.0f)));
+        return;
+    }
+    var albRgh_0 : vec4<f32> = (textureLoad((srcAuxOrAlb_0), ((_S87)).xy, ((_S87)).z));
     var metSlot_1 : i32;
     var thkSlot_1 : i32;
     var opaSlot_1 : i32;
@@ -1041,7 +1047,15 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
         }
         return;
     }
-    var nxy_1 : vec2<f32> = clamp_normal_disk_0(nrmAoH_0.xy * vec2<f32>(2.0f) - vec2<f32>(1.0f), 0.95999997854232788f);
+    if(((u_cfg_0.aux_0.z) > 0.0f))
+    {
+        tVal_0 = clamp(u_cfg_0.aux_0.z, 0.05000000074505806f, 1.0f);
+    }
+    else
+    {
+        tVal_0 = 1.0f;
+    }
+    var nxy_1 : vec2<f32> = clamp_normal_disk_0((nrmAoH_0.xy * vec2<f32>(2.0f) - vec2<f32>(1.0f)) * vec2<f32>(tVal_0), 0.95999997854232788f);
     var n01_0 : vec3<f32> = vec3<f32>(0.5f + 0.5f * nxy_1.x, 0.5f + 0.5f * nxy_1.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_1, nxy_1), 0.0099999997764825821f)));
     var ao_1 : f32 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
     var rgh_1 : f32 = clamp(albRgh_0.w, 0.045000001788139343f, 0.98000001907348633f);
@@ -1054,13 +1068,14 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     {
         _S84 = false;
     }
+    var met_0 : f32;
     if(_S84)
     {
-        tVal_0 = clamp(pick_f4_0(extPx_0, u32(metSlot_1)), 0.0f, 1.0f);
+        met_0 = clamp(pick_f4_0(extPx_0, u32(metSlot_1)), 0.0f, 1.0f);
     }
     else
     {
-        tVal_0 = _S96;
+        met_0 = _S96;
     }
     if((opaSlot_1 >= i32(0)))
     {
@@ -1081,7 +1096,7 @@ fn cs_pack_gltf_pbr(@builtin(global_invocation_id) gid_5 : vec3<u32>)
     }
     textureStore((outAlbedoRough_0), (dstXY_3), (vec4<f32>(albRgh_0.xyz, opa_0)));
     textureStore((outNormalAoHeight_0), (dstXY_3), (vec4<f32>(n01_0, 1.0f)));
-    textureStore((outGltfOrm_0), (dstXY_3), (vec4<f32>(ao_1, rgh_1, tVal_0, 1.0f)));
+    textureStore((outGltfOrm_0), (dstXY_3), (vec4<f32>(ao_1, rgh_1, met_0, 1.0f)));
     return;
 }
 

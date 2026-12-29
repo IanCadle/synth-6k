@@ -393,3 +393,149 @@ test('CLI tools/s6k-optimize-pack.mjs prints table/JSON and writes valid pack ma
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('v7.1 P01: Exact MitM solver finds true optimum on 20-mat adversarial trap and marks heuristic plans optimalProved: false', () => {
+  // 20-material trap where 16 cheap identical items (5000->10000, +5 dB) + 4 tiny-gap items (10000->10001, +0.0001 dB)
+  // at budgetBytes = 160,004 (min=120,000, extra=40,004): 8 cheap upgrades (+40,000 B) + 4 trap upgrades (+4 B)!
+  // BnB has 16C8 = 12,870 tied combos, and quantized DP (step ~20 B) rounds the 1 B trap items up and drops them!
+  const trapMats = [];
+  for (let i = 0; i < 16; i++) {
+    trapMats.push({
+      id: `cheap_${i}`,
+      candidates: [
+        { tier: 'blueprint', bytes: 5000, psnr: 20, normalErrDeg: 5 },
+        { tier: 'ntc', bytes: 10000, psnr: 25, normalErrDeg: 3 },
+      ],
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    trapMats.push({
+      id: `trap_${i}`,
+      candidates: [
+        { tier: 'blueprint', bytes: 10000, psnr: 25, normalErrDeg: 3 },
+        { tier: 'ntc', bytes: 10001, psnr: 25.0001, normalErrDeg: 2.99 },
+      ],
+    });
+  }
+
+  const plan = optimiseMaterials(trapMats, { budgetBytes: 160_004, priority: 'colour' });
+  assert.equal(plan.feasible, true);
+  assert.equal(plan.optimalProved, true);
+  assert.ok(plan.solver === 'exact-mitm' || plan.solver === 'exact-bnb', `Unexpected solver: ${plan.solver}`);
+  assert.equal(plan.totalBytes, 160_004, 'Must find exact 160,004 B optimum');
+  const rawMeanPsnr = plan.selections.reduce((a, s) => a + s.psnr, 0) / plan.selections.length;
+  assert.ok(Math.abs(rawMeanPsnr - 23.00002) < 1e-9, `Expected exact raw meanPsnr 23.00002, got ${rawMeanPsnr}`);
+  const trapPicked = plan.selections.filter((s) => s.id.startsWith('trap_'));
+  assert.ok(trapPicked.every((s) => s.tier === 'ntc'), 'All 4 +1 B trap materials must be upgraded to ntc');
+
+  // Verify optimalProved flags across exact vs heuristic solvers
+  const exact11 = optimiseMaterials(BENCH_JSON, { budgetBytes: ETC1S_Q160_BUDGET_BYTES, priority: 'colour' });
+  assert.equal(exact11.optimalProved, true);
+
+  const large30 = Array.from({ length: 30 }, (_, i) => ({
+    id: `m_${i}`,
+    candidates: [
+      { tier: 'blueprint', bytes: 100_000 + i * 733, psnr: 26 + (i % 5), normalErrDeg: 6 },
+      { tier: 'ntc', bytes: 420_000 + i * 1117, psnr: 33 + (i % 4), normalErrDeg: 2.5 },
+    ],
+  }));
+  const dpPlan = optimiseMaterials(large30, { budgetBytes: 6_500_000, priority: 'colour' });
+  assert.equal(dpPlan.solver, 'dp-refined');
+  assert.equal(dpPlan.optimalProved, false);
+  for (const s of dpPlan.selections) {
+    assert.match(s.reason, /best found/i, 'Heuristic dp-refined selections must not claim proved optimality');
+    assert.equal(/\boptimal\b/i.test(s.reason), false);
+  }
+});
+
+test('v7.1 P02: Measured normalErrDeg (including 0 deg) strictly beats unmeasured null under priority: normals', () => {
+  const mkMats = (reverse) => {
+    const cands = [
+      { tier: 'blueprint', bytes: 100_000, psnr: 30, normalErrDeg: null },
+      { tier: 'ntc', bytes: 100_000, psnr: 30, normalErrDeg: 0 },
+    ];
+    return [{ id: 'test_mat', candidates: reverse ? cands.reverse() : cands }];
+  };
+  for (const rev of [false, true]) {
+    const p = optimiseMaterials(mkMats(rev), { budgetBytes: 200_000, priority: 'normals' });
+    assert.equal(p.selections[0].tier, 'ntc', `normalErrDeg=0 must beat null (reverse=${rev})`);
+  }
+
+  // Same for priority: 'colour' when psnr is null vs measured
+  const colourMats = [{
+    id: 'colour_null_test',
+    candidates: [
+      { tier: 'blueprint', bytes: 100_000, psnr: null, normalErrDeg: 3 },
+      { tier: 'ntc', bytes: 100_000, psnr: 15, normalErrDeg: 3 },
+    ],
+  }];
+  const cp = optimiseMaterials(colourMats, { budgetBytes: 200_000, priority: 'colour' });
+  assert.equal(cp.selections[0].tier, 'ntc', 'Measured psnr=15 must beat unmeasured null under priority: colour');
+});
+
+test('v7.1 P03 & P04: Strict numeric CLI/API validation, sub-byte budget rejection, and empty input rejection', () => {
+  const materials = candidatesFromBenchmarkJson(BENCH_JSON);
+
+  // P03: API rejects NaN/Infinity/negative/out-of-range metric constraints
+  for (const badOpt of [
+    { minAlbedoPSNR: Number.NaN },
+    { minAlbedoPSNR: Number.POSITIVE_INFINITY },
+    { minAlbedoPSNR: -1 },
+    { minAlbedoPSNR: '40dB' },
+    { maxNormalError: Number.NaN },
+    { maxNormalError: Number.POSITIVE_INFINITY },
+    { maxNormalError: -0.5 },
+    { maxNormalError: 181 },
+    { maxNormalError: 'abc' },
+  ]) {
+    assert.throws(
+      () => optimiseMaterials(materials, { budgetMiB: 6, ...badOpt }),
+      (err) => err instanceof S6kPlannerError && err.code === 'INVALID_INPUT',
+      `Expected INVALID_INPUT for ${JSON.stringify(badOpt)}`,
+    );
+    assert.throws(
+      () => estimateBudgetBounds(materials, badOpt),
+      (err) => err instanceof S6kPlannerError && err.code === 'INVALID_INPUT',
+    );
+  }
+
+  // P03: CLI rejects trailing garbage numeric flags like --min-psnr 40dB
+  const cliPath = path.join(ROOT, 'tools', 's6k-optimize-pack.mjs');
+  for (const badArgs of [
+    ['--budget-mb', '5', '--min-psnr', '40dB'],
+    ['--budget-mb', '5', '--max-normal', '5deg'],
+    ['--budget-mb', '5mb'],
+    ['--budget-bytes', '5000000B'],
+  ]) {
+    assert.throws(
+      () => execFileSync(process.execPath, [cliPath, ...badArgs], { encoding: 'utf8', cwd: ROOT, stdio: 'pipe' }),
+      `CLI must fail on ${badArgs.join(' ')}`,
+    );
+  }
+
+  // P04: Sub-byte budgets (floor -> 0) MUST throw INVALID_BUDGET
+  for (const badBudget of [
+    { budgetBytes: 0.1 },
+    { budgetBytes: 0.99 },
+    { budgetMiB: 1e-9 },
+  ]) {
+    assert.throws(
+      () => optimiseMaterials(materials, badBudget),
+      (err) => err instanceof S6kPlannerError && err.code === 'INVALID_BUDGET',
+      `Expected INVALID_BUDGET for ${JSON.stringify(badBudget)}`,
+    );
+  }
+
+  // P04: Empty inputs in ALL shapes MUST throw INVALID_INPUT
+  for (const empty of [[], {}, { materials: [] }]) {
+    assert.throws(
+      () => optimiseMaterials(empty, { budgetMiB: 5 }),
+      (err) => err instanceof S6kPlannerError && err.code === 'INVALID_INPUT',
+      `Expected INVALID_INPUT for ${JSON.stringify(empty)}`,
+    );
+    assert.throws(
+      () => estimateBudgetBounds(empty),
+      (err) => err instanceof S6kPlannerError && err.code === 'INVALID_INPUT',
+    );
+  }
+});

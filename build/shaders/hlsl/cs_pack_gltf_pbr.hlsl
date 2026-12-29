@@ -20,13 +20,13 @@ cbuffer u_cfg_0 : register(b0)
 {
     NcaStepCfg_0 u_cfg_0;
 }
-Texture2D<float4 > srcAuxOrAlb_0 : register(t2);
-
 Texture2D<float4 > srcNrmAoH_0 : register(t3);
 
-Texture2D<float4 > srcAuxMap_0 : register(t4);
-
 RWTexture2D<float4 > outAlbedoRough_0 : register(u1);
+
+Texture2D<float4 > srcAuxOrAlb_0 : register(t2);
+
+Texture2D<float4 > srcAuxMap_0 : register(t4);
 
 RWTexture2D<float4 > outNormalAoHeight_0 : register(u2);
 
@@ -92,9 +92,15 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
     }
     uint2 dstXY_0 = uint2(uint(int(gid_0.x) + u_cfg_0.tile_0.z), uint(int(gid_0.y) + u_cfg_0.tile_0.w));
     int3 _S3 = int3(int2(int(gid_0.x) + u_cfg_0.tile_0.x, int(gid_0.y) + u_cfg_0.tile_0.y), int(0));
-    float4 albRgh_0 = srcAuxOrAlb_0.Load(_S3);
     float4 nrmAoH_0 = srcNrmAoH_0.Load(_S3);
     uint packMode_0 = u_cfg_0.flags_0.y;
+    if(packMode_0 == 2U)
+    {
+        float aoOnly_0 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
+        outAlbedoRough_0[dstXY_0] = float4(aoOnly_0, aoOnly_0, aoOnly_0, 1.0f);
+        return;
+    }
+    float4 albRgh_0 = srcAuxOrAlb_0.Load(_S3);
     int metSlot_0;
     int thkSlot_0;
     int opaSlot_0;
@@ -233,7 +239,15 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
         }
         return;
     }
-    float2 nxy_0 = clamp_normal_disk_0(nrmAoH_0.xy * 2.0f - 1.0f, 0.95999997854232788f);
+    if((u_cfg_0.aux_0.z) > 0.0f)
+    {
+        tVal_0 = clamp(u_cfg_0.aux_0.z, 0.05000000074505806f, 1.0f);
+    }
+    else
+    {
+        tVal_0 = 1.0f;
+    }
+    float2 nxy_0 = clamp_normal_disk_0((nrmAoH_0.xy * 2.0f - 1.0f) * tVal_0, 0.95999997854232788f);
     float3 n01_0 = float3(0.5f + 0.5f * nxy_0.x, 0.5f + 0.5f * nxy_0.y, 0.5f + 0.5f * sqrt(max(1.0f - dot(nxy_0, nxy_0), 0.0099999997764825821f)));
     float ao_0 = clamp(nrmAoH_0.z, 0.0f, 1.0f);
     float rgh_0 = clamp(albRgh_0.w, 0.045000001788139343f, 0.98000001907348633f);
@@ -246,13 +260,14 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
     {
         _S2 = false;
     }
+    float met_0;
     if(_S2)
     {
-        tVal_0 = clamp(pick_f4_0(extPx_0, uint(metSlot_0)), 0.0f, 1.0f);
+        met_0 = clamp(pick_f4_0(extPx_0, uint(metSlot_0)), 0.0f, 1.0f);
     }
     else
     {
-        tVal_0 = _S12;
+        met_0 = _S12;
     }
     if(opaSlot_0 >= int(0))
     {
@@ -273,7 +288,7 @@ void cs_pack_gltf_pbr(uint3 gid_0 : SV_DispatchThreadID)
     }
     outAlbedoRough_0[dstXY_0] = float4(albRgh_0.xyz, opa_0);
     outNormalAoHeight_0[dstXY_0] = float4(n01_0, 1.0f);
-    outGltfOrm_0[dstXY_0] = float4(ao_0, rgh_0, tVal_0, 1.0f);
+    outGltfOrm_0[dstXY_0] = float4(ao_0, rgh_0, met_0, 1.0f);
     return;
 }
 

@@ -224,6 +224,7 @@ S6K_API void s6k_vk_bake_result_destroy(s6k_vk_context* ctx, s6k_vk_bake_result*
     for (uint32_t i = 0u; i < S6K_PLAN_GLTF_MAX_OUTS; ++i) {
         s6k_vk_texture_destroy(ctx, &res->tex[i]);
     }
+    s6k_vk_texture_destroy(ctx, &res->meso_tex);
     memset(res, 0, sizeof(*res));
 }
 
@@ -285,6 +286,7 @@ S6K_API s6k_status s6k_vk_frame_scratch_create(
     VkDescriptorPoolCreateInfo dpci;
     memset(&dpci, 0, sizeof(dpci));
     dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
     dpci.maxSets = max_descriptor_sets;
     dpci.poolSizeCount = 5u;
     dpci.pPoolSizes = sizes;
@@ -302,6 +304,15 @@ S6K_API s6k_status s6k_vk_frame_scratch_create(
 S6K_API s6k_status s6k_vk_frame_scratch_reset(s6k_vk_frame_scratch* scratch) {
     if (!scratch || !scratch->ctx) return S6K_ERR_INVALID_ARG;
     s6k_vk_context* ctx = scratch->ctx;
+    /* Free any submitted async command buffers tracked on this scratch (G07) */
+    for (uint32_t i = 0u; i < scratch->submitted_cmd_count; ++i) {
+        s6k_vk_submitted_cmd sc = scratch->submitted_cmds[i];
+        if (sc.cmd_pool != VK_NULL_HANDLE && sc.cmd != VK_NULL_HANDLE && ctx->fn.FreeCommandBuffers) {
+            ctx->fn.FreeCommandBuffers(ctx->device, sc.cmd_pool, 1u, &sc.cmd);
+        }
+    }
+    scratch->submitted_cmd_count = 0u;
+
     VkResult vr = ctx->fn.ResetDescriptorPool(ctx->device, scratch->desc_pool, 0u);
     if (vr != VK_SUCCESS) return s6k_vk_status_from_result(ctx, vr);
     scratch->used_descriptor_sets = 0u;
@@ -317,9 +328,19 @@ S6K_API s6k_status s6k_vk_frame_scratch_reset(s6k_vk_frame_scratch* scratch) {
     scratch->temp_view_count = 0u;
     for (uint32_t i = 0u; i < scratch->image_count; ++i) {
         scratch->images[i].in_use = 0u;
+        if (scratch->images[i].subresource_layouts) {
+            uint32_t total_sub = scratch->images[i].mip_levels * scratch->images[i].array_layers;
+            for (uint32_t s = 0u; s < total_sub; ++s) {
+                scratch->images[i].subresource_layouts[s] = VK_IMAGE_LAYOUT_UNDEFINED;
+            }
+        }
     }
     for (uint32_t i = 0u; i < scratch->buffer_count; ++i) {
         scratch->buffers[i].in_use = 0u;
+    }
+    /* G09: If prior recording was never confirmed submitted, re-init dummies on next recording! */
+    if (!scratch->dummies_confirmed) {
+        scratch->dummies_initialized = 0u;
     }
     return S6K_OK;
 }
@@ -347,15 +368,25 @@ S6K_API void s6k_vk_frame_scratch_release_scratch(s6k_vk_frame_scratch* scratch)
     scratch->buffer_count = 0u;
     scratch->buffer_cap = 0u;
 
-    if (scratch->dummy_tex2d) {
-        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_tex2d);
-        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_tex2d, sizeof(s6k_vk_scratch_image));
-        scratch->dummy_tex2d = NULL;
+    if (scratch->dummy_srv_tex2d) {
+        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_srv_tex2d);
+        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_srv_tex2d, sizeof(s6k_vk_scratch_image));
+        scratch->dummy_srv_tex2d = NULL;
     }
-    if (scratch->dummy_tex2d_arr) {
-        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_tex2d_arr);
-        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_tex2d_arr, sizeof(s6k_vk_scratch_image));
-        scratch->dummy_tex2d_arr = NULL;
+    if (scratch->dummy_uav_tex2d) {
+        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_uav_tex2d);
+        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_uav_tex2d, sizeof(s6k_vk_scratch_image));
+        scratch->dummy_uav_tex2d = NULL;
+    }
+    if (scratch->dummy_srv_tex2d_arr) {
+        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_srv_tex2d_arr);
+        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_srv_tex2d_arr, sizeof(s6k_vk_scratch_image));
+        scratch->dummy_srv_tex2d_arr = NULL;
+    }
+    if (scratch->dummy_uav_tex2d_arr) {
+        s6k_vk_destroy_scratch_image(ctx, scratch->dummy_uav_tex2d_arr);
+        s6k_vk_host_free(&ctx->host_alloc, scratch->dummy_uav_tex2d_arr, sizeof(s6k_vk_scratch_image));
+        scratch->dummy_uav_tex2d_arr = NULL;
     }
     if (scratch->dummy_buf) {
         s6k_vk_destroy_scratch_buffer(ctx, scratch->dummy_buf);
@@ -363,6 +394,7 @@ S6K_API void s6k_vk_frame_scratch_release_scratch(s6k_vk_frame_scratch* scratch)
         scratch->dummy_buf = NULL;
     }
     scratch->dummies_initialized = 0u;
+    scratch->dummies_confirmed = 0u;
 
     for (uint32_t i = 0u; i < scratch->upload_chunk_count; ++i) {
         s6k_vk_destroy_buffer_internal(ctx, scratch->upload_chunks[i].buffer, scratch->upload_chunks[i].alloc);
@@ -404,6 +436,19 @@ S6K_API void s6k_vk_frame_scratch_set_staging_prefill(
 S6K_API void s6k_vk_frame_scratch_destroy(s6k_vk_frame_scratch* scratch) {
     if (!scratch || !scratch->ctx) return;
     s6k_vk_context* ctx = scratch->ctx;
+    for (uint32_t i = 0u; i < scratch->submitted_cmd_count; ++i) {
+        s6k_vk_submitted_cmd sc = scratch->submitted_cmds[i];
+        if (sc.cmd_pool != VK_NULL_HANDLE && sc.cmd != VK_NULL_HANDLE && ctx->fn.FreeCommandBuffers) {
+            ctx->fn.FreeCommandBuffers(ctx->device, sc.cmd_pool, 1u, &sc.cmd);
+        }
+    }
+    if (scratch->submitted_cmds) {
+        s6k_vk_host_free(&ctx->host_alloc, scratch->submitted_cmds, scratch->submitted_cmd_cap * sizeof(s6k_vk_submitted_cmd));
+        scratch->submitted_cmds = NULL;
+    }
+    scratch->submitted_cmd_count = 0u;
+    scratch->submitted_cmd_cap = 0u;
+
     s6k_vk_frame_scratch_release_scratch(scratch);
     if (scratch->desc_pool != VK_NULL_HANDLE && ctx->fn.DestroyDescriptorPool) {
         ctx->fn.DestroyDescriptorPool(ctx->device, scratch->desc_pool, NULL);

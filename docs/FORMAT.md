@@ -20,7 +20,7 @@ This document specifies the complete binary wire layout, entropy codecs, quantiz
     - `e == 0, m != 0`: subnormal `(-1)^s * 2^(-14) * (m / 1024)`.
     - `1 <= e <= 30`: normal `(-1)^s * 2^(e - 15) * (1 + m / 1024)`.
     - `e == 31`: `±Infinity` (`m == 0`) or `NaN` (`m != 0`). **Conforming decoders MUST reject non-finite (`NaN` or `±Infinity`) `f16` or `f32` values in headers and sections.**
-    - Conforming encoders convert non-finite inputs to `0x0000`, round normal/subnormal values to nearest-even, and clamp overflow to `±65504.0` (`0x7BFF` / `0xFBFF`).
+    - Conforming `.s6k` encoders reject non-finite inputs (`NON_FINITE_FLOAT`), round normal and subnormal values to nearest-even (preserving sticky bits across subnormal right-shifts), and clamp finite overflow to `±65504.0` (`0x7BFF` / `0xFBFF`). (IEEE-754 utility callers may opt into `{ nonFinite: 'ieee', overflow: 'inf' }` when encoding standalone binary16 textures.)
 
 ---
 
@@ -96,24 +96,25 @@ Each directory entry is **16 bytes**:
 | `"MPDE"` | `0x4544504D` | `0`, `1`, `2` | `1..4096` | Optional Ultra local micro-PDE readout weights. |
 | `"OT3P"` | `0x5033544F` | `0`, `1`, `2` | `1..497` (up to `4096`) | Optional Ultra pass-3 7D FOBI-OT (`49 + 7*64 = 497` f32s). |
 | `"NCAP"` | `0x5041434E` | `3` (`ABAC32_NCAP`) | `0`, `expectedV5`, or legacy `144/160 + body` (Section 6.2) | Full-PBR multi-scale Neural Cellular Automaton weights (Tier 1 Classic/Ultra, or Tier 2 Blueprint fine residual NCA). |
-| `"NTCB"` | `0x4243544E` | `4` (`RANS_NTCB`) | `== 0` | v6.0 Neural Texture Compression / Blueprint latent pyramid + 2-hidden-layer MLP (Tier 2 & Tier 3). |
+| `"NTCB"` | `0x4243544E` | `4` (`RANS_NTCB`) | `== 0` | v6.0+ Neural Texture Compression / Blueprint latent pyramid + 2-hidden-layer MLP (Tier 2 & Tier 3; supports rANS32, `RAW_GRIDS`, and `LZ4_GRIDS`). |
+| `"MESO"` | `0x4F53454D` | `5` (`MESO_TILE`) | `== 0` | Optional v7.1 dual-scale meso detail tile (`16..512` POT `RGBA8`: `MesoLuma, MesoRoughVar, MesoNx, MesoNy`, RAW or LZ4 block). |
 
 ### 4.2 Mandatory Upfront Directory Validation
 
 Before decoding any section payload, a conforming decoder MUST validate every entry `i` in `0 .. sectionCount - 1`:
 
 1. `fourcc` MUST NOT appear more than once in the directory (no duplicate sections).
-2. `codec` MUST be in `0..4`.
+2. `codec` MUST be in `0..5`.
 3. `offset >= 64 + 16 * sectionCount`, `offset <= totalBytes`, `length > 0`, and `offset + length <= totalBytes` (using 64-bit / overflow-safe addition).
 4. A `"CORE"` section MUST be present, MUST use codec `0`, `1`, or `2`, and MUST have `words == 2176`.
-5. Codec `3` (`ABAC32_NCAP`) MUST only appear on `"NCAP"` (`words <= 32768`); Codec `4` (`RANS_NTCB`) MUST only appear on `"NTCB"` (`words == 0`).
+5. Codec `3` (`ABAC32_NCAP`) MUST only appear on `"NCAP"` (`words <= 32768`); Codec `4` (`RANS_NTCB`) MUST only appear on `"NTCB"` (`words == 0`); Codec `5` (`MESO_TILE`) MUST only appear on `"MESO"` (`words == 0`).
 6. Codec `0` (`RAW_F32`) MUST have `1 <= words <= 4096` and `length == words * 4`.
 7. Codec `1` (`F16_DELTA_TRANSPOSE`) MUST have `1 <= words <= 4096` and `length == words * 2`.
 8. Codec `2` (`ABAC32_F16`) MUST have `1 <= words <= 4096` and `length >= 4`.
 
 ---
 
-## 5. Section Codecs (`0..4`)
+## 5. Section Codecs (`0..5`)
 
 | ID | Constant | Payload Encoding |
 |---:|---|---|
@@ -121,7 +122,8 @@ Before decoding any section payload, a conforming decoder MUST validate every en
 | `1` | `F16_DELTA_TRANSPOSE` | Byte-plane transposed IEEE-754 `f16[words]` (+ OT-knot delta coding on `CORE`). |
 | `2` | `ABAC32_F16` | `ABAC32` byte-stream compression over a Codec 1 byte-plane buffer of length `words * 2`. |
 | `3` | `ABAC32_NCAP` | `NCAP` binary header + 5-segment sign-magnitude `ABAC32` weight bitstream (Section 6.2). |
-| `4` | `RANS_NTCB` | `NTCB` binary header + 3-segment `ABAC32` MLP weights + 6 interleaved `rANS32` + 2D-MED RGBA latent groups (Section 6.3). |
+| `4` | `RANS_NTCB` | `NTCB` binary header + 3-segment `ABAC32` MLP weights + 6 framed RGBA latent groups (`rANS32`, `RAW_GRIDS`, or `LZ4_GRIDS`, Section 6.3). |
+| `5` | `MESO_TILE` | 16-byte `MESO` header + 4-channel `RGBA8` meso detail tile payload (`RAW` or `LZ4` block, Section 6.5). |
 
 ### 5.1 Codec 1: `F16_DELTA_TRANSPOSE`
 
@@ -324,7 +326,7 @@ Encodes Synth-6K v6.0 Tier 2 Blueprint (coarse+mid latent pyramid + 2-hidden MLP
 | Offset | Size | Type | Field | Constraints |
 |---:|---:|---|---|---|
 | `0` | 1 | `u8` | `version` | MUST equal `6`. |
-| `1` | 1 | `u8` | `flags` | Bit 0 (`0x01`): `BORDER_CLAMP`; Bit 1 (`0x02`): `HAS_FINE_NCA`; Bit 2 (`0x04`): `ALPHA_META`; Bit 3 (`0x08`): `EMISSIVE_HDR`. Bits `4..7` (`0xF0`) MUST be `0`. |
+| `1` | 1 | `u8` | `flags` | Bit 0 (`0x01`): `BORDER_CLAMP`; Bit 1 (`0x02`): `HAS_FINE_NCA`; Bit 2 (`0x04`): `ALPHA_META`; Bit 3 (`0x08`): `EMISSIVE_HDR`; Bit 4 (`0x10`): `RAW_GRIDS`; Bit 5 (`0x20`): `LZ4_GRIDS`. Bits 4 & 5 are **mutually exclusive** (`(flags & 0x30) == 0x30` MUST be rejected). Bits `6..7` (`0xC0`) MUST be `0`. |
 | `2` | 1 | `u8` | `channelMask` | Validated via Section 6.1 (`0x00..0x3F`, `K_ext <= 4`). |
 | `3` | 1 | `u8` | `bitsPacked` | `bits0 = bitsPacked & 0x0F`, `bits1 = (bitsPacked >> 4) & 0x0F`. Both MUST be in `2..8`. |
 | `4` | 2 | `u16` | `W0` | Coarse grid `G0` width (`16..2048`). |
@@ -358,8 +360,11 @@ All 7 framed payloads MUST sum to **exactly** `slice.byteLength` (no truncation,
    - Seg 0: `w0_q[64 * 56]` (`3,584` signed 8-bit ints)
    - Seg 1: `w1_q[64 * 64]` (`4,096` signed 8-bit ints)
    - Seg 2: `w2_q[16 * 64]` (`1,024` signed 8-bit ints)
-2. **Coarse Grid `G0` (4 RGBA Groups):** For `grp = 0..3`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED (Section 6.4) at dimensions `(W0, H0)` and bit depth `bits0`, outputting tightly packed `RGBA8` (`W0 * H0 * 4` bytes). After 2D-MED completes, each quantized symbol `q ∈ [0 .. (1 << bits0) - 1]` is expanded across the full `[0..255]` `UNORM8` range by multiplying each channel byte by **`mul0 = (bits0 <= 7) ? floor(255 / ((1 << bits0) - 1)) : 1`** (zero carry across byte lanes since `((1 << bits0) - 1) * mul0 <= 255`; prevents 8-bit integer bilinear quantization staircase on software/mobile UNORM8 TMUs while remaining 0-ULP identical on float TMUs).
-3. **Fine Grid `G1` (2 RGBA Groups):** For `grp = 0..1`, `u32 grpLen` (`>= 32`) followed by `grpLen` bytes encoded with `rANS32` + 2D-MED at dimensions `(W1, H1)` and bit depth `bits1`, outputting tightly packed `RGBA8` (`W1 * H1 * 4` bytes) with post-2D-MED `UNORM8` expansion by **`mul1 = (bits1 <= 7) ? floor(255 / ((1 << bits1) - 1)) : 1`**.
+2. **Coarse Grid `G0` (4 RGBA Groups):** For `grp = 0..3`, `u32 grpLen` followed by `grpLen` bytes outputting tightly packed `UNORM8`-expanded `RGBA8` (`W0 * H0 * 4` bytes):
+   - **Default (`(flags & 0x30) == 0`):** `grpLen >= 32`, encoded with `rANS32` + 2D-MED (Section 6.4) at dimensions `(W0, H0)` and bit depth `bits0`, followed by `UNORM8` expansion by **`mul0 = (bits0 <= 7) ? floor(255 / ((1 << bits0) - 1)) : 1`**.
+   - **`RAW_GRIDS` (`flags & 0x10`):** `grpLen` MUST equal `W0 * H0 * 4` exactly; payload stores pre-expanded interleaved `RGBA8` directly (`memcpy` fast load, 0-ULP identical to rANS32 decode).
+   - **`LZ4_GRIDS` (`flags & 0x20`):** `grpLen >= 1` with mathematical upper bound `W0 * H0 * 4 <= grpLen * 255 + 19`; payload is a standard raw **LZ4 block** (no frame header) decompressing to exact length `W0 * H0 * 4` of pre-expanded interleaved `RGBA8`.
+3. **Fine Grid `G1` (2 RGBA Groups):** For `grp = 0..1`, `u32 grpLen` followed by `grpLen` bytes using the same grid codec (`rANS32`, `RAW_GRIDS`, or `LZ4_GRIDS`) at dimensions `(W1, H1)` and bit depth `bits1`, outputting tightly packed `UNORM8`-expanded `RGBA8` (`W1 * H1 * 4` bytes). Because all 6 groups are independently `u32 grpLen`-framed, native decoders (e.g. `s6k_decode_parallel()`) may decode all 6 groups concurrently across worker threads with bit-exact deterministic output.
 
 #### `NTCB` GPU Buffers (`uNtcF32` & `pbrWeightsF32`)
 
@@ -453,6 +458,21 @@ For pixel `(x, y)` and channel `ch`:
 
 ---
 
+### 6.5 Optional `"MESO"` Dual-Scale Detail Tile Section (`fourcc = "MESO"`, `codec = 5`)
+
+An optional backward-compatible `"MESO"` section attaches a medium-frequency tiling detail map (`MesoLuma`, `MesoRoughVar`, `MesoNx`, `MesoNy`, centered at `0.5` / byte `128`) alongside micro-scale `NCAP`/`NTCB` presets for dual-scale rendering (`< 1 MiB` VRAM):
+
+| Offset | Size | Type | Field | Constraints |
+|---:|---:|---|---|---|
+| `0` | 4 | `f32` | `mesoTileMm` | Physical meso tile period in millimetres (MUST be finite and `> 0.0`). |
+| `4` | 4 | `f32` | `mesoNormalRange` | Tangent-space normal XY range scale (MUST be finite and `0.0 < mesoNormalRange <= 1.0`). |
+| `8` | 2 | `u16` | `width` | Power-of-two in `[16 .. 512]`. |
+| `10` | 2 | `u16` | `height` | Power-of-two in `[16 .. 512]`. |
+| `12` | 4 | `u32` | `payloadCodec` | `0 = RAW` (`width * height * 4` bytes), `1 = LZ4` (standard raw LZ4 block decompressing to `width * height * 4` bytes). Values `> 1` MUST be rejected. |
+| `16` | var | `u8[]` | `payload` | `RGBA8` `(R=MesoLuma, G=MesoRoughVar, B=MesoNx, A=MesoNy)` bytes. |
+
+---
+
 ## 7. `CORE` Word Map Summary (`2,176 × f32`)
 
 All `CORE` offsets are defined authoritatively in `src/s6k-schema.js` (`export const W`):
@@ -480,7 +500,15 @@ All `CORE` offsets are defined authoritatively in `src/s6k-schema.js` (`export c
 - **Container `versionMinor`:** Decoders accept any minor version within major `2`; new features use new FourCC sections or guarded section flag bits.
 - **Section Compatibility:**
   - `NCAP`: `(flags & 0x80) == 0` decodes v3.1/v4.0 legacy payloads; `(flags & 0x80) != 0` decodes v5.0 extended payloads. Reserved flag bits MUST be `0`.
-  - `NTCB`: `version` byte MUST equal `6`; reserved flag bits (`0xF0`) and reserved bytes `18..19` MUST be `0`.
+  - `NTCB`: `version` byte MUST equal `6`; bits `4..5` (`RAW_GRIDS` / `LZ4_GRIDS`) are mutually exclusive; reserved flag bits (`0xC0`) and reserved bytes `18..19` MUST be `0`.
+  - `MESO`: optional section (`codec = 5`, `words = 0`); missing `"MESO"` preserves single-scale behavior identically.
+
+### 8.4 GPU Bind-Group & Dummy-Slot Read/Write Aliasing Hygiene
+
+Integrators implementing custom compute pipelines against Synth-6K shaders (especially `detail-hybrid` packing and BCn/ASTC encoders) MUST obey strict read/write resource separation across WebGPU, Vulkan, and DirectX 12:
+
+- Dedicated single-purpose packing kernels (`cs_detail_pack_scalar_buf`, `cs_detail_pack_normal_buf`, `cs_detail_pack_normal16_state`) bind ONLY read-only source textures and write-only output buffers (`RWStructuredBuffer<uint>`), with zero storage-texture write bindings.
+- Whenever a compute bind group / descriptor table declares both read-only (`TEXTURE_BINDING` / SRV) and write-only (`STORAGE_BINDING` / UAV) texture slots (e.g. shared `cs_encode_bcn_pair` / `cs_mip_joint` layouts), **unused write slots MUST bind dedicated `1×1` dummy storage textures that are completely disjoint from both active source textures and any read-only `1×1` dummy SRV texture**. Never alias the same texture object or subresource across read and write bindings within one compute pass/dispatch.
 
 ### 8.2 Hard Decoder Limits (`S6K_CODEC_LIMITS` & `S6K_NTCB_LIMITS`)
 

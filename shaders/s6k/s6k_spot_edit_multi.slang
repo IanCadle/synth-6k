@@ -10,10 +10,10 @@ struct SpotMultiCfg {
     float4 p1; // (radius, heightDelta, wetness, patina)
     float4 p2; // (wear, rimStrength, normalStrength, isCapsule)
     float4 p3; // (dirtyX, dirtyY, dirtyW, dirtyH)
-    float4 p4; // (texW, texH, wrap, 0)
+    float4 p4; // (texW, texH, wrap, normalRange[<=0 => 1.0])
     float4 p5; // (coatKc.rgb, coatDepth)
     float4 p6; // (coatSc.rgb, roughBias)
-    float4 p7; // reserved
+    float4 p7; // (flags[>=0.5 => linearAlbedoMips], 0, 0, 0)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<SpotMultiCfg> u_m;
@@ -24,18 +24,31 @@ struct SpotMultiCfg {
 [[vk::binding(5, 0)]] StructuredBuffer<float4> segs;
 
 float spm_seg_dist(float2 p, float2 a, float2 b, float2 texDim, bool doWrap) {
-    float2 pa = p - a;
+    float2 pa0 = p - a;
     float2 ba = b - a;
     if (doWrap) {
-        pa -= round(pa / texDim) * texDim;
+        pa0 -= round(pa0 / texDim) * texDim;
         ba -= round(ba / texDim) * texDim;
     }
     float b2 = dot(ba, ba);
     if (b2 > 1e-4) {
-        float t = clamp(dot(pa, ba) / b2, 0.0, 1.0);
-        return length(pa - ba * t);
+        if (!doWrap) {
+            float t = clamp(dot(pa0, ba) / b2, 0.0, 1.0);
+            return length(pa0 - ba * t);
+        }
+        float invB2 = 1.0 / b2;
+        float best2 = 1e30;
+        for (int oy = -1; oy <= 1; oy++) {
+            for (int ox = -1; ox <= 1; ox++) {
+                float2 pa = pa0 + float2(float(ox), float(oy)) * texDim;
+                float t = clamp(dot(pa, ba) * invB2, 0.0, 1.0);
+                float2 d = pa - ba * t;
+                best2 = min(best2, dot(d, d));
+            }
+        }
+        return sqrt(best2);
     }
-    return length(pa);
+    return length(pa0);
 }
 
 float spm_multi_dist(float2 p, float2 texDim, bool doWrap, uint segCount) {
@@ -103,10 +116,13 @@ void cs_spot_edit_multi(uint3 gid : SV_DispatchThreadID) {
     float wetMask = 1.0 - smoothstep(0.15, 1.05, u);
     wetMask = wetMask * wetMask * (3.0 - 2.0 * wetMask);
 
-    float3 alb = srgb_to_linear(t0.rgb);
+    float nr = u_m.p4.w > 0.0 ? clamp(u_m.p4.w, 0.05, 1.0) : 1.0;
+    bool linearAlb = u_m.p7.x >= 0.5;
+
+    float3 alb = linearAlb ? clamp(t0.rgb, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)) : srgb_to_linear(t0.rgb);
     float rgh = clamp(t0.a, 0.045, 0.99);
-    float2 nxy0 = t1.rg * 2.0 - 1.0;
-    float3 nrm = normalize(float3(nxy0, sqrt(max(1.0 - dot(nxy0, nxy0), 0.0025))));
+    float2 nxy0 = (t1.rg * 2.0 - 1.0) * nr;
+    float3 nrm = normalize(float3(nxy0, sqrt(max(1.0 - dot(nxy0, nxy0), 0.01))));
     float ao = clamp(t1.b, 0.0, 1.0);
     float h = clamp(t1.a + dhC, 0.0, 1.0);
     if (dhC < -1e-4) {
@@ -120,13 +136,14 @@ void cs_spot_edit_multi(uint3 gid : SV_DispatchThreadID) {
         float dYm = spm_multi_dist(pos - float2(0.0, 1.0), texDim, doWrap, segCount);
         float gx = (spm_height_profile(dXp, radius, heightDelta, rimStr) - spm_height_profile(dXm, radius, heightDelta, rimStr)) * 0.5;
         float gy = (spm_height_profile(dYp, radius, heightDelta, rimStr) - spm_height_profile(dYm, radius, heightDelta, rimStr)) * 0.5;
-        float2 nxy = nrm.xy + float2(-gx, -gy) * (nrmStr * radius * 0.35);
+        float2 nxy = nrm.xy + float2(-gx, +gy) * (nrmStr * radius * 0.35);
         float l = length(nxy);
         if (l > 0.94) nxy *= (0.94 / max(l, 1e-6));
-        nrm = normalize(float3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0025))));
+        nrm = normalize(float3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.01))));
     }
 
-    if (wetMask > 1e-4 && (wetAmt > 1e-4 || patAmt > 1e-4 || wearAmt > 1e-4)) {
+    float rghBias = u_m.p6.w;
+    if (wetMask > 1e-4 && (wetAmt > 1e-4 || patAmt > 1e-4 || wearAmt > 1e-4 || abs(rghBias) > 1e-5)) {
         float wWear = clamp(wearAmt * wetMask, 0.0, 1.0);
         if (wWear > 1e-4) {
             float wMask = wWear * (smoothstep(0.55, 0.90, h) * smoothstep(0.60, 0.92, ao));
@@ -148,12 +165,14 @@ void cs_spot_edit_multi(uint3 gid : SV_DispatchThreadID) {
             float flatAmt = max(smoothstep(0.18, 0.92, wp) * 0.55, smoothstep(h - 0.04, h + 0.04, 0.85 * wWet * wWet));
             rgh = clamp(lerp(rgh, 0.028, flatAmt), 0.025, 0.98);
             float2 nFlat = lerp(nrm.xy, float2(0.0, 0.0), flatAmt);
-            nrm = normalize(float3(nFlat, sqrt(max(1.0 - dot(nFlat, nFlat), 0.0025))));
+            nrm = normalize(float3(nFlat, sqrt(max(1.0 - dot(nFlat, nFlat), 0.01))));
             ao = lerp(ao, 1.0 - (1.0 - ao) * 0.65, flatAmt);
         }
-        rgh = clamp(rgh + u_m.p6.w * wetMask, 0.025, 0.98);
+        rgh = clamp(rgh + rghBias * wetMask, 0.025, 0.98);
     }
 
-    outTex0.Store(gid.xy, float4(linear_to_srgb(alb), rgh));
-    outTex1.Store(gid.xy, float4(0.5 + 0.5 * nrm.x, 0.5 + 0.5 * nrm.y, ao, h));
+    float3 albOut = linearAlb ? clamp(alb, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)) : linear_to_srgb(alb);
+    float2 nEnc = (nr < 0.9999) ? clamp(nrm.xy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : nrm.xy;
+    outTex0.Store(gid.xy, float4(albOut, rgh));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * nEnc.x, 0.5 + 0.5 * nEnc.y, ao, h));
 }

@@ -142,7 +142,7 @@ typedef struct s6k_vk_bake_targets {
 
 typedef struct s6k_vk_bake_result {
     uint32_t       struct_size;
-    s6k_vk_texture tex[S6K_PLAN_GLTF_MAX_OUTS]; /* 0=tex0/normal/baseColor, 1=tex1/scalar/normal, 2=orm/aux, ... */
+    s6k_vk_texture tex[S6K_PLAN_GLTF_MAX_OUTS]; /* 0=tex0/normal/baseColor, 1=tex1/scalar/normal, 2=orm/aux, 3=occlusion, ... */
     uint32_t       texture_count;
     uint32_t       width;
     uint32_t       height;
@@ -150,6 +150,12 @@ typedef struct s6k_vk_bake_result {
     uint32_t       mip_count_scalar;
     uint64_t       resident_bytes;
     double         bake_ms;
+    /* Optional Wave 7 2.2 Meso Dual-Scale Detail Tile (populated iff preset->has_meso != 0) */
+    uint8_t        has_meso;
+    uint8_t        _meso_pad[3];
+    float          meso_tile_mm;
+    float          meso_normal_range;
+    s6k_vk_texture meso_tex; /* VK_FORMAT_R8G8B8A8_UNORM, 1 mip, SHADER_READ_ONLY_OPTIMAL */
 } s6k_vk_bake_result;
 
 /** Descriptor for raw ASTC 4x4 block encoding into CPU memory (works even when adapter supports_astc == 0!). */
@@ -328,7 +334,11 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
 );
 
 /**
- * Record + submit a lowered physical plan onto a caller-supplied queue using caller's command pool.
+ * Record + submit a lowered physical plan asynchronously onto a caller-supplied queue using
+ * caller's command pool. Non-blocking: returns immediately after vkQueueSubmit without calling
+ * vkWaitForFences. The allocated VkCommandBuffer is tracked on `scratch` and freed cleanly on
+ * s6k_vk_frame_scratch_reset(scratch) (after caller waits on `signal_fence` or queue idle) or
+ * s6k_vk_frame_scratch_destroy(scratch).
  * Note: Caller MUST serialize independent engine submissions on `queue` externally!
  */
 S6K_API s6k_status s6k_vk_submit_physical_plan_on_queue(

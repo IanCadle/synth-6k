@@ -197,6 +197,7 @@ s6k_status s6k_vk_load_device_procs(s6k_vk_context* ctx) {
     S6K_LOAD_DEV(DestroyDescriptorPool);
     S6K_LOAD_DEV(ResetDescriptorPool);
     S6K_LOAD_DEV(AllocateDescriptorSets);
+    S6K_LOAD_DEV(FreeDescriptorSets);
     S6K_LOAD_DEV(UpdateDescriptorSets);
     S6K_LOAD_DEV(CreateCommandPool);
     S6K_LOAD_DEV(DestroyCommandPool);
@@ -306,6 +307,25 @@ static int s6k_vk_score_device(const VkPhysicalDeviceProperties* props, uint8_t 
 static void s6k_vk_populate_adapter_info(s6k_vk_context* ctx, uint8_t validation_on) {
     ctx->fn.GetPhysicalDeviceProperties(ctx->physical_device, &ctx->phys_props);
     ctx->fn.GetPhysicalDeviceMemoryProperties(ctx->physical_device, &ctx->mem_props);
+
+    /* Record whether the selected queue family supports graphics stages (G06 compute-only queue safety) */
+    ctx->queue_supports_graphics = 0u;
+    {
+        uint32_t qf_count = 0u;
+        ctx->fn.GetPhysicalDeviceQueueFamilyProperties(ctx->physical_device, &qf_count, NULL);
+        if (qf_count > 0u && ctx->compute_queue_family < qf_count) {
+            VkQueueFamilyProperties* qfs = (VkQueueFamilyProperties*)s6k_vk_host_alloc(
+                &ctx->host_alloc, qf_count * sizeof(VkQueueFamilyProperties), 8u
+            );
+            if (qfs) {
+                ctx->fn.GetPhysicalDeviceQueueFamilyProperties(ctx->physical_device, &qf_count, qfs);
+                if ((qfs[ctx->compute_queue_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0u) {
+                    ctx->queue_supports_graphics = 1u;
+                }
+                s6k_vk_host_free(&ctx->host_alloc, qfs, qf_count * sizeof(VkQueueFamilyProperties));
+            }
+        }
+    }
 
     VkFormatProperties fp_rg16;
     memset(&fp_rg16, 0, sizeof(fp_rg16));

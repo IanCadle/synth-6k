@@ -81,6 +81,7 @@ S6K_API s6k_status s6k_vk_context_get_backend_caps(
  * Access State -> Vulkan Layout / AccessFlags / PipelineStageFlags
  * ========================================================================= */
 static void s6k_vk_access_info(
+    const s6k_vk_context* ctx,
     s6k_res_access_t      acc,
     VkImageLayout*        out_layout,
     VkAccessFlags*        out_access,
@@ -115,11 +116,41 @@ static void s6k_vk_access_info(
         case S6K_ACCESS_SHADER_READ:
             *out_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             *out_access = VK_ACCESS_SHADER_READ_BIT;
-            *out_stage = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            *out_stage = (ctx && ctx->queue_supports_graphics)
+                ? (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+                : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
             break;
         case S6K_ACCESS_COMMON:
         default:
             *out_layout = VK_IMAGE_LAYOUT_GENERAL;
+            *out_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            *out_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+            break;
+    }
+}
+
+static void s6k_vk_layout_dst_sync(
+    const s6k_vk_context* ctx,
+    VkImageLayout         layout,
+    VkAccessFlags*        out_access,
+    VkPipelineStageFlags* out_stage
+) {
+    switch (layout) {
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+            *out_access = VK_ACCESS_SHADER_READ_BIT;
+            *out_stage = (ctx && ctx->queue_supports_graphics)
+                ? (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+                : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+            break;
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+            *out_access = VK_ACCESS_TRANSFER_READ_BIT;
+            *out_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+            break;
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+            *out_access = VK_ACCESS_TRANSFER_WRITE_BIT;
+            *out_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+            break;
+        default:
             *out_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
             *out_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
             break;
@@ -213,6 +244,7 @@ typedef struct s6k_vk_bound_res {
     VkImageLayout          ext_initial_layout;
     VkImageLayout          ext_final_layout;
     VkImageLayout*         ext_subresource_layouts; /* [mip_levels * array_layers] */
+    uint8_t*               ext_subresource_touched; /* [mip_levels * array_layers] */
     /* Staged upload info inside scratch->upload_chunks[] */
     VkBuffer               upload_buf;
     VkDeviceSize           upload_offset;
@@ -450,6 +482,8 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
         &ctx->host_alloc, (plan->resource_count ? plan->resource_count : 1u) * sizeof(s6k_vk_bound_res), 8u
     );
     VkDescriptorSet* dispatch_sets = NULL;
+    VkDescriptorSetLayout* dispatch_set_layouts = NULL;
+    uint32_t allocated_sets = 0u;
     VkBuffer* dispatch_cbv_bufs = NULL;
     VkDeviceSize* dispatch_cbv_offs = NULL;
     s6k_vk_subview_entry* subviews = NULL;
@@ -465,10 +499,11 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
 
     if (plan->dispatch_count > 0u) {
         dispatch_sets = (VkDescriptorSet*)s6k_vk_host_alloc(&ctx->host_alloc, plan->dispatch_count * sizeof(VkDescriptorSet), 8u);
+        dispatch_set_layouts = (VkDescriptorSetLayout*)s6k_vk_host_alloc(&ctx->host_alloc, plan->dispatch_count * sizeof(VkDescriptorSetLayout), 8u);
         dispatch_cbv_bufs = (VkBuffer*)s6k_vk_host_alloc(&ctx->host_alloc, plan->dispatch_count * sizeof(VkBuffer), 8u);
         dispatch_cbv_offs = (VkDeviceSize*)s6k_vk_host_alloc(&ctx->host_alloc, plan->dispatch_count * sizeof(VkDeviceSize), 8u);
         bound_views = (VkImageView*)s6k_vk_host_alloc(&ctx->host_alloc, (size_t)plan->dispatch_count * S6K_PLAN_MAX_BINDINGS * sizeof(VkImageView), 8u);
-        if (!dispatch_sets || !dispatch_cbv_bufs || !dispatch_cbv_offs || !bound_views) {
+        if (!dispatch_sets || !dispatch_set_layouts || !dispatch_cbv_bufs || !dispatch_cbv_offs || !bound_views) {
             st = S6K_ERR_OUT_OF_HOST_MEMORY;
             goto preflight_fail;
         }
@@ -542,7 +577,10 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
             br->ext_subresource_layouts = (VkImageLayout*)s6k_vk_host_alloc(
                 &ctx->host_alloc, (size_t)eb_mips * eb_layers * sizeof(VkImageLayout), 8u
             );
-            if (!br->ext_subresource_layouts) {
+            br->ext_subresource_touched = (uint8_t*)s6k_vk_host_alloc(
+                &ctx->host_alloc, (size_t)eb_mips * eb_layers, 8u
+            );
+            if (!br->ext_subresource_layouts || !br->ext_subresource_touched) {
                 st = S6K_ERR_OUT_OF_HOST_MEMORY;
                 goto preflight_fail;
             }
@@ -624,9 +662,18 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
         }
     }
 
-    /* 1e. Pre-create all required per-dispatch subviews & check kernel IDs */
+    /* 1e. Pre-create all required per-dispatch subviews, check kernel IDs & barrier subresource bounds */
     uint32_t d_idx = 0u;
     for (uint32_t op_i = 0u; op_i < plan->op_count; ++op_i) {
+        if (plan->ops[op_i].kind == S6K_OP_BARRIER_TEX) {
+            const s6k_op_barrier_tex_t* bt = &plan->ops[op_i].u.barrier_tex;
+            if (bt->res_id >= plan->resource_count || bound[bt->res_id].is_buffer
+                || bt->mip >= bound[bt->res_id].mip_levels || bt->layer >= bound[bt->res_id].array_layers) {
+                st = S6K_ERR_INVALID_ARG;
+                goto preflight_fail;
+            }
+            continue;
+        }
         if (plan->ops[op_i].kind != S6K_OP_DISPATCH) continue;
         const s6k_op_dispatch_t* dp = &plan->ops[op_i].u.dispatch;
         if ((uint32_t)dp->kernel_id >= S6K_PHASE1_KERNEL_COUNT) {
@@ -668,28 +715,7 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
         d_idx++;
     }
 
-    /* 1f. Allocate ALL descriptor sets during preflight (exact budget already verified!) */
-    d_idx = 0u;
-    for (uint32_t op_i = 0u; op_i < plan->op_count; ++op_i) {
-        if (plan->ops[op_i].kind != S6K_OP_DISPATCH) continue;
-        const s6k_op_dispatch_t* dp = &plan->ops[op_i].u.dispatch;
-        VkDescriptorSetAllocateInfo dsai;
-        memset(&dsai, 0, sizeof(dsai));
-        dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        dsai.descriptorPool = scratch->desc_pool;
-        dsai.descriptorSetCount = 1u;
-        dsai.pSetLayouts = &ctx->ds_layouts[dp->kernel_id];
-
-        VkResult vr = ctx->fn.AllocateDescriptorSets(ctx->device, &dsai, &dispatch_sets[d_idx]);
-        if (vr != VK_SUCCESS) {
-            st = s6k_vk_status_from_result(ctx, vr);
-            goto preflight_fail;
-        }
-        scratch->used_descriptor_sets++;
-        d_idx++;
-    }
-
-    /* 1g. Copy upload payloads & dispatch uniforms into HOST_COHERENT upload arena */
+    /* 1f. Copy upload payloads & dispatch uniforms into HOST_COHERENT upload arena BEFORE descriptor alloc (G08) */
     for (uint32_t i = 0u; i < plan->resource_count; ++i) {
         if (!bound[i].needs_upload) continue;
         const void* udata = NULL;
@@ -710,7 +736,26 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
         st = s6k_vk_scratch_alloc_upload(scratch, usz, cbv_align, &dispatch_cbv_bufs[d_idx], &dispatch_cbv_offs[d_idx], &dst_ptr);
         if (st != S6K_OK) goto preflight_fail;
         memcpy(dst_ptr, dp->uniform_u32, usz);
+        dispatch_set_layouts[d_idx] = ctx->ds_layouts[dp->kernel_id];
         d_idx++;
+    }
+
+    /* 1g. Allocate ALL descriptor sets atomically as the FINAL fallible step in preflight (G08) */
+    if (plan->dispatch_count > 0u) {
+        VkDescriptorSetAllocateInfo dsai;
+        memset(&dsai, 0, sizeof(dsai));
+        dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        dsai.descriptorPool = scratch->desc_pool;
+        dsai.descriptorSetCount = plan->dispatch_count;
+        dsai.pSetLayouts = dispatch_set_layouts;
+
+        VkResult vr = ctx->fn.AllocateDescriptorSets(ctx->device, &dsai, dispatch_sets);
+        if (vr != VK_SUCCESS) {
+            st = s6k_vk_status_from_result(ctx, vr);
+            goto preflight_fail;
+        }
+        allocated_sets = plan->dispatch_count;
+        scratch->used_descriptor_sets += plan->dispatch_count;
     }
 
     /* =====================================================================
@@ -811,8 +856,8 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
                 VkImageLayout old_l, new_l;
                 VkAccessFlags src_a, dst_a;
                 VkPipelineStageFlags src_s, dst_s;
-                s6k_vk_access_info(bt->before, &old_l, &src_a, &src_s);
-                s6k_vk_access_info(bt->after, &new_l, &dst_a, &dst_s);
+                s6k_vk_access_info(ctx, bt->before, &old_l, &src_a, &src_s);
+                s6k_vk_access_info(ctx, bt->after, &new_l, &dst_a, &dst_s);
 
                 uint32_t sub_idx = bt->layer * br->mip_levels + bt->mip;
                 if (br->is_external) {
@@ -826,13 +871,17 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
                     }
                     if (bt->after == S6K_ACCESS_SHADER_READ && br->ext_final_layout != VK_IMAGE_LAYOUT_UNDEFINED) {
                         new_l = br->ext_final_layout;
+                        s6k_vk_layout_dst_sync(ctx, new_l, &dst_a, &dst_s);
                     }
-                    /* Sync layout tracking across any aliased external in/out handle (e.g. in-place surfaceEdit) */
+                    /* Sync layout tracking & touched bit across any aliased external in/out handle (e.g. in-place surfaceEdit) */
                     for (uint32_t k = 0u; k < plan->resource_count; ++k) {
                         if (bound[k].is_external && bound[k].image == br->image
                             && bound[k].ext_subresource_layouts
                             && sub_idx < bound[k].mip_levels * bound[k].array_layers) {
                             bound[k].ext_subresource_layouts[sub_idx] = new_l;
+                            if (bound[k].ext_subresource_touched) {
+                                bound[k].ext_subresource_touched[sub_idx] = 1u;
+                            }
                         }
                     }
                 } else if (br->scratch_img_idx >= 0) {
@@ -871,8 +920,8 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
                 VkImageLayout dummy_l0, dummy_l1;
                 VkAccessFlags src_a, dst_a;
                 VkPipelineStageFlags src_s, dst_s;
-                s6k_vk_access_info(bb->before, &dummy_l0, &src_a, &src_s);
-                s6k_vk_access_info(bb->after, &dummy_l1, &dst_a, &dst_s);
+                s6k_vk_access_info(ctx, bb->before, &dummy_l0, &src_a, &src_s);
+                s6k_vk_access_info(ctx, bb->after, &dummy_l1, &dst_a, &dst_s);
                 s6k_vk_cmd_buffer_barrier(ctx, cmd, br->buffer, 0u, VK_WHOLE_SIZE, src_a, dst_a, src_s, dst_s);
                 if ((src_s & (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_ALL_COMMANDS_BIT)) != 0u
                     && (dst_s & (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_ALL_COMMANDS_BIT)) != 0u
@@ -1042,13 +1091,35 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
                                                 || vb->resource_kind == S6K_RES_RW_TEX2D_ARRAY) ? 1u : 0u;
                             img_infos[wc].sampler = VK_NULL_HANDLE;
                             if (found >= 0 && dp->bindings[found].res_id != S6K_PLAN_INVALID_RES_ID) {
+                                const s6k_plan_binding_t* pb = &dp->bindings[found];
+                                s6k_vk_bound_res* br = &bound[pb->res_id];
+                                if (br->is_external && br->ext_subresource_touched) {
+                                    uint32_t mc = pb->mip_count ? pb->mip_count : 1u;
+                                    uint32_t lc = pb->layer_count ? pb->layer_count : 1u;
+                                    for (uint32_t ll = pb->base_layer; ll < pb->base_layer + lc && ll < br->array_layers; ++ll) {
+                                        for (uint32_t mm = pb->base_mip; mm < pb->base_mip + mc && mm < br->mip_levels; ++mm) {
+                                            uint32_t sub = ll * br->mip_levels + mm;
+                                            for (uint32_t k = 0u; k < plan->resource_count; ++k) {
+                                                if (bound[k].is_external && bound[k].image == br->image
+                                                    && bound[k].ext_subresource_touched
+                                                    && sub < bound[k].mip_levels * bound[k].array_layers) {
+                                                    bound[k].ext_subresource_touched[sub] = 1u;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 img_infos[wc].imageView = bound_views[(size_t)d_idx * S6K_PLAN_MAX_BINDINGS + (uint32_t)found];
                                 img_infos[wc].imageLayout = is_storage
                                     ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                            } else if (is_storage) {
+                                img_infos[wc].imageView = want_arr
+                                    ? scratch->dummy_uav_tex2d_arr->full_view : scratch->dummy_uav_tex2d->full_view;
+                                img_infos[wc].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
                             } else {
                                 img_infos[wc].imageView = want_arr
-                                    ? scratch->dummy_tex2d_arr->full_view : scratch->dummy_tex2d->full_view;
-                                img_infos[wc].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                                    ? scratch->dummy_srv_tex2d_arr->full_view : scratch->dummy_srv_tex2d->full_view;
+                                img_infos[wc].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
                             }
                             w->pImageInfo = &img_infos[wc];
                         }
@@ -1094,6 +1165,37 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
         }
     }
 
+    /* 2c. Finalize any touched external subresource (inputs AND outputs) still not in ext_final_layout (G05) */
+    for (uint32_t i = 0u; i < plan->resource_count; ++i) {
+        s6k_vk_bound_res* br = &bound[i];
+        if (!br->is_external || br->is_buffer || !br->ext_subresource_layouts || !br->ext_subresource_touched) continue;
+        if (br->ext_final_layout == VK_IMAGE_LAYOUT_UNDEFINED) continue;
+        for (uint32_t l = 0u; l < br->array_layers; ++l) {
+            for (uint32_t m = 0u; m < br->mip_levels; ++m) {
+                uint32_t sub = l * br->mip_levels + m;
+                if (!br->ext_subresource_touched[sub]) continue;
+                VkImageLayout cur_l = br->ext_subresource_layouts[sub];
+                if (cur_l == br->ext_final_layout) continue;
+                VkAccessFlags dst_a = 0u;
+                VkPipelineStageFlags dst_s = 0u;
+                s6k_vk_layout_dst_sync(ctx, br->ext_final_layout, &dst_a, &dst_s);
+                s6k_vk_cmd_image_barrier(
+                    ctx, cmd, br->image, cur_l, br->ext_final_layout,
+                    VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, dst_a,
+                    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, dst_s,
+                    m, 1u, l, 1u
+                );
+                for (uint32_t k = 0u; k < plan->resource_count; ++k) {
+                    if (bound[k].is_external && bound[k].image == br->image
+                        && bound[k].ext_subresource_layouts
+                        && sub < bound[k].mip_levels * bound[k].array_layers) {
+                        bound[k].ext_subresource_layouts[sub] = br->ext_final_layout;
+                    }
+                }
+            }
+        }
+    }
+
     /* Clean up temporary host-side preflight arrays (GPU resources remain live in scratch!) */
     for (uint32_t i = 0u; i < plan->resource_count; ++i) {
         if (bound[i].ext_subresource_layouts) {
@@ -1102,11 +1204,18 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
                 (size_t)bound[i].mip_levels * bound[i].array_layers * sizeof(VkImageLayout)
             );
         }
+        if (bound[i].ext_subresource_touched) {
+            s6k_vk_host_free(
+                &ctx->host_alloc, bound[i].ext_subresource_touched,
+                (size_t)bound[i].mip_levels * bound[i].array_layers
+            );
+        }
     }
     s6k_vk_host_free(&ctx->host_alloc, subviews, subview_cap * sizeof(s6k_vk_subview_entry));
     s6k_vk_host_free(&ctx->host_alloc, bound_views, (size_t)plan->dispatch_count * S6K_PLAN_MAX_BINDINGS * sizeof(VkImageView));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_cbv_bufs, plan->dispatch_count * sizeof(VkBuffer));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_cbv_offs, plan->dispatch_count * sizeof(VkDeviceSize));
+    s6k_vk_host_free(&ctx->host_alloc, dispatch_set_layouts, plan->dispatch_count * sizeof(VkDescriptorSetLayout));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_sets, plan->dispatch_count * sizeof(VkDescriptorSet));
     s6k_vk_host_free(&ctx->host_alloc, bound, (plan->resource_count ? plan->resource_count : 1u) * sizeof(s6k_vk_bound_res));
     s6k_vk_host_free(&ctx->host_alloc, saved_img_in_use, saved_img_count);
@@ -1114,7 +1223,10 @@ S6K_API s6k_status s6k_vk_record_physical_plan(
     return S6K_OK;
 
 preflight_fail:
-    /* Restore watermarks & scratch in_use marks cleanly — ZERO commands appended to `cmd`! */
+    /* Restore watermarks, return any allocated descriptor sets to pool, & restore in_use — ZERO commands appended! (G08) */
+    if (allocated_sets > 0u && dispatch_sets && ctx->fn.FreeDescriptorSets) {
+        (void)ctx->fn.FreeDescriptorSets(ctx->device, scratch->desc_pool, allocated_sets, dispatch_sets);
+    }
     if (scratch->upload_chunk_count > 0u) {
         scratch->active_upload_chunk = saved_upload_chunk;
         scratch->upload_chunks[saved_upload_chunk].cursor = saved_upload_cursor;
@@ -1142,12 +1254,19 @@ preflight_fail:
                     (size_t)bound[i].mip_levels * bound[i].array_layers * sizeof(VkImageLayout)
                 );
             }
+            if (bound[i].ext_subresource_touched) {
+                s6k_vk_host_free(
+                    &ctx->host_alloc, bound[i].ext_subresource_touched,
+                    (size_t)bound[i].mip_levels * bound[i].array_layers
+                );
+            }
         }
     }
     s6k_vk_host_free(&ctx->host_alloc, subviews, subview_cap * sizeof(s6k_vk_subview_entry));
     s6k_vk_host_free(&ctx->host_alloc, bound_views, (size_t)plan->dispatch_count * S6K_PLAN_MAX_BINDINGS * sizeof(VkImageView));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_cbv_bufs, plan->dispatch_count * sizeof(VkBuffer));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_cbv_offs, plan->dispatch_count * sizeof(VkDeviceSize));
+    s6k_vk_host_free(&ctx->host_alloc, dispatch_set_layouts, plan->dispatch_count * sizeof(VkDescriptorSetLayout));
     s6k_vk_host_free(&ctx->host_alloc, dispatch_sets, plan->dispatch_count * sizeof(VkDescriptorSet));
     s6k_vk_host_free(&ctx->host_alloc, bound, (plan->resource_count ? plan->resource_count : 1u) * sizeof(s6k_vk_bound_res));
     s6k_vk_host_free(&ctx->host_alloc, saved_img_in_use, saved_img_count);
@@ -1156,8 +1275,24 @@ preflight_fail:
 }
 
 /* =========================================================================
- * Queue Submission & Synchronous Execution Wrappers
+ * Queue Submission & Synchronous Execution Wrappers (G07 non-blocking lifecycle)
  * ========================================================================= */
+static s6k_status s6k_vk_scratch_reserve_submitted_cmd(s6k_vk_frame_scratch* sc) {
+    if (sc->submitted_cmd_count < sc->submitted_cmd_cap) return S6K_OK;
+    uint32_t new_cap = sc->submitted_cmd_cap ? (sc->submitted_cmd_cap * 2u) : 8u;
+    s6k_vk_submitted_cmd* arr = (s6k_vk_submitted_cmd*)s6k_vk_host_alloc(
+        &sc->ctx->host_alloc, new_cap * sizeof(s6k_vk_submitted_cmd), 8u
+    );
+    if (!arr) return S6K_ERR_OUT_OF_HOST_MEMORY;
+    if (sc->submitted_cmds) {
+        memcpy(arr, sc->submitted_cmds, sc->submitted_cmd_count * sizeof(s6k_vk_submitted_cmd));
+        s6k_vk_host_free(&sc->ctx->host_alloc, sc->submitted_cmds, sc->submitted_cmd_cap * sizeof(s6k_vk_submitted_cmd));
+    }
+    sc->submitted_cmds = arr;
+    sc->submitted_cmd_cap = new_cap;
+    return S6K_OK;
+}
+
 S6K_API s6k_status s6k_vk_submit_physical_plan_on_queue(
     s6k_vk_context*            ctx,
     s6k_vk_frame_scratch*      scratch,
@@ -1168,10 +1303,14 @@ S6K_API s6k_status s6k_vk_submit_physical_plan_on_queue(
     const s6k_vk_bake_targets* targets,
     VkFence                    signal_fence
 ) {
-    if (!ctx || !scratch || queue == VK_NULL_HANDLE || cmd_pool == VK_NULL_HANDLE || !plan) {
+    if (!ctx || !scratch || scratch->ctx != ctx || queue == VK_NULL_HANDLE || cmd_pool == VK_NULL_HANDLE || !plan) {
         return S6K_ERR_INVALID_ARG;
     }
     if (s6k_atomic_load_u32(&ctx->device_lost) != 0u) return S6K_ERR_DEVICE_LOST;
+
+    /* Reserve tracking slot BEFORE allocating/submitting so OOM can never leak cmd (G07) */
+    s6k_status st = s6k_vk_scratch_reserve_submitted_cmd(scratch);
+    if (st != S6K_OK) return st;
 
     VkCommandBufferAllocateInfo ai;
     memset(&ai, 0, sizeof(ai));
@@ -1194,7 +1333,7 @@ S6K_API s6k_status s6k_vk_submit_physical_plan_on_queue(
         return s6k_vk_status_from_result(ctx, vr);
     }
 
-    s6k_status st = s6k_vk_record_physical_plan(ctx, scratch, cmd, plan, preset, targets);
+    st = s6k_vk_record_physical_plan(ctx, scratch, cmd, plan, preset, targets);
     if (st != S6K_OK) {
         (void)ctx->fn.EndCommandBuffer(cmd);
         ctx->fn.FreeCommandBuffers(ctx->device, cmd_pool, 1u, &cmd);
@@ -1219,11 +1358,10 @@ S6K_API s6k_status s6k_vk_submit_physical_plan_on_queue(
         return s6k_vk_status_from_result(ctx, vr);
     }
 
-    if (signal_fence != VK_NULL_HANDLE) {
-        vr = ctx->fn.WaitForFences(ctx->device, 1u, &signal_fence, VK_TRUE, UINT64_MAX);
-        ctx->fn.FreeCommandBuffers(ctx->device, cmd_pool, 1u, &cmd);
-        return s6k_vk_status_from_result(ctx, vr);
-    }
+    /* Non-blocking: track cmd on scratch for cleanup in s6k_vk_frame_scratch_reset/destroy (G07) */
+    scratch->submitted_cmds[scratch->submitted_cmd_count].cmd_pool = cmd_pool;
+    scratch->submitted_cmds[scratch->submitted_cmd_count].cmd = cmd;
+    scratch->submitted_cmd_count++;
     return S6K_OK;
 }
 
@@ -1234,13 +1372,31 @@ S6K_API s6k_status s6k_vk_execute_physical_plan_sync(
     const s6k_preset*          preset,
     const s6k_vk_bake_targets* targets
 ) {
-    if (!ctx || !ctx->owns_device || ctx->standalone_queue == VK_NULL_HANDLE) return S6K_ERR_INVALID_ARG;
+    if (!ctx || !scratch || !ctx->owns_device || ctx->standalone_queue == VK_NULL_HANDLE) return S6K_ERR_INVALID_ARG;
     VkResult vr = ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence);
     if (vr != VK_SUCCESS) return s6k_vk_status_from_result(ctx, vr);
-    return s6k_vk_submit_physical_plan_on_queue(
+
+    uint32_t prev_cnt = scratch->submitted_cmd_count;
+    s6k_status st = s6k_vk_submit_physical_plan_on_queue(
         ctx, scratch, ctx->standalone_queue, ctx->standalone_cmd_pool,
         plan, preset, targets, ctx->standalone_fence
     );
+    if (st != S6K_OK) return st;
+
+    vr = ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX);
+    /* Immediately pop and free the completed standalone command buffer */
+    if (scratch->submitted_cmd_count > prev_cnt) {
+        s6k_vk_submitted_cmd sc = scratch->submitted_cmds[scratch->submitted_cmd_count - 1u];
+        scratch->submitted_cmd_count--;
+        if (sc.cmd_pool != VK_NULL_HANDLE && sc.cmd != VK_NULL_HANDLE) {
+            ctx->fn.FreeCommandBuffers(ctx->device, sc.cmd_pool, 1u, &sc.cmd);
+        }
+    }
+    st = s6k_vk_status_from_result(ctx, vr);
+    if (st == S6K_OK && scratch->dummies_initialized) {
+        scratch->dummies_confirmed = 1u;
+    }
+    return st;
 }
 
 /* =========================================================================
@@ -1262,6 +1418,24 @@ S6K_API s6k_status s6k_vk_record_bake(
     d.supports_bc = ctx->adapter_info.supports_bc;
     d.supports_astc = ctx->adapter_info.supports_astc;
     d.supports_unorm16 = ctx->adapter_info.supports_r16g16_unorm;
+    if (targets && targets->outputs) {
+        for (uint32_t i = 0u; i < targets->output_count; ++i) {
+            uint32_t slot = targets->outputs[i].slot_index;
+            s6k_external_target* et = (slot == 0u) ? &d.target0 : ((slot == 1u) ? &d.target1 : NULL);
+            if (!et) continue;
+            if (et->resource_key == 0u && targets->outputs[i].image != VK_NULL_HANDLE) {
+                et->resource_key = (uint64_t)(uintptr_t)targets->outputs[i].image;
+            }
+            if (et->layer == 0u && et->array_layers == 0u
+                && (targets->outputs[i].target_layer > 0u || targets->outputs[i].array_layers > 1u)) {
+                et->layer = targets->outputs[i].target_layer;
+                et->array_layers = targets->outputs[i].array_layers;
+            }
+            if (et->mip_levels == 0u && targets->outputs[i].mip_levels > 0u) {
+                et->mip_levels = targets->outputs[i].mip_levels;
+            }
+        }
+    }
 
     s6k_plan* logical = NULL;
     s6k_status st = s6k_plan_bake_material(preset, &d, &ctx->host_alloc, &logical);
@@ -1339,6 +1513,35 @@ static s6k_status s6k_vk_alloc_outputs_and_execute_sync(
         return st;
     }
 
+    /* Wave 7 2.2: Upload optional MESO dual-scale detail tile when present on preset */
+    if (preset && preset->has_meso && preset->meso.rgba
+        && preset->meso.width > 0u && preset->meso.height > 0u) {
+        VkImageUsageFlags mu = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        st = s6k_vk_texture_create(
+            ctx, VK_FORMAT_R8G8B8A8_UNORM,
+            preset->meso.width, preset->meso.height, 1u, 1u,
+            mu, 0u, &out_result->meso_tex
+        );
+        if (st != S6K_OK) {
+            s6k_vk_bake_result_destroy(ctx, out_result);
+            return st;
+        }
+        st = s6k_vk_texture_upload_mip_sync(
+            ctx, out_result->meso_tex.image, VK_FORMAT_R8G8B8A8_UNORM,
+            preset->meso.width, preset->meso.height, 0u, 0u,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            preset->meso.rgba, (size_t)preset->meso.rgba_bytes
+        );
+        if (st != S6K_OK) {
+            s6k_vk_bake_result_destroy(ctx, out_result);
+            return st;
+        }
+        out_result->has_meso = 1u;
+        out_result->meso_tile_mm = preset->meso.meso_tile_mm;
+        out_result->meso_normal_range = preset->meso.meso_normal_range;
+        out_result->resident_bytes += out_result->meso_tex.bytes;
+    }
+
     out_result->width = phys->meta.width;
     out_result->height = phys->meta.height;
     out_result->mip_count = phys->meta.mip_levels;
@@ -1396,6 +1599,24 @@ S6K_API s6k_status s6k_vk_submit_bake_on_queue(
     d.supports_bc = ctx->adapter_info.supports_bc;
     d.supports_astc = ctx->adapter_info.supports_astc;
     d.supports_unorm16 = ctx->adapter_info.supports_r16g16_unorm;
+    if (targets && targets->outputs) {
+        for (uint32_t i = 0u; i < targets->output_count; ++i) {
+            uint32_t slot = targets->outputs[i].slot_index;
+            s6k_external_target* et = (slot == 0u) ? &d.target0 : ((slot == 1u) ? &d.target1 : NULL);
+            if (!et) continue;
+            if (et->resource_key == 0u && targets->outputs[i].image != VK_NULL_HANDLE) {
+                et->resource_key = (uint64_t)(uintptr_t)targets->outputs[i].image;
+            }
+            if (et->layer == 0u && et->array_layers == 0u
+                && (targets->outputs[i].target_layer > 0u || targets->outputs[i].array_layers > 1u)) {
+                et->layer = targets->outputs[i].target_layer;
+                et->array_layers = targets->outputs[i].array_layers;
+            }
+            if (et->mip_levels == 0u && targets->outputs[i].mip_levels > 0u) {
+                et->mip_levels = targets->outputs[i].mip_levels;
+            }
+        }
+    }
 
     s6k_plan* logical = NULL;
     s6k_status st = s6k_plan_bake_material(preset, &d, &ctx->host_alloc, &logical);
@@ -1425,6 +1646,25 @@ S6K_API s6k_status s6k_vk_record_bake_gltf_pbr(
     s6k_bake_gltf_desc d = *desc;
     d.supports_bc = ctx->adapter_info.supports_bc;
     d.supports_astc = ctx->adapter_info.supports_astc;
+
+    /* G01: Mirror per-slot array layer / mip metadata from targets when caller set it on outputs[] */
+    if (targets && targets->outputs) {
+        for (uint32_t i = 0u; i < targets->output_count; ++i) {
+            uint32_t slot = targets->outputs[i].slot_index;
+            if (slot >= S6K_PLAN_GLTF_MAX_OUTS) continue;
+            if (d.targets[slot].resource_key == 0u && targets->outputs[i].image != VK_NULL_HANDLE) {
+                d.targets[slot].resource_key = (uint64_t)(uintptr_t)targets->outputs[i].image;
+            }
+            if (d.targets[slot].layer == 0u && d.targets[slot].array_layers == 0u
+                && (targets->outputs[i].target_layer > 0u || targets->outputs[i].array_layers > 1u)) {
+                d.targets[slot].layer = targets->outputs[i].target_layer;
+                d.targets[slot].array_layers = targets->outputs[i].array_layers;
+            }
+            if (d.targets[slot].mip_levels == 0u && targets->outputs[i].mip_levels > 0u) {
+                d.targets[slot].mip_levels = targets->outputs[i].mip_levels;
+            }
+        }
+    }
 
     s6k_plan* logical = NULL;
     s6k_status st = s6k_plan_bake_gltf_pbr(preset, &d, &ctx->host_alloc, &logical);
@@ -1668,14 +1908,15 @@ S6K_API s6k_status s6k_vk_encode_astc4x4_blocks_sync(
     s6k_status st = s6k_vk_scratch_ensure_dummies(scratch);
     if (st != S6K_OK) return st;
 
-    VkImageView v0 = scratch->dummy_tex2d->full_view;
-    VkImageView v1 = scratch->dummy_tex2d->full_view;
+    VkImageView v0 = scratch->dummy_srv_tex2d->full_view;
+    VkImageView v1 = scratch->dummy_srv_tex2d->full_view;
     VkImageView tmp_v0 = VK_NULL_HANDLE;
     VkImageView tmp_v1 = VK_NULL_HANDLE;
     VkBuffer out_dev_buf = VK_NULL_HANDLE;
     s6k_vk_allocation* out_dev_alloc = NULL;
     VkBuffer read_buf = VK_NULL_HANDLE;
     s6k_vk_allocation* read_alloc = NULL;
+    VkDescriptorSet dset = VK_NULL_HANDLE;
 
     if (desc->src0_image != VK_NULL_HANDLE) {
         VkImageViewCreateInfo iv;
@@ -1751,19 +1992,16 @@ S6K_API s6k_status s6k_vk_encode_astc4x4_blocks_sync(
     dsai.descriptorPool = scratch->desc_pool;
     dsai.descriptorSetCount = 1u;
     dsai.pSetLayouts = &ctx->ds_layouts[S6K_KERNEL_ENCODE_ASTC_PAIR];
-    VkDescriptorSet dset = VK_NULL_HANDLE;
     VkResult vr = ctx->fn.AllocateDescriptorSets(ctx->device, &dsai, &dset);
     if (vr != VK_SUCCESS) { st = s6k_vk_status_from_result(ctx, vr); goto astc_cleanup; }
     scratch->used_descriptor_sets++;
 
     VkDescriptorBufferInfo bi_u = { u_buf, u_off, sizeof(u_words) };
     VkDescriptorImageInfo ii_0 = {
-        VK_NULL_HANDLE, v0,
-        (desc->src0_image != VK_NULL_HANDLE) ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL
+        VK_NULL_HANDLE, v0, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     };
     VkDescriptorImageInfo ii_1 = {
-        VK_NULL_HANDLE, v1,
-        (desc->src1_image != VK_NULL_HANDLE) ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL
+        VK_NULL_HANDLE, v1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     };
     VkDescriptorBufferInfo bi_s0 = {
         (desc->write_slot == 0u) ? out_dev_buf : scratch->dummy_buf->buffer, 0u, VK_WHOLE_SIZE
@@ -1881,11 +2119,16 @@ S6K_API s6k_status s6k_vk_encode_astc4x4_blocks_sync(
     ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd);
     st = s6k_vk_status_from_result(ctx, vr);
     if (st == S6K_OK) {
+        if (scratch->dummies_initialized) scratch->dummies_confirmed = 1u;
         memcpy(out_blocks, read_alloc->mapped, total_bytes);
         if (out_bytes_written) *out_bytes_written = total_bytes;
     }
 
 astc_cleanup:
+    if (st != S6K_OK && dset != VK_NULL_HANDLE && ctx->fn.FreeDescriptorSets) {
+        (void)ctx->fn.FreeDescriptorSets(ctx->device, scratch->desc_pool, 1u, &dset);
+        if (scratch->used_descriptor_sets > 0u) scratch->used_descriptor_sets--;
+    }
     if (tmp_v0 != VK_NULL_HANDLE) ctx->fn.DestroyImageView(ctx->device, tmp_v0, NULL);
     if (tmp_v1 != VK_NULL_HANDLE) ctx->fn.DestroyImageView(ctx->device, tmp_v1, NULL);
     if (read_buf != VK_NULL_HANDLE || read_alloc) s6k_vk_destroy_buffer_internal(ctx, read_buf, read_alloc);

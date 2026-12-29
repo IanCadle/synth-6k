@@ -330,8 +330,9 @@ def compute_truncated_sdf_cuda(opa_b1hw: torch.Tensor, tau_px: float = 2.5) -> t
 def frankot_chellappa_height_cuda(nx: torch.Tensor, ny: torch.Tensor, nz: torch.Tensor, ao: torch.Tensor) -> torch.Tensor:
     B, _, N, _ = nx.shape
     device = nx.device
+    # OpenGL tangent-space normal convention (+v downward): N = normalize(-dH/du, +dH/dv, 1) -> p = -Nx/Nz, q = +Ny/Nz.
     p = -nx.squeeze(1) / nz.squeeze(1).clamp_min(0.28)
-    q = -ny.squeeze(1) / nz.squeeze(1).clamp_min(0.28)
+    q = +ny.squeeze(1) / nz.squeeze(1).clamp_min(0.28)
     m = 16
     t = torch.ones(N, device=device, dtype=torch.float32)
     ramp = 0.5 * (1.0 - torch.cos(math.pi * (torch.arange(m, device=device, dtype=torch.float32) + 0.5) / m))
@@ -376,9 +377,25 @@ def frankot_chellappa_height_cuda(nx: torch.Tensor, ny: torch.Tensor, nz: torch.
     return torch.stack(out_list, dim=0).unsqueeze(1)
 
 
-def derive_physical_metallic_cuda(diff: torch.Tensor, rgh: torch.Tensor, ao: torch.Tensor, arm_b: torch.Tensor) -> torch.Tensor:
-    q995 = float(torch.quantile(arm_b.reshape(-1)[::8], 0.995).item())
-    if q995 > 0.15:
+def _hist_quantile_01_torch(x: torch.Tensor, q: float, bins: int = 256) -> float:
+    """Exact full-tensor quantile over [0, 1] without strided subsampling or PyTorch 2^24 quantile cap."""
+    hist = torch.histc(x.float().clamp(0.0, 1.0), bins=bins, min=0.0, max=1.0)
+    total = float(hist.sum().item())
+    if total <= 0.0:
+        return 0.0
+    cdf = torch.cumsum(hist, dim=0) / total
+    idx = int(torch.searchsorted(cdf, torch.tensor(float(q), device=hist.device, dtype=hist.dtype)).clamp(0, bins - 1).item())
+    return (idx + 0.5) / float(bins)
+
+
+def derive_physical_metallic_cuda(diff: torch.Tensor, rgh: torch.Tensor, ao: torch.Tensor,
+                                  arm_b: torch.Tensor, explicit_metallic: bool = False) -> torch.Tensor:
+    if explicit_metallic:
+        return arm_b.clamp(0.0, 1.0)
+    # Full-tensor reduction (no strided [::8] slicing that aliases periodic metallic stripes)
+    frac_gt_15 = float((arm_b > 0.15).float().mean().item())
+    frac_gt_25 = float((arm_b > 0.25).float().mean().item())
+    if frac_gt_15 > 0.005 or frac_gt_25 >= 1e-4:
         return arm_b.clamp(0.0, 1.0)
     r, g, b = diff[:, 0:1], diff[:, 1:2], diff[:, 2:3]
     mx = torch.maximum(torch.maximum(r, g), b)
@@ -390,10 +407,8 @@ def derive_physical_metallic_cuda(diff: torch.Tensor, rgh: torch.Tensor, ao: tor
         met = met * met * (3.0 - 2.0 * met)
         return (met * 0.92 + 0.02).clamp(0.0, 0.98)
     rust_warm = ((r - b) / (r + 0.05).clamp_min(0.15)).clamp(0.0, 1.0)
-    r_sub = rgh.reshape(-1)[::8]
-    s_sub = sat.reshape(-1)[::8]
-    r_lo, r_hi = float(torch.quantile(r_sub, 0.15).item()), float(torch.quantile(r_sub, 0.85).item())
-    s_lo, s_hi = float(torch.quantile(s_sub, 0.15).item()), float(torch.quantile(s_sub, 0.85).item())
+    r_lo, r_hi = _hist_quantile_01_torch(rgh, 0.15), _hist_quantile_01_torch(rgh, 0.85)
+    s_lo, s_hi = _hist_quantile_01_torch(sat, 0.15), _hist_quantile_01_torch(sat, 0.85)
     smooth_rel = ((r_hi - rgh) / max(r_hi - r_lo, 0.04)).clamp(0.0, 1.0)
     neutral_rel = ((s_hi - sat) / max(s_hi - s_lo, 0.08)).clamp(0.0, 1.0)
     not_rust = (1.0 - ((rust_warm - 0.45) / 0.45).clamp(0.0, 1.0)).clamp(0.0, 1.0)
@@ -401,6 +416,31 @@ def derive_physical_metallic_cuda(diff: torch.Tensor, rgh: torch.Tensor, ao: tor
     met = ((raw - 0.22) / 0.52).clamp(0.0, 1.0)
     met = met * met * (3.0 - 2.0 * met)
     return (met * 0.92 + 0.03).clamp(0.0, 0.98)
+
+
+def encode_authored_anisotropy_double_angle(aniso_rgb: torch.Tensor, encoding: str = "gltf") -> torch.Tensor:
+    """
+    Convert an authored anisotropy texture [B, 3, H, W] in [0, 1] into Synth-6K double-angle (ax, ay) in [-1, 1]:
+      - encoding == "gltf" (default, KHR_materials_anisotropy): R=0.5+0.5*cos(t), G=0.5+0.5*sin(t), B=strength
+        -> ax = strength * (cos^2 - sin^2), ay = strength * (2 * cos * sin)
+      - encoding == "double-angle": R=0.5+0.5*ax, G=0.5+0.5*ay (clamped to unit disk ||(ax, ay)|| <= 1)
+    """
+    if encoding == "double-angle":
+        ax = aniso_rgb[:, 0:1] * 2.0 - 1.0
+        ay = aniso_rgb[:, 1:2] * 2.0 - 1.0
+        mag = torch.sqrt((ax * ax + ay * ay).clamp_min(1e-12))
+        sc = torch.where(mag > 1.0, 1.0 / mag, torch.ones_like(mag))
+        return torch.cat([ax * sc, ay * sc], dim=1).clamp(-1.0, 1.0)
+    tx = aniso_rgb[:, 0:1] * 2.0 - 1.0
+    ty = aniso_rgb[:, 1:2] * 2.0 - 1.0
+    tlen = torch.sqrt((tx * tx + ty * ty).clamp_min(1e-12))
+    valid = (tlen > 1e-4)
+    c = torch.where(valid, tx / tlen, torch.ones_like(tx))
+    s = torch.where(valid, ty / tlen, torch.zeros_like(ty))
+    strength = aniso_rgb[:, 2:3].clamp(0.0, 1.0) if aniso_rgb.shape[1] >= 3 else torch.ones_like(tx)
+    ax = strength * (c * c - s * s)
+    ay = strength * (2.0 * c * s)
+    return torch.cat([ax, ay], dim=1).clamp(-1.0, 1.0)
 
 
 def derive_botanical_translucency_cuda(diff: torch.Tensor, ao: torch.Tensor) -> torch.Tensor:
@@ -485,9 +525,18 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
     files = mat_meta["files"]
     has_opa = "opacity" in files
     has_emi = "emit" in files
+    has_met = "metallic" in files
+    has_thk = "thickness" in files
+    has_ani = "aniso" in files
 
     def _read_cpu(rel_name, gray=False):
         p = os.path.join(bench_dir, rel_name)
+        if not os.path.exists(p):
+            p2 = os.path.join(bench_dir, Path(rel_name).name)
+            if os.path.exists(p2):
+                p = p2
+        if not os.path.exists(p):
+            raise FileNotFoundError(f"Missing PBR source texture: {p}")
         try:
             mode = tvio.ImageReadMode.GRAY if gray else tvio.ImageReadMode.RGB
             im_u8 = tvio.read_image(str(p), mode=mode)
@@ -513,6 +562,12 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
         ("nor", files["nor"]["name"], False),
         ("arm", files["arm"]["name"], False),
     ]
+    if has_met:
+        jobs.append(("met", files["metallic"]["name"], True))
+    if has_thk:
+        jobs.append(("thk", files["thickness"]["name"], True))
+    if has_ani:
+        jobs.append(("ani", files["aniso"]["name"], False))
     if has_opa:
         jobs.append(("opa", files["opacity"]["name"], True))
     if has_emi:
@@ -524,8 +579,13 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
     diff = loaded["diff"]
     nor = loaded["nor"]
     arm = loaded["arm"]
+    met_raw = loaded.get("met")
+    thk_raw = loaded.get("thk")
+    ani_raw = loaded.get("ani")
     opa_raw = loaded.get("opa")
     emi_raw = loaded.get("emi")
+    if met_raw is not None:
+        arm = torch.cat([arm[:, 0:2], met_raw], dim=1)
 
     alpha_cutoff = 0.5
     alpha_slope = 2.5
@@ -558,19 +618,19 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
     mat_cat = mat_meta.get("category", "")
     mat_lbl = mat_meta.get("label", "").lower()
 
-    arm_b_sub = arm_b.reshape(-1)[::16]
-    arm_b_q995 = float(torch.quantile(arm_b_sub, 0.995).item())
-    arm_b_mean = float(arm_b_sub.mean().item())
+    # Full-tensor metallic detection (zero strided [::16] aliasing; explicit files.metallic honored unconditionally)
+    arm_b_frac_hi = float((arm_b > 0.25).float().mean().item())
+    arm_b_mean = float(arm_b.mean().item())
 
     mask = 0
-    if (arm_b_q995 > 0.25 and arm_b_mean > 0.04) or mat_cat == "metal":
+    if has_met or (arm_b_frac_hi >= 0.005) or (arm_b_frac_hi >= 1e-4 and arm_b_mean > 0.005) or mat_cat == "metal":
         mask |= CH_METALLIC
-    if mat_id in ("jungle_leaf", "grass_turf") or "thickness" in files:
+    if mat_id in ("jungle_leaf", "grass_turf") or has_thk:
         mask |= CH_THICKNESS
     if has_opa:
         mask |= CH_OPACITY
 
-    is_aniso = ("aniso" in files) or ("brushed" in mat_id.lower()) or ("brushed" in mat_lbl) or bool(mat_meta.get("anisotropic", False))
+    is_aniso = has_ani or ("brushed" in mat_id.lower()) or ("brushed" in mat_lbl) or bool(mat_meta.get("anisotropic", False))
     if is_aniso:
         mask |= CH_ANISOTROPY
 
@@ -588,9 +648,12 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
     slots = resolve_channel_slots(mask)
     ext_list = []
     if mask & CH_METALLIC:
-        ext_list.append(derive_physical_metallic_cuda(diff, rgh, ao, arm_b))
+        ext_list.append(derive_physical_metallic_cuda(diff, rgh, ao, arm_b, explicit_metallic=has_met))
     if mask & CH_THICKNESS:
-        ext_list.append(derive_botanical_translucency_cuda(diff, ao))
+        if thk_raw is not None:
+            ext_list.append(thk_raw.clamp(0.0, 1.0))
+        else:
+            ext_list.append(derive_botanical_translucency_cuda(diff, ao))
     if mask & CH_OPACITY:
         ext_list.append(compute_truncated_sdf_cuda(opa_raw, tau_px=2.5))
     if mask & CH_EMISSIVE_RAMP:
@@ -601,14 +664,26 @@ def load_left_half_pbr_v5(mat_meta: dict, bench_dir: str, device: str):
     aniso_mean = None
     aniso_std = None
     if mask & CH_ANISOTROPY:
-        # Compute structure-tensor double-angle at 1024x1024 (sigma=4.5, r=8 matches independent verifier pixel scale 1-to-1!)
-        y_1024 = F.avg_pool2d(ycocg[:, 0:1], 2)
-        nxy_1024 = F.avg_pool2d(torch.cat([nx, ny], dim=1), 2)
-        rgh_1024 = F.avg_pool2d(rgh, 2)
-        aniso_1024 = derive_anisotropy_double_angle_cuda(y_1024, nxy_1024, rgh_1024)
-        aniso_mean = aniso_1024.mean(dim=(0, 2, 3), keepdim=True)
-        aniso_std = aniso_1024.std(dim=(0, 2, 3), keepdim=True).clamp_min(1e-3)
-        ext_list.append(F.interpolate(aniso_1024, size=(2048, 2048), mode="bilinear", align_corners=False))
+        if ani_raw is not None:
+            aniso_enc = (
+                files["aniso"].get("encoding")
+                if isinstance(files.get("aniso"), dict) and files["aniso"].get("encoding")
+                else mat_meta.get("anisoEncoding", "gltf")
+            )
+            aniso_2048 = encode_authored_anisotropy_double_angle(ani_raw, encoding=aniso_enc)
+            aniso_1024 = F.avg_pool2d(aniso_2048, 2)
+            aniso_mean = aniso_1024.mean(dim=(0, 2, 3), keepdim=True)
+            aniso_std = aniso_1024.std(dim=(0, 2, 3), keepdim=True).clamp_min(1e-3)
+            ext_list.append(aniso_2048)
+        else:
+            # Compute structure-tensor double-angle at 1024x1024 (sigma=4.5, r=8 matches independent verifier pixel scale 1-to-1!)
+            y_1024 = F.avg_pool2d(ycocg[:, 0:1], 2)
+            nxy_1024 = F.avg_pool2d(torch.cat([nx, ny], dim=1), 2)
+            rgh_1024 = F.avg_pool2d(rgh, 2)
+            aniso_1024 = derive_anisotropy_double_angle_cuda(y_1024, nxy_1024, rgh_1024)
+            aniso_mean = aniso_1024.mean(dim=(0, 2, 3), keepdim=True)
+            aniso_std = aniso_1024.std(dim=(0, 2, 3), keepdim=True).clamp_min(1e-3)
+            ext_list.append(F.interpolate(aniso_1024, size=(2048, 2048), mode="bilinear", align_corners=False))
 
     base8 = torch.cat([ycocg, rgh, nx, ny, ao, h_map], dim=1)
     full_2048 = torch.cat([base8] + ext_list, dim=1) if ext_list else base8
@@ -1582,7 +1657,8 @@ def lattice_fourier_lock_loss(v_norm: torch.Tensor, target_entry: tuple, du: flo
 def normal_height_consistency(nxy: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
     hx = 0.5 * (torch.roll(h, -1, dims=3) - torch.roll(h, 1, dims=3))
     hy = 0.5 * (torch.roll(h, -1, dims=2) - torch.roll(h, 1, dims=2))
-    gn = torch.cat([-hx, -hy], dim=1)
+    # OpenGL tangent-space convention (+v downward): N = normalize(-dH/du, +dH/dv, nz)
+    gn = torch.cat([-hx, +hy], dim=1)
     gn_norm = gn / (gn.pow(2).mean(dim=(2, 3), keepdim=True).sqrt() + 1e-4)
     nn_norm = nxy / (nxy.pow(2).mean(dim=(2, 3), keepdim=True).sqrt() + 1e-4)
     return 1.0 - (gn_norm * nn_norm).mean()

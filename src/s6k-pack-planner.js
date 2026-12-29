@@ -1,11 +1,11 @@
-// Synth-6K v6.2 Intelligent Adaptive Compression Budget Optimizer (src/s6k-pack-planner.js)
+// Synth-6K v7.1 Intelligent Adaptive Compression Budget Optimizer (src/s6k-pack-planner.js)
 // - 100% browser-safe & Node-safe ES module (zero Node built-ins, zero CommonJS, zero Node globals).
-// - Solves the exact Multiple-Choice Knapsack Problem (MCKP) across PBR material tier candidates
+// - Solves the Multiple-Choice Knapsack Problem (MCKP) across PBR material tier candidates
 //   (Classic / Ultra / Blueprint / NTC / NTC-4K) for a target byte/MiB budget:
-//     * Exact Branch-and-Bound with incremental LP upper bound for scenes up to 24 active materials
-//       (provably exact to 1-byte granularity, sub-millisecond on 11-20 materials).
-//     * Scalable quantized-byte Dynamic Programming + exact-byte greedy/swap refinement for large
-//       scenes (40-200+ materials in a few milliseconds, guaranteed <= exact budgetBytes).
+//     * Exact LP-pruned Branch-and-Bound + exact Pareto Meet-in-the-Middle fallback for small/medium
+//       scenes (provably exact to 1-byte granularity when optimalProved === true).
+//     * Scalable quantized-byte Dynamic Programming + exact-byte greedy/swap refinement compared
+//       against the Branch-and-Bound incumbent for large scenes (labeled 'best found' when unproved).
 
 const BYTES_PER_MIB = 1048576;
 
@@ -68,6 +68,22 @@ function normalizeTier(raw) {
 
 function finiteOrNull(v) {
   return (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+}
+
+function parseOptionalConstraint(val, name, { min = -Infinity, max = Infinity } = {}) {
+  if (val === undefined || val === null) return null;
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    throw new S6kPlannerError(`Invalid ${name} (${val}): expected a finite number`, {
+      code: 'INVALID_INPUT',
+    });
+  }
+  if (val < min || val > max) {
+    throw new S6kPlannerError(
+      `Invalid ${name} (${val}): must be within [${min}, ${max}]`,
+      { code: 'INVALID_INPUT' },
+    );
+  }
+  return val;
 }
 
 function roundTo(v, digits) {
@@ -183,65 +199,74 @@ export function candidatesFromBenchmarkJson(benchmarkJson, tiers = null) {
 }
 
 function normalizeMaterialsInput(input) {
+  let out;
   if (input && !Array.isArray(input) && typeof input === 'object') {
     if (Array.isArray(input.materials)) {
-      return candidatesFromBenchmarkJson(input);
-    }
-    // Accept map/object: { [materialId]: { candidates } | { [tier]: metrics } }
-    const entries = Object.entries(input);
-    if (entries.length === 0) {
-      throw new S6kPlannerError('materials input must contain at least one material', {
-        code: 'INVALID_INPUT',
-      });
-    }
-    return entries.map(([id, val]) => {
-      if (!val || typeof val !== 'object') {
-        throw new S6kPlannerError(`Material "${id}" descriptor must be an object`, {
+      out = candidatesFromBenchmarkJson(input);
+    } else {
+      // Accept map/object: { [materialId]: { candidates } | { [tier]: metrics } }
+      const entries = Object.entries(input);
+      if (entries.length === 0) {
+        throw new S6kPlannerError('materials input must contain at least one material', {
           code: 'INVALID_INPUT',
-          materialId: id,
         });
       }
-      const rawCands = val.candidates ?? val.codecs ?? val.tiers ?? val;
+      out = entries.map(([id, val]) => {
+        if (!val || typeof val !== 'object') {
+          throw new S6kPlannerError(`Material "${id}" descriptor must be an object`, {
+            code: 'INVALID_INPUT',
+            materialId: id,
+          });
+        }
+        const rawCands = val.candidates ?? val.codecs ?? val.tiers ?? val;
+        const candidates = normalizeCandidateList(rawCands);
+        return {
+          id: String(val.id ?? id),
+          typography: Boolean(val.typography),
+          borderClamp: Boolean(val.borderClamp || val.borderMode === 'clamp'),
+          suitability: typeof val.suitability === 'string' ? val.suitability : null,
+          candidates,
+        };
+      });
+    }
+  } else if (Array.isArray(input) && input.length > 0) {
+    out = input.map((m, idx) => {
+      if (!m || typeof m !== 'object') {
+        throw new S6kPlannerError(`Material at index ${idx} must be an object`, {
+          code: 'INVALID_INPUT',
+        });
+      }
+      const id = String(m.id ?? m.slug ?? m.name ?? `material_${idx}`);
+      const rawCands = m.candidates ?? m.codecs ?? m.tiers;
       const candidates = normalizeCandidateList(rawCands);
       return {
-        id: String(val.id ?? id),
-        typography: Boolean(val.typography),
-        borderClamp: Boolean(val.borderClamp || val.borderMode === 'clamp'),
-        suitability: typeof val.suitability === 'string' ? val.suitability : null,
+        id,
+        typography: Boolean(m.typography),
+        borderClamp: Boolean(m.borderClamp || m.borderMode === 'clamp'),
+        suitability: typeof m.suitability === 'string' ? m.suitability : null,
         candidates,
       };
     });
-  }
-
-  if (!Array.isArray(input) || input.length === 0) {
+  } else {
     throw new S6kPlannerError('materials must be a non-empty array or material map', {
       code: 'INVALID_INPUT',
     });
   }
 
-  return input.map((m, idx) => {
-    if (!m || typeof m !== 'object') {
-      throw new S6kPlannerError(`Material at index ${idx} must be an object`, {
+  if (!Array.isArray(out) || out.length === 0) {
+    throw new S6kPlannerError('materials must contain at least one material', {
+      code: 'INVALID_INPUT',
+    });
+  }
+  for (const m of out) {
+    if (!Array.isArray(m.candidates) || m.candidates.length === 0) {
+      throw new S6kPlannerError(`Material "${m.id}" has no valid tier candidates`, {
         code: 'INVALID_INPUT',
+        materialId: m.id,
       });
     }
-    const id = String(m.id ?? m.slug ?? m.name ?? `material_${idx}`);
-    const rawCands = m.candidates ?? m.codecs ?? m.tiers;
-    const candidates = normalizeCandidateList(rawCands);
-    if (candidates.length === 0) {
-      throw new S6kPlannerError(`Material "${id}" has no valid tier candidates`, {
-        code: 'INVALID_INPUT',
-        materialId: id,
-      });
-    }
-    return {
-      id,
-      typography: Boolean(m.typography),
-      borderClamp: Boolean(m.borderClamp || m.borderMode === 'clamp'),
-      suitability: typeof m.suitability === 'string' ? m.suitability : null,
-      candidates,
-    };
-  });
+  }
+  return out;
 }
 
 function normalizePriority(rawPriority) {
@@ -270,20 +295,32 @@ function resolveBudgetBytes(options) {
   }
   if (hasBytes) {
     const b = options.budgetBytes;
-    if (typeof b !== 'number' || !Number.isFinite(b) || b <= 0) {
+    if (typeof b !== 'number' || !Number.isFinite(b)) {
       throw new S6kPlannerError(`Invalid budgetBytes (${b}): must be a positive finite number`, {
         code: 'INVALID_BUDGET',
       });
     }
-    return Math.floor(b);
+    const floored = Math.floor(b);
+    if (!Number.isSafeInteger(floored) || floored < 1) {
+      throw new S6kPlannerError(`Invalid budgetBytes (${b}): must floor to at least 1 byte`, {
+        code: 'INVALID_BUDGET',
+      });
+    }
+    return floored;
   }
   const mib = options.budgetMiB;
-  if (typeof mib !== 'number' || !Number.isFinite(mib) || mib <= 0) {
+  if (typeof mib !== 'number' || !Number.isFinite(mib)) {
     throw new S6kPlannerError(`Invalid budgetMiB (${mib}): must be a positive finite number`, {
       code: 'INVALID_BUDGET',
     });
   }
-  return Math.floor(mib * BYTES_PER_MIB + 1e-6);
+  const floored = Math.floor(mib * BYTES_PER_MIB + 1e-6);
+  if (!Number.isSafeInteger(floored) || floored < 1) {
+    throw new S6kPlannerError(`Invalid budgetMiB (${mib}): must resolve to at least 1 byte`, {
+      code: 'INVALID_BUDGET',
+    });
+  }
+  return floored;
 }
 
 function isTypographyMaterial(mat) {
@@ -322,13 +359,17 @@ function balancedQualityScore(c) {
 function candidateObjectiveScore(c, priority, typoBonus = 0) {
   const bal = balancedQualityScore(c);
   if (priority === 'colour') {
-    const primary = c.psnr !== null ? c.psnr : (TIER_FALLBACK_QUALITY[c.tier] ?? 25);
-    const tieNrm = c.normalErrDeg !== null ? -c.normalErrDeg : 0;
+    const primary = c.psnr !== null
+      ? c.psnr
+      : (-1000 + 1e-3 * (TIER_FALLBACK_QUALITY[c.tier] ?? 25));
+    const tieNrm = c.normalErrDeg !== null ? -c.normalErrDeg : -181;
     return primary + typoBonus + 1e-6 * tieNrm + 1e-9 * bal - 1e-12 * c.bytes;
   }
   if (priority === 'normals') {
-    const primary = c.normalErrDeg !== null ? -c.normalErrDeg : (TIER_FALLBACK_QUALITY[c.tier] ?? 25);
-    const tiePsnr = c.psnr !== null ? c.psnr : 0;
+    const primary = c.normalErrDeg !== null
+      ? -c.normalErrDeg
+      : (-181 + 1e-3 * (TIER_FALLBACK_QUALITY[c.tier] ?? 25));
+    const tiePsnr = c.psnr !== null ? c.psnr : -1000;
     return primary + typoBonus + 1e-6 * tiePsnr + 1e-9 * bal - 1e-12 * c.bytes;
   }
   if (priority === 'size') {
@@ -380,8 +421,8 @@ export function estimateBudgetBounds(materialsInput, options = {}) {
   const materials = normalizeMaterialsInput(materialsInput);
   const allowStochastic = Boolean(options?.allowStochastic ?? false);
   const preserveTypography = options?.preserveTypography !== undefined ? Boolean(options.preserveTypography) : true;
-  const minAlbedoPSNR = finiteOrNull(options?.minAlbedoPSNR);
-  const maxNormalError = finiteOrNull(options?.maxNormalError);
+  const minAlbedoPSNR = parseOptionalConstraint(options?.minAlbedoPSNR, 'minAlbedoPSNR', { min: 0 });
+  const maxNormalError = parseOptionalConstraint(options?.maxNormalError, 'maxNormalError', { min: 0, max: 180 });
 
   let minBytes = 0;
   let maxBytes = 0;
@@ -653,14 +694,110 @@ function solveExactBranchAndBound(activeGroups, residualBudget, maxNodes = 250_0
   };
 
   dfs(0, residualBudget, 0);
-  if (aborted) return null;
 
-  // Map choice back to activeGroups' original indices
+  // Map best incumbent choice back to activeGroups' original indices (never discard incumbent!)
   const mapped = new Int32Array(M);
   for (let i = 0; i < M; i++) {
     mapped[order[i].origIdx] = bestChoice[i];
   }
-  return { choice: mapped, totalScore: bestScore };
+  return { choice: mapped, totalScore: bestScore, provedOptimal: !aborted };
+}
+
+function buildParetoFrontier(groups, residualBudget, maxStates) {
+  let frontier = [{ bytes: 0, score: 0, code: 0 }];
+  let mult = 1;
+
+  for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+    const opts = groups[gIdx].opts;
+    const next = [];
+    for (let s = 0; s < frontier.length; s++) {
+      const base = frontier[s];
+      for (let j = 0; j < opts.length; j++) {
+        const nb = base.bytes + opts[j].deltaBytes;
+        if (nb > residualBudget) break;
+        next.push({
+          bytes: nb,
+          score: base.score + opts[j].deltaScore,
+          code: base.code + j * mult,
+        });
+      }
+    }
+    mult *= opts.length;
+    if (next.length > maxStates * 4) return null;
+    next.sort((a, b) => (a.bytes - b.bytes) || (b.score - a.score));
+    const pruned = [];
+    for (let k = 0; k < next.length; k++) {
+      const st = next[k];
+      if (pruned.length > 0 && st.score <= pruned[pruned.length - 1].score) continue;
+      pruned.push(st);
+    }
+    if (pruned.length > maxStates) return null;
+    frontier = pruned;
+  }
+  return frontier;
+}
+
+function decodeMixedRadixChoice(code, groups, outChoice, startIdx) {
+  let rem = code;
+  for (let i = 0; i < groups.length; i++) {
+    const base = groups[i].opts.length;
+    outChoice[startIdx + i] = rem % base;
+    rem = Math.floor(rem / base);
+  }
+}
+
+function solveExactMeetInTheMiddle(activeGroups, residualBudget, maxHalfStates = 65_536) {
+  const M = activeGroups.length;
+  if (M < 2 || M > 22) return null;
+
+  // Choose balanced split minimizing max(prodL, prodR) while ensuring mixed-radix code stays exact
+  let bestSplit = Math.floor(M / 2);
+  let bestMaxProd = Infinity;
+  for (let split = 1; split < M; split++) {
+    let pL = 1;
+    let pR = 1;
+    for (let i = 0; i < split; i++) pL *= activeGroups[i].opts.length;
+    for (let i = split; i < M; i++) pR *= activeGroups[i].opts.length;
+    const mp = Math.max(pL, pR);
+    if (mp < bestMaxProd) {
+      bestMaxProd = mp;
+      bestSplit = split;
+    }
+  }
+  if (bestMaxProd > Number.MAX_SAFE_INTEGER) return null;
+
+  const leftGroups = activeGroups.slice(0, bestSplit);
+  const rightGroups = activeGroups.slice(bestSplit);
+  const leftF = buildParetoFrontier(leftGroups, residualBudget, maxHalfStates);
+  if (!leftF) return null;
+  const rightF = buildParetoFrontier(rightGroups, residualBudget, maxHalfStates);
+  if (!rightF) return null;
+
+  let bestScore = -Infinity;
+  let bestBytes = Infinity;
+  let bestL = 0;
+  let bestR = 0;
+  let j = rightF.length - 1;
+
+  for (let i = 0; i < leftF.length; i++) {
+    const l = leftF[i];
+    while (j >= 0 && l.bytes + rightF[j].bytes > residualBudget) j--;
+    if (j < 0) break;
+    const r = rightF[j];
+    const sc = l.score + r.score;
+    const tb = l.bytes + r.bytes;
+    if (sc > bestScore || (sc === bestScore && tb < bestBytes)) {
+      bestScore = sc;
+      bestBytes = tb;
+      bestL = i;
+      bestR = j;
+    }
+  }
+
+  const choice = new Int32Array(M);
+  decodeMixedRadixChoice(leftF[bestL].code, leftGroups, choice, 0);
+  decodeMixedRadixChoice(rightF[bestR].code, rightGroups, choice, bestSplit);
+  return { choice, totalScore: bestScore, provedOptimal: true };
 }
 
 function solveQuantizedDp(activeGroups, residualBudget) {
@@ -739,6 +876,7 @@ function buildPlanResult({
   budgetBytes,
   priority,
   solver,
+  optimalProved,
   feasible,
 }) {
   let totalBytes = 0;
@@ -793,6 +931,7 @@ function buildPlanResult({
     overBudgetBytes: Math.max(0, totalBytes - budgetBytes),
     priority,
     solver,
+    optimalProved: Boolean(optimalProved),
     summary: {
       materialCount: materials.length,
       meanPsnr: cntPsnr > 0 ? roundTo(sumPsnr / cntPsnr, 4) : null,
@@ -819,8 +958,8 @@ export function optimiseMaterials(materialsInput, options) {
   const materials = normalizeMaterialsInput(materialsInput);
   const budgetBytes = resolveBudgetBytes(options);
   const priority = normalizePriority(options?.priority);
-  const minAlbedoPSNR = finiteOrNull(options?.minAlbedoPSNR);
-  const maxNormalError = finiteOrNull(options?.maxNormalError);
+  const minAlbedoPSNR = parseOptionalConstraint(options?.minAlbedoPSNR, 'minAlbedoPSNR', { min: 0 });
+  const maxNormalError = parseOptionalConstraint(options?.maxNormalError, 'maxNormalError', { min: 0, max: 180 });
   const preserveTypography = options?.preserveTypography !== undefined ? Boolean(options.preserveTypography) : true;
   const allowStochastic = Boolean(options?.allowStochastic ?? false);
   const infeasiblePolicy = options?.infeasiblePolicy ?? 'error';
@@ -945,6 +1084,7 @@ export function optimiseMaterials(materialsInput, options) {
       budgetBytes,
       priority,
       solver: 'best-effort',
+      optimalProved: false,
       feasible: false,
     });
   }
@@ -977,6 +1117,7 @@ export function optimiseMaterials(materialsInput, options) {
       budgetBytes,
       priority,
       solver: 'size-min',
+      optimalProved: true,
       feasible: !constraintsViolated,
     });
   }
@@ -1034,10 +1175,13 @@ export function optimiseMaterials(materialsInput, options) {
   }
 
   let solverName = 'trivial';
+  let optimalProved = true;
   if (prunedActive.length === 0) {
     solverName = 'trivial';
+    optimalProved = true;
   } else if (maxDeltaSum <= residualBudget) {
     solverName = 'trivial';
+    optimalProved = true;
     for (const g of prunedActive) {
       const c = g.opts[g.opts.length - 1].candidate;
       chosenCandidates[g.matIdx] = c;
@@ -1047,21 +1191,37 @@ export function optimiseMaterials(materialsInput, options) {
     }
   } else {
     let solved = null;
+    let bnbIncumbent = null;
     if (prunedActive.length <= 24) {
-      solved = solveExactBranchAndBound(prunedActive, residualBudget);
-      if (solved) solverName = 'exact-bnb';
+      bnbIncumbent = solveExactBranchAndBound(prunedActive, residualBudget);
+      if (bnbIncumbent.provedOptimal) {
+        solved = bnbIncumbent;
+        solverName = 'exact-bnb';
+        optimalProved = true;
+      }
+    }
+    if (!solved && prunedActive.length <= 22) {
+      const mitm = solveExactMeetInTheMiddle(prunedActive, residualBudget);
+      if (mitm) {
+        solved = mitm;
+        solverName = 'exact-mitm';
+        optimalProved = true;
+      }
     }
     if (!solved) {
-      solved = solveQuantizedDp(prunedActive, residualBudget);
+      const dp = solveQuantizedDp(prunedActive, residualBudget);
+      solved = (bnbIncumbent && bnbIncumbent.totalScore > dp.totalScore) ? bnbIncumbent : dp;
       solverName = 'dp-refined';
+      optimalProved = false;
     }
+    const reasonLabel = optimalProved ? `optimal (${priority})` : `best found (${priority})`;
     for (let i = 0; i < prunedActive.length; i++) {
       const g = prunedActive[i];
       const c = g.opts[solved.choice[i]].candidate;
       chosenCandidates[g.matIdx] = c;
       reasons[g.matIdx] = (pinTypography && g.st.hiPrecPool.length > 0)
         ? `typography-preferred (${c.tier})`
-        : `optimal (${priority})`;
+        : reasonLabel;
     }
   }
 
@@ -1073,6 +1233,7 @@ export function optimiseMaterials(materialsInput, options) {
     budgetBytes,
     priority,
     solver: solverName,
+    optimalProved,
     feasible: !constraintsViolated,
   });
 }

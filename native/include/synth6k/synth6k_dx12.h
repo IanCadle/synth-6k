@@ -151,6 +151,7 @@ typedef struct s6k_dx12_bake_options {
     uint32_t                  use_mode_q;         /* 0=AUTO, 1=TILED (Mode-Q), 2=MONOLITHIC */
     uint32_t                  bake_gltf_pbr;      /* 1 => emit glTF baseColor/normal/orm[/emissive] instead of 2-tex */
     float                     alpha_cutoff;       /* Cutout alpha threshold (0.0f => preset default or 0.5f) */
+    uint32_t                  tile_size;          /* 0 => planner default (1024); power of two dividing size when tiled */
 } s6k_dx12_bake_options;
 
 typedef struct s6k_dx12_texture_target {
@@ -185,6 +186,11 @@ typedef struct s6k_dx12_material_info {
     uint32_t        array_size;
     uint32_t        texture_count;
     uint64_t        gpu_bytes;
+    ID3D12Resource* meso_tex;            /* Optional RGBA8_UNORM meso tile (NULL when preset->has_meso == 0) */
+    uint32_t        meso_width;
+    uint32_t        meso_height;
+    float           meso_tile_mm;
+    float           meso_normal_range;
 } s6k_dx12_material_info;
 
 /* Full 8-slot glTF PBR options, targets, and material metadata
@@ -237,6 +243,11 @@ typedef struct s6k_dx12_gltf_material_info {
     uint8_t         _pad[2];
     float           alpha_cutoff;
     float           emissive_intensity;
+    ID3D12Resource* meso_tex;            /* Optional RGBA8_UNORM meso tile (NULL when preset->has_meso == 0) */
+    uint32_t        meso_width;
+    uint32_t        meso_height;
+    float           meso_tile_mm;
+    float           meso_normal_range;
 } s6k_dx12_gltf_material_info;
 
 /* =========================================================================
@@ -295,6 +306,9 @@ typedef struct s6k_dx12_antirepeat_desc {
     float                      normal_range;
     float                      flow_strength;
     uint32_t                   linear_albedo_mips;
+    uint32_t                   seed_u32;           /* Raw 32-bit seed when has_seed_u32 != 0 (avoids f32 precision loss >= 2^24) */
+    uint32_t                   has_seed_u32;
+    uint32_t                   seamless;           /* 1 => snap scale/wrap_period for seamless tiling */
 } s6k_dx12_antirepeat_desc;
 
 typedef struct s6k_dx12_living_preview_desc {
@@ -393,6 +407,21 @@ S6K_API s6k_status s6k_dx12_context_get_caps(
 );
 
 S6K_API ID3D12Device* s6k_dx12_context_get_device(const s6k_dx12_context* ctx);
+
+/** Returns 1 if the standalone DX12 device has reported removal / device loss, else 0. */
+S6K_API uint32_t s6k_dx12_context_is_device_lost(const s6k_dx12_context* ctx);
+
+/**
+ * Wait on a DX12 fence with strict device-removal verification before AND after waiting.
+ * Returns S6K_ERR_DEVICE_LOST if GetCompletedValue() == UINT64_MAX or GetDeviceRemovedReason() fails.
+ */
+S6K_API s6k_status s6k_dx12_wait_fence(
+    ID3D12Device* device,
+    ID3D12Fence*  fence,
+    HANDLE        fence_event,
+    uint64_t      target_value,
+    uint32_t      timeout_ms
+);
 
 S6K_API s6k_status s6k_dx12_context_get_vram_stats(
     const s6k_dx12_context* ctx,

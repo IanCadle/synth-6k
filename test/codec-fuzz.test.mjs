@@ -19,11 +19,15 @@ import {
   abac32Decode,
   abac32Encode,
   crc32c,
+  decodeMesoSection,
   decodeNcapSection,
   decodeNtcbSection,
   decodeS6k,
+  encodeMesoSection,
   encodeNtcbSection,
   encodeS6k,
+  lz4BlockDecode,
+  lz4BlockEncode,
   rans4DecodeRgbaGroup,
   rans4EncodeRgbaGroup,
 } from '../src/s6k-codec.js';
@@ -32,6 +36,8 @@ import {
   S6K_CODEC,
   S6K_FOURCC,
   S6K_MAGIC,
+  S6K_MESO_CODEC,
+  S6K_NTCB_FLAG,
   S6K_PROFILE,
   createDefaultCorePreset,
 } from '../src/s6k-schema.js';
@@ -751,5 +757,144 @@ test('C3: NTCB UNORM8 full-range grid expansion (Q2 -> {0,85,170,255}, Q3 -> mul
       const refVal = Math.fround(q * dec.g0Scale[c] + dec.g0Min[c]);
       assert.ok(Math.abs(gpuVal - refVal) <= 1e-6, `G0 bits=${bits} c=${c}: ${gpuVal} != ${refVal}`);
     }
+  }
+});
+
+test('v7.1 Wave 7 (2.1): NTCB RAW_GRIDS (0x10) & LZ4_GRIDS (0x20) bit-exact parity with rANS32 + bounds hardening', () => {
+  // 1. Standalone LZ4 block encode/decode round-trip (empty, tiny, repetitive, random)
+  for (const raw of [
+    new Uint8Array(0),
+    Uint8Array.from([42]),
+    new Uint8Array(4096).fill(0x55),
+    Uint8Array.from({ length: 8192 }, (_, i) => ((i * 73 + (i >> 5) * 19) & 0xff)),
+    Uint8Array.from({ length: 1024 }, (_, i) => (i < 512 ? 0xaa : ((i * 37) & 0xff))),
+  ]) {
+    const enc = lz4BlockEncode(raw);
+    const dec = lz4BlockDecode(enc, raw.byteLength);
+    assert.deepEqual(dec, raw);
+  }
+  // Adversarial LZ4 stream rejections
+  assertFormatError(() => lz4BlockDecode(new Uint8Array(0), 16), /INVALID_LZ4_STREAM/, 'lz4 empty');
+  assertFormatError(() => lz4BlockDecode(Uint8Array.from([0x10, 0x41]), 4096), /INVALID_LZ4_STREAM/, 'lz4 expansion bomb');
+  assertFormatError(() => lz4BlockDecode(Uint8Array.from([0x20, 0x41]), 2), /INVALID_LZ4_STREAM/, 'lz4 truncated literal');
+  assertFormatError(() => lz4BlockDecode(Uint8Array.from([0x10, 0x41, 0x00, 0x00]), 5), /INVALID_LZ4_STREAM/, 'lz4 zero offset');
+  assertFormatError(() => lz4BlockDecode(Uint8Array.from([0x10, 0x41, 0x05, 0x00]), 5), /INVALID_LZ4_STREAM/, 'lz4 OOB offset');
+  assertFormatError(() => lz4BlockDecode(Uint8Array.from([0x11, 0x41, 0x01, 0x00]), 4), /INVALID_LZ4_STREAM/, 'lz4 match overrun');
+
+  // 2. Bit-exact NTCB parity across rANS32, RAW_GRIDS, and LZ4_GRIDS
+  const W0 = 32, H0 = 32, W1 = 16, H1 = 16;
+  const g0_q = Uint8Array.from({ length: 16 * W0 * H0 }, (_, i) => (i * 7 + (i >> 4)) & 15);
+  const g1_q = Uint8Array.from({ length: 8 * W1 * H1 }, (_, i) => (i * 5 + (i >> 3)) & 31);
+  const baseNtcb = {
+    W0, H0, W1, H1, bits0: 4, bits1: 5,
+    outMean: new Float32Array(8).fill(0.4),
+    outStd: new Float32Array(8).fill(0.15),
+    g0Min: new Float32Array(16).fill(-0.5),
+    g0Scale: new Float32Array(16).fill(0.05),
+    g1Min: new Float32Array(8).fill(-0.3),
+    g1Scale: new Float32Array(8).fill(0.03),
+    w0_s: new Float32Array(64).fill(0.02),
+    b0: new Float32Array(64).fill(0.01),
+    w1_s: new Float32Array(64).fill(0.02),
+    b1: new Float32Array(64).fill(-0.01),
+    w2_s: new Float32Array(16).fill(0.03),
+    b2: new Float32Array(16).fill(0.0),
+    w0_q: new Int8Array(64 * 56).map((_, i) => (i % 17) - 8),
+    w1_q: new Int8Array(64 * 64).map((_, i) => (i % 19) - 9),
+    w2_q: new Int8Array(16 * 64).map((_, i) => (i % 15) - 7),
+    g0_q,
+    g1_q,
+  };
+  const decRans = decodeNtcbSection(encodeNtcbSection({ ...baseNtcb, gridCodec: 'rans' }).bytes);
+  const rawEnc = encodeNtcbSection({ ...baseNtcb, gridCodec: 'raw' }).bytes;
+  const lz4Enc = encodeNtcbSection({ ...baseNtcb, gridCodec: 'lz4' }).bytes;
+  const decRaw = decodeNtcbSection(rawEnc);
+  const decLz4 = decodeNtcbSection(lz4Enc);
+
+  assert.equal((decRaw.flags & S6K_NTCB_FLAG.RAW_GRIDS) !== 0, true);
+  assert.equal((decLz4.flags & S6K_NTCB_FLAG.LZ4_GRIDS) !== 0, true);
+  assert.deepEqual(decRaw.g0Rgba, decRans.g0Rgba);
+  assert.deepEqual(decRaw.g1Rgba, decRans.g1Rgba);
+  assert.deepEqual(decRaw.uNtcF32, decRans.uNtcF32);
+  assert.deepEqual(decRaw.pbrWeightsF32, decRans.pbrWeightsF32);
+  assert.deepEqual(decLz4.g0Rgba, decRans.g0Rgba);
+  assert.deepEqual(decLz4.g1Rgba, decRans.g1Rgba);
+  assert.deepEqual(decLz4.uNtcF32, decRans.uNtcF32);
+  assert.deepEqual(decLz4.pbrWeightsF32, decRans.pbrWeightsF32);
+
+  // Mutual exclusion (0x10 | 0x20), RAW length mismatch, and corrupt LZ4 stream rejections
+  {
+    const badBoth = new Uint8Array(rawEnc);
+    badBoth[1] |= S6K_NTCB_FLAG.RAW_GRIDS | S6K_NTCB_FLAG.LZ4_GRIDS;
+    assertFormatError(() => decodeNtcbSection(badBoth), /INVALID_NTCB_FLAGS/, 'NTCB RAW|LZ4 mutual exclusion');
+  }
+  {
+    // Corrupt G0[0] LZ4 token byte -> INVALID_LZ4_STREAM
+    const dv = new DataView(lz4Enc.buffer, lz4Enc.byteOffset, lz4Enc.byteLength);
+    // NTCB header for channelMask=0, no alpha/emissive = 20 + 16*2 + 48*2 + 288*2 = 724 B
+    const mlpLen = dv.getUint32(724, true);
+    const g0PayloadOff = 724 + 4 + mlpLen + 4;
+    const badLz4 = new Uint8Array(lz4Enc);
+    badLz4[g0PayloadOff] = 0x00; // 0 literals -> impossible match offset at op==0 -> guaranteed INVALID_LZ4_STREAM
+    assertFormatError(() => decodeNtcbSection(badLz4), /INVALID_LZ4_STREAM/, 'NTCB LZ4 corrupt stream');
+  }
+});
+
+test('v7.1 Wave 7 (2.2): Optional MESO FourCC section (RAW + LZ4) round-trip and strict validation', () => {
+  const rgba64 = Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) => (128 + ((i * 7 + (i >> 6)) & 31) - 16) & 0xff);
+  const core = createDefaultCorePreset(71);
+
+  for (const [label, payloadCodec] of [['RAW', S6K_MESO_CODEC.RAW], ['LZ4', S6K_MESO_CODEC.LZ4]]) {
+    const bin = encodeS6k({
+      slug: `meso_${label.toLowerCase()}`,
+      profile: S6K_PROFILE.BLUEPRINT_160K,
+      seed: 71,
+      coreF32: core,
+      extraSections: {
+        MESO: {
+          mesoTileMm: 30.5,
+          mesoNormalRange: 0.5,
+          width: 64,
+          height: 64,
+          payloadCodec,
+          rgba: rgba64,
+        },
+      },
+    });
+    const dec = decodeS6k(bin);
+    assert.ok(dec.sections.MESO, `${label}: MESO section must decode`);
+    assert.equal(dec.sections.MESO.mesoTileMm, 30.5);
+    assert.equal(dec.sections.MESO.mesoNormalRange, 0.5);
+    assert.equal(dec.sections.MESO.width, 64);
+    assert.equal(dec.sections.MESO.height, 64);
+    assert.equal(dec.sections.MESO.payloadCodec, payloadCodec);
+    assert.deepEqual(dec.sections.MESO.rgba, rgba64);
+  }
+
+  // Targeted MESO error guards
+  assertFormatError(() => decodeMesoSection(new Uint8Array(12)), /TRUNCATED_MESO/, 'MESO < 16 B');
+  assertFormatError(
+    () => encodeMesoSection({ mesoTileMm: -1, mesoNormalRange: 0.5, width: 16, height: 16, rgba: new Uint8Array(1024) }),
+    /INVALID_MESO_HEADER/,
+    'MESO negative tileMm',
+  );
+  assertFormatError(
+    () => encodeMesoSection({ mesoTileMm: 25, mesoNormalRange: 1.5, width: 16, height: 16, rgba: new Uint8Array(1024) }),
+    /INVALID_MESO_HEADER/,
+    'MESO normalRange > 1',
+  );
+  assertFormatError(
+    () => encodeMesoSection({ mesoTileMm: 25, mesoNormalRange: 0.5, width: 48, height: 48, rgba: new Uint8Array(48 * 48 * 4) }),
+    /INVALID_MESO_DIMS/,
+    'MESO non-pow2 dims',
+  );
+  const validRawMeso = encodeMesoSection({
+    mesoTileMm: 20, mesoNormalRange: 0.4, width: 16, height: 16, payloadCodec: S6K_MESO_CODEC.RAW, rgba: new Uint8Array(1024),
+  }).bytes;
+  assertFormatError(() => decodeMesoSection(validRawMeso.subarray(0, validRawMeso.length - 4)), /MESO_LENGTH_MISMATCH/, 'MESO RAW truncated');
+  {
+    const badCodec = new Uint8Array(validRawMeso);
+    new DataView(badCodec.buffer).setUint32(12, 99, true);
+    assertFormatError(() => decodeMesoSection(badCodec), /INVALID_MESO_HEADER/, 'MESO unsupported codec');
   }
 });

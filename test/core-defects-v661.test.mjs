@@ -460,12 +460,83 @@ test('D22: S6kDecodeWorkerPool preserves instanceof S6kFormatError across both b
   }
 });
 
-test('Browser safety: all 4 Lane-2 runtime modules remain 100% browser-safe (zero node:*, require, process.)', () => {
+test('v7.1 C01 & C03: f32ToF16 exact subnormal round-to-nearest-even (all 1024 ties + sticky bit) and IEEE option', () => {
+  // 1. Exhaustive check of all 1,024 positive & negative subnormal half-way ties: (k + 0.5) * 2^-24
+  //    Even k rounds down to k; odd k rounds up to k + 1 (including k=1023 -> 0x0400 = smallest normal 2^-14!)
+  const TWO_NEG_24 = Math.pow(2, -24);
+  for (let k = 0; k < 1024; k++) {
+    const tie = (k + 0.5) * TWO_NEG_24;
+    const expectedMag = (k & 1) === 0 ? k : (k + 1);
+    assert.equal(f32ToF16(tie), expectedMag, `Positive subnormal tie k=${k} failed`);
+    assert.equal(f32ToF16(-tie), 0x8000 | expectedMag, `Negative subnormal tie k=${k} failed`);
+
+    // Strictly above tie by a tiny f32 ULP must ALWAYS round UP to k + 1 (sticky-bit preservation!)
+    const above = Math.fround(tie * (1 + Math.pow(2, -22)));
+    assert.ok(above > tie);
+    assert.equal(f32ToF16(above), k + 1, `Positive subnormal sticky above tie k=${k} failed`);
+    assert.equal(f32ToF16(-above), 0x8000 | (k + 1), `Negative subnormal sticky above tie k=${k} failed`);
+
+    // Strictly below tie (when k >= 1 or > 0) must ALWAYS round DOWN to k
+    const below = Math.fround(tie * (1 - Math.pow(2, -22)));
+    assert.ok(below < tie);
+    assert.equal(f32ToF16(below), k, `Positive subnormal below tie k=${k} failed`);
+    assert.equal(f32ToF16(-below), 0x8000 | k, `Negative subnormal below tie k=${k} failed`);
+  }
+
+  // Exact boundary: 2^-25 * (1 + 2^-23) -> sticky bit lifts 0.5*2^-24 above tie -> 0x0001
+  const tinyAboveHalf = Math.fround(Math.pow(2, -25) * (1 + Math.pow(2, -23)));
+  assert.equal(f32ToF16(tinyAboveHalf), 0x0001);
+  assert.equal(f32ToF16(-tinyAboveHalf), 0x8001);
+  assert.equal(f32ToF16(Math.pow(2, -25)), 0x0000);
+  assert.equal(f32ToF16(-Math.pow(2, -25)), 0x8000);
+  // Subnormal-to-normal carry: 1023.5 * 2^-24 -> 0x0400 (2^-14)
+  assert.equal(f32ToF16(1023.5 * TWO_NEG_24), 0x0400);
+  assert.equal(f32ToF16(-1023.5 * TWO_NEG_24), 0x8400);
+
+  // C03: IEEE non-finite / Inf-overflow opt-in mode for GPU float16 readback parity
+  assert.equal(f32ToF16(Number.NaN, { nonFinite: 'ieee' }), 0x7e00);
+  assert.equal(f32ToF16(Number.POSITIVE_INFINITY, { nonFinite: 'ieee' }), 0x7c00);
+  assert.equal(f32ToF16(Number.NEGATIVE_INFINITY, { nonFinite: 'ieee' }), 0xfc00);
+  assert.equal(f32ToF16(70000, { overflow: 'inf' }), 0x7c00);
+  assert.equal(f32ToF16(-70000, { overflow: 'inf' }), 0xfc00);
+  assert.equal(f32ToF16(70000, { overflow: 'clamp' }), 0x7bff);
+  assert.equal(f32ToF16(-70000, { overflow: 'clamp' }), 0xfbff);
+});
+
+test('v7.1 C02: encodeS6k validates float32-narrowed physSizeM and heightScaleM bounds', () => {
+  const core = createDefaultCorePreset(42);
+  // Overflow f32 -> Infinity: must throw NON_FINITE_FLOAT (never write Infinity to header!)
+  assert.throws(
+    () => encodeS6k({ slug: 'ovf_phys', coreF32: core, physSizeM: 1e40 }),
+    (err) => err instanceof S6kFormatError && err.code === 'NON_FINITE_FLOAT',
+  );
+  assert.throws(
+    () => encodeS6k({ slug: 'ovf_height', coreF32: core, heightScaleM: 1e40 }),
+    (err) => err instanceof S6kFormatError && err.code === 'NON_FINITE_FLOAT',
+  );
+  // Underflow physSizeM to 0 in f32: must throw INVALID_HEADER
+  assert.throws(
+    () => encodeS6k({ slug: 'unf_phys', coreF32: core, physSizeM: 1e-50 }),
+    (err) => err instanceof S6kFormatError && err.code === 'INVALID_HEADER',
+  );
+  // Negative sub-f32 heightScaleM: must throw INVALID_HEADER
+  assert.throws(
+    () => encodeS6k({ slug: 'neg_height', coreF32: core, heightScaleM: -1e-50 }),
+    (err) => err instanceof S6kFormatError && err.code === 'INVALID_HEADER',
+  );
+  // Positive tiny heightScaleM underflows cleanly to +0.0f and decodes cleanly
+  const okBin = encodeS6k({ slug: 'tiny_height', coreF32: core, heightScaleM: 1e-50 });
+  const dec = decodeS6k(okBin);
+  assert.equal(Object.is(dec.heightScaleM, 0), true);
+});
+
+test('Browser safety: all 5 Lane-2 runtime modules remain 100% browser-safe (zero node:*, require, process.)', () => {
   for (const rel of [
     'src/s6k-virtual-cache.js',
     'src/s6k-codec.js',
     'src/s6k-ledger.js',
     'src/s6k-worker-decode.js',
+    'src/s6k-decode-worker-entry.js',
   ]) {
     const src = readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(/\bfrom\s+['"]node:/.test(src), false, `${rel} must have zero static node:* imports`);

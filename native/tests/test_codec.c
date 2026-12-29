@@ -1,16 +1,16 @@
 /*
- * Synth-6K v7.0 Native SDK — C11 Core Codec Parity & Fuzz Test Suite
+ * Synth-6K v7.1 Native SDK — C11 Core Codec Parity & Fuzz Test Suite
  * (native/tests/test_codec.c)
  *
  * Streams fixtures directly from FILE* (< 12 MiB peak RAM, ASan/UBSan friendly):
  *   1. Castagnoli CRC32C check vector ("123456789" == 0xE3069283)
  *   2. s6k_resolve_channel_slots() exhaustive check over all 0..255 masks
  *   3. API defensive checks (NULL/invalid args, bad allocator, OOM rollback, micro-detail overrides)
- *   4. 143 git-tracked .s6k presets + 4 synthetic optional-section fixtures
- *      (HARM, ATOM, MPDE, OT3P across RAW_F32, F16_DELTA_TRANSPOSE, ABAC32_F16):
- *      byte-for-byte memcmp == 0 against Version-1 canonical JS LE dumps
- *      (including double-intermediate uNtcF32/gpuWeightsF32 & micro-detail AUTO!)
- *   5. 4,020 compact v2 seeded fuzz & targeted DoS attack cases:
+ *   4. 143 git-tracked .s6k presets + 8 synthetic optional-section fixtures
+ *      (HARM, ATOM, MPDE, OT3P, NTCB RAW/LZ4, MESO RAW/LZ4):
+ *      byte-for-byte memcmp == 0 against Version-2 canonical JS LE dumps,
+ *      plus s6k_decode_parallel() bit-exact parity & leak-free custom allocator check!
+ *   5. 4,031 compact v2 seeded fuzz & targeted DoS / RAW / LZ4 / MESO attack cases:
  *      - Exact accept/reject AND exact JS S6kFormatError.code parity
  *      - Custom allocator proof: 0 bytes leaked on EVERY case (including late rejects)
  *      - Preflight proof: 0 bytes allocated on forged 2048x2048 & 33280 DoS attacks!
@@ -186,10 +186,10 @@ static void bw_slots(bin_writer* w, const s6k_channel_slots* s) {
     bw_i8(w, s->aniso_slot);
 }
 
-static void dump_preset_canonical_v1(const s6k_preset* p, bin_writer* w) {
+static void dump_preset_canonical_v2(const s6k_preset* p, bin_writer* w) {
     w->len = 0;
     bw_u32(w, 0x444B3653u); /* "S6KD" */
-    bw_u32(w, 1u);
+    bw_u32(w, 2u);
 
     bw_u32(w, p->magic);
     bw_u16(w, p->version_major);
@@ -294,6 +294,19 @@ static void dump_preset_canonical_v1(const s6k_preset* p, bin_writer* w) {
         bw_u32(w, t->g0_encoded_bytes);
         bw_u32(w, t->g1_encoded_bytes);
         bw_u32(w, t->total_encoded_bytes);
+    }
+
+    bw_u8(w, p->has_meso);
+    if (p->has_meso) {
+        const s6k_meso_section* m = &p->meso;
+        bw_f32(w, m->meso_tile_mm);
+        bw_f32(w, m->meso_normal_range);
+        bw_u16(w, m->width);
+        bw_u16(w, m->height);
+        bw_u32(w, m->payload_codec);
+        bw_u32(w, m->rgba_bytes);
+        bw_bytes(w, m->rgba, m->rgba_bytes);
+        bw_u32(w, m->encoded_bytes);
     }
 
     bw_u32(w, p->float_section_count);
@@ -401,8 +414,8 @@ static int test_presets_corpus(const char* fixtures_dir) {
     uint8_t* raw_buf = NULL; size_t raw_cap = 0;
     uint8_t* exp_buf = NULL; size_t exp_cap = 0;
 
-    uint32_t passed = 0, ntc_count = 0, ncap_count = 0, opt_sec_count = 0;
-    int tested_oom = 0;
+    uint32_t passed = 0, ntc_count = 0, ncap_count = 0, meso_count = 0, opt_sec_count = 0, par_checked = 0;
+    int tested_oom = 0, tested_par_oom = 0, tested_meso_oom = 0;
 
     for (uint32_t i = 0; i < count; ++i) {
         char name[256];
@@ -442,12 +455,51 @@ static int test_presets_corpus(const char* fixtures_dir) {
             }
             tested_oom = 1;
         }
+        if (!tested_par_oom && preset->has_ntcb && preset->has_ncap) {
+            size_t total_allocs = ast.alloc_calls;
+            for (size_t fail_n = 1; fail_n <= total_allocs; ++fail_n) {
+                test_alloc_stats oom_st;
+                reset_alloc_stats(&oom_st);
+                oom_st.fail_after_n = fail_n;
+                s6k_allocator oom_alloc = { (uint32_t)sizeof(s6k_allocator), tracked_alloc, tracked_free, &oom_st };
+                s6k_preset* oom_p = (s6k_preset*)(uintptr_t)0x1;
+                s6k_status ost = s6k_decode_parallel(raw_buf, raw_len, &oom_alloc, 4u, &oom_p);
+                if (ost != S6K_ERR_OUT_OF_HOST_MEMORY || oom_p != NULL
+                 || oom_st.live_allocs != 0 || oom_st.live_bytes != 0 || oom_st.bad_free_count != 0) {
+                    fprintf(stderr, "FAIL: Parallel OOM rollback failed at alloc #%zu on %s (st=%s live=%zu)\n",
+                        fail_n, name, s6k_status_name(ost), oom_st.live_bytes);
+                    s6k_preset_free(preset);
+                    goto fail;
+                }
+            }
+            tested_par_oom = 1;
+        }
+        if (!tested_meso_oom && preset->has_meso) {
+            size_t total_allocs = ast.alloc_calls;
+            for (size_t fail_n = 1; fail_n <= total_allocs; ++fail_n) {
+                test_alloc_stats oom_st;
+                reset_alloc_stats(&oom_st);
+                oom_st.fail_after_n = fail_n;
+                s6k_allocator oom_alloc = { (uint32_t)sizeof(s6k_allocator), tracked_alloc, tracked_free, &oom_st };
+                s6k_preset* oom_p = (s6k_preset*)(uintptr_t)0x1;
+                s6k_status ost = s6k_decode(raw_buf, raw_len, &oom_alloc, &oom_p);
+                if (ost != S6K_ERR_OUT_OF_HOST_MEMORY || oom_p != NULL
+                 || oom_st.live_allocs != 0 || oom_st.live_bytes != 0 || oom_st.bad_free_count != 0) {
+                    fprintf(stderr, "FAIL: MESO OOM rollback failed at alloc #%zu on %s (st=%s live=%zu)\n",
+                        fail_n, name, s6k_status_name(ost), oom_st.live_bytes);
+                    s6k_preset_free(preset);
+                    goto fail;
+                }
+            }
+            tested_meso_oom = 1;
+        }
 
         if (preset->has_ntcb) ntc_count++;
         if (preset->has_ncap) ncap_count++;
+        if (preset->has_meso) meso_count++;
         opt_sec_count += preset->float_section_count;
 
-        dump_preset_canonical_v1(preset, &dump_w);
+        dump_preset_canonical_v2(preset, &dump_w);
         if (dump_w.len != exp_len || memcmp(dump_w.data, exp_buf, exp_len) != 0) {
             size_t first_diff = 0;
             size_t min_len = (dump_w.len < exp_len) ? dump_w.len : exp_len;
@@ -461,17 +513,51 @@ static int test_presets_corpus(const char* fixtures_dir) {
             goto fail;
         }
 
+        uint8_t is_ntcb = preset->has_ntcb;
         s6k_preset_free(preset);
         if (ast.live_allocs != 0 || ast.live_bytes != 0 || ast.bad_free_count != 0) {
             fprintf(stderr, "FAIL: [%s] memory leak: live_allocs=%zu live_bytes=%zu bad_free=%u\n",
                 name, ast.live_allocs, ast.live_bytes, ast.bad_free_count);
             goto fail;
         }
+
+        /* Verify s6k_decode_parallel() bit-exact parity & non-thread-safe allocator safety on EVERY NTCB preset */
+        if (is_ntcb) {
+            uint32_t thread_counts[3] = { 0u, 2u, 6u };
+            uint32_t n_trials = (par_checked < 4u) ? 3u : 1u;
+            for (uint32_t tc = 0u; tc < n_trials; ++tc) {
+                test_alloc_stats past;
+                reset_alloc_stats(&past);
+                s6k_allocator palloc = { (uint32_t)sizeof(s6k_allocator), tracked_alloc, tracked_free, &past };
+                s6k_preset* ppreset = NULL;
+                s6k_status pst = s6k_decode_parallel(raw_buf, raw_len, &palloc, thread_counts[tc], &ppreset);
+                if (pst != S6K_OK || !ppreset) {
+                    fprintf(stderr, "FAIL: [%s] s6k_decode_parallel(threads=%u) returned %s\n",
+                        name, thread_counts[tc], s6k_status_name(pst));
+                    goto fail;
+                }
+                dump_preset_canonical_v2(ppreset, &dump_w);
+                if (dump_w.len != exp_len || memcmp(dump_w.data, exp_buf, exp_len) != 0) {
+                    fprintf(stderr, "FAIL: [%s] s6k_decode_parallel(threads=%u) canonical dump mismatch!\n",
+                        name, thread_counts[tc]);
+                    s6k_preset_free(ppreset);
+                    goto fail;
+                }
+                s6k_preset_free(ppreset);
+                if (past.live_allocs != 0 || past.live_bytes != 0 || past.bad_free_count != 0) {
+                    fprintf(stderr, "FAIL: [%s] s6k_decode_parallel(threads=%u) memory leak: live=%zu bad_free=%u\n",
+                        name, thread_counts[tc], past.live_bytes, past.bad_free_count);
+                    goto fail;
+                }
+            }
+            par_checked++;
+        }
         passed++;
     }
 
-    if (!tested_oom) {
-        fprintf(stderr, "FAIL: OOM rollback test never triggered\n");
+    if (!tested_oom || !tested_par_oom || !tested_meso_oom || meso_count < 2u || par_checked < 2u) {
+        fprintf(stderr, "FAIL: Missing coverage (oom=%d par_oom=%d meso_oom=%d meso=%u par=%u)\n",
+            tested_oom, tested_par_oom, tested_meso_oom, meso_count, par_checked);
         goto fail;
     }
 
@@ -479,8 +565,8 @@ static int test_presets_corpus(const char* fixtures_dir) {
     free(exp_buf);
     free(dump_w.data);
     fclose(f);
-    printf("[PASS] Presets + Synthetics Canonical LE Parity: %u/%u memcmp==0 (NTCB=%u, NCAP=%u, optional HARM/ATOM/MPDE/OT3P=%u, OOM rollback verified, 0 B leaked)\n",
-        passed, count, ntc_count, ncap_count, opt_sec_count);
+    printf("[PASS] Presets + Synthetics Canonical LE Parity: %u/%u memcmp==0 (NTCB=%u [parallel=%u], NCAP=%u, MESO=%u, optional=%u, OOM rollback verified, 0 B leaked)\n",
+        passed, count, ntc_count, par_checked, ncap_count, meso_count, opt_sec_count);
     return 1;
 
 fail:

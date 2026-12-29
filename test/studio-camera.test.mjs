@@ -226,6 +226,8 @@ test('3. FrameU 272-byte packing (f32/i32/u32 views), texel anchor clamping, col
     debugMode: 11,
     metaA: [2.5, 19, 4096, 4096],
     metaB: [1.0, 8, 1024, 1024],
+    alphaCutoffA: 0.72,
+    alphaCutoffB: 0.35,
     anchorCellA: [-7, -13, -1, -2],
     anchorCellB: [-7, 42, 3, -4],
     microA,
@@ -240,6 +242,8 @@ test('3. FrameU 272-byte packing (f32/i32/u32 views), texel anchor clamping, col
   const u32 = new Uint32Array(f32.buffer);
 
   assert.equal(f32[13], 11);   // viewMode
+  assert.ok(Math.abs(f32[7] - 0.72) < 1e-6, `Expected lightDir.w (alphaCutoffA)=0.72, got ${f32[7]}`);
+  assert.ok(Math.abs(f32[47] - 0.35) < 1e-6, `Expected anchorFracB.w (alphaCutoffB)=0.35, got ${f32[47]}`);
   assert.equal(f32[14], GEO_CYLINDER);
   assert.ok(Math.abs(f32[15] - (1920 / 1080)) < 1e-5);
   assert.ok(Math.abs(f32[18] - 0.42) < 1e-6); // splitX
@@ -294,6 +298,52 @@ test('3. FrameU 272-byte packing (f32/i32/u32 views), texel anchor clamping, col
   assert.equal(longSegs.length, 4);
   assert.equal(longSegs[0].x0, 128 * 4096 - 10);
   assert.equal(longSegs[longSegs.length - 1].x1, 128 * 4096 + 990);
+
+  // V03: Smooth GGX NDF increases monotonically down to r=0.025 (no 1e-5 collapse below r=0.205)
+  const ggxIso = (rgh, ndh) => {
+    const a = rgh * rgh;
+    const a2 = a * a;
+    const ndh2 = ndh * ndh;
+    const den = (1.0 - ndh2) + ndh2 * a2;
+    return a2 / Math.max(3.14159265 * den * den, 1e-15);
+  };
+  const rSweep = [0.5, 0.2, 0.1, 0.045, 0.025];
+  const dVals = rSweep.map((r) => ggxIso(r, 1.0));
+  for (let i = 1; i < dVals.length; i++) {
+    assert.ok(dVals[i] > dVals[i - 1], `V03: GGX D(${rSweep[i]})=${dVals[i]} must exceed D(${rSweep[i - 1]})=${dVals[i - 1]}`);
+  }
+  assert.ok(dVals[dVals.length - 1] > 800000, `V03: GGX D(0.025) expected ~814873, got ${dVals[dVals.length - 1]}`);
+
+  // V04: Orthogonalizing anisotropic tangent frame against perturbed Nw makes s=0 equal isotropic GGX
+  const ggxAnisoZeroS = (Nw, H, rgh, T = [1, 0, 0], B = [0, -1, 0], dir2 = [1, 0]) => {
+    const a = rgh * rgh;
+    const Traw = [T[0] * dir2[0] + B[0] * dir2[1], T[1] * dir2[0] + B[1] * dir2[1], T[2] * dir2[0] + B[2] * dir2[1]];
+    const dNT = Nw[0] * Traw[0] + Nw[1] * Traw[1] + Nw[2] * Traw[2];
+    const Tproj = [Traw[0] - Nw[0] * dNT, Traw[1] - Nw[1] * dNT, Traw[2] - Nw[2] * dNT];
+    const Tlen = Math.hypot(Tproj[0], Tproj[1], Tproj[2]);
+    const Tw = [Tproj[0] / Tlen, Tproj[1] / Tlen, Tproj[2] / Tlen];
+    const Bw = [
+      Nw[1] * Tw[2] - Nw[2] * Tw[1],
+      Nw[2] * Tw[0] - Nw[0] * Tw[2],
+      Nw[0] * Tw[1] - Nw[1] * Tw[0],
+    ];
+    const ndh = Math.max(Nw[0] * H[0] + Nw[1] * H[1] + Nw[2] * H[2], 0);
+    const toh = Tw[0] * H[0] + Tw[1] * H[1] + Tw[2] * H[2];
+    const boh = Bw[0] * H[0] + Bw[1] * H[1] + Bw[2] * H[2];
+    const dA = (toh * toh) / (a * a) + (boh * boh) / (a * a) + ndh * ndh;
+    return 1.0 / Math.max(3.14159265 * a * a * dA * dA, 1e-12);
+  };
+  const pertNormals = [
+    [0.6, 0.0, 0.8],
+    [0.0, 0.6, 0.8],
+    [0.48, -0.36, 0.8],
+    [0.8, 0.0, 0.6],
+  ];
+  for (const Nw of pertNormals) {
+    const dIso = ggxIso(0.5, 1.0);
+    const dAni = ggxAnisoZeroS(Nw, Nw, 0.5);
+    assert.ok(Math.abs(dAni - dIso) < 1e-4, `V04: aniso(s=0) ${dAni} must match iso ${dIso} at Nw=[${Nw}]`);
+  }
 });
 
 test('4. Live Dawn WebGPU probe: RENDER_WGSL + getMicroDetailWgsl() async compile, 272B FrameU GPU i32/u32 readback (-7 & 0xf1234567), Wall 512x & Curved 128x seam (0 B leak)', async (t) => {
@@ -340,7 +390,7 @@ test('4. Live Dawn WebGPU probe: RENDER_WGSL + getMicroDetailWgsl() async compil
     const studioInfo = await studioMod.getCompilationInfo();
     const studioErrs = studioInfo.messages.filter((m) => m.type === 'error');
     assert.equal(studioErrs.length, 0, `RENDER_WGSL compile errors:\n${studioErrs.map((e) => e.message).join('\n')}`);
-    await device.createRenderPipelineAsync({
+    const studioPipe = await device.createRenderPipelineAsync({
       label: 'studio-render-pipe-v66',
       layout: 'auto',
       vertex: { module: studioMod, entryPoint: 'vs_main' },
@@ -350,7 +400,7 @@ test('4. Live Dawn WebGPU probe: RENDER_WGSL + getMicroDetailWgsl() async compil
     const valErr = await device.popErrorScope();
     assert.equal(valErr, null, `RENDER_WGSL pipeline validation error: ${valErr?.message}`);
 
-    // 4b. Real GPU uniform readback of 272B FrameU verifying i32 negative cTex = -7 & u32 seed = 0xf1234567!
+    // 4b. Real GPU uniform readback of 272B FrameU verifying i32 negative cTex = -7, u32 seed = 0xf1234567 & alphaCutoffA/B!
     const READBACK_WGSL = /* wgsl */ `
 struct FrameU {
   viewPos: vec4f,
@@ -372,7 +422,7 @@ struct FrameU {
   seeds: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> u: FrameU;
-@group(0) @binding(1) var<storage, read_write> outWords: array<u32, 8>;
+@group(0) @binding(1) var<storage, read_write> outWords: array<u32, 10>;
 
 @compute @workgroup_size(1) fn cs_read_frame_u() {
   outWords[0] = bitcast<u32>(u.anchorCellA.x);
@@ -383,6 +433,8 @@ struct FrameU {
   outWords[5] = u.seeds.y;
   outWords[6] = bitcast<u32>(u.microB0.y);
   outWords[7] = bitcast<u32>(u.metaA.z);
+  outWords[8] = bitcast<u32>(u.lightDir.w);
+  outWords[9] = bitcast<u32>(u.anchorFracB.w);
 }`;
     const rbPipe = await device.createComputePipelineAsync({
       label: 'frame-u-readback-pipe',
@@ -396,18 +448,20 @@ struct FrameU {
     });
     const rbOutBuf = createBuf({
       label: 'frame-u-rb-storage',
-      size: 32,
+      size: 40,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     const rbReadBuf = createBuf({
       label: 'frame-u-rb-read',
-      size: 32,
+      size: 40,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const rbCam = new StudioCamera({ geoMode: GEO_WALL, fbW: 128, fbH: 128, bakedW: 4096, bakedH: 4096 });
     const rbPacked = rbCam.packFrameUniforms({
       anchorCellA: [-7, -19, -1, 2],
       anchorCellB: [-7, 99, 3, -4],
+      alphaCutoffA: 0.72,
+      alphaCutoffB: 0.35,
       microB: packMicroDetailUniform({ ...S6K_MICRO_DETAIL_DEFAULTS.GRANULAR, strength: 1.5 }),
       seedA: 0xf1234567,
       seedB: 0xdeadbeef,
@@ -426,7 +480,7 @@ struct FrameU {
     rbPass.setBindGroup(0, rbBg);
     rbPass.dispatchWorkgroups(1);
     rbPass.end();
-    rbEnc.copyBufferToBuffer(rbOutBuf, 0, rbReadBuf, 0, 32);
+    rbEnc.copyBufferToBuffer(rbOutBuf, 0, rbReadBuf, 0, 40);
     device.queue.submit([rbEnc.finish()]);
     await device.queue.onSubmittedWorkDone();
     await rbReadBuf.mapAsync(GPUMapMode.READ);
@@ -443,6 +497,8 @@ struct FrameU {
     assert.equal(rbU32[5], 0xdeadbeef, `GPU seeds.y must read back 0xdeadbeef, got 0x${rbU32[5].toString(16)}`);
     assert.ok(Math.abs(rbF32[6] - 1.5) < 1e-6, `GPU microB0.y strength must read back 1.5, got ${rbF32[6]}`);
     assert.equal(rbF32[7], 4096, `GPU metaA.z bakedWA must read back 4096, got ${rbF32[7]}`);
+    assert.ok(Math.abs(rbF32[8] - 0.72) < 1e-6, `GPU lightDir.w alphaCutoffA must read back 0.72, got ${rbF32[8]}`);
+    assert.ok(Math.abs(rbF32[9] - 0.35) < 1e-6, `GPU anchorFracB.w alphaCutoffB must read back 0.35, got ${rbF32[9]}`);
 
     // 4c. Offscreen rgba32float camera math & seam-mip probe using the exact 272B FrameU & analytic dUvDx/dUvDy equations
     const PROBE_WGSL = /* wgsl */ `
@@ -721,6 +777,206 @@ struct VSOut {
         const relJump = Math.abs(dUxVals[i] - dUxVals[i - 1]) / med;
         assert.ok(relJump < 0.05, `${label} 128x longitude seam derivative jump ${relJump.toFixed(4)} at step ${i}`);
       }
+    }
+
+    // 4d. Live Dawn WebGPU pixel-level execution of verbatim viewer/index.html RENDER_WGSL_BODY
+    //     covering V02 (split UV unity), V03 (smooth GGX), V04 (orthonormal aniso), V05 (cutoff & subunit emission), & V08 (split/debug/packed2)!
+    {
+      const SW = 64;
+      const SH = 64;
+      const sRowBytes = 256; // >= SW * 4, 256B aligned
+      const sOutTex = createTex({
+        label: 'studio-v71-out',
+        size: [SW, SH, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+      });
+      const sReadBuf = createBuf({
+        label: 'studio-v71-read',
+        size: sRowBytes * SH,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      });
+      const mk1x1 = (label, r, g, b, a) => {
+        const tx = createTex({
+          label,
+          size: [1, 1, 1],
+          format: 'rgba8unorm',
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+        });
+        device.queue.writeTexture({ texture: tx }, new Uint8Array([r, g, b, a]), { bytesPerRow: 4 }, [1, 1, 1]);
+        return tx;
+      };
+      // UV-gradient 64x64 texture for V02 split correspondence check
+      const gradTex = createTex({
+        label: 'studio-v02-grad',
+        size: [64, 64, 1],
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      const gradBytes = new Uint8Array(64 * 64 * 4);
+      for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 64; x++) {
+          const o = (y * 64 + x) * 4;
+          gradBytes[o] = Math.round((x / 63) * 255);
+          gradBytes[o + 1] = Math.round((y / 63) * 255);
+          gradBytes[o + 2] = 64;
+          gradBytes[o + 3] = 255;
+        }
+      }
+      device.queue.writeTexture({ texture: gradTex }, gradBytes, { bytesPerRow: 64 * 4 }, [64, 64, 1]);
+
+      const tDefAlb = mk1x1('s-alb', 0, 0, 0, 255);
+      const tDefNrm = mk1x1('s-nrm', 128, 128, 255, 255);
+      const tDefOrm = mk1x1('s-orm', 255, 128, 0, 255);
+      const tDefH = mk1x1('s-h', 128, 128, 128, 255);
+      const tDefEmi = mk1x1('s-emi', 0, 0, 0, 255);
+      const tDefAni = mk1x1('s-ani', 255, 128, 0, 255); // dir=(1,0), strength=0
+      const sampClamp = device.createSampler({
+        magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
+      });
+
+      const renderStudio = async (f32U, slotsA = {}, slotsB = {}) => {
+        device.queue.writeBuffer(uBuf, 0, f32U);
+        const sBg = device.createBindGroup({
+          layout: studioPipe.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: { buffer: uBuf } },
+            { binding: 1, resource: slotsA.samp || samp },
+            { binding: 2, resource: (slotsA.t0 || tDefAlb).createView() },
+            { binding: 3, resource: (slotsA.t1 || tDefNrm).createView() },
+            { binding: 4, resource: (slotsA.t2 || tDefOrm).createView() },
+            { binding: 5, resource: (slotsA.t3 || tDefH).createView() },
+            { binding: 6, resource: (slotsA.t4 || tDefEmi).createView() },
+            { binding: 7, resource: (slotsA.t5 || tDefAni).createView() },
+            { binding: 8, resource: slotsB.samp || samp },
+            { binding: 9, resource: (slotsB.t0 || tDefAlb).createView() },
+            { binding: 10, resource: (slotsB.t1 || tDefNrm).createView() },
+            { binding: 11, resource: (slotsB.t2 || tDefOrm).createView() },
+            { binding: 12, resource: (slotsB.t3 || tDefH).createView() },
+            { binding: 13, resource: (slotsB.t4 || tDefEmi).createView() },
+            { binding: 14, resource: (slotsB.t5 || tDefAni).createView() },
+          ],
+        });
+        const enc = device.createCommandEncoder();
+        const pass = enc.beginRenderPass({
+          colorAttachments: [{
+            view: sOutTex.createView(),
+            clearValue: { r: 0, g: 0, b: 0, a: 1 },
+            loadOp: 'clear',
+            storeOp: 'store',
+          }],
+        });
+        pass.setPipeline(studioPipe);
+        pass.setBindGroup(0, sBg);
+        pass.draw(3);
+        pass.end();
+        enc.copyTextureToBuffer({ texture: sOutTex }, { buffer: sReadBuf, bytesPerRow: sRowBytes }, [SW, SH, 1]);
+        device.queue.submit([enc.finish()]);
+        await device.queue.onSubmittedWorkDone();
+        await sReadBuf.mapAsync(GPUMapMode.READ);
+        const px = new Uint8Array(sReadBuf.getMappedRange().slice(0));
+        sReadBuf.unmap();
+        return px;
+      };
+      const pxAt = (buf, x, y) => {
+        const o = y * sRowBytes + x * 4;
+        return [buf[o], buf[o + 1], buf[o + 2], buf[o + 3]];
+      };
+
+      // V02: Split Sphere & Cylinder (Side A clamped flags=8, Side B repeat flags=0) must sample identical UVs across split seam!
+      for (const [label, geo] of [['Sphere', GEO_SPHERE], ['Cylinder', GEO_CYLINDER]]) {
+        const cam2 = new StudioCamera({ geoMode: geo, fbW: SW, fbH: SH, bakedW: 64, bakedH: 64, isClamp: true });
+        const px = await renderStudio(
+          cam2.packFrameUniforms({
+            viewMode: 1, // BaseColor Albedo
+            splitX: 0.5,
+            splitActive: 1,
+            metaA: [0, 8, 64, 64], // isClamp=1
+            metaB: [0, 0, 64, 64], // isClamp=0 (dropped source)
+            isClampA: true,
+            isClampB: true,
+          }),
+          { samp: sampClamp, t0: gradTex },
+          { samp: sampClamp, t0: gradTex },
+        );
+        const left = pxAt(px, 31, 32);
+        const right = pxAt(px, 32, 32);
+        // Adjacent pixels across x=31|32 must stay within a few LSBs (1x scale), NOT jump by 2x UV tiling!
+        assert.ok(Math.abs(left[0] - right[0]) <= 8 && Math.abs(left[1] - right[1]) <= 4,
+          `V02 (${label}): split seam UV mismatch left=${left} right=${right}`);
+      }
+
+      // V03: Smooth GGX highlight monotonicity on Wall with N=V=L=(0,0,1), black albedo, sweeping rgh=[0.5..0.025]
+      const wallCam = new StudioCamera({ geoMode: GEO_WALL, fbW: SW, fbH: SH, bakedW: 64, bakedH: 64 });
+      const specVals = [];
+      for (const rByte of [128, 51, 26, 12, 6]) {
+        const ormR = mk1x1(`s-orm-${rByte}`, 255, rByte, 0, 255);
+        const px = await renderStudio(
+          wallCam.packFrameUniforms({ lightDir: [0, 0, 1], viewMode: 0, metaA: [0, 0, 64, 64] }),
+          { t0: tDefAlb, t1: tDefNrm, t2: ormR },
+        );
+        specVals.push(pxAt(px, 32, 32)[0]);
+      }
+      for (let i = 1; i < specVals.length; i++) {
+        assert.ok(specVals[i] >= specVals[i - 1], `V03 GPU: specular must not dim as roughness drops (${specVals})`);
+      }
+      assert.ok(specVals[specVals.length - 1] >= 200, `V03 GPU: smooth r=0.025 specular collapsed to ${specVals[specVals.length - 1]}`);
+
+      // V04: Anisotropic GGX with s=0 matches isotropic GGX on perturbed normal Nw = H = (0.6, 0, 0.8)
+      const tPertNrm = mk1x1('s-pert-nrm', Math.round((0.6 * 0.5 + 0.5) * 255), 128, Math.round((0.8 * 0.5 + 0.5) * 255), 255);
+      const pxIso = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0.96, 0, 0.28], viewMode: 0, metaA: [0, 0, 64, 64] }), // L so normalize(L+V) = (0.6,0,0.8) = Nw!
+        { t0: tDefAlb, t1: tPertNrm, t2: tDefOrm },
+      );
+      const pxAni = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0.96, 0, 0.28], viewMode: 0, metaA: [0, 4, 64, 64] }), // hasAniso=1, s=0
+        { t0: tDefAlb, t1: tPertNrm, t2: tDefOrm, t5: tDefAni },
+      );
+      const cIso = pxAt(pxIso, 32, 32)[0];
+      const cAni = pxAt(pxAni, 32, 32)[0];
+      assert.ok(cIso >= 100 && Math.abs(cAni - cIso) <= 2, `V04 GPU: aniso(s=0)=${cAni} must match iso=${cIso} on perturbed Nw=(0.6,0,0.8)`);
+
+      // V05: Custom alphaCutoff=0.7 discards alpha=0.6 to dark checkerboard, while cutoff=0.5 keeps bright albedo;
+      //      and subunit emissiveIntensity=0.25 is strictly dimmer than 1.0!
+      const tCutAlb = mk1x1('s-cut-alb', 240, 240, 240, Math.round(0.6 * 255));
+      const pxCutKeep = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0, 0, 1], viewMode: 0, metaA: [0, 1, 64, 64], alphaCutoffA: 0.5 }),
+        { t0: tCutAlb, t1: tDefNrm, t2: tDefOrm },
+      );
+      const pxCutDrop = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0, 0, 1], viewMode: 0, metaA: [0, 1, 64, 64], alphaCutoffA: 0.7 }),
+        { t0: tCutAlb, t1: tDefNrm, t2: tDefOrm },
+      );
+      assert.ok(pxAt(pxCutKeep, 32, 32)[0] > 180, `V05 GPU: alpha=0.6 with cutoff=0.5 must render albedo, got ${pxAt(pxCutKeep, 32, 32)[0]}`);
+      assert.ok(pxAt(pxCutDrop, 32, 32)[0] < 120, `V05 GPU: alpha=0.6 with cutoff=0.7 must discard to dark checkerboard, got ${pxAt(pxCutDrop, 32, 32)[0]}`);
+
+      const tWhiteEmi = mk1x1('s-white-emi', 255, 255, 255, 255);
+      const pxEmiLow = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0, 0, -1], viewMode: 0, metaA: [0.25, 2, 64, 64] }),
+        { t0: tDefAlb, t1: tDefNrm, t2: tDefOrm, t4: tWhiteEmi },
+      );
+      const pxEmiOne = await renderStudio(
+        wallCam.packFrameUniforms({ lightDir: [0, 0, -1], viewMode: 0, metaA: [1.0, 2, 64, 64] }),
+        { t0: tDefAlb, t1: tDefNrm, t2: tDefOrm, t4: tWhiteEmi },
+      );
+      assert.ok(pxAt(pxEmiLow, 32, 32)[0] < pxAt(pxEmiOne, 32, 32)[0] - 40,
+        `V05 GPU: emissiveIntensity=0.25 (${pxAt(pxEmiLow, 32, 32)[0]}) must be strictly dimmer than 1.0 (${pxAt(pxEmiOne, 32, 32)[0]})`);
+
+      // V08: Early-out !hit, Camera Debug (mode=10), A|B split single-side sampling & packed2
+      const tRed = mk1x1('s-red', 240, 20, 20, 255);
+      const tBlue = mk1x1('s-blue', 20, 20, 240, 255);
+      const pxSplit = await renderStudio(
+        wallCam.packFrameUniforms({ viewMode: 1, splitX: 0.5, splitActive: 1, metaA: [0, 16, 64, 64], metaB: [0, 16, 64, 64] }),
+        { t0: tRed },
+        { t0: tBlue },
+      );
+      assert.ok(pxAt(pxSplit, 16, 32)[0] > 200 && pxAt(pxSplit, 16, 32)[2] < 40, `V08 GPU: Side A must render red, got ${pxAt(pxSplit, 16, 32)}`);
+      assert.ok(pxAt(pxSplit, 48, 32)[2] > 200 && pxAt(pxSplit, 48, 32)[0] < 40, `V08 GPU: Side B must render blue, got ${pxAt(pxSplit, 48, 32)}`);
+
+      const pxCamDbg = await renderStudio(
+        wallCam.packFrameUniforms({ viewMode: 10, metaA: [0, 0, 64, 64] }),
+      );
+      assert.equal(pxAt(pxCamDbg, 32, 32)[3], 255, 'V08 GPU: mode == 10 Camera Debug must render cleanly');
     }
   } finally {
     destroyTracked();

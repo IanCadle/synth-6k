@@ -1,9 +1,9 @@
 {
   "schemaVersion": "1.0.0",
-  "timestamp": "2026-12-29T00:08:45.127Z",
-  "commit": "45b511b3d1c2f5bcd71985dfef7e0c0c1318ebb2",
-  "shortCommit": "45b511b",
-  "branch": "feat/v7.0-native-vk-dx12",
+  "timestamp": "2026-12-29T02:56:26.875Z",
+  "commit": "f44335fbe09341c363efe0b3f1e3fdbfbc262d4a",
+  "shortCommit": "f44335f",
+  "branch": "feat/v7.1-hardening-and-fast-decode",
   "platform": "win32",
   "arch": "x64",
   "referenceAdapter": {
@@ -39,7 +39,7 @@
   "backends": [
     {
       "backend": "vk",
-      "cliPath": "native/build/s6k-bake-native.exe",
+      "cliPath": "native/build/Release/s6k-bake-native.exe",
       "software": false,
       "validate": true,
       "compareMode": "same-device",
@@ -60,11 +60,27 @@
         {
           "id": "skin_fine_young__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 39.812,
+          "bakeMs": 151.606,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -110,11 +126,27 @@
         {
           "id": "skin_fine_young__detail_hybrid__bc",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.55,
+          "bakeMs": 21.627,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -152,7 +184,7 @@
                 "mae": 0.000006,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 75.81
+                "psnrRgbaDb": 75.63
               }
             }
           ]
@@ -160,11 +192,27 @@
         {
           "id": "skin_sebaceous_tzone__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 35.789,
+          "bakeMs": 20.044,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -210,11 +258,27 @@
         {
           "id": "skin_sebaceous_tzone__detail_hybrid__bc",
           "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.546,
+          "bakeMs": 22.049,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -242,7 +306,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 71.47,
+              "minPsnrRgbaDb": 70.46,
               "maxMae": 0.000007,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -252,7 +316,7 @@
                 "mae": 0.000007,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 72.5
+                "psnrRgbaDb": 72.07
               }
             }
           ]
@@ -260,11 +324,27 @@
         {
           "id": "skin_anisotropic_crease__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 28.357,
+          "bakeMs": 22.528,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -310,11 +390,27 @@
         {
           "id": "skin_anisotropic_crease__detail_hybrid__bc",
           "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 28.088,
+          "bakeMs": 22.432,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -342,17 +438,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 70.83,
-              "maxMae": 0.000006,
+              "minPsnrRgbaDb": 71.33,
+              "maxMae": 0.000005,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000006,
+                "mae": 0.000005,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 75.19
+                "psnrRgbaDb": 75.35
               }
             }
           ]
@@ -360,11 +456,27 @@
         {
           "id": "skin_vermilion_lip__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 26.932,
+          "bakeMs": 20.181,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -410,11 +522,27 @@
         {
           "id": "skin_vermilion_lip__detail_hybrid__bc",
           "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 25.834,
+          "bakeMs": 21.709,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -442,17 +570,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 72.79,
-              "maxMae": 0.000006,
+              "minPsnrRgbaDb": 72.21,
+              "maxMae": 0.000008,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000005,
+                "mae": 0.000004,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 75.21
+                "psnrRgbaDb": 75.32
               }
             }
           ]
@@ -460,11 +588,27 @@
         {
           "id": "skin_palm_knuckle__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.383,
+          "bakeMs": 22.263,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -510,11 +654,27 @@
         {
           "id": "skin_palm_knuckle__detail_hybrid__bc",
           "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.719,
+          "bakeMs": 22.933,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -542,7 +702,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 69.8,
+              "minPsnrRgbaDb": 70.73,
               "maxMae": 0.000006,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -552,7 +712,7 @@
                 "mae": 0.000006,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 75.2
+                "psnrRgbaDb": 75.42
               }
             }
           ]
@@ -560,11 +720,27 @@
         {
           "id": "skin_fine_young__detail_hybrid_16bit__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 9.367,
+          "bakeMs": 12.971,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -575,13 +751,13 @@
               "mipCount": 10,
               "passed": true,
               "minPsnrRgbaDb": null,
-              "maxMae": 2e-7,
+              "maxMae": 3e-7,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": 1,
-                "mae": 2e-7,
+                "mae": 3e-7,
                 "meanDeg": null,
                 "p99Deg": null,
                 "psnrRgbaDb": null
@@ -610,11 +786,25 @@
         {
           "id": "skin_fine_young__detail_compact_1tex__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 10.697,
+          "bakeMs": 10.082,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0"
+            ],
+            "actualSlots": [
+              "tex0"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -642,11 +832,27 @@
         {
           "id": "cotton_jersey__detail_hybrid__uncompressed",
           "preset": "presets/textiles/cotton_jersey.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.424,
+          "bakeMs": 20.757,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -692,11 +898,27 @@
         {
           "id": "cotton_jersey__detail_hybrid__bc",
           "preset": "presets/textiles/cotton_jersey.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 24.45,
+          "bakeMs": 22.612,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -725,7 +947,7 @@
               "mipCount": 11,
               "passed": true,
               "minPsnrRgbaDb": 65.8,
-              "maxMae": 0.000067,
+              "maxMae": 0.000065,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -734,7 +956,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 80.2
+                "psnrRgbaDb": 80.91
               }
             }
           ]
@@ -742,11 +964,27 @@
         {
           "id": "chunky_rib_knit__detail_hybrid__uncompressed",
           "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.349,
+          "bakeMs": 20.054,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -792,11 +1030,27 @@
         {
           "id": "chunky_rib_knit__detail_hybrid__bc",
           "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.584,
+          "bakeMs": 21.765,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00245,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -824,17 +1078,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 65.22,
-              "maxMae": 0.000031,
+              "minPsnrRgbaDb": 68.23,
+              "maxMae": 0.000015,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000002,
+                "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 77.35
+                "psnrRgbaDb": 77.91
               }
             }
           ]
@@ -842,11 +1096,27 @@
         {
           "id": "pique_polo__detail_hybrid__uncompressed",
           "preset": "presets/textiles/pique_polo.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 21.131,
+          "bakeMs": 20.744,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -892,11 +1162,27 @@
         {
           "id": "pique_polo__detail_hybrid__bc",
           "preset": "presets/textiles/pique_polo.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 25.356,
+          "bakeMs": 22.827,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -924,8 +1210,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 74.71,
-              "maxMae": 0.000001,
+              "minPsnrRgbaDb": 72.21,
+              "maxMae": 0.000015,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -934,7 +1220,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 76.78
+                "psnrRgbaDb": 77.11
               }
             }
           ]
@@ -942,11 +1228,27 @@
         {
           "id": "oxford_weave__detail_hybrid__uncompressed",
           "preset": "presets/textiles/oxford_weave.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.178,
+          "bakeMs": 22.637,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -992,11 +1294,27 @@
         {
           "id": "oxford_weave__detail_hybrid__bc",
           "preset": "presets/textiles/oxford_weave.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.986,
+          "bakeMs": 22.5,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1024,8 +1342,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 70.1,
-              "maxMae": 0.000025,
+              "minPsnrRgbaDb": 69.83,
+              "maxMae": 0.000023,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -1034,7 +1352,7 @@
                 "mae": 0.000006,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 71.47
+                "psnrRgbaDb": 71.43
               }
             }
           ]
@@ -1042,11 +1360,27 @@
         {
           "id": "wool_twill__detail_hybrid__uncompressed",
           "preset": "presets/textiles/wool_twill.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.928,
+          "bakeMs": 21.169,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1092,11 +1426,27 @@
         {
           "id": "wool_twill__detail_hybrid__bc",
           "preset": "presets/textiles/wool_twill.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.863,
+          "bakeMs": 23.224,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1124,8 +1474,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 67.26,
-              "maxMae": 0.000025,
+              "minPsnrRgbaDb": 67.97,
+              "maxMae": 0.000019,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -1134,7 +1484,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 74.3
+                "psnrRgbaDb": 74.18
               }
             }
           ]
@@ -1142,11 +1492,27 @@
         {
           "id": "canvas_shoe__detail_hybrid__uncompressed",
           "preset": "presets/textiles/canvas_shoe.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.996,
+          "bakeMs": 19.294,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1192,11 +1558,27 @@
         {
           "id": "canvas_shoe__detail_hybrid__bc",
           "preset": "presets/textiles/canvas_shoe.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 24.105,
+          "bakeMs": 22.497,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1224,8 +1606,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 72.21,
-              "maxMae": 0.000015,
+              "minPsnrRgbaDb": 74.35,
+              "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -1234,7 +1616,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 74.72
+                "psnrRgbaDb": 74.35
               }
             }
           ]
@@ -1242,11 +1624,27 @@
         {
           "id": "bp_red_brick__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/red_brick.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.038,
+          "bakeMs": 12.671,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1292,11 +1690,27 @@
         {
           "id": "bp_red_brick__pbr_2tex__bc",
           "preset": "presets/blueprint/red_brick.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 14.354,
+          "bakeMs": 14.275,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1306,7 +1720,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 69.87,
+              "minPsnrRgbaDb": 69.95,
               "maxMae": 0.000016,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -1316,7 +1730,7 @@
                 "mae": 0.000016,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 69.87
+                "psnrRgbaDb": 69.95
               }
             },
             {
@@ -1324,17 +1738,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 73.21,
+              "minPsnrRgbaDb": 73.84,
               "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000001,
+                "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 73.21
+                "psnrRgbaDb": 81.04
               }
             }
           ]
@@ -1342,11 +1756,27 @@
         {
           "id": "bp_danger_sign__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/danger_sign.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.033,
+          "bakeMs": 10.955,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1392,11 +1822,27 @@
         {
           "id": "bp_danger_sign__pbr_2tex__bc",
           "preset": "presets/blueprint/danger_sign.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 14.311,
+          "bakeMs": 15.798,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1416,7 +1862,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.6
+                "psnrRgbaDb": 82.11
               }
             },
             {
@@ -1424,8 +1870,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 71.97,
-              "maxMae": 0.000004,
+              "minPsnrRgbaDb": 74.68,
+              "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -1434,7 +1880,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 74.25
+                "psnrRgbaDb": 74.68
               }
             }
           ]
@@ -1442,11 +1888,27 @@
         {
           "id": "v5_chainlink_fence__pbr_2tex__uncompressed",
           "preset": "presets/classic/chainlink_fence.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 16.157,
+          "bakeMs": 15.619,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1492,11 +1954,27 @@
         {
           "id": "v5_molten_lava__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.36,
+          "bakeMs": 12.554,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1542,11 +2020,27 @@
         {
           "id": "v5_molten_lava__pbr_2tex__bc",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 17.815,
+          "bakeMs": 13.162,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1556,7 +2050,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 70.18,
+              "minPsnrRgbaDb": 70.1,
               "maxMae": 0.000019,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -1566,7 +2060,7 @@
                 "mae": 0.000019,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 70.18
+                "psnrRgbaDb": 70.1
               }
             },
             {
@@ -1574,7 +2068,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 70.84,
+              "minPsnrRgbaDb": 73.09,
               "maxMae": 0.000004,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -1584,7 +2078,7 @@
                 "mae": 0.000004,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 73.62
+                "psnrRgbaDb": 73.09
               }
             }
           ]
@@ -1592,11 +2086,27 @@
         {
           "id": "v5_brushed_steel__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 73.309,
+          "bakeMs": 12.321,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1642,11 +2152,27 @@
         {
           "id": "v5_brushed_steel__pbr_2tex__bc",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 115.066,
+          "bakeMs": 12.882,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1656,8 +2182,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 79.42,
-              "maxMae": 0.000003,
+              "minPsnrRgbaDb": 68.69,
+              "maxMae": 0.000034,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -1666,7 +2192,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 83.44
+                "psnrRgbaDb": 83.7
               }
             },
             {
@@ -1674,17 +2200,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 62.32,
+              "minPsnrRgbaDb": 62.7,
               "maxMae": 0.000034,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000034,
+                "mae": 0.000033,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 62.32
+                "psnrRgbaDb": 62.7
               }
             }
           ]
@@ -1692,11 +2218,27 @@
         {
           "id": "classic_sand_dry__pbr_2tex__uncompressed",
           "preset": "presets/classic/sand_dry.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.688,
+          "bakeMs": 15.976,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1742,22 +2284,48 @@
         {
           "id": "v5_chainlink_fence__gltf_pbr__bc",
           "preset": "presets/blueprint/chainlink_fence.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.25,
+          "bakeMs": 17.302,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": {
+            "cutoutMode": "parity-only",
             "passed": true,
-            "cov0": 0.36346,
-            "maxDriftM0To6": 0.10565,
-            "maxRefDriftM0To6": 0.10565,
+            "cov0": 0.36347,
+            "maxDriftM0To6": 0.10566,
+            "maxRefDriftM0To6": 0.10566,
             "maxNatVsRefDiffM0To6": 0,
+            "smallMipsScaleMeasured": false,
             "gates": {
+              "mips0To6AbsoluteCoverage": false,
+              "refMips0To6AbsoluteCoverage": false,
               "mips0To6Coverage": true,
               "mips0To6RefParity": true,
-              "smallMipsScaleOne": true
+              "smallMipsScaleMeasured": false,
+              "smallMipsScaleOne": null,
+              "smallMipsPassParity": true
             }
           },
           "aggregateUncompFracWithin1Lsb": null,
@@ -1767,17 +2335,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 63.55,
-              "maxMae": 0.000019,
+              "minPsnrRgbaDb": 65.45,
+              "maxMae": 0.000014,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000012,
+                "mae": 0.000013,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 68.02
+                "psnrRgbaDb": 67.94
               }
             },
             {
@@ -1785,7 +2353,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 108.34,
+              "minPsnrRgbaDb": 98.34,
               "maxMae": 0,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -1795,7 +2363,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 108.34
+                "psnrRgbaDb": 98.34
               }
             },
             {
@@ -1803,17 +2371,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 62.24,
-              "maxMae": 0.000145,
+              "minPsnrRgbaDb": 62.18,
+              "maxMae": 0.000147,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000145,
+                "mae": 0.000147,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 62.24
+                "psnrRgbaDb": 62.18
               }
             },
             {
@@ -1821,17 +2389,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 56.12,
-              "maxMae": 0.00011,
+              "minPsnrRgbaDb": 61.12,
+              "maxMae": 0.000038,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000009,
+                "mae": 0.00001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 69.45
+                "psnrRgbaDb": 68.8
               }
             }
           ]
@@ -1839,11 +2407,33 @@
         {
           "id": "v5_molten_lava__gltf_pbr__uncompressed",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 28.004,
+          "bakeMs": 14.144,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -1943,11 +2533,33 @@
         {
           "id": "v5_molten_lava__gltf_pbr__bc",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.551,
+          "bakeMs": 16.412,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -1957,7 +2569,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 81.86,
+              "minPsnrRgbaDb": 81.9,
               "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -1967,7 +2579,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 84.97
+                "psnrRgbaDb": 83.8
               }
             },
             {
@@ -1975,26 +2587,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 72.32,
-              "maxMae": 0.000002,
-              "maxMeanDeg": null,
-              "failedMipCount": 0,
-              "mip0": {
-                "passed": true,
-                "maxAbsLsb": null,
-                "mae": 0.000002,
-                "meanDeg": null,
-                "p99Deg": null,
-                "psnrRgbaDb": 72.32
-              }
-            },
-            {
-              "slot": "orm",
-              "format": "bc7-rgba-unorm",
-              "mipCount": 10,
-              "passed": true,
-              "minPsnrRgbaDb": 77.37,
-              "maxMae": 0.000003,
+              "minPsnrRgbaDb": 77.32,
+              "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -2003,7 +2597,25 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.53
+                "psnrRgbaDb": 77.32
+              }
+            },
+            {
+              "slot": "orm",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 75.26,
+              "maxMae": 0.000006,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000001,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 81.95
               }
             },
             {
@@ -2011,17 +2623,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 58.17,
-              "maxMae": 0.000136,
+              "minPsnrRgbaDb": 67.75,
+              "maxMae": 0.000025,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000015,
+                "mae": 0.000013,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 70.09
+                "psnrRgbaDb": 70.77
               }
             },
             {
@@ -2029,7 +2641,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 92.9,
+              "minPsnrRgbaDb": 102.32,
               "maxMae": 0,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -2039,7 +2651,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 92.9
+                "psnrRgbaDb": 102.32
               }
             }
           ]
@@ -2047,11 +2659,33 @@
         {
           "id": "v5_brushed_steel__gltf_pbr__bc",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 52.137,
+          "bakeMs": 18.34,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "anisotropy"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "anisotropy"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2061,7 +2695,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 79.07,
+              "minPsnrRgbaDb": 79.33,
               "maxMae": 0.000003,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -2071,7 +2705,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.34
+                "psnrRgbaDb": 80.78
               }
             },
             {
@@ -2089,7 +2723,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 80.45
+                "psnrRgbaDb": 81.32
               }
             },
             {
@@ -2097,17 +2731,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 62.43,
-              "maxMae": 0.000129,
+              "minPsnrRgbaDb": 62.41,
+              "maxMae": 0.00013,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000129,
+                "mae": 0.00013,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 62.43
+                "psnrRgbaDb": 62.41
               }
             },
             {
@@ -2115,8 +2749,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 66.94,
-              "maxMae": 0.000022,
+              "minPsnrRgbaDb": 62.41,
+              "maxMae": 0.000078,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -2125,7 +2759,7 @@
                 "mae": 0.000022,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 66.94
+                "psnrRgbaDb": 67.26
               }
             },
             {
@@ -2133,27 +2767,37 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 79.36,
-              "maxMae": 0.000001,
+              "minPsnrRgbaDb": 79.47,
+              "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000001,
+                "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 79.36
+                "psnrRgbaDb": 79.47
               }
             }
           ]
         }
       ],
-      "allPassed": true
+      "allPassed": true,
+      "summary": {
+        "sampleCount": 38,
+        "medianBakeMs": 20.1175,
+        "p95BakeMs": 23.224,
+        "minUncompFracWithin1Lsb": 1,
+        "maxBc5MeanDeg": 0.0001,
+        "minBc7PsnrDb": 61.12,
+        "maxSkinNeutralityDrift": 0.00196,
+        "maxTextileNeutralityDrift": 0.00245
+      }
     },
     {
       "backend": "dx12",
-      "cliPath": "native/build/s6k-bake-native.exe",
+      "cliPath": "native/build/Release/s6k-bake-native.exe",
       "software": false,
       "validate": true,
       "compareMode": "same-device",
@@ -2174,11 +2818,27 @@
         {
           "id": "skin_fine_young__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 49.581,
+          "bakeMs": 171.807,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2224,11 +2884,27 @@
         {
           "id": "skin_fine_young__detail_hybrid__bc",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 59.21,
+          "bakeMs": 36.792,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2256,7 +2932,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 80.52,
+              "minPsnrRgbaDb": 77.59,
               "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -2266,7 +2942,7 @@
                 "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 80.52
+                "psnrRgbaDb": 80.06
               }
             }
           ]
@@ -2274,11 +2950,27 @@
         {
           "id": "skin_sebaceous_tzone__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.082,
+          "bakeMs": 19.48,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2324,11 +3016,27 @@
         {
           "id": "skin_sebaceous_tzone__detail_hybrid__bc",
           "preset": "presets/skin/skin_sebaceous_tzone.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 83.021,
+          "bakeMs": 35.648,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2356,8 +3064,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 75.88,
-              "maxMae": 0.000002,
+              "minPsnrRgbaDb": 81.65,
+              "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -2366,7 +3074,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 82.08
+                "psnrRgbaDb": 81.65
               }
             }
           ]
@@ -2374,11 +3082,27 @@
         {
           "id": "skin_anisotropic_crease__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 31.832,
+          "bakeMs": 18.127,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2424,11 +3148,27 @@
         {
           "id": "skin_anisotropic_crease__detail_hybrid__bc",
           "preset": "presets/skin/skin_anisotropic_crease.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 55.59,
+          "bakeMs": 35.673,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2456,8 +3196,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 72.44,
-              "maxMae": 0.000003,
+              "minPsnrRgbaDb": 81.97,
+              "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -2466,7 +3206,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 83.48
+                "psnrRgbaDb": 81.97
               }
             }
           ]
@@ -2474,11 +3214,27 @@
         {
           "id": "skin_vermilion_lip__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 31.996,
+          "bakeMs": 18.967,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2524,11 +3280,27 @@
         {
           "id": "skin_vermilion_lip__detail_hybrid__bc",
           "preset": "presets/skin/skin_vermilion_lip.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 457.674,
+          "bakeMs": 38.666,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2566,7 +3338,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 83.02
+                "psnrRgbaDb": 83.91
               }
             }
           ]
@@ -2574,11 +3346,27 @@
         {
           "id": "skin_palm_knuckle__detail_hybrid__uncompressed",
           "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 76.204,
+          "bakeMs": 17.236,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2624,11 +3412,27 @@
         {
           "id": "skin_palm_knuckle__detail_hybrid__bc",
           "preset": "presets/skin/skin_palm_knuckle.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 63.918,
+          "bakeMs": 35.952,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2656,7 +3460,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 87.36,
+              "minPsnrRgbaDb": 85.05,
               "maxMae": 0,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -2666,7 +3470,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 87.36
+                "psnrRgbaDb": 86.26
               }
             }
           ]
@@ -2674,11 +3478,27 @@
         {
           "id": "skin_fine_young__detail_hybrid_16bit__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.891,
+          "bakeMs": 9.841,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2689,13 +3509,13 @@
               "mipCount": 10,
               "passed": true,
               "minPsnrRgbaDb": null,
-              "maxMae": 2e-7,
+              "maxMae": 3e-7,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": 1,
-                "mae": 2e-7,
+                "mae": 3e-7,
                 "meanDeg": null,
                 "p99Deg": null,
                 "psnrRgbaDb": null
@@ -2724,11 +3544,25 @@
         {
           "id": "skin_fine_young__detail_compact_1tex__uncompressed",
           "preset": "presets/skin/skin_fine_young.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 233.409,
+          "bakeMs": 10.128,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0"
+            ],
+            "actualSlots": [
+              "tex0"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2756,11 +3590,27 @@
         {
           "id": "cotton_jersey__detail_hybrid__uncompressed",
           "preset": "presets/textiles/cotton_jersey.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 39.194,
+          "bakeMs": 17.937,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2806,11 +3656,27 @@
         {
           "id": "cotton_jersey__detail_hybrid__bc",
           "preset": "presets/textiles/cotton_jersey.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 78.648,
+          "bakeMs": 36.118,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2838,8 +3704,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 86.19,
-              "maxMae": 0,
+              "minPsnrRgbaDb": 79.82,
+              "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -2848,7 +3714,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 90
+                "psnrRgbaDb": 87.11
               }
             }
           ]
@@ -2856,11 +3722,27 @@
         {
           "id": "chunky_rib_knit__detail_hybrid__uncompressed",
           "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.267,
+          "bakeMs": 18.087,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -2906,11 +3788,27 @@
         {
           "id": "chunky_rib_knit__detail_hybrid__bc",
           "preset": "presets/textiles/chunky_rib_knit.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 59.461,
+          "bakeMs": 36.254,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00245,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -2938,17 +3836,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 75.09,
-              "maxMae": 0.000002,
+              "minPsnrRgbaDb": 72.32,
+              "maxMae": 0.000003,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000001,
+                "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 78.8
+                "psnrRgbaDb": 83.5
               }
             }
           ]
@@ -2956,11 +3854,27 @@
         {
           "id": "pique_polo__detail_hybrid__uncompressed",
           "preset": "presets/textiles/pique_polo.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 121.188,
+          "bakeMs": 19.127,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3006,11 +3920,27 @@
         {
           "id": "pique_polo__detail_hybrid__bc",
           "preset": "presets/textiles/pique_polo.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 109.321,
+          "bakeMs": 36.146,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3048,7 +3978,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 86.53
+                "psnrRgbaDb": 85.18
               }
             }
           ]
@@ -3056,11 +3986,27 @@
         {
           "id": "oxford_weave__detail_hybrid__uncompressed",
           "preset": "presets/textiles/oxford_weave.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 34.488,
+          "bakeMs": 18.871,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3106,11 +4052,27 @@
         {
           "id": "oxford_weave__detail_hybrid__bc",
           "preset": "presets/textiles/oxford_weave.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 84.022,
+          "bakeMs": 37.667,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3138,17 +4100,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 80.33,
+              "minPsnrRgbaDb": 79.75,
               "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0,
+                "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 82.86
+                "psnrRgbaDb": 81.42
               }
             }
           ]
@@ -3156,11 +4118,27 @@
         {
           "id": "wool_twill__detail_hybrid__uncompressed",
           "preset": "presets/textiles/wool_twill.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 35.879,
+          "bakeMs": 17.611,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3206,11 +4184,27 @@
         {
           "id": "wool_twill__detail_hybrid__bc",
           "preset": "presets/textiles/wool_twill.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 42.759,
+          "bakeMs": 34.661,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3238,7 +4232,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 11,
               "passed": true,
-              "minPsnrRgbaDb": 91.85,
+              "minPsnrRgbaDb": 85.38,
               "maxMae": 0,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -3248,7 +4242,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 91.85
+                "psnrRgbaDb": 85.38
               }
             }
           ]
@@ -3256,11 +4250,27 @@
         {
           "id": "canvas_shoe__detail_hybrid__uncompressed",
           "preset": "presets/textiles/canvas_shoe.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.995,
+          "bakeMs": 17.392,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3306,11 +4316,27 @@
         {
           "id": "canvas_shoe__detail_hybrid__bc",
           "preset": "presets/textiles/canvas_shoe.s6k",
+          "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 39.37,
+          "bakeMs": 36.368,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": 0.00196,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3348,7 +4374,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 85.87
+                "psnrRgbaDb": 86.6
               }
             }
           ]
@@ -3356,11 +4382,27 @@
         {
           "id": "bp_red_brick__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/red_brick.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.493,
+          "bakeMs": 14.79,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3406,11 +4448,27 @@
         {
           "id": "bp_red_brick__pbr_2tex__bc",
           "preset": "presets/blueprint/red_brick.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 27.602,
+          "bakeMs": 28.752,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3420,7 +4478,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 69.91,
+              "minPsnrRgbaDb": 69.93,
               "maxMae": 0.000016,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -3430,7 +4488,7 @@
                 "mae": 0.000016,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 69.91
+                "psnrRgbaDb": 69.93
               }
             },
             {
@@ -3456,11 +4514,27 @@
         {
           "id": "bp_danger_sign__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/danger_sign.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.344,
+          "bakeMs": 12.541,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3506,11 +4580,27 @@
         {
           "id": "bp_danger_sign__pbr_2tex__bc",
           "preset": "presets/blueprint/danger_sign.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 29.639,
+          "bakeMs": 30.382,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3520,7 +4610,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 81.87,
+              "minPsnrRgbaDb": 81.66,
               "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -3530,7 +4620,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.87
+                "psnrRgbaDb": 81.66
               }
             },
             {
@@ -3538,17 +4628,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 71.97,
-              "maxMae": 0.000004,
+              "minPsnrRgbaDb": 75.47,
+              "maxMae": 0.000002,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000001,
+                "mae": 0.000002,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 77.99
+                "psnrRgbaDb": 75.47
               }
             }
           ]
@@ -3556,11 +4646,27 @@
         {
           "id": "v5_chainlink_fence__pbr_2tex__uncompressed",
           "preset": "presets/classic/chainlink_fence.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 16.601,
+          "bakeMs": 17.099,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3606,11 +4712,27 @@
         {
           "id": "v5_molten_lava__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 12.886,
+          "bakeMs": 13.409,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3656,11 +4778,27 @@
         {
           "id": "v5_molten_lava__pbr_2tex__bc",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.479,
+          "bakeMs": 28.907,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3670,17 +4808,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 70.19,
-              "maxMae": 0.000018,
+              "minPsnrRgbaDb": 70.18,
+              "maxMae": 0.000019,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000018,
+                "mae": 0.000019,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 70.19
+                "psnrRgbaDb": 70.18
               }
             },
             {
@@ -3688,7 +4826,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 71.14,
+              "minPsnrRgbaDb": 70.84,
               "maxMae": 0.000004,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -3698,7 +4836,7 @@
                 "mae": 0.000004,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 71.14
+                "psnrRgbaDb": 72.75
               }
             }
           ]
@@ -3706,11 +4844,27 @@
         {
           "id": "v5_brushed_steel__pbr_2tex__uncompressed",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 12.271,
+          "bakeMs": 12.7,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3756,11 +4910,27 @@
         {
           "id": "v5_brushed_steel__pbr_2tex__bc",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 27.902,
+          "bakeMs": 28.896,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -3770,8 +4940,8 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 80.28,
-              "maxMae": 0.000002,
+              "minPsnrRgbaDb": 76.85,
+              "maxMae": 0.000005,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
@@ -3780,7 +4950,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 82.68
+                "psnrRgbaDb": 83.23
               }
             },
             {
@@ -3788,7 +4958,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 63.33,
+              "minPsnrRgbaDb": 63.45,
               "maxMae": 0.00003,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -3798,7 +4968,7 @@
                 "mae": 0.00003,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 63.33
+                "psnrRgbaDb": 63.45
               }
             }
           ]
@@ -3806,11 +4976,27 @@
         {
           "id": "classic_sand_dry__pbr_2tex__uncompressed",
           "preset": "presets/classic/sand_dry.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 16.963,
+          "bakeMs": 19.72,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "actualSlots": [
+              "tex0",
+              "tex1"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3856,22 +5042,48 @@
         {
           "id": "v5_chainlink_fence__gltf_pbr__bc",
           "preset": "presets/blueprint/chainlink_fence.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 33.155,
+          "bakeMs": 33.61,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": {
+            "cutoutMode": "parity-only",
             "passed": true,
-            "cov0": 0.36346,
-            "maxDriftM0To6": 0.10565,
-            "maxRefDriftM0To6": 0.10565,
+            "cov0": 0.36347,
+            "maxDriftM0To6": 0.10566,
+            "maxRefDriftM0To6": 0.10566,
             "maxNatVsRefDiffM0To6": 0,
+            "smallMipsScaleMeasured": false,
             "gates": {
+              "mips0To6AbsoluteCoverage": false,
+              "refMips0To6AbsoluteCoverage": false,
               "mips0To6Coverage": true,
               "mips0To6RefParity": true,
-              "smallMipsScaleOne": true
+              "smallMipsScaleMeasured": false,
+              "smallMipsScaleOne": null,
+              "smallMipsPassParity": true
             }
           },
           "aggregateUncompFracWithin1Lsb": null,
@@ -3881,17 +5093,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 63.28,
-              "maxMae": 0.000019,
+              "minPsnrRgbaDb": 70.66,
+              "maxMae": 0.000008,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.00001,
+                "mae": 0.000008,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 69.63
+                "psnrRgbaDb": 70.66
               }
             },
             {
@@ -3909,7 +5121,7 @@
                 "mae": 0,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 108.34
+                "psnrRgbaDb": 999
               }
             },
             {
@@ -3917,17 +5129,35 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 62.26,
-              "maxMae": 0.000144,
+              "minPsnrRgbaDb": 62.17,
+              "maxMae": 0.000147,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000144,
+                "mae": 0.000147,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 62.26
+                "psnrRgbaDb": 62.17
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 59.92,
+              "maxMae": 0.000046,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000013,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 67.78
               }
             }
           ]
@@ -3935,11 +5165,33 @@
         {
           "id": "v5_molten_lava__gltf_pbr__uncompressed",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 15.457,
+          "bakeMs": 16.679,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": 1,
@@ -3999,6 +5251,24 @@
               }
             },
             {
+              "slot": "height",
+              "format": "rgba8unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": null,
+              "maxMae": 0,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": 1,
+                "mae": 0,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": null
+              }
+            },
+            {
               "slot": "emissive",
               "format": "rgba8unorm",
               "mipCount": 10,
@@ -4021,11 +5291,33 @@
         {
           "id": "v5_molten_lava__gltf_pbr__bc",
           "preset": "presets/blueprint/molten_lava.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 31.442,
+          "bakeMs": 35.067,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "emissive"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -4035,7 +5327,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 81.9,
+              "minPsnrRgbaDb": 83.29,
               "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -4045,7 +5337,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 83.37
+                "psnrRgbaDb": 83.29
               }
             },
             {
@@ -4053,17 +5345,17 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 72.3,
-              "maxMae": 0.000002,
+              "minPsnrRgbaDb": 77.57,
+              "maxMae": 0.000001,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000002,
+                "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 72.3
+                "psnrRgbaDb": 77.57
               }
             },
             {
@@ -4071,7 +5363,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 79.01,
+              "minPsnrRgbaDb": 79.07,
               "maxMae": 0.000003,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -4081,7 +5373,25 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 84.34
+                "psnrRgbaDb": 85.3
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 65.39,
+              "maxMae": 0.000039,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000015,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 70.01
               }
             },
             {
@@ -4107,11 +5417,33 @@
         {
           "id": "v5_brushed_steel__gltf_pbr__bc",
           "preset": "presets/blueprint/brushed_steel.s6k",
+          "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 31.196,
+          "bakeMs": 33.005,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
+          "inventory": {
+            "passed": true,
+            "expectedSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "anisotropy"
+            ],
+            "actualSlots": [
+              "baseColor",
+              "normal",
+              "orm",
+              "height",
+              "anisotropy"
+            ],
+            "missingSlots": [],
+            "extraSlots": [],
+            "duplicateSlots": [],
+            "errors": []
+          },
           "neutralityMaxDrift": null,
           "cutout": null,
           "aggregateUncompFracWithin1Lsb": null,
@@ -4121,7 +5453,7 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 79.03,
+              "minPsnrRgbaDb": 79.28,
               "maxMae": 0.000003,
               "maxMeanDeg": null,
               "failedMipCount": 0,
@@ -4131,7 +5463,7 @@
                 "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.93
+                "psnrRgbaDb": 83.27
               }
             },
             {
@@ -4146,10 +5478,10 @@
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000002,
+                "mae": 0.000001,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 81.78
+                "psnrRgbaDb": 83.67
               }
             },
             {
@@ -4157,23 +5489,69 @@
               "format": "bc7-rgba-unorm",
               "mipCount": 10,
               "passed": true,
-              "minPsnrRgbaDb": 62.44,
-              "maxMae": 0.000128,
+              "minPsnrRgbaDb": 62.41,
+              "maxMae": 0.00013,
               "maxMeanDeg": null,
               "failedMipCount": 0,
               "mip0": {
                 "passed": true,
                 "maxAbsLsb": null,
-                "mae": 0.000128,
+                "mae": 0.00013,
                 "meanDeg": null,
                 "p99Deg": null,
-                "psnrRgbaDb": 62.44
+                "psnrRgbaDb": 62.41
+              }
+            },
+            {
+              "slot": "height",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 57.67,
+              "maxMae": 0.000183,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000025,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 66.51
+              }
+            },
+            {
+              "slot": "anisotropy",
+              "format": "bc7-rgba-unorm",
+              "mipCount": 10,
+              "passed": true,
+              "minPsnrRgbaDb": 79.47,
+              "maxMae": 0.000002,
+              "maxMeanDeg": null,
+              "failedMipCount": 0,
+              "mip0": {
+                "passed": true,
+                "maxAbsLsb": null,
+                "mae": 0.000002,
+                "meanDeg": null,
+                "p99Deg": null,
+                "psnrRgbaDb": 79.47
               }
             }
           ]
         }
       ],
-      "allPassed": true
+      "allPassed": true,
+      "summary": {
+        "sampleCount": 38,
+        "medianBakeMs": 24.236,
+        "p95BakeMs": 38.666,
+        "minUncompFracWithin1Lsb": 1,
+        "maxBc5MeanDeg": 0.0001,
+        "minBc7PsnrDb": 57.67,
+        "maxSkinNeutralityDrift": 0.00196,
+        "maxTextileNeutralityDrift": 0.00245
+      }
     }
   ],
   "totalExecuted": 76,

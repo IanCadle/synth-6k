@@ -275,6 +275,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
     'src/s6k-ledger.js',
     'src/s6k-virtual-cache.js',
     'src/s6k-worker-decode.js',
+    'src/s6k-decode-worker-entry.js',
     'src/compiled-wgsl.js',
   ];
   for (const rel of browserFiles) {
@@ -285,7 +286,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
   }
 
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '7.0.0');
+  assert.equal(pkg.version, '7.1.0');
   assert.equal(pkg.types, './types/index.d.ts');
   assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json must declare a strict files whitelist');
   assert.equal(pkg.exports['.'].import, './src/gelatin-synth6k.js');

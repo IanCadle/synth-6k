@@ -1,11 +1,11 @@
 {
   "name": "synth-6k",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
   "types": "./types/index.d.ts",
-  "description": "Synth-6K v7.0: Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer, C11/C++20 SDK, Sharp-4K Neural Texture Compression, Detail-Only BC5+BC7 Profiles & Continuous Zoom Studio",
+  "description": "Synth-6K v7.1: Hardened Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer, C11/C++20 SDK, Fast RAW/LZ4 & Parallel NTCB Decode, Optional Dual-Scale Meso Profile & Continuous Zoom Studio",
   "repository": {
     "type": "git",
     "url": "https://github.com/IanCadle/synth-6k.git"
@@ -116,7 +116,7 @@
     "pack": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/s6k-pack.mjs",
     "verify": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs tools/verify-s6k.mjs",
     "test": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 \"test/*.test.mjs\"",
-    "test:unit": "node --test test/viewer-server.test.mjs test/types-exports.test.mjs test/codec-fuzz.test.mjs test/provenance-suitability.test.mjs test/worker-browser-race.test.mjs test/virtual-cache-races.test.mjs test/train-schedule.test.mjs test/train-micro-coupled.test.mjs test/textile-gen.test.mjs test/pack-planner.test.mjs test/import-material.test.mjs test/shader-freshness.test.mjs test/perceptual-scorer.test.mjs test/micro-detail-cpu.test.mjs test/core-defects-v661.test.mjs",
+    "test:unit": "node --test test/viewer-server.test.mjs test/types-exports.test.mjs test/codec-fuzz.test.mjs test/provenance-suitability.test.mjs test/worker-browser-race.test.mjs test/virtual-cache-races.test.mjs test/train-schedule.test.mjs test/train-micro-coupled.test.mjs test/textile-gen.test.mjs test/pack-planner.test.mjs test/import-material.test.mjs test/shader-freshness.test.mjs test/perceptual-scorer.test.mjs test/micro-detail-cpu.test.mjs test/core-defects-v661.test.mjs test/parity-gates-v71.test.mjs",
     "test:gelatin": "node --initial-old-space-size=1024 --max-semi-space-size=64 --no-incremental-marking --import ./tools/dawn-pacing.mjs --test --test-concurrency=1 test/gelatin-integration.test.mjs",
     "typecheck": "tsc --noEmit -p types/tsconfig.json",
     "compile-shaders": "node tools/compile-portable-shaders.mjs",

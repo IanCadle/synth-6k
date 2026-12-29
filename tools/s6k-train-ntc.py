@@ -391,6 +391,8 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     has_ao = "ao" in files
     has_rgh = "roughness" in files
     has_met = "metallic" in files
+    has_thk = "thickness" in files
+    has_ani = "aniso" in files
     height_key = "height" if "height" in files else ("disp" if "disp" in files else None)
     border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
     apply_devig = (not border_clamp) and (bool(mat_meta.get("deVignette", False)) if de_vignette is None else bool(de_vignette))
@@ -436,6 +438,10 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         jobs.append(("rgh", files["roughness"]["name"], True, False))
     if has_met:
         jobs.append(("met", files["metallic"]["name"], True, False))
+    if has_thk:
+        jobs.append(("thk", files["thickness"]["name"], True, False))
+    if has_ani:
+        jobs.append(("ani", files["aniso"]["name"], False, False))
     if height_key is not None:
         jobs.append(("height", files[height_key]["name"], True, False))
     if has_opa:
@@ -458,6 +464,8 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     ao_sep = _to_gpu_4k(raw_cpu["ao"]) if has_ao else None
     rgh_sep = _to_gpu_4k(raw_cpu["rgh"]) if has_rgh else None
     met_sep = _to_gpu_4k(raw_cpu["met"]) if has_met else None
+    thk_sep = _to_gpu_4k(raw_cpu["thk"]).clamp(0.0, 1.0) if has_thk else None
+    ani_sep = _to_gpu_4k(raw_cpu["ani"]).clamp(0.0, 1.0) if has_ani else None
     h_explicit = _to_gpu_4k(raw_cpu["height"]).clamp(0.0, 1.0) if height_key is not None else None
     opa_raw = _to_gpu_4k(raw_cpu["opa"]) if has_opa else None
     emi_raw = _to_gpu_4k(raw_cpu["emi"]) if has_emi else None
@@ -535,18 +543,18 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     mat_cat = mat_meta.get("category", "")
     mat_lbl = mat_meta.get("label", "").lower()
 
-    arm_b_sub = arm_b.reshape(-1)[::32]
-    arm_b_q995 = float(torch.quantile(arm_b_sub, 0.995).item())
-    arm_b_mean = float(arm_b_sub.mean().item())
+    # Full-tensor metallic detection (zero strided [::32] aliasing; explicit files.metallic honored unconditionally)
+    arm_b_frac_hi = float((arm_b > 0.25).float().mean().item())
+    arm_b_mean = float(arm_b.mean().item())
 
     mask = 0
-    if (arm_b_q995 > 0.25 and arm_b_mean > 0.005) or mat_cat == "metal":
+    if has_met or (arm_b_frac_hi >= 0.005) or (arm_b_frac_hi >= 1e-4 and arm_b_mean > 0.005) or mat_cat == "metal":
         mask |= CH_METALLIC
-    if mat_id in ("jungle_leaf", "grass_turf") or "thickness" in files:
+    if mat_id in ("jungle_leaf", "grass_turf") or has_thk:
         mask |= CH_THICKNESS
     if has_opa:
         mask |= CH_OPACITY
-    is_aniso = ("aniso" in files) or ("brushed" in mat_id.lower()) or ("brushed" in mat_lbl) or bool(mat_meta.get("anisotropic", False))
+    is_aniso = has_ani or ("brushed" in mat_id.lower()) or ("brushed" in mat_lbl) or bool(mat_meta.get("anisotropic", False))
     if is_aniso:
         mask |= CH_ANISOTROPY
 
@@ -564,16 +572,17 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     slots = s6k_v5.resolve_channel_slots(mask)
     ext_list = []
     if mask & CH_METALLIC:
-        ext_list.append(s6k_v5.derive_physical_metallic_cuda(diff, rgh, ao, arm_b))
+        ext_list.append(s6k_v5.derive_physical_metallic_cuda(diff, rgh, ao, arm_b, explicit_metallic=has_met))
     if mask & CH_THICKNESS:
-        ext_list.append(s6k_v5.derive_botanical_translucency_cuda(diff, ao))
+        if thk_sep is not None:
+            ext_list.append(thk_sep.clamp(0.0, 1.0))
+        else:
+            ext_list.append(s6k_v5.derive_botanical_translucency_cuda(diff, ao))
+    sdf_1k = None
     if mask & CH_OPACITY:
-        # Consistent physical-UV SDF ramp across 512..4096 with 4K-exact zero-crossing!
-        opa_1k = F.avg_pool2d(opa_raw, 4)
-        sdf_1k = s6k_v5.compute_truncated_sdf_cuda(opa_1k, tau_px=2.5)
-        sdf_up4k = F.interpolate(sdf_1k, size=(4096, 4096), mode="bilinear", align_corners=False)
-        sub_4k = ((opa_raw - 0.5) * (1.0 / 2.5)).clamp(-0.35, 0.35)
-        sdf_4k = torch.where(sdf_up4k.abs() < 0.38, 0.35 * sdf_up4k + 0.65 * sub_4k, sdf_up4k)
+        # Full-resolution 4096^2 truncated SDF preserves 1-px cutouts and isolated dots losslessly (T07)!
+        sdf_4k = s6k_v5.compute_truncated_sdf_cuda(opa_raw, tau_px=2.5)
+        sdf_1k = F.avg_pool2d(sdf_4k, 4)
         ext_list.append(sdf_4k)
     if mask & CH_EMISSIVE_RAMP:
         ext_list.append(emi_m_raw)
@@ -582,11 +591,21 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
 
     aniso_1024 = None
     if mask & CH_ANISOTROPY:
-        y_1k = F.avg_pool2d(ycocg[:, 0:1], 4)
-        nxy_1k = F.avg_pool2d(torch.cat([nx, ny], dim=1), 4)
-        rgh_1k = F.avg_pool2d(rgh, 4)
-        aniso_1024 = s6k_v5.derive_anisotropy_double_angle_cuda(y_1k, nxy_1k, rgh_1k)
-        ext_list.append(F.interpolate(aniso_1024, size=(4096, 4096), mode="bilinear", align_corners=False))
+        if ani_sep is not None:
+            aniso_enc = (
+                files["aniso"].get("encoding")
+                if isinstance(files.get("aniso"), dict) and files["aniso"].get("encoding")
+                else mat_meta.get("anisoEncoding", "gltf")
+            )
+            aniso_4k = s6k_v5.encode_authored_anisotropy_double_angle(ani_sep, encoding=aniso_enc)
+            aniso_1024 = F.avg_pool2d(aniso_4k, 4)
+            ext_list.append(aniso_4k)
+        else:
+            y_1k = F.avg_pool2d(ycocg[:, 0:1], 4)
+            nxy_1k = F.avg_pool2d(torch.cat([nx, ny], dim=1), 4)
+            rgh_1k = F.avg_pool2d(rgh, 4)
+            aniso_1024 = s6k_v5.derive_anisotropy_double_angle_cuda(y_1k, nxy_1k, rgh_1k)
+            ext_list.append(F.interpolate(aniso_1024, size=(4096, 4096), mode="bilinear", align_corners=False))
 
     base8 = torch.cat([ycocg, rgh, nx, ny, ao, h_map], dim=1)
     full_4096 = torch.cat([base8] + ext_list, dim=1) if ext_list else base8
@@ -2166,21 +2185,44 @@ def save_s6kraw_v6(exp: dict, raw_path: str):
 def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: dict, base_dir: str,
                                     meta_info: dict, device: str = "cuda",
                                     fine_nca: s6k_v5.MultiScalePbrNcaV5 = None,
-                                    fine_steps_pair: tuple = (2, 2)) -> dict:
+                                    fine_steps_pair: tuple = (2, 2),
+                                    full_4096: torch.Tensor = None) -> dict:
     """
-    Exact 4096^2, 2048^2 & 1024^2 pre-BC7 RGBA8 audit matching tools/verify-s6k-worker.py handle_audit_v6_multires
-    line-for-line (including PIL LANCZOS ground truth, PIL BILINEAR & BICUBIC 1K->4K baselines, and 512^2 centre fine contrast).
+    Exact 4096^2, 2048^2 & 1024^2 pre-BC7 RGBA8 audit matching training targets (T05):
+      - When `full_4096` is provided, derives exact 4K/1K ground truth from the resolved training tensor
+        (honoring separate `roughness` override, tall-rect crossfade, and de-vignette).
+      - When `full_4096` is omitted, honors explicit `files["roughness"]` before `files["arm"][..., 1]`
+        and applies tall-rect crossfade on wrap-mode non-square inputs.
+      - Computes full-resolution chunked 4096^2 unclipped unit-hemisphere normal angular error across
+        100% of pixels (zero [::2, ::2] subsampling).
     """
     files = mat_meta["files"]
-    def _load_pil_sq(rel_name: str, sz: int, mode: str = "RGB") -> np.ndarray:
+    border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
+
+    def _fix_tall_rect_eval(im_f32: torch.Tensor, is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
+        _, h, w = im_f32.shape
+        sq = min(h, w)
+        if border_clamp or h < sq + overlap:
+            return im_f32[:, :sq, :sq]
+        ext = im_f32[:, :sq + overlap, :sq].float()
+        if is_normal_gl:
+            ext = ext * 2.0 - 1.0
+        t = (torch.arange(overlap, dtype=torch.float32) + 0.5) / float(overlap)
+        alpha = (0.5 - 0.5 * torch.cos(math.pi * t)).view(1, overlap, 1)
+        out = ext[:, :sq, :].clone()
+        out[:, :overlap, :] = alpha * ext[:, :overlap, :] + (1.0 - alpha) * ext[:, sq:sq + overlap, :]
+        if is_normal_gl:
+            nlen = torch.sqrt((out * out).sum(dim=0, keepdim=True).clamp_min(1e-12))
+            return ((out / nlen) * 0.5 + 0.5).clamp(0.0, 1.0)
+        return out.clamp(0.0, 1.0)
+
+    def _load_pil_sq(rel_name: str, sz: int, mode: str = "RGB", is_normal_gl: bool = False) -> np.ndarray:
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
         gray = (mode == "L")
-        t_f32 = read_image_f32_chw(p, gray=gray)
-        _, h, w = t_f32.shape
-        sq = min(w, h)
-        t_f32 = t_f32[:, :sq, :sq]
+        t_f32 = _fix_tall_rect_eval(read_image_f32_chw(p, gray=gray), is_normal_gl=(is_normal_gl and not gray))
+        _, sq, _ = t_f32.shape
         if sq != sz:
             t_f32 = F.interpolate(t_f32.unsqueeze(0), size=(sz, sz), mode="area" if sq > sz else "bilinear")[0]
         arr_u8 = (t_f32.clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).permute(1, 2, 0).cpu().numpy()
@@ -2200,15 +2242,59 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
         mse = float(np.mean(d * d))
         return 99.0 if mse <= 1e-12 else (10.0 * math.log10(1.0 / mse))
 
-    d_gt_4k = _load_pil_sq(files["diff"]["name"], 4096, "RGB")
-    n_gt_4k = _load_pil_sq(files["nor"]["name"],  4096, "RGB")
-    if "arm" in files:
-        a_gt_4k = _load_pil_sq(files["arm"]["name"],  4096, "RGB")
-        rgh_gt_4k = a_gt_4k[..., 1]
+    def _full_normal_ang_deg(n_pred_u8: np.ndarray, n_gt_u8: np.ndarray, chunk_rows: int = 512) -> float:
+        """Chunked full-resolution unclipped unit-hemisphere normal angular error across 100% of pixels."""
+        H, W = n_pred_u8.shape[:2]
+        ang_sum = 0.0
+        for y0 in range(0, H, chunk_rows):
+            y1 = min(H, y0 + chunk_rows)
+            nx_s = (n_pred_u8[y0:y1, :, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+            ny_s = (n_pred_u8[y0:y1, :, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+            r2_s = nx_s * nx_s + ny_s * ny_s
+            over_s = r2_s > 1.0
+            if np.any(over_s):
+                inv_s = 1.0 / np.sqrt(np.maximum(r2_s, 1e-12))
+                nx_s = np.where(over_s, nx_s * inv_s, nx_s)
+                ny_s = np.where(over_s, ny_s * inv_s, ny_s)
+            nz_s = np.sqrt(np.maximum(1.0 - np.minimum(r2_s, 1.0), 0.0))
+
+            nx_g = (n_gt_u8[y0:y1, :, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+            ny_g = (n_gt_u8[y0:y1, :, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+            r2_g = nx_g * nx_g + ny_g * ny_g
+            over_g = r2_g > 1.0
+            if np.any(over_g):
+                inv_g = 1.0 / np.sqrt(np.maximum(r2_g, 1e-12))
+                nx_g = np.where(over_g, nx_g * inv_g, nx_g)
+                ny_g = np.where(over_g, ny_g * inv_g, ny_g)
+            nz_g = np.sqrt(np.maximum(1.0 - np.minimum(r2_g, 1.0), 0.0))
+
+            ndot = np.clip(nx_s * nx_g + ny_s * ny_g + nz_s * nz_g, -1.0, 1.0)
+            ang_sum += float(np.sum(np.degrees(np.arccos(ndot)), dtype=np.float64))
+        return ang_sum / float(H * W)
+
+    if full_4096 is not None:
+        with torch.no_grad():
+            f4 = full_4096[:1].float()
+            alb_t = s6k_v5.ycocg_to_srgb(f4[:, 0:3]).clamp(0.0, 1.0)
+            rgh_t = f4[:, 3:4].clamp(0.0, 1.0)
+            nxy_t = (f4[:, 4:6] * 0.5 + 0.5).clamp(0.0, 1.0)
+            d_gt_4k = (alb_t[0].permute(1, 2, 0) * 255.0).round().to(torch.uint8).cpu().numpy()
+            n_gt_4k = (nxy_t[0].permute(1, 2, 0) * 255.0).round().to(torch.uint8).cpu().numpy()
+            rgh_gt_4k = (rgh_t[0, 0] * 255.0).round().to(torch.uint8).cpu().numpy()
+            d_gt_1k = (F.avg_pool2d(alb_t, 4)[0].permute(1, 2, 0) * 255.0).round().to(torch.uint8).cpu().numpy()
+            n_gt_1k = (F.avg_pool2d(nxy_t, 4)[0].permute(1, 2, 0) * 255.0).round().to(torch.uint8).cpu().numpy()
+            # Ensure 3-channel normal RGB for PIL.Image.fromarray(n_gt_1k)
+            n_gt_1k = np.concatenate([n_gt_1k, np.full((1024, 1024, 1), 255, dtype=np.uint8)], axis=-1)
     else:
-        rgh_gt_4k = _load_pil_sq(files["roughness"]["name"], 4096, "L")
-    d_gt_1k = _load_pil_sq(files["diff"]["name"], 1024, "RGB")
-    n_gt_1k = _load_pil_sq(files["nor"]["name"],  1024, "RGB")
+        d_gt_4k = _load_pil_sq(files["diff"]["name"], 4096, "RGB")
+        n_gt_4k = _load_pil_sq(files["nor"]["name"],  4096, "RGB", is_normal_gl=True)
+        if "roughness" in files:
+            rgh_gt_4k = _load_pil_sq(files["roughness"]["name"], 4096, "L")
+        else:
+            a_gt_4k = _load_pil_sq(files["arm"]["name"],  4096, "RGB")
+            rgh_gt_4k = a_gt_4k[..., 1]
+        d_gt_1k = _load_pil_sq(files["diff"]["name"], 1024, "RGB")
+        n_gt_1k = _load_pil_sq(files["nor"]["name"],  1024, "RGB", is_normal_gl=True)
 
     # Tile 4x4 quadrants of 1024x1024 across 4096x4096 using exact frozen integer grids & Q8 MLP!
     alb_4k_u8 = np.empty((4096, 4096, 3), dtype=np.uint8)
@@ -2255,28 +2341,13 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
     base_4k_bilin = _psnr_u8(d_up_bilin, d_gt_4k)
     base_4k_bicub = _psnr_u8(d_up_bicub, d_gt_4k)
 
-    # Normal angular error & roughness MAE at 4096^2 (subsampled 2x2 for fast 20ms CPU reduction, <0.01 deg diff)
-    nx_s = (nxy_4k_u8[::2, ::2, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_s = (nxy_4k_u8[::2, ::2, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_s = np.sqrt(np.maximum(1.0 - np.minimum(nx_s * nx_s + ny_s * ny_s, 0.99), 1e-4))
-    ls = np.sqrt(nx_s * nx_s + ny_s * ny_s + nz_s * nz_s)
-    nx_g = (n_gt_4k[::2, ::2, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_g = (n_gt_4k[::2, ::2, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_g = np.sqrt(np.maximum(1.0 - np.minimum(nx_g * nx_g + ny_g * ny_g, 0.99), 1e-4))
-    lg = np.sqrt(nx_g * nx_g + ny_g * ny_g + nz_g * nz_g)
-    ndot = np.clip((nx_s / ls) * (nx_g / lg) + (ny_s / ls) * (ny_g / lg) + (nz_s / ls) * (nz_g / lg), -1.0, 1.0)
-    nrm_ang_4k = float(np.mean(np.degrees(np.arccos(ndot))))
-
+    # Full-resolution chunked 4096^2 normal angular error across 100% of pixels (zero [::2, ::2] subsampling)
+    nrm_ang_4k = _full_normal_ang_deg(nxy_4k_u8, n_gt_4k)
     n_up_bilin = np.asarray(Image.fromarray(n_gt_1k).resize((4096, 4096), Image.Resampling.BILINEAR), dtype=np.uint8)
-    nx_b = (n_up_bilin[::2, ::2, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_b = (n_up_bilin[::2, ::2, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_b = np.sqrt(np.maximum(1.0 - np.minimum(nx_b * nx_b + ny_b * ny_b, 0.99), 1e-4))
-    lb = np.sqrt(nx_b * nx_b + ny_b * ny_b + nz_b * nz_b)
-    ndot_b = np.clip((nx_b / lb) * (nx_g / lg) + (ny_b / lb) * (ny_g / lg) + (nz_b / lb) * (nz_g / lg), -1.0, 1.0)
-    base_nrm_ang_4k = float(np.mean(np.degrees(np.arccos(ndot_b))))
+    base_nrm_ang_4k = _full_normal_ang_deg(n_up_bilin, n_gt_4k)
 
-    rgh_s = np.clip(rgh_4k_u8.astype(np.float32) / 255.0, 0.045, 0.98)
-    rgh_g = np.clip(rgh_gt_4k.astype(np.float32) / 255.0, 0.045, 0.98)
+    rgh_s = rgh_4k_u8.astype(np.float32) / 255.0
+    rgh_g = rgh_gt_4k.astype(np.float32) / 255.0
     rgh_mae_4k = float(np.mean(np.abs(rgh_s - rgh_g)))
 
     fc_syn = _fine_contrast_std(alb_4k_u8)
@@ -3174,13 +3245,17 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
     metrics_4k_stage1 = None
     if eval_4k or use_4k_supervision:
         if fine_nca is not None:
-            metrics_4k_stage1 = evaluate_true_4k_vs_1k_baseline(ntc_model, mat_meta, bench_dir, meta_info, device=device)
+            metrics_4k_stage1 = evaluate_true_4k_vs_1k_baseline(
+                ntc_model, mat_meta, bench_dir, meta_info, device=device, full_4096=full_4096,
+            )
             metrics_4k = evaluate_true_4k_vs_1k_baseline(
                 ntc_model, mat_meta, bench_dir, meta_info, device=device,
-                fine_nca=fine_nca, fine_steps_pair=fine_steps_pair,
+                fine_nca=fine_nca, fine_steps_pair=fine_steps_pair, full_4096=full_4096,
             )
         else:
-            metrics_4k = evaluate_true_4k_vs_1k_baseline(ntc_model, mat_meta, bench_dir, meta_info, device=device)
+            metrics_4k = evaluate_true_4k_vs_1k_baseline(
+                ntc_model, mat_meta, bench_dir, meta_info, device=device, full_4096=full_4096,
+            )
 
     out_rep = {
         "id": mat_meta["id"],

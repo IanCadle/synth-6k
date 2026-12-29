@@ -366,7 +366,7 @@ fn eval_prepack_texel_0( gid_xy_0 : vec2<u32>) -> PrePackPbr_0
     var _S32 : f32 = 3.0f * tileH_0[_S27 + xm_0];
     var _S33 : f32 = 3.0f * tileH_0[_S28 + xm_0];
     var nz_floor_0 : f32 = clamp(p_f32_0(u32(1226)), 0.2800000011920929f, 0.94999998807907104f);
-    var n_vec_0 : vec3<f32> = normalize(vec3<f32>(- ((_S30 + 10.0f * tileH_0[_S22 + xp_0] + _S31 - (_S32 + 10.0f * tileH_0[_S22 + xm_0] + _S33)) * 0.03125f * _S29), - ((_S33 + 10.0f * tileH_0[_S28 + tx_0] + _S31 - (_S32 + 10.0f * tileH_0[_S27 + tx_0] + _S30)) * 0.03125f * _S29), max(1.0f, nz_floor_0)));
+    var n_vec_0 : vec3<f32> = normalize(vec3<f32>(- ((_S30 + 10.0f * tileH_0[_S22 + xp_0] + _S31 - (_S32 + 10.0f * tileH_0[_S22 + xm_0] + _S33)) * 0.03125f * _S29), (_S33 + 10.0f * tileH_0[_S28 + tx_0] + _S31 - (_S32 + 10.0f * tileH_0[_S27 + tx_0] + _S30)) * 0.03125f * _S29, max(1.0f, nz_floor_0)));
     var _S34 : f32 = max(p_f32_0(u32(1229)), 0.004999999888241291f);
     var _S35 : f32 = 1.0f / (2.0f * _S34 * _S34);
     const _S36 : vec2<f32> = vec2<f32>(0.0f, 0.0f);
@@ -455,19 +455,36 @@ fn eval_prepack_texel_0( gid_xy_0 : vec2<u32>) -> PrePackPbr_0
     var _S51 : f32 = ar1_0.y;
     var r0_base_0 : f32 = clamp(_S51 + coat_d_0 * (p_f32_0(u32(1215)) - _S51), 0.045000001788139343f, 0.98000001907348633f);
     var alpha0_0 : f32 = r0_base_0 * r0_base_0;
+    var rough_1 : f32 = clamp(sqrt(sqrt(clamp(alpha0_0 * alpha0_0 + 2.0f * max(p_f32_0(u32(1224)), 0.0f) * max(ao_bilat_0.y, 0.0f), 4.10062511946307495e-06f, 0.96059608459472656f))), 0.045000001788139343f, 0.98000001907348633f);
     var men_lvl_0 : f32 = clamp(p_f32_0(u32(1221)), 0.05000000074505806f, 1.0f);
-    var men_w_0 : f32 = smoothstep(men_lvl_0, min(men_lvl_0 + 0.15000000596046448f, 1.0f), W_loc_0) * p_f32_0(u32(1223));
-    var rough_1 : f32 = mix(clamp(sqrt(sqrt(clamp(alpha0_0 * alpha0_0 + 2.0f * max(p_f32_0(u32(1224)), 0.0f) * max(ao_bilat_0.y, 0.0f), 0.0020250000525265932f, 0.98010003566741943f))), 0.045000001788139343f, 0.98000001907348633f), clamp(p_f32_0(u32(1222)), 0.059999998658895493f, 0.30000001192092896f), men_w_0);
+    var men_raw_0 : f32 = smoothstep(men_lvl_0, max(min(men_lvl_0 + 0.15000000596046448f, 1.0f), men_lvl_0 + 9.9999997473787516e-05f), W_loc_0);
+    if((men_lvl_0 < 0.99900001287460327f))
+    {
+        v_den_0 = men_raw_0;
+    }
+    else
+    {
+        if((W_loc_0 >= 1.0f))
+        {
+            v_den_0 = 1.0f;
+        }
+        else
+        {
+            v_den_0 = 0.0f;
+        }
+    }
+    var men_w_0 : f32 = v_den_0 * p_f32_0(u32(1223));
+    var rough_2 : f32 = mix(rough_1, clamp(p_f32_0(u32(1222)), 0.059999998658895493f, 0.30000001192092896f), men_w_0);
     var n_vec_1 : vec3<f32> = normalize(mix(n_vec_0, vec3<f32>(0.0f, 0.0f, 1.0f), vec3<f32>(men_w_0)));
     var _S52 : f32 = min(clamp(p_f32_0(u32(1453)), 0.25f, 0.95999997854232788f), 0.95999997854232788f);
-    var rough_2 : f32;
+    var rough_3 : f32;
     var V_sky_2 : f32;
     var n_vec_2 : vec3<f32>;
     var rho_phys_2 : vec3<f32>;
     if(((p_f32_0(u32(12))) > 0.5f))
     {
         var lab0_0 : vec3<f32> = linear_to_oklab_0(rho_phys_1);
-        var _S53 : array<f32, i32(7)> = array<f32, i32(7)>( lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_1, V_sky_1 );
+        var _S53 : array<f32, i32(7)> = array<f32, i32(7)>( lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_2, V_sky_1 );
         var xc_0 : array<f32, i32(7)>;
         sx_0 = u32(0);
         loop
@@ -579,21 +596,21 @@ fn eval_prepack_texel_0( gid_xy_0 : vec2<u32>) -> PrePackPbr_0
         var _S57 : f32 = clamp(xo_0[i32(6)], max(p_f32_0(u32(1450)), 0.0f), min(p_f32_0(u32(1455)), 1.0f));
         n_vec_2 = normalize(vec3<f32>(nxy_ot_0.x, nxy_ot_0.y, sqrt(max(1.0f - dot(nxy_ot_0, nxy_ot_0), nz_floor_0 * nz_floor_0))));
         rho_phys_2 = _S55;
-        rough_2 = _S56;
+        rough_3 = _S56;
         V_sky_2 = _S57;
     }
     else
     {
         n_vec_2 = n_vec_1;
         rho_phys_2 = rho_phys_1;
-        rough_2 = rough_1;
+        rough_3 = rough_2;
         V_sky_2 = V_sky_1;
     }
     var nxy_safe_0 : vec2<f32> = clamp_normal_disk_0(n_vec_2.xy, 0.95999997854232788f);
     var h_pack_1 : f32 = clamp(p_f32_0(u32(1227)) + hc_0 / max(max(p_f32_0(u32(2151)), 0.05000000074505806f) * fullSz_0, 1.0f) * max(p_f32_0(u32(1228)), 0.05000000074505806f), 0.0f, 1.0f);
     var res_0 : PrePackPbr_0;
     res_0.rho_phys_0 = clamp(rho_phys_2, _S49, _S50);
-    res_0.rough_0 = rough_2;
+    res_0.rough_0 = rough_3;
     res_0.nxy_0 = nxy_safe_0;
     res_0.V_sky_0 = V_sky_2;
     res_0.h_pack_0 = h_pack_1;

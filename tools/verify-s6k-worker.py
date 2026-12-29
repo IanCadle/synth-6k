@@ -1056,11 +1056,14 @@ def _load_full_sq_img(path_str, size, mode="RGB"):
         return np.asarray(im, dtype=np.uint8)
 
 
-def _derive_gt_metallic_np(diff_u8, arm_u8, mat_cat):
-    """Exact NumPy twin of derive_physical_metallic_cuda (tools/s6k-train-nca.py L378-402)."""
+def _derive_gt_metallic_np(diff_u8, arm_u8, mat_cat, explicit_metallic=False):
+    """Exact NumPy twin of derive_physical_metallic_cuda (tools/s6k-train-nca.py, full-array reduction — T02)."""
     arm_b = arm_u8[..., 2].astype(np.float32) / 255.0
-    q995 = float(np.quantile(arm_b.ravel()[::8], 0.995))
-    if q995 > 0.15:
+    if explicit_metallic:
+        return np.clip(arm_b, 0.0, 1.0)
+    frac_gt_15 = float(np.mean(arm_b > 0.15))
+    frac_gt_25 = float(np.mean(arm_b > 0.25))
+    if frac_gt_15 > 0.005 or frac_gt_25 >= 1e-4:
         return np.clip(arm_b, 0.0, 1.0)
     if mat_cat != "metal":
         return None
@@ -1078,10 +1081,8 @@ def _derive_gt_metallic_np(diff_u8, arm_u8, mat_cat):
         met = met * met * (3.0 - 2.0 * met)
         return np.clip(met * 0.92 + 0.02, 0.0, 0.98).astype(np.float32)
     rust_warm = np.clip((r - b) / np.maximum(r + 0.05, 0.15), 0.0, 1.0)
-    r_sub = rgh.ravel()[::8]
-    s_sub = sat.ravel()[::8]
-    r_lo, r_hi = float(np.quantile(r_sub, 0.15)), float(np.quantile(r_sub, 0.85))
-    s_lo, s_hi = float(np.quantile(s_sub, 0.15)), float(np.quantile(s_sub, 0.85))
+    r_lo, r_hi = float(np.quantile(rgh.ravel(), 0.15)), float(np.quantile(rgh.ravel(), 0.85))
+    s_lo, s_hi = float(np.quantile(sat.ravel(), 0.15)), float(np.quantile(sat.ravel(), 0.85))
     smooth_rel = np.clip((r_hi - rgh) / max(r_hi - r_lo, 0.04), 0.0, 1.0)
     neutral_rel = np.clip((s_hi - sat) / max(s_hi - s_lo, 0.08), 0.0, 1.0)
     not_rust = np.clip(1.0 - np.clip((rust_warm - 0.45) / 0.45, 0.0, 1.0), 0.0, 1.0)

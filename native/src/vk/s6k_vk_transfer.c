@@ -384,33 +384,53 @@ s6k_status s6k_vk_scratch_acquire_buffer(
 s6k_status s6k_vk_scratch_ensure_dummies(s6k_vk_frame_scratch* sc) {
     if (!sc || !sc->ctx) return S6K_ERR_INVALID_ARG;
     s6k_vk_context* ctx = sc->ctx;
-    const VkImageUsageFlags img_usage =
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const VkImageUsageFlags srv_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const VkImageUsageFlags uav_usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-    if (!sc->dummy_tex2d) {
+    if (!sc->dummy_srv_tex2d) {
         s6k_vk_scratch_image* img = (s6k_vk_scratch_image*)s6k_vk_host_alloc(&ctx->host_alloc, sizeof(s6k_vk_scratch_image), 8u);
         if (!img) return S6K_ERR_OUT_OF_HOST_MEMORY;
-        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1u, 1u, 1u, 1u, img_usage, img);
+        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1u, 1u, 1u, 1u, srv_usage, img);
         if (st != S6K_OK) {
             s6k_vk_host_free(&ctx->host_alloc, img, sizeof(s6k_vk_scratch_image));
             return st;
         }
-        sc->dummy_tex2d = img;
+        sc->dummy_srv_tex2d = img;
     }
-    if (!sc->dummy_tex2d_arr) {
+    if (!sc->dummy_uav_tex2d) {
+        s6k_vk_scratch_image* img = (s6k_vk_scratch_image*)s6k_vk_host_alloc(&ctx->host_alloc, sizeof(s6k_vk_scratch_image), 8u);
+        if (!img) return S6K_ERR_OUT_OF_HOST_MEMORY;
+        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1u, 1u, 1u, 1u, uav_usage, img);
+        if (st != S6K_OK) {
+            s6k_vk_host_free(&ctx->host_alloc, img, sizeof(s6k_vk_scratch_image));
+            return st;
+        }
+        sc->dummy_uav_tex2d = img;
+    }
+    if (!sc->dummy_srv_tex2d_arr) {
         s6k_vk_scratch_image* arr = (s6k_vk_scratch_image*)s6k_vk_host_alloc(&ctx->host_alloc, sizeof(s6k_vk_scratch_image), 8u);
         if (!arr) return S6K_ERR_OUT_OF_HOST_MEMORY;
-        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, 1u, 1u, 1u, 4u, img_usage, arr);
+        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, 1u, 1u, 1u, 4u, srv_usage, arr);
         if (st != S6K_OK) {
             s6k_vk_host_free(&ctx->host_alloc, arr, sizeof(s6k_vk_scratch_image));
             return st;
         }
-        sc->dummy_tex2d_arr = arr;
+        sc->dummy_srv_tex2d_arr = arr;
+    }
+    if (!sc->dummy_uav_tex2d_arr) {
+        s6k_vk_scratch_image* arr = (s6k_vk_scratch_image*)s6k_vk_host_alloc(&ctx->host_alloc, sizeof(s6k_vk_scratch_image), 8u);
+        if (!arr) return S6K_ERR_OUT_OF_HOST_MEMORY;
+        s6k_status st = s6k_vk_create_scratch_image_obj(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, 1u, 1u, 1u, 4u, uav_usage, arr);
+        if (st != S6K_OK) {
+            s6k_vk_host_free(&ctx->host_alloc, arr, sizeof(s6k_vk_scratch_image));
+            return st;
+        }
+        sc->dummy_uav_tex2d_arr = arr;
     }
     if (!sc->dummy_buf) {
         s6k_vk_scratch_buffer* sb = (s6k_vk_scratch_buffer*)s6k_vk_host_alloc(&ctx->host_alloc, sizeof(s6k_vk_scratch_buffer), 8u);
         if (!sb) return S6K_ERR_OUT_OF_HOST_MEMORY;
-        VkBufferUsageFlags bu = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        VkBufferUsageFlags bu = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         s6k_status st = s6k_vk_create_buffer_internal(ctx, 256u, bu, 0u, S6K_VK_BUCKET_SCRATCH, &sb->buffer, &sb->alloc);
         if (st != S6K_OK) {
             s6k_vk_host_free(&ctx->host_alloc, sb, sizeof(s6k_vk_scratch_buffer));
@@ -426,28 +446,83 @@ s6k_status s6k_vk_scratch_ensure_dummies(s6k_vk_frame_scratch* sc) {
 void s6k_vk_cmd_init_dummies_if_needed(s6k_vk_frame_scratch* sc, VkCommandBuffer cmd) {
     if (!sc || sc->dummies_initialized) return;
     s6k_vk_context* ctx = sc->ctx;
+
+    /* Zero-fill dummy_buf and initialize disjoint SRV/UAV 1x1 dummy images (compute-only queue safe!) */
     ctx->fn.CmdFillBuffer(cmd, sc->dummy_buf->buffer, 0u, sc->dummy_buf->size, 0u);
     s6k_vk_cmd_buffer_barrier(
         ctx, cmd, sc->dummy_buf->buffer, 0u, sc->dummy_buf->size,
-        VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
-        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+        VK_ACCESS_TRANSFER_WRITE_BIT,
+        VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+    );
+
+    s6k_vk_cmd_image_barrier(
+        ctx, cmd, sc->dummy_srv_tex2d->image,
+        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        0u, VK_ACCESS_TRANSFER_WRITE_BIT,
+        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0u, 1u, 0u, 1u
     );
     s6k_vk_cmd_image_barrier(
-        ctx, cmd, sc->dummy_tex2d->image,
+        ctx, cmd, sc->dummy_srv_tex2d_arr->image,
+        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        0u, VK_ACCESS_TRANSFER_WRITE_BIT,
+        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0u, 1u, 0u, 4u
+    );
+
+    VkBufferImageCopy r2d;
+    memset(&r2d, 0, sizeof(r2d));
+    r2d.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    r2d.imageSubresource.mipLevel = 0u;
+    r2d.imageSubresource.baseArrayLayer = 0u;
+    r2d.imageSubresource.layerCount = 1u;
+    r2d.imageExtent.width = 1u;
+    r2d.imageExtent.height = 1u;
+    r2d.imageExtent.depth = 1u;
+    ctx->fn.CmdCopyBufferToImage(cmd, sc->dummy_buf->buffer, sc->dummy_srv_tex2d->image,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &r2d);
+
+    VkBufferImageCopy rarr = r2d;
+    rarr.imageSubresource.layerCount = 4u;
+    ctx->fn.CmdCopyBufferToImage(cmd, sc->dummy_buf->buffer, sc->dummy_srv_tex2d_arr->image,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &rarr);
+
+    s6k_vk_cmd_image_barrier(
+        ctx, cmd, sc->dummy_srv_tex2d->image,
+        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        0u, 1u, 0u, 1u
+    );
+    s6k_vk_cmd_image_barrier(
+        ctx, cmd, sc->dummy_srv_tex2d_arr->image,
+        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        0u, 1u, 0u, 4u
+    );
+    s6k_vk_cmd_image_barrier(
+        ctx, cmd, sc->dummy_uav_tex2d->image,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
         0u, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         0u, 1u, 0u, 1u
     );
     s6k_vk_cmd_image_barrier(
-        ctx, cmd, sc->dummy_tex2d_arr->image,
+        ctx, cmd, sc->dummy_uav_tex2d_arr->image,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
         0u, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         0u, 1u, 0u, 4u
     );
-    sc->dummy_tex2d->subresource_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
-    for (uint32_t l = 0u; l < 4u; ++l) sc->dummy_tex2d_arr->subresource_layouts[l] = VK_IMAGE_LAYOUT_GENERAL;
+    sc->dummy_srv_tex2d->subresource_layouts[0] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    sc->dummy_uav_tex2d->subresource_layouts[0] = VK_IMAGE_LAYOUT_GENERAL;
+    for (uint32_t l = 0u; l < 4u; ++l) {
+        sc->dummy_srv_tex2d_arr->subresource_layouts[l] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        sc->dummy_uav_tex2d_arr->subresource_layouts[l] = VK_IMAGE_LAYOUT_GENERAL;
+    }
     sc->dummies_initialized = 1u;
 }
 

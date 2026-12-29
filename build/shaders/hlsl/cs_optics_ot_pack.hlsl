@@ -382,7 +382,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     float _S32 = 3.0f * tileH_0.Load(_S27 + xm_0);
     float _S33 = 3.0f * tileH_0.Load(_S28 + xm_0);
     float nz_floor_0 = clamp(p_f32_0(1226U), 0.2800000011920929f, 0.94999998807907104f);
-    float3 n_vec_0 = normalize(float3(- ((_S30 + 10.0f * tileH_0.Load(_S22 + xp_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S22 + xm_0) + _S33)) * 0.03125f * _S29), - ((_S33 + 10.0f * tileH_0.Load(_S28 + tx_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S27 + tx_0) + _S30)) * 0.03125f * _S29), max(1.0f, nz_floor_0)));
+    float3 n_vec_0 = normalize(float3(- ((_S30 + 10.0f * tileH_0.Load(_S22 + xp_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S22 + xm_0) + _S33)) * 0.03125f * _S29), (_S33 + 10.0f * tileH_0.Load(_S28 + tx_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S27 + tx_0) + _S30)) * 0.03125f * _S29, max(1.0f, nz_floor_0)));
     float _S34 = max(p_f32_0(1229U), 0.004999999888241291f);
     float _S35 = 1.0f / (2.0f * _S34 * _S34);
     float2 _S36 = float2(0.0f, 0.0f);
@@ -471,19 +471,36 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     float _S51 = ar1_0.y;
     float r0_base_0 = clamp(_S51 + coat_d_0 * (p_f32_0(1215U) - _S51), 0.045000001788139343f, 0.98000001907348633f);
     float alpha0_0 = r0_base_0 * r0_base_0;
+    float rough_1 = clamp(sqrt(sqrt(clamp(alpha0_0 * alpha0_0 + 2.0f * max(p_f32_0(1224U), 0.0f) * max(ao_bilat_0.y, 0.0f), 4.10062511946307495e-06f, 0.96059608459472656f))), 0.045000001788139343f, 0.98000001907348633f);
     float men_lvl_0 = clamp(p_f32_0(1221U), 0.05000000074505806f, 1.0f);
-    float men_w_0 = smoothstep(men_lvl_0, min(men_lvl_0 + 0.15000000596046448f, 1.0f), W_loc_0) * p_f32_0(1223U);
-    float rough_1 = lerp(clamp(sqrt(sqrt(clamp(alpha0_0 * alpha0_0 + 2.0f * max(p_f32_0(1224U), 0.0f) * max(ao_bilat_0.y, 0.0f), 0.0020250000525265932f, 0.98010003566741943f))), 0.045000001788139343f, 0.98000001907348633f), clamp(p_f32_0(1222U), 0.059999998658895493f, 0.30000001192092896f), men_w_0);
+    float men_raw_0 = smoothstep(men_lvl_0, max(min(men_lvl_0 + 0.15000000596046448f, 1.0f), men_lvl_0 + 9.9999997473787516e-05f), W_loc_0);
+    if(men_lvl_0 < 0.99900001287460327f)
+    {
+        v_den_0 = men_raw_0;
+    }
+    else
+    {
+        if(W_loc_0 >= 1.0f)
+        {
+            v_den_0 = 1.0f;
+        }
+        else
+        {
+            v_den_0 = 0.0f;
+        }
+    }
+    float men_w_0 = v_den_0 * p_f32_0(1223U);
+    float rough_2 = lerp(rough_1, clamp(p_f32_0(1222U), 0.059999998658895493f, 0.30000001192092896f), men_w_0);
     float3 n_vec_1 = normalize(lerp(n_vec_0, float3(0.0f, 0.0f, 1.0f), (float3)men_w_0));
     float _S52 = min(clamp(p_f32_0(1453U), 0.25f, 0.95999997854232788f), 0.95999997854232788f);
-    float rough_2;
+    float rough_3;
     float V_sky_2;
     float3 n_vec_2;
     float3 rho_phys_2;
     if((p_f32_0(12U)) > 0.5f)
     {
         float3 lab0_0 = linear_to_oklab_0(rho_phys_1);
-        float  _S53[7L] = { lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_1, V_sky_1 };
+        float  _S53[7L] = { lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_2, V_sky_1 };
         float  xc_0[7L];
         sx_0 = 0U;
         for(;;)
@@ -595,21 +612,21 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
         float _S57 = clamp(xo_0[6L], max(p_f32_0(1450U), 0.0f), min(p_f32_0(1455U), 1.0f));
         n_vec_2 = normalize(float3(nxy_ot_0.x, nxy_ot_0.y, sqrt(max(1.0f - dot(nxy_ot_0, nxy_ot_0), nz_floor_0 * nz_floor_0))));
         rho_phys_2 = _S55;
-        rough_2 = _S56;
+        rough_3 = _S56;
         V_sky_2 = _S57;
     }
     else
     {
         n_vec_2 = n_vec_1;
         rho_phys_2 = rho_phys_1;
-        rough_2 = rough_1;
+        rough_3 = rough_2;
         V_sky_2 = V_sky_1;
     }
     float2 nxy_safe_0 = clamp_normal_disk_0(n_vec_2.xy, 0.95999997854232788f);
     float h_pack_1 = clamp(p_f32_0(1227U) + hc_0 / max(max(p_f32_0(2151U), 0.05000000074505806f) * fullSz_0, 1.0f) * max(p_f32_0(1228U), 0.05000000074505806f), 0.0f, 1.0f);
     PrePackPbr_0 res_0;
     res_0.rho_phys_0 = clamp(rho_phys_2, _S49, _S50);
-    res_0.rough_0 = rough_2;
+    res_0.rough_0 = rough_3;
     res_0.nxy_0 = nxy_safe_0;
     res_0.V_sky_0 = V_sky_2;
     res_0.h_pack_0 = h_pack_1;

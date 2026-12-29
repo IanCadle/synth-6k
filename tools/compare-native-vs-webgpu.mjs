@@ -18,63 +18,89 @@ import { fileURLToPath } from 'node:url';
 
 import { createDawnDevice } from '../src/dawn-device.js';
 import { createGelatinSynth6k } from '../src/gelatin-synth6k.js';
+import { f16ToF32 as codecF16ToF32, f32ToF16 as codecF32ToF16 } from '../src/s6k-codec.js';
 import { S6K_CHANNEL_MASK, resolveChannelSlots } from '../src/s6k-schema.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPORT_SCHEMA_VERSION = '1.0.0';
 
 // =============================================================================
-// 1. IEEE-754 Binary16 (float16) Exact Converter & Uncompressed Decoders
+// 1. IEEE-754 Binary16 (float16) Exact Converter (delegated to src/s6k-codec.js)
+//    & Uncompressed Decoders
 // =============================================================================
 export function f16ToF32(h) {
-  const s = (h >>> 15) & 1;
-  const e = (h >>> 10) & 0x1f;
-  const m = h & 0x3ff;
-  if (e === 0) {
-    if (m === 0) return s ? -0.0 : 0.0;
-    const val = m * 5.960464477539063e-8; // 2^-24
-    return s ? -val : val;
-  }
-  if (e === 31) {
-    if (m === 0) return s ? -Infinity : Infinity;
-    return NaN;
-  }
-  const val = (1.0 + m / 1024.0) * Math.pow(2, e - 15);
-  return s ? -val : val;
+  return codecF16ToF32(h);
 }
 
 export function f32ToF16(v) {
-  if (Number.isNaN(v)) return 0x7e00;
-  const sign = (v < 0 || Object.is(v, -0)) ? 0x8000 : 0;
-  const a = Math.abs(v);
-  if (!Number.isFinite(a) || a >= 65504.0) return sign | 0x7c00;
-  if (a === 0) return sign;
-  if (a < 6.103515625e-5) { // < 2^-14 subnormal
-    const m = Math.round(a / 5.960464477539063e-8);
-    return sign | Math.min(0x3ff, m);
-  }
-  const exp = Math.floor(Math.log2(a));
-  const pow2 = Math.pow(2, exp);
-  let mant = Math.round(((a / pow2) - 1.0) * 1024.0);
-  let eBits = exp + 15;
-  if (mant >= 1024) {
-    mant = 0;
-    eBits++;
-  }
-  if (eBits >= 31) return sign | 0x7c00;
-  return sign | (eBits << 10) | (mant & 0x3ff);
+  return codecF32ToF16(v, { nonFinite: 'ieee', overflow: 'inf' });
 }
 
-export function decodeUncompressedBytes(bytesInput, format, width, height) {
-  const bytes = bytesInput instanceof Uint8Array
+export function decodeUncompressedBytes(bytesInput, format, width, height, {
+  exactByteLength = true,
+  rowPitchBytes = null,
+} = {}) {
+  if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    throw new RangeError(`Invalid uncompressed dimensions: ${width}x${height}`);
+  }
+  if (!bytesInput || !ArrayBuffer.isView(bytesInput)) {
+    throw new RangeError(`Expected typed byte buffer for ${format}`);
+  }
+  const srcBytes = bytesInput instanceof Uint8Array
     ? bytesInput
     : new Uint8Array(bytesInput.buffer, bytesInput.byteOffset || 0, bytesInput.byteLength);
+
+  let channels;
+  let bytesPerPixel;
+  if (format === 'rgba8unorm') { channels = 4; bytesPerPixel = 4; }
+  else if (format === 'rg8unorm') { channels = 2; bytesPerPixel = 2; }
+  else if (format === 'rg16unorm') { channels = 2; bytesPerPixel = 4; }
+  else if (format === 'rg16float') { channels = 2; bytesPerPixel = 4; }
+  else if (format === 'rgba16float') { channels = 4; bytesPerPixel = 8; }
+  else {
+    throw new Error(`Unsupported uncompressed format: ${format}`);
+  }
+
   const pxCount = width * height;
+  const tightRowBytes = width * bytesPerPixel;
+  const need = tightRowBytes * height;
+  let bytes = srcBytes;
+
+  if (rowPitchBytes !== null && rowPitchBytes !== undefined) {
+    if (!Number.isInteger(rowPitchBytes) || rowPitchBytes < tightRowBytes) {
+      throw new RangeError(`Invalid rowPitchBytes=${rowPitchBytes} for ${format} width=${width} (min ${tightRowBytes})`);
+    }
+    const minPitchedBytes = (height - 1) * rowPitchBytes + tightRowBytes;
+    const fullPitchedBytes = height * rowPitchBytes;
+    if (srcBytes.byteLength < minPitchedBytes) {
+      throw new RangeError(`${format} pitched buffer too small: ${srcBytes.byteLength} < ${minPitchedBytes}`);
+    }
+    if (exactByteLength && srcBytes.byteLength !== fullPitchedBytes && srcBytes.byteLength !== minPitchedBytes) {
+      throw new RangeError(
+        `${format} pitched buffer length mismatch: got ${srcBytes.byteLength}, expected ${fullPitchedBytes} (or ${minPitchedBytes})`,
+      );
+    }
+    if (rowPitchBytes !== tightRowBytes) {
+      const tight = new Uint8Array(need);
+      for (let y = 0; y < height; y++) {
+        tight.set(srcBytes.subarray(y * rowPitchBytes, y * rowPitchBytes + tightRowBytes), y * tightRowBytes);
+      }
+      bytes = tight;
+    } else if (srcBytes.byteLength > need) {
+      bytes = srcBytes.subarray(0, need);
+    }
+  } else {
+    if (srcBytes.byteLength < need) {
+      throw new RangeError(`${format} buffer too small: ${srcBytes.byteLength} < ${need}`);
+    }
+    if (exactByteLength && srcBytes.byteLength !== need) {
+      throw new RangeError(`${format} buffer length mismatch: got ${srcBytes.byteLength}, expected exact ${need} bytes`);
+    }
+  }
+
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   if (format === 'rgba8unorm') {
-    const need = pxCount * 4;
-    if (bytes.byteLength < need) throw new Error(`rgba8unorm buffer too small: ${bytes.byteLength} < ${need}`);
     const rawInts = bytes.subarray(0, need);
     const floats = new Float32Array(need);
     const inv = 1.0 / 255.0;
@@ -82,8 +108,6 @@ export function decodeUncompressedBytes(bytesInput, format, width, height) {
     return { format, channels: 4, maxInt: 255, isFloat: false, rawInts, floats };
   }
   if (format === 'rg8unorm') {
-    const need = pxCount * 2;
-    if (bytes.byteLength < need) throw new Error(`rg8unorm buffer too small: ${bytes.byteLength} < ${need}`);
     const rawInts = bytes.subarray(0, need);
     const floats = new Float32Array(need);
     const inv = 1.0 / 255.0;
@@ -92,8 +116,6 @@ export function decodeUncompressedBytes(bytesInput, format, width, height) {
   }
   if (format === 'rg16unorm') {
     const count = pxCount * 2;
-    const need = count * 2;
-    if (bytes.byteLength < need) throw new Error(`rg16unorm buffer too small: ${bytes.byteLength} < ${need}`);
     const rawInts = new Uint16Array(count);
     const floats = new Float32Array(count);
     const inv = 1.0 / 65535.0;
@@ -104,10 +126,16 @@ export function decodeUncompressedBytes(bytesInput, format, width, height) {
     }
     return { format, channels: 2, maxInt: 65535, isFloat: false, rawInts, floats };
   }
+  if (format === 'rg16float') {
+    const count = pxCount * 2;
+    const floats = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      floats[i] = f16ToF32(dv.getUint16(i * 2, true));
+    }
+    return { format, channels: 2, maxInt: 2048, isFloat: true, rawInts: null, floats };
+  }
   if (format === 'rgba16float') {
     const count = pxCount * 4;
-    const need = count * 2;
-    if (bytes.byteLength < need) throw new Error(`rgba16float buffer too small: ${bytes.byteLength} < ${need}`);
     const floats = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       floats[i] = f16ToF32(dv.getUint16(i * 2, true));
@@ -473,9 +501,11 @@ export function compareUncompressedBuffers(nativeBytes, refBytes, format, width,
   mode = 'same-device',
   lsbShareMin = REV3_GATES.UNCOMP_WITHIN_1LSB_MIN,
   maeMax = REV3_GATES.UNCOMP_MAE_MAX,
+  exactByteLength = true,
+  rowPitchBytes = null,
 } = {}) {
-  const nat = decodeUncompressedBytes(nativeBytes, format, width, height);
-  const ref = decodeUncompressedBytes(refBytes, format, width, height);
+  const nat = decodeUncompressedBytes(nativeBytes, format, width, height, { exactByteLength, rowPitchBytes });
+  const ref = decodeUncompressedBytes(refBytes, format, width, height, { exactByteLength, rowPitchBytes });
   const maxLsbCap = mode === 'hw-vs-sw' ? REV3_GATES.UNCOMP_MAX_LSB_HW_VS_SW : REV3_GATES.UNCOMP_MAX_LSB_SAME_DEVICE;
   const totalValues = nat.floats.length;
   let within1LsbCount = 0;
@@ -551,8 +581,46 @@ export function compareUncompressedBuffers(nativeBytes, refBytes, format, width,
   };
 }
 
+export function compareRg16UnormVsRgba16Float(natBytes, refBytes, width, height, {
+  mode = 'same-device',
+  lsbShareMin = REV3_GATES.UNCOMP_WITHIN_1LSB_MIN,
+  maeMax = REV3_GATES.UNCOMP_MAE_MAX,
+  exactByteLength = true,
+  rowPitchBytes = null,
+} = {}) {
+  // Compare ONLY the 2 real channels (R, G) in rg16float space — zero dummy B/A padding!
+  const natDec = decodeUncompressedBytes(natBytes, 'rg16unorm', width, height, { exactByteLength, rowPitchBytes });
+  const refDec = decodeUncompressedBytes(refBytes, 'rgba16float', width, height, { exactByteLength, rowPitchBytes });
+  const px = width * height;
+  const natRgF16 = new Uint16Array(px * 2);
+  const refRgF16 = new Uint16Array(px * 2);
+  for (let i = 0; i < px; i++) {
+    natRgF16[i * 2 + 0] = f32ToF16(natDec.floats[i * 2 + 0]);
+    natRgF16[i * 2 + 1] = f32ToF16(natDec.floats[i * 2 + 1]);
+    refRgF16[i * 2 + 0] = f32ToF16(refDec.floats[i * 4 + 0]);
+    refRgF16[i * 2 + 1] = f32ToF16(refDec.floats[i * 4 + 1]);
+  }
+  return {
+    crossFormatFallback: 'rg16unorm_vs_rgba16float',
+    ...compareUncompressedBuffers(
+      new Uint8Array(natRgF16.buffer),
+      new Uint8Array(refRgF16.buffer),
+      'rg16float', width, height, { mode, lsbShareMin, maeMax, exactByteLength: true },
+    ),
+  };
+}
+
 export function compareNormalAngularDeg(rgA, rgB, normalRange = 1.0) {
-  const count = Math.min(rgA.length, rgB.length) >> 1;
+  if (!rgA || !rgB || rgA.length === 0 || rgB.length === 0) {
+    throw new RangeError('compareNormalAngularDeg requires non-empty RG arrays');
+  }
+  if (rgA.length !== rgB.length) {
+    throw new RangeError(`compareNormalAngularDeg length mismatch: ${rgA.length} !== ${rgB.length}`);
+  }
+  if ((rgA.length & 1) !== 0) {
+    throw new RangeError(`compareNormalAngularDeg requires even RG tuple length, got ${rgA.length}`);
+  }
+  const count = rgA.length >> 1;
   const errs = new Float32Array(count);
   let sum = 0;
   let maxDeg = 0;
@@ -615,7 +683,16 @@ export function compareDecodedRgba(natRgbaF32, refRgbaF32, {
   psnrMinDb = REV3_GATES.BLOCK_CODEC_PSNR_MIN_DB,
   maeMax = REV3_GATES.BLOCK_CODEC_MAE_MAX,
 } = {}) {
-  const n = Math.min(natRgbaF32.length, refRgbaF32.length);
+  if (!natRgbaF32 || !refRgbaF32 || natRgbaF32.length === 0 || refRgbaF32.length === 0) {
+    throw new RangeError('compareDecodedRgba requires non-empty RGBA arrays');
+  }
+  if (natRgbaF32.length !== refRgbaF32.length) {
+    throw new RangeError(`compareDecodedRgba length mismatch: ${natRgbaF32.length} !== ${refRgbaF32.length}`);
+  }
+  if ((natRgbaF32.length & 3) !== 0) {
+    throw new RangeError(`compareDecodedRgba requires multiple-of-4 RGBA length, got ${natRgbaF32.length}`);
+  }
+  const n = natRgbaF32.length;
   const px = n >> 2;
   const chSq = [0, 0, 0, 0];
   let sumAbs = 0;
@@ -628,17 +705,19 @@ export function compareDecodedRgba(natRgbaF32, refRgbaF32, {
       if (d > maxAbsDiff) maxAbsDiff = d;
     }
   }
-  const mseAll = (chSq[0] + chSq[1] + chSq[2] + chSq[3]) / Math.max(1, n);
+  const mseAll = (chSq[0] + chSq[1] + chSq[2] + chSq[3]) / n;
+  const rawPsnrRgbaDb = mseAll <= 0 ? Infinity : 10.0 * Math.log10(1.0 / mseAll);
   const toDb = (mse) => (mse <= 0 ? 999.0 : +(10.0 * Math.log10(1.0 / mse)).toFixed(2));
   const psnrRgbaDb = toDb(mseAll);
-  const psnrChannelsDb = chSq.map((s) => toDb(s / Math.max(1, px)));
-  const mae = sumAbs / Math.max(1, n);
-  const psnrOk = psnrRgbaDb >= psnrMinDb;
+  const psnrChannelsDb = chSq.map((s) => toDb(s / px));
+  const mae = sumAbs / n;
+  const psnrOk = rawPsnrRgbaDb >= psnrMinDb;
   const maeOk = mae <= maeMax;
   return {
     pixelCount: px,
     exactZeroMse: mseAll === 0,
     psnrRgbaDb,
+    rawPsnrRgbaDb: mseAll <= 0 ? 999.0 : +rawPsnrRgbaDb.toFixed(6),
     psnrChannelsDb,
     mae: +mae.toFixed(6),
     maeIn255: +(mae * 255.0).toFixed(4),
@@ -698,7 +777,15 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   maxMipCheck = 6,
   driftLimit = REV3_GATES.CUTOUT_MIP0_6_DRIFT_MAX,
   natVsRefLimit = REV3_GATES.CUTOUT_NAT_VS_REF_MAX,
+  cutoutMode = 'parity-and-fidelity',
+  requireSmallMipScales = false,
 } = {}) {
+  if (cutoutMode !== 'parity-and-fidelity' && cutoutMode !== 'parity-only') {
+    throw new RangeError(`Invalid cutoutMode="${cutoutMode}" (expected 'parity-and-fidelity' or 'parity-only')`);
+  }
+  if (cutoutMode === 'parity-only' && (!Array.isArray(refMips) || refMips.length === 0)) {
+    throw new RangeError(`evaluateCutoutMips cutoutMode='parity-only' requires non-empty refMips`);
+  }
   const byMip = new Map(nativeMips.map((m) => [m.mip, m]));
   const refByMip = refMips ? new Map(refMips.map((m) => [m.mip, m])) : null;
   const m0 = byMip.get(0);
@@ -721,9 +808,10 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   let maxDriftM0To6 = 0;
   let maxRefDriftM0To6 = 0;
   let maxNatVsRefDiffM0To6 = 0;
-  let m0To6DriftOk = true;
-  let m0To6RefParityOk = true;
-  let smallMipsOk = true;
+  let hasSmallMips = false;
+  let allSmallScalesMeasured = true;
+  let anySmallScaleFailed = false;
+  let allSmallPassParityOk = true;
   const mipsReport = [];
 
   for (const m of [...byMip.values()].sort((a, b) => a.mip - b.mip)) {
@@ -738,30 +826,28 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
       if (driftFrom0 > maxDriftM0To6) maxDriftM0To6 = driftFrom0;
       if (refDriftFrom0 !== null && refDriftFrom0 > maxRefDriftM0To6) maxRefDriftM0To6 = refDriftFrom0;
       if (natVsRefDiff !== null && natVsRefDiff > maxNatVsRefDiffM0To6) maxNatVsRefDiffM0To6 = natVsRefDiff;
-
-      // Always enforce strict |natCov - refCov| <= 0.015 whenever reference mips are present.
-      if (natVsRefDiff !== null && natVsRefDiff > natVsRefLimit) {
-        m0To6RefParityOk = false;
-      }
-      // Enforce absolute |natCov - cov0| <= 0.05 whenever reference is absent OR reference itself meets <= 0.05.
-      if (refDriftFrom0 === null || refDriftFrom0 <= driftLimit) {
-        if (driftFrom0 > driftLimit) m0To6DriftOk = false;
-      }
     }
 
     const isSmallMip = (m.width * m.height) < 16;
     let scaleVal = null;
-    let smallScaleOk = true;
+    let smallScaleMeasured = false;
+    let smallScaleOk = null;
     let smallPassParityOk = true;
     if (isSmallMip) {
-      if (smallMipAlphaScales && (smallMipAlphaScales[String(m.mip)] !== undefined)) {
-        scaleVal = Number(smallMipAlphaScales[String(m.mip)]);
+      hasSmallMips = true;
+      const rawScale = smallMipAlphaScales ? smallMipAlphaScales[String(m.mip)] : undefined;
+      if (rawScale !== undefined && rawScale !== null && Number.isFinite(Number(rawScale))) {
+        smallScaleMeasured = true;
+        scaleVal = Number(rawScale);
         smallScaleOk = Math.abs(scaleVal - 1.0) <= REV3_GATES.CUTOUT_SMALL_MIP_SCALE_TOL;
+        if (!smallScaleOk) anySmallScaleFailed = true;
+      } else {
+        allSmallScalesMeasured = false;
       }
       if (refC) {
         smallPassParityOk = natC.pass === refC.pass;
+        if (!smallPassParityOk) allSmallPassParityOk = false;
       }
-      if (!smallScaleOk || !smallPassParityOk) smallMipsOk = false;
     }
 
     mipsReport.push({
@@ -777,11 +863,36 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
         refDriftFrom0: +refDriftFrom0.toFixed(5),
         natVsRefDiff: +natVsRefDiff.toFixed(5),
       } : null),
-      ...(isSmallMip ? { isSmallMip: true, alphaScale: scaleVal, smallScaleOk, smallPassParityOk } : null),
+      ...(isSmallMip ? {
+        isSmallMip: true,
+        alphaScale: scaleVal,
+        smallScaleMeasured,
+        smallScaleOk,
+        smallPassParityOk,
+      } : null),
     });
   }
 
+  // Never waive absolute coverage drift when reference also drifts; keep absolute & ref-parity separate!
+  const mips0To6AbsoluteCoverage = maxDriftM0To6 <= driftLimit;
+  const refMips0To6AbsoluteCoverage = refByMip ? (maxRefDriftM0To6 <= driftLimit) : null;
+  const mips0To6RefParity = refByMip ? (maxNatVsRefDiffM0To6 <= natVsRefLimit) : null;
+  const coverageGatePassed = cutoutMode === 'parity-only'
+    ? (mips0To6RefParity === true)
+    : (mips0To6AbsoluteCoverage && (mips0To6RefParity ?? true));
+
+  const smallMipsScaleMeasured = !hasSmallMips || allSmallScalesMeasured;
+  const smallMipsScaleOne = !hasSmallMips
+    ? true
+    : (anySmallScaleFailed ? false : (allSmallScalesMeasured ? true : (requireSmallMipScales ? false : null)));
+  const smallMipsPassParity = !hasSmallMips || allSmallPassParityOk;
+  const smallMipsGatePassed = smallMipsPassParity
+    && !anySmallScaleFailed
+    && (!requireSmallMipScales || allSmallScalesMeasured);
+
   return {
+    cutoutMode,
+    requireSmallMipScales,
     alphaCutoff,
     cov0: +c0.cov.toFixed(5),
     maxDriftM0To6: +maxDriftM0To6.toFixed(5),
@@ -793,11 +904,252 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
     natVsRefLimit,
     mips: mipsReport,
     gates: {
-      mips0To6Coverage: m0To6DriftOk,
-      mips0To6RefParity: m0To6RefParityOk,
-      smallMipsScaleOne: smallMipsOk,
+      mips0To6AbsoluteCoverage,
+      refMips0To6AbsoluteCoverage,
+      mips0To6Coverage: coverageGatePassed,
+      mips0To6RefParity: mips0To6RefParity ?? true,
+      smallMipsScaleMeasured,
+      smallMipsScaleOne,
+      smallMipsPassParity,
     },
-    passed: m0To6DriftOk && m0To6RefParityOk && smallMipsOk,
+    passed: coverageGatePassed && smallMipsGatePassed,
+  };
+}
+
+// =============================================================================
+// 4b. Strict Manifest Inventory Validator (Q02) & Mode Precedence Resolver (Q07)
+// =============================================================================
+const VALID_COMPARE_MODES = new Set(['same-device', 'hw-vs-sw']);
+
+export function resolveCompareMode(cliMode, manifestMode) {
+  if (cliMode !== null && cliMode !== undefined) {
+    if (!VALID_COMPARE_MODES.has(cliMode)) {
+      throw new RangeError(`Invalid --mode "${cliMode}" (expected 'same-device' or 'hw-vs-sw')`);
+    }
+    return cliMode;
+  }
+  if (manifestMode !== null && manifestMode !== undefined) {
+    if (!VALID_COMPARE_MODES.has(manifestMode)) {
+      throw new RangeError(`Invalid manifest mode "${manifestMode}" (expected 'same-device' or 'hw-vs-sw')`);
+    }
+    return manifestMode;
+  }
+  return 'same-device';
+}
+
+export function canonicalizeSlotName(slotName, bakeType = 'bakeMaterial') {
+  if (bakeType === 'bakeGltfPbr') {
+    if (slotName === 'metallicRoughness') return 'orm';
+    return slotName;
+  }
+  if (slotName === 'tex0' || slotName === 'normalTex' || slotName === 'compactTex' || slotName === 'albedoRoughTex') {
+    return 'tex0';
+  }
+  if (slotName === 'tex1' || slotName === 'scalarTex' || slotName === 'normalAoHeightTex') {
+    return 'tex1';
+  }
+  return slotName;
+}
+
+function normalizeFormatForInventory(fmt) {
+  if (fmt === 'rgba8unorm-srgb') return 'rgba8unorm';
+  if (fmt === 'bc7-rgba-unorm-srgb') return 'bc7-rgba-unorm';
+  if (fmt === 'astc-4x4-unorm-srgb') return 'astc-4x4-unorm';
+  return fmt;
+}
+
+function isInventoryFormatCompatible(actualFmt, expectedFmt, allowAstcFromUncomp = false) {
+  const a = normalizeFormatForInventory(actualFmt);
+  const e = normalizeFormatForInventory(expectedFmt);
+  if (a === e) return true;
+  if (a === 'rg16unorm' && e === 'rgba16float') return true;
+  if (allowAstcFromUncomp && a === 'astc-4x4-unorm') return true;
+  return false;
+}
+
+export function buildExpectedInventoryFromRefMat(refMat, bakeType = 'bakeMaterial', opts = {}, {
+  astcDesktopFallback = false,
+} = {}) {
+  if (!refMat) return null;
+  const entries = [];
+  const pushTex = (slot, tex, { layer = 0, scale = 1 } = {}) => {
+    if (!tex) return;
+    const w = Math.max(1, Math.round(tex.width * scale));
+    const h = Math.max(1, Math.round(tex.height * scale));
+    const maxMips = Math.floor(Math.log2(Math.max(w, h))) + 1;
+    const mipCount = scale === 1
+      ? (tex.mipLevelCount ?? refMat.mipCount ?? 1)
+      : ((tex.mipLevelCount ?? 1) > 1 ? maxMips : 1);
+    entries.push({
+      slot,
+      format: tex.format,
+      width: w,
+      height: h,
+      mipCount,
+      layer,
+    });
+  };
+  if (bakeType === 'bakeGltfPbr') {
+    pushTex('baseColor', refMat.baseColorTexture);
+    pushTex('normal', refMat.normalTexture);
+    pushTex('orm', refMat.metallicRoughnessTexture);
+    if (refMat.occlusionTexture && refMat.occlusionTexture !== refMat.metallicRoughnessTexture) {
+      pushTex('occlusion', refMat.occlusionTexture);
+    }
+    pushTex('height', refMat.heightTexture);
+    pushTex('thickness', refMat.thicknessTexture);
+    pushTex('emissive', refMat.emissiveTexture);
+    pushTex('anisotropy', refMat.anisotropyTexture);
+  } else {
+    pushTex('tex0', refMat.tex0);
+    const isCompactFallback = astcDesktopFallback && opts.outputProfile === 'detail-compact-1tex';
+    if (!isCompactFallback && refMat.tex1) {
+      const sScale = (astcDesktopFallback && opts.outputProfile === 'detail-hybrid' && opts.scalarScale === 0.5) ? 0.5 : 1;
+      pushTex('tex1', refMat.tex1, { scale: sScale });
+    }
+  }
+  return entries;
+}
+
+export function validateManifestInventory(manifest, expectedEntries = null, {
+  strict = true,
+  allowAstcFromUncomp = false,
+} = {}) {
+  const bakeType = manifest?.bakeType || 'bakeMaterial';
+  const textures = Array.isArray(manifest?.textures) ? manifest.textures : [];
+  const errors = [];
+  const actualSlots = [];
+  const duplicateSlots = [];
+  const seenKeys = new Set();
+  const actualByKey = new Map();
+
+  if (textures.length === 0) {
+    errors.push('manifest.textures is empty (must contain at least 1 texture)');
+  }
+
+  for (const tex of textures) {
+    const canon = canonicalizeSlotName(tex?.slot, bakeType);
+    const layer = tex?.layer ?? 0;
+    const key = `${canon}@L${layer}`;
+    actualSlots.push(canon);
+    if (seenKeys.has(key)) {
+      duplicateSlots.push(canon);
+      errors.push(`Duplicate texture slot "${canon}" (layer ${layer})`);
+    } else {
+      seenKeys.add(key);
+      actualByKey.set(key, { tex, canon, layer });
+    }
+
+    const mips = Array.isArray(tex?.mips) ? tex.mips : [];
+    if (mips.length === 0) {
+      errors.push(`Slot "${canon}" has empty mips array`);
+      continue;
+    }
+    const mipSeen = new Set();
+    for (const m of mips) {
+      if (!Number.isInteger(m?.mip) || m.mip < 0) {
+        errors.push(`Slot "${canon}" has invalid mip index ${m?.mip}`);
+        continue;
+      }
+      if (mipSeen.has(m.mip)) {
+        errors.push(`Slot "${canon}" has duplicate mip ${m.mip}`);
+      }
+      mipSeen.add(m.mip);
+    }
+  }
+
+  const missingSlots = [];
+  const extraSlots = [];
+  let expectedSlots = null;
+
+  if (Array.isArray(expectedEntries) && expectedEntries.length > 0) {
+    expectedSlots = expectedEntries.map((e) => e.slot);
+    const expectedKeys = new Map();
+    for (const exp of expectedEntries) {
+      const layer = exp.layer ?? 0;
+      const key = `${exp.slot}@L${layer}`;
+      expectedKeys.set(key, exp);
+      const hit = actualByKey.get(key);
+      if (!hit) {
+        if (strict) {
+          missingSlots.push(exp.slot);
+          errors.push(`Missing required texture slot "${exp.slot}" (layer ${layer})`);
+        }
+        continue;
+      }
+      const { tex, canon } = hit;
+      if (exp.format && !isInventoryFormatCompatible(tex.format, exp.format, allowAstcFromUncomp)) {
+        errors.push(`Slot "${canon}" format mismatch: got "${tex.format}", expected "${exp.format}"`);
+      }
+      if (tex.width !== undefined && exp.width !== undefined && tex.width !== exp.width) {
+        errors.push(`Slot "${canon}" width mismatch: got ${tex.width}, expected ${exp.width}`);
+      }
+      if (tex.height !== undefined && exp.height !== undefined && tex.height !== exp.height) {
+        errors.push(`Slot "${canon}" height mismatch: got ${tex.height}, expected ${exp.height}`);
+      }
+
+      const mips = Array.isArray(tex.mips) ? tex.mips : [];
+      const byMip = new Map(mips.map((m) => [m.mip, m]));
+      if (strict && Number.isInteger(exp.mipCount) && exp.mipCount > 0) {
+        if (mips.length !== exp.mipCount) {
+          errors.push(`Slot "${canon}" mip count mismatch: got ${mips.length}, expected ${exp.mipCount}`);
+        }
+        for (let m = 0; m < exp.mipCount; m++) {
+          const entry = byMip.get(m);
+          if (!entry) {
+            errors.push(`Slot "${canon}" missing mip ${m}`);
+            continue;
+          }
+          const expW = Math.max(1, exp.width >> m);
+          const expH = Math.max(1, exp.height >> m);
+          const actH = entry.height ?? entry.width;
+          if (entry.width !== expW || actH !== expH) {
+            errors.push(`Slot "${canon}" mip ${m} extent mismatch: got ${entry.width}x${actH}, expected ${expW}x${expH}`);
+          }
+        }
+      } else {
+        for (const entry of mips) {
+          if (!Number.isInteger(entry.mip) || entry.mip < 0) continue;
+          const expW = Math.max(1, exp.width >> entry.mip);
+          const expH = Math.max(1, exp.height >> entry.mip);
+          const actH = entry.height ?? entry.width;
+          if (entry.width !== expW || actH !== expH) {
+            errors.push(`Slot "${canon}" mip ${entry.mip} extent mismatch: got ${entry.width}x${actH}, expected ${expW}x${expH}`);
+          }
+        }
+      }
+    }
+
+    for (const [key, { canon }] of actualByKey.entries()) {
+      if (!expectedKeys.has(key)) {
+        extraSlots.push(canon);
+        errors.push(`Unexpected extra texture slot "${canon}" not present in reference bake`);
+      }
+    }
+  } else if (strict) {
+    // No reference bake object (e.g. refFile-only manifest): still verify contiguous mips 0..N-1
+    for (const { tex, canon } of actualByKey.values()) {
+      const mips = Array.isArray(tex.mips) ? tex.mips : [];
+      if (mips.length === 0) continue;
+      const sorted = [...mips].sort((a, b) => a.mip - b.mip);
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].mip !== i) {
+          errors.push(`Slot "${canon}" has non-contiguous mip sequence (expected mip ${i}, got ${sorted[i].mip})`);
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    strict,
+    passed: errors.length === 0,
+    expectedSlots,
+    actualSlots,
+    missingSlots,
+    extraSlots,
+    duplicateSlots,
+    errors,
   };
 }
 
@@ -998,8 +1350,14 @@ async function encodeWebGpuAstcBlocksFromTex(device, baker, src0Tex, src1Tex, mi
 // =============================================================================
 // 6. Full Manifest Comparator (Native Dump vs Live Same-Run WebGPU Bake)
 // =============================================================================
-export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, supportsBC, supportsASTC, readHelper }) {
-  const mode = manifest.mode || 'same-device';
+export async function compareManifestAgainstWebGpu(manifest, baseDir, {
+  device,
+  supportsBC,
+  supportsASTC,
+  readHelper,
+  strictInventory = true,
+}) {
+  const mode = resolveCompareMode(null, manifest.mode);
   const bakeType = manifest.bakeType || 'bakeMaterial';
   const opts = manifest.options || {};
   const normalRange = opts.normalRange ?? 1.0;
@@ -1011,12 +1369,14 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
   let refUncompMat = null;
 
   try {
-    const hasAstcDump = (manifest.textures || []).some((t) => t.format === 'astc-4x4-unorm');
-    const allMipsHaveRefFile = (manifest.textures || []).every(
-      (t) => (t.mips || []).every((m) => Boolean(m.refFile)),
+    const texturesList = Array.isArray(manifest.textures) ? manifest.textures : [];
+    const hasAstcDump = texturesList.some((t) => t.format === 'astc-4x4-unorm');
+    const allMipsHaveRefFile = texturesList.length > 0 && texturesList.every(
+      (t) => Array.isArray(t.mips) && t.mips.length > 0 && t.mips.every((m) => Boolean(m.refFile)),
     );
     const refOpts = { ...opts };
-    if (hasAstcDump && !supportsASTC) {
+    const astcDesktopFallback = hasAstcDump && !supportsASTC;
+    if (astcDesktopFallback) {
       // Bake uncompressed RGBA8 reference on desktop GPU so we can invoke cs_encode_astc_pair directly!
       refOpts.compression = 'uncompressed';
       refOpts.format = 'rgba8';
@@ -1031,18 +1391,24 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
       }
     }
 
-    if (hasAstcDump && !supportsASTC && opts.outputProfile && opts.outputProfile !== 'pbr-2tex') {
+    if (astcDesktopFallback && opts.outputProfile && opts.outputProfile !== 'pbr-2tex') {
       refUncompMat = refMat;
     }
+
+    const expectedInventory = buildExpectedInventoryFromRefMat(refMat, bakeType, opts, { astcDesktopFallback });
+    const inventory = validateManifestInventory(manifest, expectedInventory, {
+      strict: strictInventory,
+      allowAstcFromUncomp: astcDesktopFallback,
+    });
 
     const textureReports = [];
     let aggUncompTotal = 0;
     let aggUncompWithin1 = 0;
-    let allTexturesPassed = true;
+    let allTexturesPassed = texturesList.length > 0;
     let neutralityReport = null;
     let cutoutReport = null;
 
-    for (const texSpec of (manifest.textures || [])) {
+    for (const texSpec of texturesList) {
       const slot = texSpec.slot;
       const fmt = texSpec.format;
       const layer = texSpec.layer ?? 0;
@@ -1051,6 +1417,19 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
       const neutralMips = [];
       const natCutoutMips = [];
       const refCutoutMips = [];
+
+      if (!refTex && !(texSpec.mips || []).every((m) => Boolean(m.refFile))) {
+        allTexturesPassed = false;
+        textureReports.push({
+          slot,
+          format: fmt,
+          mipCount: 0,
+          passed: false,
+          error: `Reference bake has no texture for slot "${slot}"`,
+          mips: [],
+        });
+        continue;
+      }
 
       for (const mSpec of (texSpec.mips || [])) {
         const mip = mSpec.mip;
@@ -1140,31 +1519,8 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
           const refFmt = explicitRefBytes ? fmt : (refTex?.format || fmt);
           if (fmt === 'rg16unorm' && refFmt === 'rgba16float') {
             // Native Vulkan/DX12 emits rg16unorm while Dawn WebGPU without unorm16 feature falls back to rgba16float!
-            // Compare R & G channels directly in float space at half-float (1/2048) LSB granularity.
-            const natDec = decodeUncompressedBytes(natBytes, 'rg16unorm', w, h);
-            const refDec = decodeUncompressedBytes(refRaw, 'rgba16float', w, h);
-            const px = w * h;
-            const natRgF16 = new Uint16Array(px * 4);
-            const refRgF16 = new Uint16Array(px * 4);
-            for (let i = 0; i < px; i++) {
-              natRgF16[i * 4 + 0] = f32ToF16(natDec.floats[i * 2 + 0]);
-              natRgF16[i * 4 + 1] = f32ToF16(natDec.floats[i * 2 + 1]);
-              natRgF16[i * 4 + 2] = 0;
-              natRgF16[i * 4 + 3] = f32ToF16(1.0);
-              refRgF16[i * 4 + 0] = f32ToF16(refDec.floats[i * 4 + 0]);
-              refRgF16[i * 4 + 1] = f32ToF16(refDec.floats[i * 4 + 1]);
-              refRgF16[i * 4 + 2] = 0;
-              refRgF16[i * 4 + 3] = f32ToF16(1.0);
-            }
-            mReport = {
-              mip,
-              crossFormatFallback: 'rg16unorm_vs_rgba16float',
-              ...compareUncompressedBuffers(
-                new Uint8Array(natRgF16.buffer),
-                new Uint8Array(refRgF16.buffer),
-                'rgba16float', w, h, { mode },
-              ),
-            };
+            // Compare ONLY the 2 real (R, G) channels in rg16float space (no dummy B/A padding).
+            mReport = { mip, ...compareRg16UnormVsRgba16Float(natBytes, refRaw, w, h, { mode }) };
           } else {
             mReport = { mip, ...compareUncompressedBuffers(natBytes, refRaw, fmt, w, h, { mode }) };
           }
@@ -1209,6 +1565,8 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
           alphaCutoff: manifest.cutout?.alphaCutoff ?? refMat?.alphaCutoff ?? 0.5,
           alphaChannel: 3,
           smallMipAlphaScales: manifest.cutout?.smallMipAlphaScales ?? null,
+          cutoutMode: manifest.cutoutMode ?? manifest.cutout?.mode ?? 'parity-and-fidelity',
+          requireSmallMipScales: Boolean(manifest.cutout?.requireSmallMipScales ?? false),
         });
       }
     }
@@ -1216,7 +1574,7 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
     const aggUncompShareOk = aggUncompTotal === 0 || (aggUncompWithin1 / aggUncompTotal) >= REV3_GATES.UNCOMP_WITHIN_1LSB_MIN;
     const neutralityOk = neutralityReport ? neutralityReport.passed : true;
     const cutoutOk = cutoutReport ? cutoutReport.passed : true;
-    const allPassed = allTexturesPassed && aggUncompShareOk && neutralityOk && cutoutOk;
+    const allPassed = inventory.passed && allTexturesPassed && aggUncompShareOk && neutralityOk && cutoutOk;
 
     return {
       schemaVersion: REPORT_SCHEMA_VERSION,
@@ -1227,6 +1585,7 @@ export async function compareManifestAgainstWebGpu(manifest, baseDir, { device, 
       bakeType,
       zone,
       options: opts,
+      inventory,
       aggregateUncompressed: aggUncompTotal > 0 ? {
         totalValues: aggUncompTotal,
         within1LsbCount: aggUncompWithin1,
@@ -1304,7 +1663,7 @@ async function runSelfTest(outPath) {
       cpuCalib.neutralitySkinFailAt005 = evaluateMipNeutrality(drift005, { zone: 'skin' }).passed === false;
       cpuCalib.neutralityTextilePassAt005 = evaluateMipNeutrality(drift005, { zone: 'textile' }).passed === true;
 
-      // 7. Cutout small-mip scale != 1.0 + ref-parity + drift calibration checks
+      // 7. Cutout small-mip scale != 1.0 + unmeasured scale + ref-parity + strict absolute fidelity checks (Q01)
       const makeCutMip = (mip, w, passCount) => {
         const buf = new Float32Array(w * w * 4);
         for (let i = 0; i < w * w; i++) buf[i * 4 + 3] = i < passCount ? 0.8 : 0.2;
@@ -1313,6 +1672,8 @@ async function runSelfTest(outPath) {
       const m0Cut = { mip: 0, width: 4, height: 4, rgbaF32: new Float32Array(16 * 4).fill(0.6) };
       const m8Cut = { mip: 8, width: 2, height: 2, rgbaF32: new Float32Array(4 * 4).fill(0.6) };
       cpuCalib.cutoutSmallScaleFail = evaluateCutoutMips([m0Cut, m8Cut], [m0Cut, m8Cut], { smallMipAlphaScales: { '8': 1.25 } }).passed === false;
+      const unmeasCut = evaluateCutoutMips([m0Cut, m8Cut], [m0Cut, m8Cut], { requireSmallMipScales: true });
+      cpuCalib.cutoutSmallScaleUnmeasuredFail = unmeasCut.passed === false && unmeasCut.gates.smallMipsScaleMeasured === false;
       // Native vs ref differs by 2/64 = 0.03125 > 0.015 -> MUST FAIL even if both <= 0.05 from cov0!
       cpuCalib.cutoutRefParityFail = evaluateCutoutMips(
         [makeCutMip(0, 8, 32), makeCutMip(5, 8, 30)],
@@ -1323,11 +1684,44 @@ async function runSelfTest(outPath) {
         [makeCutMip(0, 8, 32), makeCutMip(5, 8, 24)],
         null,
       ).passed === false;
-      // Real periodic preset where ref itself drifts 0.109 > 0.05 and native matches ref 1:1 -> MUST PASS!
-      cpuCalib.cutoutRealPresetParityPass = evaluateCutoutMips(
+      // Default parity-and-fidelity MUST FAIL when both nat & ref drift > 0.05; explicit parity-only passes!
+      const bothDriftStrict = evaluateCutoutMips(
         [makeCutMip(0, 8, 32), makeCutMip(5, 8, 25)],
         [makeCutMip(0, 8, 32), makeCutMip(5, 8, 25)],
-      ).passed === true;
+      );
+      const bothDriftParityOnly = evaluateCutoutMips(
+        [makeCutMip(0, 8, 32), makeCutMip(5, 8, 25)],
+        [makeCutMip(0, 8, 32), makeCutMip(5, 8, 25)],
+        { cutoutMode: 'parity-only' },
+      );
+      cpuCalib.cutoutStrictFidelityFailsEvenIfRefDrifts = bothDriftStrict.passed === false
+        && bothDriftStrict.gates.mips0To6AbsoluteCoverage === false
+        && bothDriftStrict.gates.mips0To6RefParity === true;
+      cpuCalib.cutoutParityOnlyPassesWhenNatMatchesRef = bothDriftParityOnly.passed === true
+        && bothDriftParityOnly.gates.mips0To6AbsoluteCoverage === false;
+
+      // 8. Q04 rg16unorm vs rgba16float 2-channel accounting (no dummy B/A dilution)
+      const rg16Nat = new Uint16Array(16 * 16 * 2).fill(32768);
+      const f16Ref16 = new Uint16Array(16 * 16 * 4);
+      for (let i = 0; i < 16 * 16; i++) {
+        f16Ref16[i * 4 + 0] = f32ToF16(32768 / 65535);
+        f16Ref16[i * 4 + 1] = f32ToF16(32768 / 65535);
+        f16Ref16[i * 4 + 2] = 0;
+        f16Ref16[i * 4 + 3] = f32ToF16(1.0);
+      }
+      rg16Nat[0] = Math.round((32768 / 65535 + 2 / 2048) * 65535);
+      rg16Nat[2] = Math.round((32768 / 65535 + 2 / 2048) * 65535);
+      const rg16Cmp = compareRg16UnormVsRgba16Float(
+        new Uint8Array(rg16Nat.buffer), new Uint8Array(f16Ref16.buffer), 16, 16, { mode: 'hw-vs-sw' },
+      );
+      cpuCalib.rg16TwoErrorsFail512 = rg16Cmp.totalValues === 512 && rg16Cmp.passed === false;
+
+      // 9. Q05 unrounded PSNR gate (47.996 dB must fail even though 2-decimal display rounds to 48.00)
+      const err47996 = Math.pow(10, -47.996 / 20);
+      const a48 = new Float32Array(16 * 4).fill(0.5);
+      const b48 = new Float32Array(16 * 4).fill(0.5 + err47996);
+      const cmp47996 = compareDecodedRgba(a48, b48);
+      cpuCalib.psnrUnrounded47996Fail = cmp47996.gates.psnr === false && cmp47996.passed === false;
     }
     const cpuCalibAllPass = Object.values(cpuCalib).every(Boolean);
     checks.push({ id: 'cpu_negative_perturbation_calibration', passed: cpuCalibAllPass, details: cpuCalib });
@@ -1538,7 +1932,13 @@ async function runSelfTest(outPath) {
           const dec = await readHelper.readTextureMipF32(bcBase, m, 0);
           cutMips.push({ mip: m, width: dec.width, height: dec.height, rgbaF32: dec.rgbaF32 });
         }
-        const cutRep = evaluateCutoutMips(cutMips, cutMips, { alphaCutoff: 0.5, alphaChannel: 3, smallMipAlphaScales });
+        const cutRep = evaluateCutoutMips(cutMips, cutMips, {
+          alphaCutoff: 0.5,
+          alphaChannel: 3,
+          smallMipAlphaScales,
+          cutoutMode: 'parity-and-fidelity',
+          requireSmallMipScales: true,
+        });
         checks.push({
           id: 'live_cutout_512_bc7_mips0_6_and_small_mip_scale_one',
           passed: cutRep.passed,
@@ -1582,7 +1982,7 @@ async function runSelfTest(outPath) {
 // =============================================================================
 // 8. CLI Entrypoint
 // =============================================================================
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {
     dumpDir: null,
     manifest: null,
@@ -1602,7 +2002,7 @@ function parseArgs(argv) {
     linearAlbedoMips: false,
     size: null,
     bakeType: 'bakeMaterial',
-    mode: 'same-device',
+    mode: null,
     zone: 'auto',
     backend: 'native',
     out: null,
@@ -1628,7 +2028,10 @@ function parseArgs(argv) {
     else if (a === '--linear-albedo-mips') args.linearAlbedoMips = true;
     else if (a === '--size') args.size = Number(argv[++i]);
     else if (a === '--bake-type') args.bakeType = argv[++i];
-    else if (a === '--mode') args.mode = argv[++i];
+    else if (a === '--mode') {
+      const m = argv[++i];
+      args.mode = resolveCompareMode(m, null);
+    }
     else if (a === '--zone') args.zone = argv[++i];
     else if (a === '--backend') args.backend = argv[++i];
     else if (a === '--out') args.out = path.resolve(argv[++i]);
@@ -1656,20 +2059,22 @@ async function main() {
 
   let manifest;
   let baseDir;
+  let strictInventory = true;
   if (args.manifest || args.dumpDir) {
     const manifestPath = args.manifest || path.join(args.dumpDir, 'dump.json');
     if (!existsSync(manifestPath)) throw new Error(`Dump manifest not found: ${manifestPath}`);
     manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    if (args.mode && !manifest.mode) manifest.mode = args.mode;
+    manifest.mode = resolveCompareMode(args.mode, manifest.mode);
     if (args.zone !== 'auto') manifest.zone = args.zone;
     baseDir = path.dirname(manifestPath);
   } else if (args.nativeFile && args.format && args.width && args.preset) {
+    strictInventory = false;
     const h = args.height ?? args.width;
     const size = args.size ?? (args.width << args.mip);
     manifest = {
       schemaVersion: '1.0.0',
       backend: args.backend,
-      mode: args.mode,
+      mode: resolveCompareMode(args.mode, null),
       preset: args.preset,
       zone: args.zone,
       bakeType: args.bakeType,
@@ -1700,7 +2105,9 @@ async function main() {
   const { device, supportsBC, supportsASTC } = await createDawnDevice();
   try {
     const readHelper = await createDawnReadbackHelper(device);
-    const report = await compareManifestAgainstWebGpu(manifest, baseDir, { device, supportsBC, supportsASTC, readHelper });
+    const report = await compareManifestAgainstWebGpu(manifest, baseDir, {
+      device, supportsBC, supportsASTC, readHelper, strictInventory,
+    });
     if (args.out) {
       mkdirSync(path.dirname(args.out), { recursive: true });
       writeFileSync(args.out, JSON.stringify(report, null, 2));

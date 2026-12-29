@@ -192,7 +192,7 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
         logicalUniform: {
           dstW: u(0), dstH: u(1),
           auxOrPackedSlots: u(4), packMode: u(5), auxCh: u(6), v5Flags: u(7),
-          fallbackMetallic: f(8), fallbackThickness: f(9),
+          fallbackMetallic: f(8), fallbackThickness: f(9), normalRangeParam: f(10),
           srcOffX: i(12), srcOffY: i(13), dstOffX: i(14), dstOffY: i(15),
         },
         physical: null,
@@ -209,7 +209,7 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
       return {
         logicalUniform: {
           dstW: u(0), dstH: u(1), srcW: u(2), srcH: u(3),
-          alphaSlot: f(4), alphaCutoff: f(5),
+          alphaSlot: f(4), alphaCutoff: f(5), normalRangeParam: f(6), linearAlbedoMips: f(7),
         },
         physical: null,
       };
@@ -307,7 +307,7 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
       return {
         logicalUniform: {
           outW: f(0), outH: f(1), srcW: f(2), srcH: f(3),
-          scale: f(4), seed: f(5), tileOffset: [f(6), f(7)],
+          scale: f(4), seed: u(5), tileOffset: [f(6), f(7)],
           meanAlb: [f(8), f(9), f(10)], contrastPreserve: f(11),
           meanRough: f(12), rotCode: f(13), wrapPeriod: f(14), heightSharpen: f(15),
           uvRepeat: f(16), normalRangeParam: f(17), flowStrength: f(18), useLinearAlb: f(19),
@@ -322,9 +322,10 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
           radius: f(4), heightDelta: f(5), wetness: f(6), patina: f(7),
           wear: f(8), rimStrength: f(9), normalStrength: f(10), isCapsule: f(11),
           rect: [f(12), f(13), f(14), f(15)],
-          texW: f(16), texH: f(17), wrap: f(18),
+          texW: f(16), texH: f(17), wrap: f(18), normalRangeParam: f(19),
           coatKc: [f(20), f(21), f(22)], coatDepth: f(23),
           coatSc: [f(24), f(25), f(26)], roughBias: f(27),
+          linearAlbedoMips: f(28),
         },
         physical: null,
       };
@@ -335,9 +336,10 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
           radius: f(4), heightDelta: f(5), wetness: f(6), patina: f(7),
           wear: f(8), rimStrength: f(9), normalStrength: f(10), isMulti: f(11),
           rect: [f(12), f(13), f(14), f(15)],
-          texW: f(16), texH: f(17), wrap: f(18),
+          texW: f(16), texH: f(17), wrap: f(18), normalRangeParam: f(19),
           coatKc: [f(20), f(21), f(22)], coatDepth: f(23),
           coatSc: [f(24), f(25), f(26)], roughBias: f(27),
+          linearAlbedoMips: f(28),
         },
         physical: null,
       };
@@ -345,7 +347,7 @@ export function decodeLogicalUniform(kernel, uRingBytes, uOff) {
       return {
         logicalUniform: {
           dstW: u(0), dstH: u(1), srcOffX: u(2), srcOffY: u(3),
-          srcMipW: u(4), srcMipH: u(5),
+          srcMipW: u(4), srcMipH: u(5), flags: u(6), normalRangeBits: u(7),
         },
         physical: null,
       };
@@ -1175,7 +1177,7 @@ export const TRACE_SCENARIOS = [
     options: { size: 2048, format: 'bc7', generateMips: true },
     verify(summary) {
       assertCondition(summary.clearCounts['alpha_hist@0+1032'] === 1, `2048^2 cutout must have 1x 1032B clear, got ${summary.clearCounts['alpha_hist@0+1032']}`);
-      assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 18, `2048^2 cutout must have 18x 1024B partial clears, got ${summary.clearCounts['alpha_hist@0+1024']}`);
+      assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 11, `2048^2 2-pass cutout must have 11x 1024B partial clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@0+1024']}`);
     },
   },
   {
@@ -1186,8 +1188,8 @@ export const TRACE_SCENARIOS = [
     options: { size: 2048, coreW: 1024, alphaCutoff: 0.5 },
     verify(summary, _ops, extra) {
       assertCondition(summary.clearCounts['alpha_hist@0+1032'] === 1, `Asymmetric 4-tile cutout must have 1x 1032B clear, got ${summary.clearCounts['alpha_hist@0+1032']}`);
-      assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 18, `Asymmetric 4-tile cutout must have 18x 1024B partial clears, got ${summary.clearCounts['alpha_hist@0+1024']}`);
-      assertCondition(extra?.bins256PreservedAcrossAll18Clears === true, 'Global mip-0 counters bins[256..257] must be preserved across all 18 partial 1024B clears');
+      assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 11, `Asymmetric 4-tile 2-pass cutout must have 11x 1024B partial clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@0+1024']}`);
+      assertCondition(extra?.bins256PreservedAcrossAll11Clears === true, 'Global mip-0 counters bins[256..257] must be preserved across all 11 partial 1024B clears');
     },
   },
   {
@@ -1276,10 +1278,10 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
   const coreW = 1024;
   const quadCount = 2;
   const mipCount = 12; // 2048 -> 1
-  const localMips = 3; // m0, m1, m2
-  const coarseStartMip = 2; // 512^2
-  const cw = size >> coarseStartMip; // 512
-  const cMips = mipCount - coarseStartMip; // 10 (m2..m11)
+  const localMips = 2; // m0, m1 (box-only 0->1, NO local Castano!)
+  const coarseStartMip = 1; // 1024^2 global mip 1
+  const cw = size >> coarseStartMip; // 1024
+  const cMips = mipCount - coarseStartMip; // 11 (global m1..m11)
   const slots = resolveChannelSlots(S6K_CHANNEL_MASK.METALLIC | S6K_CHANNEL_MASK.OPACITY);
   const alphaCutoff = 0.5;
 
@@ -1287,11 +1289,10 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
   const rawAlb = device.createTexture({ label: 's6k-work0-1024', size: [coreW, coreW, 1], mipLevelCount: localMips, format: 'rgba8unorm', usage });
   const rawNrm = device.createTexture({ label: 's6k-work1-1024', size: [coreW, coreW, 1], mipLevelCount: localMips, format: 'rgba8unorm', usage });
   const rawExtBox = device.createTexture({ label: 's6k-auxA-1024', size: [coreW, coreW, 1], mipLevelCount: localMips, format: 'rgba8unorm', usage });
-  const rawExtScaled = device.createTexture({ label: 's6k-auxB-1024', size: [coreW, coreW, 1], mipLevelCount: localMips, format: 'rgba8unorm', usage });
-  const coarseAlb = device.createTexture({ label: 's6k-coarse0-512', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
-  const coarseNrm = device.createTexture({ label: 's6k-coarse1-512', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
-  const coarseExtBox = device.createTexture({ label: 's6k-gltf-cext-512', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
-  const coarseExtScaled = device.createTexture({ label: 's6k-gltf-cext-sc-512', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
+  const coarseAlb = device.createTexture({ label: 's6k-coarse0-1024', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
+  const coarseNrm = device.createTexture({ label: 's6k-coarse1-1024', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
+  const coarseExtBox = device.createTexture({ label: 's6k-gltf-cext-1024', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
+  const coarseExtScaled = device.createTexture({ label: 's6k-gltf-cext-sc-1024', size: [cw, cw, 1], mipLevelCount: cMips, format: 'rgba8unorm', usage });
 
   // Prepare 4 asymmetric quadrants on CPU ahead of capture
   const quads = [];
@@ -1308,7 +1309,7 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
   const expectedGlobalC0 = expectedTotalPass / expectedTotalTexels;
 
   const runningLog = [];
-  let bins256PreservedAcrossAll18Clears = true;
+  let bins256PreservedAcrossAll11Clears = true;
 
   try {
     interceptor.beginCapture();
@@ -1328,7 +1329,7 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
 
       const enc = device.createCommandEncoder();
       baker._encodeAlphaRefMip0(enc, rawExtBox, coreW, coreW, slots.opacitySlot, alphaCutoff);
-      baker._encodeMipChainRGBA8Ext(enc, rawAlb, rawNrm, rawExtBox, rawExtScaled, coreW, 0, localMips - 1, {
+      baker._encodeMipChainRGBA8Ext(enc, rawAlb, rawNrm, rawExtBox, null, coreW, 0, localMips - 1, {
         alphaSlot: slots.opacitySlot, alphaCutoff, fallbackC0: expectedGlobalC0,
       });
       const subW = coreW >> coarseStartMip;
@@ -1342,9 +1343,8 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
       cumPass += q.passCount;
       cumTexels += coreW * coreW;
       const histTail = await readU32Buf(device, baker._alphaHistBuf, 258);
-      const sc = await readF32Buf(device, baker._alphaScaleBuf, 4);
       if (histTail[256] !== cumPass || histTail[257] !== cumTexels) {
-        bins256PreservedAcrossAll18Clears = false;
+        bins256PreservedAcrossAll11Clears = false;
       }
       runningLog.push({
         stage: `tile_qx${q.qx}_qy${q.qy}`,
@@ -1353,11 +1353,10 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
         bins257Total: histTail[257],
         expectedBins256: cumPass,
         expectedBins257: cumTexels,
-        lastLocalAlphaScale: +sc[0].toFixed(6),
       });
     }
 
-    // Coarse mips 2..11 (exact v6.7 order: solve mip 2 first, then downsample + solve mips 3..11)
+    // Coarse mips 1..11 (exact M08 2-pass order: global Castaño solve mip 1 first, then downsample + solve mips 2..11!)
     const encC = device.createCommandEncoder();
     baker._encodeAlphaCastanoMip(encC, coarseExtBox, coarseExtScaled, 0, cw, cw, slots.opacitySlot, alphaCutoff, expectedGlobalC0);
     baker._encodeMipChainRGBA8Ext(encC, coarseAlb, coarseNrm, coarseExtBox, coarseExtScaled, cw, 0, cMips - 1, {
@@ -1371,10 +1370,10 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
     const finalHist = await readU32Buf(device, baker._alphaHistBuf, 258);
     const finalScale = await readF32Buf(device, baker._alphaScaleBuf, 4);
     if (finalHist[256] !== expectedTotalPass || finalHist[257] !== expectedTotalTexels) {
-      bins256PreservedAcrossAll18Clears = false;
+      bins256PreservedAcrossAll11Clears = false;
     }
 
-    // Read coarse mips 2..11 coverages (and confirm 1x1 / 2x2 small-mip scale == 1.0!)
+    // Read coarse mips 1..11 coverages (and confirm 1x1 / 2x2 small-mip scale == 1.0!)
     const coarseMipCoverages = [];
     for (let cm = 0; cm < cMips; cm++) {
       const mw = cw >> cm;
@@ -1399,7 +1398,7 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
         finalBins256: finalHist[256],
         finalBins257: finalHist[257],
         finalMip11AlphaScale: +finalScale[0].toFixed(6),
-        bins256PreservedAcrossAll18Clears,
+        bins256PreservedAcrossAll11Clears,
         runningLog,
         coarseMipCoverages,
       },
@@ -1408,7 +1407,6 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
     rawAlb.destroy();
     rawNrm.destroy();
     rawExtBox.destroy();
-    rawExtScaled.destroy();
     coarseAlb.destroy();
     coarseNrm.destroy();
     coarseExtBox.destroy();

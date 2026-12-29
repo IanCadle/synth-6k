@@ -32,6 +32,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -1144,6 +1145,101 @@ static void run_test5_multi_bake_and_preflight_isolation(
 // =========================================================================
 // Run Full Suite on One Adapter (WARP or HW GPU)
 // =========================================================================
+// =========================================================================
+// Test 6 (v7.1): G10 Device-Removed Fence Wait + N03 Non-Finite Guard
+// =========================================================================
+class MockRemovedFence final : public ID3D12Fence {
+public:
+    uint64_t val_before = 0u;
+    uint64_t val_after  = 0u;
+    uint32_t get_calls  = 0u;
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void** ppv) override {
+        if (ppv) *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 1u; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1u; }
+    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID, UINT*, void*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID, UINT, const void*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID, const IUnknown*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetName(LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetDevice(REFIID, void** ppv) override {
+        if (ppv) *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    UINT64 STDMETHODCALLTYPE GetCompletedValue() override {
+        return (get_calls++ == 0u) ? val_before : val_after;
+    }
+    HRESULT STDMETHODCALLTYPE SetEventOnCompletion(UINT64, HANDLE hEvent) override {
+        if (hEvent) SetEvent(hEvent);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Signal(UINT64) override { return S_OK; }
+};
+
+static void run_test6_v71_device_removed_and_nan(
+    s6k_dx12_context* ctx,
+    const s6k_preset* skin_preset,
+    const char*       tag
+) {
+    std::printf("[%s] === Test 6 (v7.1): G10 Device-Removed Wait & N03 NaN Guard ===\n", tag);
+    CHECK(s6k_dx12_context_is_device_lost(ctx) == 0u, "[%s] healthy context must report device_lost == 0", tag);
+
+    HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    CHECK(ev != nullptr, "[%s] CreateEventW failed", tag);
+    if (ev) {
+        // Case 1: GetCompletedValue() returns UINT64_MAX immediately (device removed before wait) -> MUST NOT return S6K_OK!
+        MockRemovedFence f_pre{};
+        f_pre.val_before = UINT64_MAX;
+        f_pre.val_after  = UINT64_MAX;
+        const s6k_status st1 = s6k_dx12_wait_fence(nullptr, &f_pre, ev, 42u, 1000u);
+        CHECK(st1 == S6K_ERR_DEVICE_LOST, "[%s] G10 pre-wait UINT64_MAX returned %s (expected S6K_ERR_DEVICE_LOST)", tag, s6k_status_name(st1));
+
+        // Case 2: GetCompletedValue() returns 0 before wait, signals event, then UINT64_MAX after wait -> MUST return S6K_ERR_DEVICE_LOST!
+        MockRemovedFence f_post{};
+        f_post.val_before = 0u;
+        f_post.val_after  = UINT64_MAX;
+        const s6k_status st2 = s6k_dx12_wait_fence(nullptr, &f_post, ev, 42u, 1000u);
+        CHECK(st2 == S6K_ERR_DEVICE_LOST, "[%s] G10 post-wait UINT64_MAX returned %s (expected S6K_ERR_DEVICE_LOST)", tag, s6k_status_name(st2));
+
+        // Case 3: Normal completion -> returns S6K_OK
+        MockRemovedFence f_ok{};
+        f_ok.val_before = 0u;
+        f_ok.val_after  = 42u;
+        const s6k_status st3 = s6k_dx12_wait_fence(s6k_dx12_context_get_device(ctx), &f_ok, ev, 42u, 1000u);
+        CHECK(st3 == S6K_OK, "[%s] G10 normal completion returned %s (expected S6K_OK)", tag, s6k_status_name(st3));
+
+        CloseHandle(ev);
+    }
+
+    // N03: Reject NaN / +Inf on bake & glTF options instead of silently coercing to 1.0f
+    if (skin_preset) {
+        const float qnan = std::numeric_limits<float>::quiet_NaN();
+        const float pinf = std::numeric_limits<float>::infinity();
+        uint32_t req = 0u;
+        s6k_dx12_bake_options bo{};
+        s6k_dx12_bake_options_default(&bo);
+        bo.normal_range = qnan;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, skin_preset, &bo, &req) == S6K_ERR_INVALID_ARG,
+              "[%s] N03 bake_options NaN normal_range must fail with S6K_ERR_INVALID_ARG", tag);
+        s6k_dx12_bake_options_default(&bo);
+        bo.scalar_scale = pinf;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, skin_preset, &bo, &req) == S6K_ERR_INVALID_ARG,
+              "[%s] N03 bake_options +Inf scalar_scale must fail with S6K_ERR_INVALID_ARG", tag);
+        s6k_dx12_gltf_options go{};
+        s6k_dx12_gltf_options_default(&go);
+        go.normal_range = qnan;
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, skin_preset, &go, &req) == S6K_ERR_INVALID_ARG,
+              "[%s] N03 gltf_options NaN normal_range must fail with S6K_ERR_INVALID_ARG", tag);
+        s6k_dx12_gltf_options_default(&go);
+        go.alpha_cutoff_override = qnan;
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, skin_preset, &go, &req) == S6K_ERR_INVALID_ARG,
+              "[%s] N03 gltf_options NaN alpha_cutoff_override must fail with S6K_ERR_INVALID_ARG", tag);
+    }
+    std::printf("[%s]   G10 device-removed fence checks (3/3) + N03 NaN/Inf rejections (4/4): PASS\n", tag);
+}
+
 static void run_adapter_suite(
     bool               prefer_warp,
     const fs::path&    repo_root,
@@ -1225,6 +1321,11 @@ static void run_adapter_suite(
                     const int64_t t0 = now_ms();
                     run_test5_multi_bake_and_preflight_isolation(ctx, scratch, skin_preset, textile_preset, tag);
                     std::printf("[%s] Test 5 done in %lld ms\n", tag, static_cast<long long>(now_ms() - t0));
+                }
+                if (want("6")) {
+                    const int64_t t0 = now_ms();
+                    run_test6_v71_device_removed_and_nan(ctx, skin_preset, tag);
+                    std::printf("[%s] Test 6 done in %lld ms\n", tag, static_cast<long long>(now_ms() - t0));
                 }
             } else if (allow_planner_stub) {
                 std::printf("[%s] NOTE: libsynth6k_planner is still in stub mode; Tests 2/4BC/5 deferred until Stage A/B lands.\n", tag);

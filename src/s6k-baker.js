@@ -111,6 +111,33 @@ export function normalizeDetailOptions(opts = {}) {
   return { outputProfile, compression, scalarScale, detailAlpha, normalPrecision, normalRange, linearAlbedoMips };
 }
 
+function float32ToU32Bits(v) {
+  const f = new Float32Array(1);
+  f[0] = v;
+  return new Uint32Array(f.buffer)[0] >>> 0;
+}
+
+function resolveTargetMipCount(size, generateMips, reqMipCount, targetTex0, targetTex1, { isHybrid = false, isNormal = true } = {}) {
+  const maxMips = Math.floor(Math.log2(size)) + 1;
+  let mips = generateMips ? maxMips : 1;
+  if (reqMipCount !== null && reqMipCount !== undefined) {
+    if (!Number.isSafeInteger(reqMipCount) || reqMipCount < 1) {
+      throw new S6kBakeError(`Invalid mipCount=${reqMipCount}: must be a positive integer`, { code: 'INVALID_MIP_COUNT' });
+    }
+    mips = Math.min(reqMipCount, maxMips);
+  }
+  const t0Mips = targetTex0?.mipLevelCount;
+  const t1Mips = targetTex1?.mipLevelCount;
+  if (isHybrid) {
+    const tMips = isNormal ? t0Mips : t1Mips;
+    if (Number.isSafeInteger(tMips) && tMips >= 1) mips = Math.min(mips, tMips);
+  } else {
+    if (Number.isSafeInteger(t0Mips) && t0Mips >= 1) mips = Math.min(mips, t0Mips);
+    if (Number.isSafeInteger(t1Mips) && t1Mips >= 1) mips = Math.min(mips, t1Mips);
+  }
+  return Math.max(1, mips);
+}
+
 function normalizeAntiRepeatRotateMode(ar = {}) {
   const raw = ar.rotateMode !== undefined ? ar.rotateMode : ar.rotate;
   if (raw === false || raw === null || raw === undefined || raw === 'none' || raw === 0) {
@@ -135,6 +162,30 @@ function normalizeAntiRepeatRotateMode(ar = {}) {
     `Unsupported antiRepeat rotateMode="${raw}" (expected 'none', '90', '180', 'flip180', 'free', 'flow', or 'flow-flip180')`,
     { code: 'INVALID_ROTATE_MODE' },
   );
+}
+
+export function resolveAntiRepeatParams(ar = {}) {
+  const opts = ar && typeof ar === 'object' ? ar : {};
+  const rot = normalizeAntiRepeatRotateMode(opts);
+  const rawScale = Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : 4.0;
+  const rawUvRepeat = Number.isFinite(opts.uvRepeat) && opts.uvRepeat > 0 ? opts.uvRepeat : 1.0;
+  const seamless = Boolean(opts.seamless);
+  let uvRepeat = rawUvRepeat;
+  let wrapPeriod = (Number.isFinite(opts.wrapPeriod) && opts.wrapPeriod > 0) ? Math.max(1, Math.round(opts.wrapPeriod)) : 0;
+  let scale = rawScale;
+  if (seamless) {
+    uvRepeat = (rot.code <= 2) ? Math.max(1, Math.round(rawUvRepeat)) : rawUvRepeat;
+    wrapPeriod = wrapPeriod > 0 ? wrapPeriod : Math.max(1, Math.round((rawScale * uvRepeat) * 0.5));
+    scale = (2.0 * wrapPeriod) / uvRepeat;
+  }
+  return {
+    rot,
+    scale,
+    uvRepeat,
+    wrapPeriod,
+    seamless,
+    useFlowKernel: rot.needsFlow,
+  };
 }
 
 export class S6kBakeError extends Error {
@@ -312,9 +363,9 @@ function buildSpotEditSegments(edit, texW, texH, margin, tile, wrap) {
   let segCount = 1;
   if (wrap && isCapsule) {
     // cs_spot_edit wraps pa = p - a and ba = b - a into [-dim/2, +dim/2].
-    // Subdivide long capsules so |ba| + margin stays safely < dim/2 per axis.
-    const maxStepX = Math.max(texW * 0.20, Math.min(texW * 0.45, texW * 0.48 - margin));
-    const maxStepY = Math.max(texH * 0.20, Math.min(texH * 0.45, texH * 0.48 - margin));
+    // Subdivide long capsules so |ba| + margin stays safely < dim/2 per axis (and <= 0.25*dim for steep radii).
+    const maxStepX = Math.max(1.0, Math.min(texW * 0.25, texW * 0.48 - margin));
+    const maxStepY = Math.max(1.0, Math.min(texH * 0.25, texH * 0.48 - margin));
     if (Math.abs(dx) > maxStepX || Math.abs(dy) > maxStepY) {
       segCount = Math.max(
         1,
@@ -468,7 +519,7 @@ function projectDirtyRectsToMip(parentRects, dstW, dstH, alignX, alignY) {
 }
 
 export class Synth6kBaker {
-  constructor(device, { ledger = null } = {}) {
+  constructor(device, { ledger = null, maxNtcGridCacheBytes = 64 * 1024 * 1024 } = {}) {
     this.device = device;
     this.ledger = ledger;
     this.supportsBC = Boolean(device.features?.has?.('texture-compression-bc'));
@@ -488,11 +539,21 @@ export class Synth6kBaker {
     this._v6NtcReady = false;
     this._legacyReady = false;
     this._commonP = null;
+    this._livingP = null;
+    this._livingFlowP = null;
+    this._detailPackP = null;
+    this._spotMultiP = null;
     this._ncaP = null;
+    this._v5ExtP = null;
     this._v6NtcP = null;
+    this._legacyP = null;
     this._astcP = null;
     this._modNca = null;
     this.pipelineCompileMs = 0;
+
+    this._maxNtcGridCacheBytes = Math.max(0, Number(maxNtcGridCacheBytes) || 0);
+    this._ntcGridCache = new Map();
+    this._ntcGridCacheBytes = 0;
 
     this._deviceLost = false;
     this._deviceLostInfo = null;
@@ -606,6 +667,7 @@ export class Synth6kBaker {
 
   _destroyAllInternalResources() {
     try {
+      this._clearNtcGridCache();
       this._destroyPool();
       this._destroyNcaPool();
       this._destroyWorkScratch();
@@ -683,8 +745,14 @@ export class Synth6kBaker {
     this._v6NtcReady = false;
     this._legacyReady = false;
     this._commonP = null;
+    this._livingP = null;
+    this._livingFlowP = null;
+    this._detailPackP = null;
+    this._spotMultiP = null;
     this._ncaP = null;
+    this._v5ExtP = null;
     this._v6NtcP = null;
+    this._legacyP = null;
     this._astcP = null;
     this._modNca = null;
   }
@@ -968,8 +1036,11 @@ export class Synth6kBaker {
 
   _retireTransient(res, wait = true) {
     if (!res) return;
-    if (wait) res.destroy();
-    else this._deferredDestroy.push(res);
+    if (wait) {
+      try { res.destroy(); } catch {}
+      return;
+    }
+    this._retireTransientsAfterSubmit([res], false, true);
   }
 
   _retireTransientsAfterSubmit(resources, wait = true, submitted = true) {
@@ -1134,8 +1205,10 @@ export class Synth6kBaker {
   _ensureBcStage(minBytes) {
     const aligned = Math.max(4096, Math.ceil(minBytes / 256) * 256);
     if (!this._bcStage0 || this._bcStageCap < aligned) {
-      if (this._bcStage0) this._deferredDestroy.push(this._bcStage0);
-      if (this._bcStage1) this._deferredDestroy.push(this._bcStage1);
+      const oldStage = [];
+      if (this._bcStage0) oldStage.push(this._bcStage0);
+      if (this._bcStage1) oldStage.push(this._bcStage1);
+      if (oldStage.length > 0) this._retireTransientsAfterSubmit(oldStage, false, true);
       this._bcStageCap = aligned;
       const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC;
       this._bcStage0 = this._createBuf({ label: 's6k-bc-stage0', size: aligned, usage }, 'materials-scratch');
@@ -1368,12 +1441,12 @@ export class Synth6kBaker {
       compute: { module, entryPoint },
     });
 
-    const p = Promise.all([
+    const p = this._raceLost(Promise.all([
       mkPipe(this._mipBgl, modMip, 'cs_mip_joint'),
       mkPipe(this._mipBgl, modMip, 'cs_encode_bcn_pair'),
       mkPipe(this._ptBgl, modPt, 'cs_pt_resample'),
       mkPipe(this._ptBgl, modPt, 'cs_pt_mip'),
-    ]).then(([pMipJoint, pEncodeBcn, pPtResample, pPtMip]) => {
+    ])).then(([pMipJoint, pEncodeBcn, pPtResample, pPtMip]) => {
       if (this._disposed || this._deviceLost) {
         this._destroyAllInternalResources();
         this._assertNotLost();
@@ -1387,6 +1460,13 @@ export class Synth6kBaker {
       this._ready = true;
     }, (err) => {
       this._commonP = null;
+      this._uRingBuf?.destroy?.(); this._uRingBuf = null; this._uRingCpu = null;
+      this._dummyStorageW0?.destroy?.(); this._dummyStorageW0 = null;
+      this._dummyStorageW1?.destroy?.(); this._dummyStorageW1 = null;
+      this._dummyTex1x1A?.destroy?.(); this._dummyTex1x1A = null;
+      this._dummyTex1x1B?.destroy?.(); this._dummyTex1x1B = null;
+      this._dummyTex1x1R?.destroy?.(); this._dummyTex1x1R = null;
+      this._wrapSampler = null;
       if (this._disposed) this._destroyAllInternalResources();
       throw err;
     });
@@ -1394,177 +1474,219 @@ export class Synth6kBaker {
     return p;
   }
 
-  async _ensureLivingReady() {
+  _ensureLivingReady() {
     this._assertNotLost();
-    await this._ensureCommonReady();
-    this._assertNotLost();
-    if (this._livingReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-    this._liveBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-      ],
-    });
-    const modLive = device.createShaderModule({ label: 's6k-RUNTIME_LIVING', code: S6K_WGSL.RUNTIME_LIVING });
-    this._modLive = modLive;
-    const modSpotMip = device.createShaderModule({ label: 's6k-SPOT_MIP_SUBRECT', code: S6K_WGSL.SPOT_MIP_SUBRECT });
-    const layoutLive = device.createPipelineLayout({ bindGroupLayouts: [this._liveBgl] });
-    [
-      this._pLivingPreview,
-      this._pSpotEdit,
-      this._pAntiRepeat,
-      this._pSpotMipSubrect,
-    ] = await this._raceLost(Promise.all([
-      device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_apply_living_preview' } }),
-      device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_spot_edit' } }),
-      device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_antirepeat_blend' } }),
-      device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modSpotMip, entryPoint: 'cs_spot_mip_subrect' } }),
-    ]));
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._livingReady) return Promise.resolve();
+    if (this._livingP) return this._livingP;
+    const p = (async () => {
+      await this._ensureCommonReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._livingReady = true;
+      if (this._livingReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+      this._liveBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+        ],
+      });
+      const modLive = device.createShaderModule({ label: 's6k-RUNTIME_LIVING', code: S6K_WGSL.RUNTIME_LIVING });
+      this._modLive = modLive;
+      const modSpotMip = device.createShaderModule({ label: 's6k-SPOT_MIP_SUBRECT', code: S6K_WGSL.SPOT_MIP_SUBRECT });
+      const layoutLive = device.createPipelineLayout({ bindGroupLayouts: [this._liveBgl] });
+      [
+        this._pLivingPreview,
+        this._pSpotEdit,
+        this._pAntiRepeat,
+        this._pSpotMipSubrect,
+      ] = await this._raceLost(Promise.all([
+        device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_apply_living_preview' } }),
+        device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_spot_edit' } }),
+        device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modLive, entryPoint: 'cs_antirepeat_blend' } }),
+        device.createComputePipelineAsync({ layout: layoutLive, compute: { module: modSpotMip, entryPoint: 'cs_spot_mip_subrect' } }),
+      ]));
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._livingReady = true;
+    })().catch((err) => {
+      this._livingP = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._livingP = p;
+    return p;
   }
 
-  async _ensureLivingFlowReady() {
+  _ensureLivingFlowReady() {
     this._assertNotLost();
-    await this._ensureLivingReady();
-    this._assertNotLost();
-    if (this._livingFlowReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-    this._liveFlowBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-      ],
-    });
-    this._neutralFlowTex = this._createTex({
-      label: 's6k-neutral-flow-1x1',
-      size: [1, 1, 1],
-      mipLevelCount: 1,
-      format: 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    }, 'materials-scratch');
-    device.queue.writeTexture(
-      { texture: this._neutralFlowTex, mipLevel: 0 },
-      new Uint8Array([255, 128, 0, 255]),
-      { bytesPerRow: 4, rowsPerImage: 1 },
-      [1, 1, 1],
-    );
-    const modLive = this._modLive ?? device.createShaderModule({ label: 's6k-RUNTIME_LIVING', code: S6K_WGSL.RUNTIME_LIVING });
-    this._modLive = modLive;
-    this._pAntiRepeatFlow = await this._raceLost(device.createComputePipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this._liveFlowBgl] }),
-      compute: { module: modLive, entryPoint: 'cs_antirepeat_flow' },
-    }));
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._livingFlowReady) return Promise.resolve();
+    if (this._livingFlowP) return this._livingFlowP;
+    const p = (async () => {
+      await this._ensureLivingReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._livingFlowReady = true;
+      if (this._livingFlowReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+      this._liveFlowBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+        ],
+      });
+      this._neutralFlowTex = this._createTex({
+        label: 's6k-neutral-flow-1x1',
+        size: [1, 1, 1],
+        mipLevelCount: 1,
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      }, 'materials-scratch');
+      device.queue.writeTexture(
+        { texture: this._neutralFlowTex, mipLevel: 0 },
+        new Uint8Array([255, 128, 0, 255]),
+        { bytesPerRow: 4, rowsPerImage: 1 },
+        [1, 1, 1],
+      );
+      const modLive = this._modLive ?? device.createShaderModule({ label: 's6k-RUNTIME_LIVING', code: S6K_WGSL.RUNTIME_LIVING });
+      this._modLive = modLive;
+      this._pAntiRepeatFlow = await this._raceLost(device.createComputePipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [this._liveFlowBgl] }),
+        compute: { module: modLive, entryPoint: 'cs_antirepeat_flow' },
+      }));
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._livingFlowReady = true;
+    })().catch((err) => {
+      this._livingFlowP = null;
+      this._neutralFlowTex?.destroy?.();
+      this._neutralFlowTex = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._livingFlowP = p;
+    return p;
   }
 
-  async _ensureDetailPackReady() {
+  _ensureDetailPackReady() {
     this._assertNotLost();
-    await this._ensureCommonReady();
-    this._assertNotLost();
-    if (this._detailPackReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-    this._dpNormBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-      ],
-    });
-    this._dpNormStateBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d-array' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-      ],
-    });
-    this._dpScalarBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-      ],
-    });
-    this._dpRescaleBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-      ],
-    });
-    const modDpNorm = device.createShaderModule({ label: 's6k-DETAIL_PACK_NORM', code: S6K_WGSL.DETAIL_PACK_NORM });
-    const modDpNorm16 = device.createShaderModule({ label: 's6k-DETAIL_PACK_NORM16', code: S6K_WGSL.DETAIL_PACK_NORM16 });
-    const modDpScalar = device.createShaderModule({ label: 's6k-DETAIL_PACK_SCALAR', code: S6K_WGSL.DETAIL_PACK_SCALAR });
-    const modDpRescale = device.createShaderModule({ label: 's6k-RESCALE_NR', code: S6K_WGSL.RESCALE_NORMAL_RANGE });
-    [
-      this._pDetailPackNorm,
-      this._pDetailPackNorm16State,
-      this._pDetailPackScalar,
-      this._pRescaleNormalRange,
-    ] = await this._raceLost(Promise.all([
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpNormBgl] }), compute: { module: modDpNorm, entryPoint: 'cs_detail_pack_normal_buf' } }),
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpNormStateBgl] }), compute: { module: modDpNorm16, entryPoint: 'cs_detail_pack_normal16_state' } }),
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpScalarBgl] }), compute: { module: modDpScalar, entryPoint: 'cs_detail_pack_scalar_buf' } }),
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpRescaleBgl] }), compute: { module: modDpRescale, entryPoint: 'cs_rescale_normal_range' } }),
-    ]));
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._detailPackReady) return Promise.resolve();
+    if (this._detailPackP) return this._detailPackP;
+    const p = (async () => {
+      await this._ensureCommonReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._detailPackReady = true;
+      if (this._detailPackReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+      this._dpNormBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        ],
+      });
+      this._dpNormStateBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        ],
+      });
+      this._dpScalarBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        ],
+      });
+      this._dpRescaleBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+        ],
+      });
+      const modDpNorm = device.createShaderModule({ label: 's6k-DETAIL_PACK_NORM', code: S6K_WGSL.DETAIL_PACK_NORM });
+      const modDpNorm16 = device.createShaderModule({ label: 's6k-DETAIL_PACK_NORM16', code: S6K_WGSL.DETAIL_PACK_NORM16 });
+      const modDpScalar = device.createShaderModule({ label: 's6k-DETAIL_PACK_SCALAR', code: S6K_WGSL.DETAIL_PACK_SCALAR });
+      const modDpRescale = device.createShaderModule({ label: 's6k-RESCALE_NR', code: S6K_WGSL.RESCALE_NORMAL_RANGE });
+      [
+        this._pDetailPackNorm,
+        this._pDetailPackNorm16State,
+        this._pDetailPackScalar,
+        this._pRescaleNormalRange,
+      ] = await this._raceLost(Promise.all([
+        device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpNormBgl] }), compute: { module: modDpNorm, entryPoint: 'cs_detail_pack_normal_buf' } }),
+        device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpNormStateBgl] }), compute: { module: modDpNorm16, entryPoint: 'cs_detail_pack_normal16_state' } }),
+        device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpScalarBgl] }), compute: { module: modDpScalar, entryPoint: 'cs_detail_pack_scalar_buf' } }),
+        device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this._dpRescaleBgl] }), compute: { module: modDpRescale, entryPoint: 'cs_rescale_normal_range' } }),
+      ]));
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._detailPackReady = true;
+    })().catch((err) => {
+      this._detailPackP = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._detailPackP = p;
+    return p;
   }
 
-  async _ensureSpotMultiReady() {
+  _ensureSpotMultiReady() {
     this._assertNotLost();
-    await this._ensureLivingReady();
-    this._assertNotLost();
-    if (this._spotMultiReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-    this._spotMultiBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-      ],
-    });
-    const modMulti = device.createShaderModule({ label: 's6k-SPOT_EDIT_MULTI', code: S6K_WGSL.SPOT_EDIT_MULTI });
-    this._pSpotEditMulti = await this._raceLost(device.createComputePipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this._spotMultiBgl] }),
-      compute: { module: modMulti, entryPoint: 'cs_spot_edit_multi' },
-    }));
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._spotMultiReady) return Promise.resolve();
+    if (this._spotMultiP) return this._spotMultiP;
+    const p = (async () => {
+      await this._ensureLivingReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._spotMultiReady = true;
+      if (this._spotMultiReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+      this._spotMultiBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 4, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        ],
+      });
+      const modMulti = device.createShaderModule({ label: 's6k-SPOT_EDIT_MULTI', code: S6K_WGSL.SPOT_EDIT_MULTI });
+      this._pSpotEditMulti = await this._raceLost(device.createComputePipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [this._spotMultiBgl] }),
+        compute: { module: modMulti, entryPoint: 'cs_spot_edit_multi' },
+      }));
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._spotMultiReady = true;
+    })().catch((err) => {
+      this._spotMultiP = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._spotMultiP = p;
+    return p;
   }
 
   _ensureAstcReady() {
@@ -1641,13 +1763,13 @@ export class Synth6kBaker {
     this._modNca = modNca;
     const layoutNca = device.createPipelineLayout({ bindGroupLayouts: [this._ncaBgl] });
     const layoutAux = device.createPipelineLayout({ bindGroupLayouts: [this._ncaAuxBgl] });
-    const p = Promise.all([
+    const p = this._raceLost(Promise.all([
       commonP,
       device.createComputePipelineAsync({ layout: layoutNca, compute: { module: modNca, entryPoint: 'cs_nca_upsample' } }),
       device.createComputePipelineAsync({ layout: layoutNca, compute: { module: modNca, entryPoint: 'cs_nca_step' } }),
       device.createComputePipelineAsync({ layout: layoutNca, compute: { module: modNca, entryPoint: 'cs_nca_pack_pbr' } }),
       device.createComputePipelineAsync({ layout: layoutAux, compute: { module: modNca, entryPoint: 'cs_nca_pack_aux' } }),
-    ]).then(([, pUp, pStep, pPack, pAux]) => {
+    ])).then(([, pUp, pStep, pPack, pAux]) => {
       if (this._disposed || this._deviceLost) {
         this._destroyAllInternalResources();
         this._assertNotLost();
@@ -1660,6 +1782,8 @@ export class Synth6kBaker {
       this._ncaReady = true;
     }, (err) => {
       this._ncaP = null;
+      this._ncaDummyState?.destroy?.();
+      this._ncaDummyState = null;
       if (this._disposed) this._destroyAllInternalResources();
       throw err;
     });
@@ -1667,91 +1791,103 @@ export class Synth6kBaker {
     return p;
   }
 
-  async _ensureV5ExtReady() {
+  _ensureV5ExtReady() {
     this._assertNotLost();
-    await this._ensureNcaReady();
-    this._assertNotLost();
-    if (this._v5ExtReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-
-    this._alphaHistBuf = this._createBuf({
-      label: 's6k-alpha-hist',
-      size: 258 * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    }, 'materials-scratch');
-    this._alphaScaleBuf = this._createBuf({
-      label: 's6k-alpha-scale',
-      size: 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-    }, 'materials-scratch');
-
-    const BMAP = {
-      d: { buffer: { type: 'uniform', hasDynamicOffset: true } },
-      s: { buffer: { type: 'storage' } },
-      t: { texture: { sampleType: 'float', viewDimension: '2d' } },
-      w: { storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-    };
-    const mkBglMap = (pairs) => device.createBindGroupLayout({
-      entries: pairs.map(([binding, ch]) => ({ binding, visibility: GPUShaderStage.COMPUTE, ...BMAP[ch] })),
-    });
-
-    this._mipExtBgl     = mkBglMap([[0, 'd'], [1, 't'], [2, 't'], [3, 'w'], [4, 'w'], [7, 't'], [8, 'w']]);
-    this._alphaHistBgl  = mkBglMap([[0, 'd'], [7, 't'], [9, 's']]);
-    this._alphaSolveBgl = mkBglMap([[0, 'd'], [9, 's'], [10, 's']]);
-    this._alphaApplyBgl = mkBglMap([[0, 'd'], [7, 't'], [8, 'w'], [10, 's']]);
-
-    this._ncaExtBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d-array' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 6, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-      ],
-    });
-
-    this._gltfPackBgl = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 6, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-        { binding: 7, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 8, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 9, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
-        { binding: 10, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-      ],
-    });
-
-    const modMipExt = device.createShaderModule({ label: 's6k-MIP_BCN_EXT', code: S6K_WGSL.MIP_BCN_EXT });
-    const modNca = this._modNca;
-    const mkPipe = (bgl, module, entryPoint) => device.createComputePipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
-      compute: { module, entryPoint },
-    });
-
-    [
-      this._pMipJointExt,
-      this._pAlphaHist, this._pAlphaSolve, this._pAlphaApply,
-      this._pEncodeBcnExt,
-      this._pNcaPackExt,
-      this._pPackGltfPbr,
-    ] = await Promise.all([
-      mkPipe(this._mipExtBgl, modMipExt, 'cs_mip_joint_ext'),
-      mkPipe(this._alphaHistBgl, modMipExt, 'cs_alpha_hist'),
-      mkPipe(this._alphaSolveBgl, modMipExt, 'cs_alpha_solve'),
-      mkPipe(this._alphaApplyBgl, modMipExt, 'cs_alpha_apply'),
-      mkPipe(this._mipBgl, modMipExt, 'cs_encode_bcn_ext'),
-      mkPipe(this._ncaExtBgl, modNca, 'cs_nca_pack_ext'),
-      mkPipe(this._gltfPackBgl, modNca, 'cs_pack_gltf_pbr'),
-    ]);
-
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._v5ExtReady) return Promise.resolve();
+    if (this._v5ExtP) return this._v5ExtP;
+    const p = (async () => {
+      await this._ensureNcaReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._v5ExtReady = true;
+      if (this._v5ExtReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+
+      this._alphaHistBuf = this._createBuf({
+        label: 's6k-alpha-hist',
+        size: 258 * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      }, 'materials-scratch');
+      this._alphaScaleBuf = this._createBuf({
+        label: 's6k-alpha-scale',
+        size: 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      }, 'materials-scratch');
+
+      const BMAP = {
+        d: { buffer: { type: 'uniform', hasDynamicOffset: true } },
+        s: { buffer: { type: 'storage' } },
+        t: { texture: { sampleType: 'float', viewDimension: '2d' } },
+        w: { storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+      };
+      const mkBglMap = (pairs) => device.createBindGroupLayout({
+        entries: pairs.map(([binding, ch]) => ({ binding, visibility: GPUShaderStage.COMPUTE, ...BMAP[ch] })),
+      });
+
+      this._mipExtBgl     = mkBglMap([[0, 'd'], [1, 't'], [2, 't'], [3, 'w'], [4, 'w'], [7, 't'], [8, 'w']]);
+      this._alphaHistBgl  = mkBglMap([[0, 'd'], [7, 't'], [9, 's']]);
+      this._alphaSolveBgl = mkBglMap([[0, 'd'], [9, 's'], [10, 's']]);
+      this._alphaApplyBgl = mkBglMap([[0, 'd'], [7, 't'], [8, 'w'], [10, 's']]);
+
+      this._ncaExtBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 6, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+        ],
+      });
+
+      this._gltfPackBgl = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 6, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+          { binding: 7, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 8, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 9, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '2d' } },
+          { binding: 10, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+        ],
+      });
+
+      const modMipExt = device.createShaderModule({ label: 's6k-MIP_BCN_EXT', code: S6K_WGSL.MIP_BCN_EXT });
+      const modNca = this._modNca;
+      const mkPipe = (bgl, module, entryPoint) => device.createComputePipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
+        compute: { module, entryPoint },
+      });
+
+      [
+        this._pMipJointExt,
+        this._pAlphaHist, this._pAlphaSolve, this._pAlphaApply,
+        this._pEncodeBcnExt,
+        this._pNcaPackExt,
+        this._pPackGltfPbr,
+      ] = await this._raceLost(Promise.all([
+        mkPipe(this._mipExtBgl, modMipExt, 'cs_mip_joint_ext'),
+        mkPipe(this._alphaHistBgl, modMipExt, 'cs_alpha_hist'),
+        mkPipe(this._alphaSolveBgl, modMipExt, 'cs_alpha_solve'),
+        mkPipe(this._alphaApplyBgl, modMipExt, 'cs_alpha_apply'),
+        mkPipe(this._mipBgl, modMipExt, 'cs_encode_bcn_ext'),
+        mkPipe(this._ncaExtBgl, modNca, 'cs_nca_pack_ext'),
+        mkPipe(this._gltfPackBgl, modNca, 'cs_pack_gltf_pbr'),
+      ]));
+
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._v5ExtReady = true;
+    })().catch((err) => {
+      this._v5ExtP = null;
+      this._alphaHistBuf?.destroy?.(); this._alphaHistBuf = null;
+      this._alphaScaleBuf?.destroy?.(); this._alphaScaleBuf = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._v5ExtP = p;
+    return p;
   }
 
   _ensureV6NtcReady() {
@@ -1794,12 +1930,12 @@ export class Synth6kBaker {
 
     const modNtc = device.createShaderModule({ label: 's6k-NTC_BLUEPRINT', code: S6K_WGSL.NTC_BLUEPRINT });
     const layoutNtc = device.createPipelineLayout({ bindGroupLayouts: [this._ntcBgl] });
-    const p = Promise.all([
+    const p = this._raceLost(Promise.all([
       ncaP,
       device.createComputePipelineAsync({ layout: layoutNtc, compute: { module: modNtc, entryPoint: 'cs_ntc_decode' } }),
       device.createComputePipelineAsync({ layout: layoutNtc, compute: { module: modNtc, entryPoint: 'cs_ntc_init_fine' } }),
       device.createComputePipelineAsync({ layout: layoutNtc, compute: { module: modNtc, entryPoint: 'cs_ntc_fuse_residual' } }),
-    ]).then(([, pDecode, pInitFine, pFuseResidual]) => {
+    ])).then(([, pDecode, pInitFine, pFuseResidual]) => {
       if (this._disposed || this._deviceLost) {
         this._destroyAllInternalResources();
         this._assertNotLost();
@@ -1811,6 +1947,9 @@ export class Synth6kBaker {
       this._v6NtcReady = true;
     }, (err) => {
       this._v6NtcP = null;
+      this._ntcMlpBuf?.destroy?.(); this._ntcMlpBuf = null;
+      this._ntcPbrBuf?.destroy?.(); this._ntcPbrBuf = null;
+      this._clampSampler = null;
       if (this._disposed) this._destroyAllInternalResources();
       throw err;
     });
@@ -1818,104 +1957,120 @@ export class Synth6kBaker {
     return p;
   }
 
-  async _ensureLegacyCoreReady() {
+  _ensureLegacyCoreReady() {
     this._assertNotLost();
-    await this._ensureCommonReady();
-    this._assertNotLost();
-    if (this._legacyReady) return;
-    const t0 = performance.now();
-    const { device } = this;
-
-    const U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
-    this._fltBuf = this._createBuf({ label: 's6k-flt', size: 192, usage: U }, 'materials-scratch');
-    device.queue.writeBuffer(this._fltBuf, 0, SHARED_FILTER_F32);
-    this._presetBuf = this._createBuf({ label: 's6k-preset', size: CORE_UNPACKED_BYTES, usage: U }, 'materials-scratch');
-
-    this._ultraStage1Cap = (48 * 8 + 72 * 12) * 4; // max 1248 floats = 4992 B
-    this._ultraStage1Buf = this._createBuf({
-      label: 's6k-ultra-s1',
-      size: this._ultraStage1Cap,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    }, 'materials-scratch');
-    this._ultraOt3Buf = this._createBuf({
-      label: 's6k-ultra-ot3',
-      size: (49 + 7 * 64) * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    }, 'materials-scratch');
-
-    this._dummyStorageR = this._createBuf({ size: 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'materials-scratch');
-    this._dummyStorageW2 = this._createBuf({ size: 64, usage: GPUBufferUsage.STORAGE }, 'materials-scratch');
-
-    const BMAP = {
-      u: { buffer: { type: 'uniform' } },
-      d: { buffer: { type: 'uniform', hasDynamicOffset: true } },
-      r: { buffer: { type: 'read-only-storage' } },
-      s: { buffer: { type: 'storage' } },
-      w: { storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
-    };
-    const mkBgl = (spec) => device.createBindGroupLayout({
-      entries: [...spec].map((ch, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, ...BMAP[ch] })),
-    });
-
-    this._dwtBgl   = mkBgl('udrrss');
-    this._s1Bgl    = mkBgl('udrssss');
-    this._s2CasBgl = mkBgl('udrrrss');
-    this._s2MacBgl = mkBgl('udrssssr');
-    this._s3Bgl    = mkBgl('udrsrs');
-    this._s4Bgl    = mkBgl('udrrs');
-    this._s5Bgl    = mkBgl('udrrrrrrrww');
-
-    const mkMod = (key) => device.createShaderModule({ label: `s6k-${key}`, code: S6K_WGSL[key] });
-    const modDwt  = mkMod('DTCWT');
-    const modS1   = mkMod('STAGE1');
-    const modCas  = mkMod('STAGE2_CASCADE');
-    const modMac  = mkMod('STAGE2_MACRO');
-    const modS3   = mkMod('STAGE3_PDE');
-    const modS4   = mkMod('STAGE4_AO');
-    const modS5   = mkMod('STAGE5_PACK');
-
-    const mkPipe = (bgl, module, entryPoint) => device.createComputePipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
-      compute: { module, entryPoint },
-    });
-
-    [
-      this._pDwtRowAna, this._pDwtColAna, this._pDwtColSyn, this._pDwtRowSyn, this._pBflyFwd, this._pBflyInv,
-      this._pStage1, this._pDiagGradWrap, this._pDiagCavity,
-      this._pKahaneFine, this._pKahaneCoarse,
-      this._pPackCoarseMac, this._pAddCoarseField, this._pPackMicro, this._pApplyMorph, this._pBox512,
-      this._pMaxMip, this._pPdeInit, this._pPdeStep,
-      this._pHorizonAo, this._pStage5Pack,
-    ] = await Promise.all([
-      mkPipe(this._dwtBgl, modDwt, 'cs_dwt_row_ana'),
-      mkPipe(this._dwtBgl, modDwt, 'cs_dwt_col_ana'),
-      mkPipe(this._dwtBgl, modDwt, 'cs_dwt_col_syn'),
-      mkPipe(this._dwtBgl, modDwt, 'cs_dwt_row_syn'),
-      mkPipe(this._dwtBgl, modDwt, 'cs_dtcwt_bfly_fwd'),
-      mkPipe(this._dwtBgl, modDwt, 'cs_dtcwt_bfly_inv'),
-      mkPipe(this._s1Bgl, modS1, 'cs_stage1_universal'),
-      mkPipe(this._s1Bgl, modS1, 'cs_diag_grad_wrap'),
-      mkPipe(this._s1Bgl, modS1, 'cs_diag_cavity'),
-      mkPipe(this._s2CasBgl, modCas, 'cs_kahane_fine'),
-      mkPipe(this._s2CasBgl, modCas, 'cs_kahane_coarse'),
-      mkPipe(this._s2MacBgl, modMac, 'cs_pack_coarse_mac'),
-      mkPipe(this._s2MacBgl, modMac, 'cs_add_coarse_field'),
-      mkPipe(this._s2MacBgl, modMac, 'cs_pack_micro'),
-      mkPipe(this._s2MacBgl, modMac, 'cs_apply_morphology'),
-      mkPipe(this._s2MacBgl, modMac, 'cs_box_height512'),
-      mkPipe(this._s3Bgl, modS3, 'cs_max_mip_down'),
-      mkPipe(this._s3Bgl, modS3, 'cs_pde_init'),
-      mkPipe(this._s3Bgl, modS3, 'cs_pde_step'),
-      mkPipe(this._s4Bgl, modS4, 'cs_horizon_ao'),
-      mkPipe(this._s5Bgl, modS5, 'cs_optics_ot_pack'),
-    ]);
-
-    if (this._disposed || this._deviceLost) {
-      this._destroyAllInternalResources();
+    if (this._legacyReady) return Promise.resolve();
+    if (this._legacyP) return this._legacyP;
+    const p = (async () => {
+      await this._ensureCommonReady();
       this._assertNotLost();
-    }
-    this.pipelineCompileMs += performance.now() - t0;
-    this._legacyReady = true;
+      if (this._legacyReady) return;
+      const t0 = performance.now();
+      const { device } = this;
+
+      const U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+      this._fltBuf = this._createBuf({ label: 's6k-flt', size: 192, usage: U }, 'materials-scratch');
+      device.queue.writeBuffer(this._fltBuf, 0, SHARED_FILTER_F32);
+      this._presetBuf = this._createBuf({ label: 's6k-preset', size: CORE_UNPACKED_BYTES, usage: U }, 'materials-scratch');
+
+      this._ultraStage1Cap = (48 * 8 + 72 * 12) * 4; // max 1248 floats = 4992 B
+      this._ultraStage1Buf = this._createBuf({
+        label: 's6k-ultra-s1',
+        size: this._ultraStage1Cap,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      }, 'materials-scratch');
+      this._ultraOt3Buf = this._createBuf({
+        label: 's6k-ultra-ot3',
+        size: (49 + 7 * 64) * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      }, 'materials-scratch');
+
+      this._dummyStorageR = this._createBuf({ size: 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'materials-scratch');
+      this._dummyStorageW2 = this._createBuf({ size: 64, usage: GPUBufferUsage.STORAGE }, 'materials-scratch');
+
+      const BMAP = {
+        u: { buffer: { type: 'uniform' } },
+        d: { buffer: { type: 'uniform', hasDynamicOffset: true } },
+        r: { buffer: { type: 'read-only-storage' } },
+        s: { buffer: { type: 'storage' } },
+        w: { storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } },
+      };
+      const mkBgl = (spec) => device.createBindGroupLayout({
+        entries: [...spec].map((ch, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, ...BMAP[ch] })),
+      });
+
+      this._dwtBgl   = mkBgl('udrrss');
+      this._s1Bgl    = mkBgl('udrssss');
+      this._s2CasBgl = mkBgl('udrrrss');
+      this._s2MacBgl = mkBgl('udrssssr');
+      this._s3Bgl    = mkBgl('udrsrs');
+      this._s4Bgl    = mkBgl('udrrs');
+      this._s5Bgl    = mkBgl('udrrrrrrrww');
+
+      const mkMod = (key) => device.createShaderModule({ label: `s6k-${key}`, code: S6K_WGSL[key] });
+      const modDwt  = mkMod('DTCWT');
+      const modS1   = mkMod('STAGE1');
+      const modCas  = mkMod('STAGE2_CASCADE');
+      const modMac  = mkMod('STAGE2_MACRO');
+      const modS3   = mkMod('STAGE3_PDE');
+      const modS4   = mkMod('STAGE4_AO');
+      const modS5   = mkMod('STAGE5_PACK');
+
+      const mkPipe = (bgl, module, entryPoint) => device.createComputePipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
+        compute: { module, entryPoint },
+      });
+
+      [
+        this._pDwtRowAna, this._pDwtColAna, this._pDwtColSyn, this._pDwtRowSyn, this._pBflyFwd, this._pBflyInv,
+        this._pStage1, this._pDiagGradWrap, this._pDiagCavity,
+        this._pKahaneFine, this._pKahaneCoarse,
+        this._pPackCoarseMac, this._pAddCoarseField, this._pPackMicro, this._pApplyMorph, this._pBox512,
+        this._pMaxMip, this._pPdeInit, this._pPdeStep,
+        this._pHorizonAo, this._pStage5Pack,
+      ] = await this._raceLost(Promise.all([
+        mkPipe(this._dwtBgl, modDwt, 'cs_dwt_row_ana'),
+        mkPipe(this._dwtBgl, modDwt, 'cs_dwt_col_ana'),
+        mkPipe(this._dwtBgl, modDwt, 'cs_dwt_col_syn'),
+        mkPipe(this._dwtBgl, modDwt, 'cs_dwt_row_syn'),
+        mkPipe(this._dwtBgl, modDwt, 'cs_dtcwt_bfly_fwd'),
+        mkPipe(this._dwtBgl, modDwt, 'cs_dtcwt_bfly_inv'),
+        mkPipe(this._s1Bgl, modS1, 'cs_stage1_universal'),
+        mkPipe(this._s1Bgl, modS1, 'cs_diag_grad_wrap'),
+        mkPipe(this._s1Bgl, modS1, 'cs_diag_cavity'),
+        mkPipe(this._s2CasBgl, modCas, 'cs_kahane_fine'),
+        mkPipe(this._s2CasBgl, modCas, 'cs_kahane_coarse'),
+        mkPipe(this._s2MacBgl, modMac, 'cs_pack_coarse_mac'),
+        mkPipe(this._s2MacBgl, modMac, 'cs_add_coarse_field'),
+        mkPipe(this._s2MacBgl, modMac, 'cs_pack_micro'),
+        mkPipe(this._s2MacBgl, modMac, 'cs_apply_morphology'),
+        mkPipe(this._s2MacBgl, modMac, 'cs_box_height512'),
+        mkPipe(this._s3Bgl, modS3, 'cs_max_mip_down'),
+        mkPipe(this._s3Bgl, modS3, 'cs_pde_init'),
+        mkPipe(this._s3Bgl, modS3, 'cs_pde_step'),
+        mkPipe(this._s4Bgl, modS4, 'cs_horizon_ao'),
+        mkPipe(this._s5Bgl, modS5, 'cs_optics_ot_pack'),
+      ]));
+
+      if (this._disposed || this._deviceLost) {
+        this._destroyAllInternalResources();
+        this._assertNotLost();
+      }
+      this.pipelineCompileMs += performance.now() - t0;
+      this._legacyReady = true;
+    })().catch((err) => {
+      this._legacyP = null;
+      this._fltBuf?.destroy?.(); this._fltBuf = null;
+      this._presetBuf?.destroy?.(); this._presetBuf = null;
+      this._ultraStage1Buf?.destroy?.(); this._ultraStage1Buf = null;
+      this._ultraOt3Buf?.destroy?.(); this._ultraOt3Buf = null;
+      this._dummyStorageR?.destroy?.(); this._dummyStorageR = null;
+      this._dummyStorageW2?.destroy?.(); this._dummyStorageW2 = null;
+      if (this._disposed) this._destroyAllInternalResources();
+      throw err;
+    });
+    this._legacyP = p;
+    return p;
   }
 
   async ensureReady({ legacy = false, nca = false, living = false, v5Ext = false, v6Ntc = false, astc = false } = {}) {
@@ -2163,9 +2318,13 @@ export class Synth6kBaker {
     alphaSlot = -1,
     alphaCutoff = 0.5,
     fallbackC0 = 1.0,
+    normalRange = 1.0,
+    linearAlbedoMips = false,
   } = {}) {
     const vw = (t, m) => t.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 });
     const hasAlpha = alphaSlot >= 0 && alphaSlot < 4;
+    const nrParam = normalRange < 0.9999 ? normalRange : 0.0;
+    const linFlag = linearAlbedoMips ? 1.0 : 0.0;
     for (let k = 0; k < mipLevelsToGen; k++) {
       const m = startMip + k;
       const srcW = Math.max(1, startW >> k);
@@ -2180,7 +2339,7 @@ export class Synth6kBaker {
         [4, vw(tex1, m + 1)],
         [7, vw(extBoxTex, m)],
         [8, vw(extBoxTex, m + 1)],
-      ]), [this._mkBcnOff(dstW, dstW, srcW, srcW, alphaSlot, alphaCutoff, 0, 0)]);
+      ]), [this._mkBcnOff(dstW, dstW, srcW, srcW, alphaSlot, alphaCutoff, nrParam, linFlag)]);
       pass.dispatchWorkgroups(Math.ceil(dstW / 8), Math.ceil(dstW / 8), 1);
       pass.end();
 
@@ -2216,10 +2375,10 @@ export class Synth6kBaker {
     const write1 = Boolean(dstBc1 && dstLayer1 !== null && dstLayer1 !== undefined);
     if (!write0 && !write1) return;
 
-    const physW = Math.max(4, srcW);
-    const physH = Math.max(4, srcH);
-    const blocksX = physW >> 2;
-    const blocksY = physH >> 2;
+    const blocksX = Math.max(1, (srcW + 3) >> 2);
+    const blocksY = Math.max(1, (srcH + 3) >> 2);
+    const physW = blocksX << 2;
+    const physH = blocksY << 2;
     const { bytesPerRow, strideVec4 } = bcnRowStrideVec4(physW);
     const neededBytes = bytesPerRow * blocksY;
     this._ensureBcStage(neededBytes);
@@ -2358,14 +2517,14 @@ export class Synth6kBaker {
     );
   }
 
-  _encodeRescaleNormalRange(enc, srcTex, dstTex, w, normalRange) {
+  _encodeRescaleNormalRange(enc, srcTex, dstTex, w, normalRange, { srcLayer = 0, dstLayer = 0 } = {}) {
     const uOff = this._mkBcnOff(w, w, 0, 0, normalRange, 0, 0, 0);
     const pass = enc.beginComputePass();
     pass.setPipeline(this._pRescaleNormalRange);
     pass.setBindGroup(0, this._bg(this._dpRescaleBgl, [
       this._uRingBuf,
-      srcTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-      dstTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
+      srcTex.createView({ dimension: '2d', baseArrayLayer: srcLayer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
+      dstTex.createView({ dimension: '2d', baseArrayLayer: dstLayer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
     ]), [uOff]);
     pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(w / 8), 1);
     pass.end();
@@ -2547,6 +2706,37 @@ export class Synth6kBaker {
     throw new S6kBakeError('Invalid flowTex: expected GPUTexture or { data: Uint8Array, width, height, channels?: 2 | 4 }');
   }
 
+  _uploadMesoTexture(decoded, owned = null) {
+    const meso = decoded?.sections?.MESO;
+    if (!meso || !(meso.rgba instanceof Uint8Array) || !Number.isSafeInteger(meso.width) || !Number.isSafeInteger(meso.height) || meso.width < 1 || meso.height < 1) {
+      return null;
+    }
+    const { width, height, rgba } = meso;
+    if (rgba.byteLength < width * height * 4) {
+      throw new S6kBakeError(`Invalid MESO section payload: ${rgba.byteLength} B < ${width * height * 4} B (${width}x${height})`, { code: 'INVALID_MESO' });
+    }
+    const mesoTex = this._createTex({
+      label: `s6k-meso-${decoded.slug || 'material'}-${width}x${height}`,
+      size: [width, height, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+    }, 'materials');
+    owned?.push(mesoTex);
+    this.device.queue.writeTexture(
+      { texture: mesoTex, mipLevel: 0, origin: [0, 0, 0] },
+      rgba,
+      { bytesPerRow: width * 4, rowsPerImage: height },
+      [width, height, 1],
+    );
+    return {
+      mesoTex,
+      mesoTileMm: meso.mesoTileMm,
+      mesoNormalRange: meso.mesoNormalRange,
+      mesoBytes: width * height * 4,
+    };
+  }
+
   _buildDetailResultMeta({
     detailOpts,
     fmt,
@@ -2562,6 +2752,7 @@ export class Synth6kBaker {
     targetLayer1,
     writeTex0,
     writeTex1,
+    mesoInfo = null,
   }) {
     const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
     const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
@@ -2572,7 +2763,7 @@ export class Synth6kBaker {
     const formatScalar = isHybrid ? fmt.formatScalar : null;
     const formatCompact = isCompact ? fmt.formatCompact : null;
 
-    let residentBytes = 0;
+    let residentBytes = mesoInfo ? mesoInfo.mesoBytes : 0;
     if (isHybrid) {
       if (writeTex0) residentBytes += textureMipChainBytes(size, mipCountNormal, formatNormal);
       if (writeTex1) residentBytes += textureMipChainBytes(scalarSize, mipCountScalar, formatScalar);
@@ -2616,6 +2807,11 @@ export class Synth6kBaker {
       normalTex,
       scalarTex,
       compactTex,
+      mesoTex: mesoInfo?.mesoTex ?? null,
+      ...(mesoInfo ? {
+        mesoTileMm: mesoInfo.mesoTileMm,
+        mesoNormalRange: mesoInfo.mesoNormalRange,
+      } : null),
       format0: isCompact ? formatCompact : (isHybrid ? formatNormal : fmt.format0),
       format1: isCompact ? null : (isHybrid ? formatScalar : fmt.format1),
       formatNormal,
@@ -2658,6 +2854,7 @@ export class Synth6kBaker {
       destroy: () => {
         if (!targetTex0 && tex0) tex0.destroy();
         if (!isCompact && !targetTex1 && tex1 && tex1 !== tex0) tex1.destroy();
+        if (mesoInfo?.mesoTex) mesoInfo.mesoTex.destroy();
       },
     };
   }
@@ -3126,6 +3323,7 @@ export class Synth6kBaker {
     auxCh = 0,
     fallbackMetallic = 0.0,
     fallbackThickness = 0.0,
+    normalRange = 1.0,
     srcOffX = 0,
     srcOffY = 0,
     dstOffX = 0,
@@ -3152,7 +3350,8 @@ export class Synth6kBaker {
     } else {
       new Uint32Array(ab, 0, 8).set([dstW >>> 0, dstH >>> 0, 0, 0, auxType >>> 0, packMode >>> 0, auxCh >>> 0, 0]);
     }
-    new Float32Array(ab, 32, 4).set([fallbackMetallic, fallbackThickness, 0, 0]);
+    const nrParam = normalRange < 0.9999 ? normalRange : 0.0;
+    new Float32Array(ab, 32, 4).set([fallbackMetallic, fallbackThickness, nrParam, 0]);
     new Int32Array(ab, 48, 4).set([srcOffX | 0, srcOffY | 0, dstOffX | 0, dstOffY | 0]);
     const uOff = this._pushUniform(ab);
     const pass = enc.beginComputePass();
@@ -3162,11 +3361,11 @@ export class Synth6kBaker {
     pass.end();
   }
 
-  _encodePtMipChain(enc, tex, startW, mipCount, { isSrgb = false, layer = 0, startH = startW } = {}) {
-    if (mipCount <= 1) return;
+  _encodePtMipChain(enc, tex, startW, mipCount, { isSrgb = false, layer = 0, startH = startW, startMip = 0 } = {}) {
+    if (mipCount <= 1 || startMip >= mipCount - 1) return;
     const pass = enc.beginComputePass();
     pass.setPipeline(this._pPtMip);
-    for (let m = 0; m < mipCount - 1; m++) {
+    for (let m = startMip; m < mipCount - 1; m++) {
       const mwSrc = Math.max(1, startW >> m);
       const mhSrc = Math.max(1, startH >> m);
       const mwDst = Math.max(1, mwSrc >> 1);
@@ -3277,6 +3476,7 @@ export class Synth6kBaker {
       size = 1024,
       format = 'bc7',
       generateMips = true,
+      mipCount: reqMipCount = null,
       seedOffset = 0,
       captureDiagnostics = false,
       targetTex0 = null,
@@ -3287,6 +3487,7 @@ export class Synth6kBaker {
       wait = true,
       auxPack = null,
       _owned = null,
+      _skipMeso = false,
     } = opts;
     const t0 = performance.now();
     const detailOpts = normalizeDetailOptions(opts);
@@ -3317,9 +3518,14 @@ export class Synth6kBaker {
     const bc5Normals = fmt.bc5Normals;
     const actualFormat0 = fmt.format0;
     const actualFormat1 = fmt.format1;
-    const mipCountNormal = generateMips ? (Math.floor(Math.log2(size)) + 1) : 1;
+    const mipCountNormal = resolveTargetMipCount(size, generateMips, reqMipCount, writeTex0 ? targetTex0 : null, writeTex1 ? targetTex1 : null, { isHybrid, isNormal: true });
     const scalarSize = (isHybrid && detailOpts.scalarScale === 0.5) ? Math.max(4, size >> 1) : size;
-    const mipCountScalar = isHybrid ? (generateMips ? (Math.floor(Math.log2(scalarSize)) + 1) : 1) : 0;
+    const scalarReqMips = (reqMipCount !== null && reqMipCount !== undefined && detailOpts.scalarScale === 0.5)
+      ? Math.max(1, reqMipCount - 1)
+      : reqMipCount;
+    const mipCountScalar = isHybrid
+      ? resolveTargetMipCount(scalarSize, generateMips, scalarReqMips, null, writeTex1 ? targetTex1 : null, { isHybrid: true, isNormal: false })
+      : 0;
     const workMipsNeeded = isHybrid && detailOpts.scalarScale === 0.5
       ? Math.max(mipCountNormal, mipCountScalar + 1)
       : mipCountNormal;
@@ -3566,9 +3772,10 @@ export class Synth6kBaker {
       }
     }
 
+    const mesoInfo = (!_skipMeso && !targetTex0 && !targetTex1) ? this._uploadMesoTexture(decoded, _owned) : null;
     const detailMeta = this._buildDetailResultMeta({
       detailOpts, fmt, size, mipCountNormal, mipCountScalar, scalarSize,
-      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1,
+      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1, mesoInfo,
     });
 
     return {
@@ -3766,7 +3973,28 @@ export class Synth6kBaker {
     return this._pushUniform(ab);
   }
 
-  _prepareNtcResources(decoded) {
+  _clearNtcGridCache() {
+    for (const entry of this._ntcGridCache.values()) {
+      try { entry.texG0?.destroy?.(); } catch {}
+      try { entry.texG1?.destroy?.(); } catch {}
+    }
+    this._ntcGridCache.clear();
+    this._ntcGridCacheBytes = 0;
+  }
+
+  evictNtcGridCache(decodedOrNtcb) {
+    const ntcb = decodedOrNtcb?.sections?.NTCB ?? decodedOrNtcb;
+    if (!ntcb || typeof ntcb !== 'object') return false;
+    const entry = this._ntcGridCache.get(ntcb);
+    if (!entry) return false;
+    this._ntcGridCache.delete(ntcb);
+    this._ntcGridCacheBytes = Math.max(0, this._ntcGridCacheBytes - entry.bytes);
+    try { entry.texG0?.destroy?.(); } catch {}
+    try { entry.texG1?.destroy?.(); } catch {}
+    return true;
+  }
+
+  _prepareNtcResources(decoded, { cacheGrid = false } = {}) {
     const { device } = this;
     const ntcb = decoded.sections.NTCB;
     const fineNcap = (ntcb.hasFineNca && decoded.sections.NCAP) ? decoded.sections.NCAP : null;
@@ -3778,6 +4006,22 @@ export class Synth6kBaker {
     if (fineNcap) {
       fineWeightsBuf = this._ensureNcaWeights(fineNcap.gpuWeightsF32.byteLength);
       device.queue.writeBuffer(fineWeightsBuf, 0, fineNcap.gpuWeightsF32);
+    }
+
+    const cachedEntry = this._ntcGridCache.get(ntcb);
+    if (cachedEntry) {
+      this._ntcGridCache.delete(ntcb);
+      this._ntcGridCache.set(ntcb, cachedEntry);
+      return {
+        ntcb,
+        fineNcap,
+        fineWeightsBuf,
+        texG0: cachedEntry.texG0,
+        texG1: cachedEntry.texG1,
+        vG0: cachedEntry.vG0,
+        vG1: cachedEntry.vG1,
+        cached: true,
+      };
     }
 
     const gridUsage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
@@ -3809,14 +4053,30 @@ export class Synth6kBaker {
       [ntcb.W1, ntcb.H1, 2],
     );
 
+    const vG0 = texG0.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: 4, baseMipLevel: 0, mipLevelCount: 1 });
+    const vG1 = texG1.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: 2, baseMipLevel: 0, mipLevelCount: 1 });
+    const gridBytes = (ntcb.W0 * ntcb.H0 * 4 + ntcb.W1 * ntcb.H1 * 2) * 4;
+
+    let cached = false;
+    if (cacheGrid && this._maxNtcGridCacheBytes >= gridBytes) {
+      while (this._ntcGridCache.size > 0 && this._ntcGridCacheBytes + gridBytes > this._maxNtcGridCacheBytes) {
+        const oldestKey = this._ntcGridCache.keys().next().value;
+        this.evictNtcGridCache(oldestKey);
+      }
+      this._ntcGridCache.set(ntcb, { texG0, texG1, vG0, vG1, bytes: gridBytes });
+      this._ntcGridCacheBytes += gridBytes;
+      cached = true;
+    }
+
     return {
       ntcb,
       fineNcap,
       fineWeightsBuf,
       texG0,
       texG1,
-      vG0: texG0.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: 4, baseMipLevel: 0, mipLevelCount: 1 }),
-      vG1: texG1.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: 2, baseMipLevel: 0, mipLevelCount: 1 }),
+      vG0,
+      vG1,
+      cached,
     };
   }
 
@@ -4018,6 +4278,7 @@ export class Synth6kBaker {
       mode = 'auto',        // 'auto' | 'tiled' | 'monolithic'
       format = 'bc7',
       generateMips = true,
+      mipCount: reqMipCount = null,
       seedOffset = 0,
       detailSeed = null,
       detailStrength = 1.0,
@@ -4031,6 +4292,8 @@ export class Synth6kBaker {
       wait = true,
       auxPack = null,
       _owned = null,
+      _cacheNtcGrid = false,
+      _skipMeso = false,
     } = opts;
     const t0 = performance.now();
     const detailOpts = normalizeDetailOptions(opts);
@@ -4054,15 +4317,20 @@ export class Synth6kBaker {
 
     const ntcb = decoded.sections.NTCB;
     this._beginURingBatch(wait);
-    const ntcRes = this._prepareNtcResources(decoded);
+    const ntcRes = this._prepareNtcResources(decoded, { cacheGrid: Boolean(_cacheNtcGrid) });
 
     const useBC = fmt.isCompressed;
     const bc5Normals = fmt.bc5Normals;
     const actualFormat0 = fmt.format0;
     const actualFormat1 = fmt.format1;
-    const mipCountNormal = generateMips ? (Math.floor(Math.log2(size)) + 1) : 1;
+    const mipCountNormal = resolveTargetMipCount(size, generateMips, reqMipCount, writeTex0 ? targetTex0 : null, writeTex1 ? targetTex1 : null, { isHybrid, isNormal: true });
     const scalarSize = (isHybrid && detailOpts.scalarScale === 0.5) ? Math.max(4, size >> 1) : size;
-    const mipCountScalar = isHybrid ? (generateMips ? (Math.floor(Math.log2(scalarSize)) + 1) : 1) : 0;
+    const scalarReqMips = (reqMipCount !== null && reqMipCount !== undefined && detailOpts.scalarScale === 0.5)
+      ? Math.max(1, reqMipCount - 1)
+      : reqMipCount;
+    const mipCountScalar = isHybrid
+      ? resolveTargetMipCount(scalarSize, generateMips, scalarReqMips, null, writeTex1 ? targetTex1 : null, { isHybrid: true, isNormal: false })
+      : 0;
     const workMipsNeeded = isHybrid && detailOpts.scalarScale === 0.5
       ? Math.max(mipCountNormal, mipCountScalar + 1)
       : mipCountNormal;
@@ -4083,6 +4351,7 @@ export class Synth6kBaker {
     let tex0 = targetTex0;
     let tex1 = isCompact ? null : targetTex1;
     let height512 = null;
+    let submitted = false;
 
     try {
       if (!isDetailProfile && !useBC) {
@@ -4131,6 +4400,7 @@ export class Synth6kBaker {
             }
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            submitted = true;
           }
         }
 
@@ -4256,6 +4526,7 @@ export class Synth6kBaker {
             }
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            submitted = true;
           }
         }
 
@@ -4293,13 +4564,15 @@ export class Synth6kBaker {
         }
       }
     } finally {
-      this._retireTransient(ntcRes.texG0, wait);
-      this._retireTransient(ntcRes.texG1, wait);
+      if (!ntcRes.cached) {
+        this._retireTransientsAfterSubmit([ntcRes.texG0, ntcRes.texG1], wait, submitted);
+      }
     }
 
+    const mesoInfo = (!_skipMeso && !targetTex0 && !targetTex1) ? this._uploadMesoTexture(decoded, _owned) : null;
     const detailMeta = this._buildDetailResultMeta({
       detailOpts, fmt, size, mipCountNormal, mipCountScalar, scalarSize,
-      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1,
+      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1, mesoInfo,
     });
 
     return {
@@ -4336,18 +4609,20 @@ export class Synth6kBaker {
       maxResidual = null,
       bc5Normals = false,
       wait = true,
+      _cacheNtcGrid = false,
     } = opts;
     const t0 = performance.now();
     await this._ensureV6NtcReady();
     const { detailOpts, fmt, useComp, mipOpts } = await this._prepareApronOutputEncode(dstBc0, dstBc1, opts);
     const { device } = this;
     this._beginURingBatch(wait);
-    const ntcRes = this._prepareNtcResources(decoded);
+    const ntcRes = this._prepareNtcResources(decoded, { cacheGrid: Boolean(_cacheNtcGrid) });
 
     const seed = (((decoded.seed ?? 311) >>> 0) + (seedOffset >>> 0)) >>> 0;
     const coreW = tileSize ?? (virtualSize >> 2);
     const apronW = coreW + 2 * apron; // 1032 (1024), 520 (512), 264 (256), 136 (128)
     const { tex0: work0, tex1: work1 } = this._getWorkPair(apronW, 2);
+    let submitted = false;
 
     try {
       const enc = device.createCommandEncoder();
@@ -4377,13 +4652,15 @@ export class Synth6kBaker {
       });
       this._flushURing();
       device.queue.submit([enc.finish()]);
+      submitted = true;
       if (wait) {
         await this._raceLost(device.queue.onSubmittedWorkDone());
         this._flushDeferredDestroy();
       }
     } finally {
-      this._retireTransient(ntcRes.texG0, wait);
-      this._retireTransient(ntcRes.texG1, wait);
+      if (!ntcRes.cached) {
+        this._retireTransientsAfterSubmit([ntcRes.texG0, ntcRes.texG1], wait, submitted);
+      }
     }
     return { bakeMs: +(performance.now() - t0).toFixed(2), apronW, slotLayer };
   }
@@ -4468,10 +4745,12 @@ export class Synth6kBaker {
       }
     }
 
+    const isReusableDecoded = Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     let ntcRes = null;
+    let submitted = false;
     try {
       if (ntcb) {
-        ntcRes = this._prepareNtcResources(decoded);
+        ntcRes = this._prepareNtcResources(decoded, { cacheGrid: isReusableDecoded });
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
             const enc = device.createCommandEncoder();
@@ -4489,6 +4768,7 @@ export class Synth6kBaker {
             });
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            submitted = true;
           }
         }
       } else {
@@ -4556,13 +4836,15 @@ export class Synth6kBaker {
       }
       this._flushURing();
       device.queue.submit([encFin.finish()]);
+      submitted = true;
       if (wait) {
         await this._raceLost(device.queue.onSubmittedWorkDone());
         this._flushDeferredDestroy();
       }
     } finally {
-      this._retireTransient(ntcRes?.texG0, wait);
-      this._retireTransient(ntcRes?.texG1, wait);
+      if (ntcRes && !ntcRes.cached) {
+        this._retireTransientsAfterSubmit([ntcRes.texG0, ntcRes.texG1], wait, submitted);
+      }
     }
     return {
       slug: decoded.slug,
@@ -4627,10 +4909,19 @@ export class Synth6kBaker {
       maxResidual = null,
       fallbackMetallic = 0.0,
       fallbackThickness = 0.0,
+      normalRange = 1.0,
+      linearAlbedoMips = false,
       label = null,
       wait = true,
+      _cacheNtcGrid = undefined,
     } = opts;
     validateBakeSize(this.device, size, { min: 64, max: 4096, label: 'size' });
+    const clampedNr = normalizeNormalRange(normalRange);
+    const linAlbMips = Boolean(linearAlbedoMips);
+    const mipOpts = { normalRange: clampedNr, linearAlbedoMips: linAlbMips };
+    const cacheNtcGrid = _cacheNtcGrid !== undefined
+      ? Boolean(_cacheNtcGrid)
+      : Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const fmt = this._resolveCompressedFormat(format, { allowBc5: false });
     const decoded = this._resolvePreset(presetInput);
 
@@ -4641,7 +4932,10 @@ export class Synth6kBaker {
       const meta = ntcb ?? ncap;
       await this._ensureV5ExtReady();
       if (ntcb) await this._ensureV6NtcReady();
-      else if (!ncap) await this._ensureLegacyCoreReady();
+      else if (!ncap) {
+        await this._ensureLegacyCoreReady();
+        if (clampedNr < 0.9999) await this._ensureDetailPackReady();
+      }
       if (fmt.isASTC) await this._ensureAstcReady();
       const { device } = this;
 
@@ -4695,15 +4989,19 @@ export class Synth6kBaker {
     const useQuads = size > 1024;
     const coreW = useQuads ? 1024 : size;
     const quadCount = useQuads ? (size / coreW) : 1;
-    const localMips = useQuads ? (generateMips ? Math.min(3, mipCount) : 1) : mipCount;
-    const coarseStartMip = useQuads && generateMips && mipCount > 2 ? 2 : -1;
+    // M08 [m08-cutout-contract]: for tiled cutout bakes, run Pass 1 box-only 0->1 (no local Castano),
+    // assemble global mip 1 across all tiles into coarse*, then run global Castano on mips 1..N!
+    const tiledCutout = Boolean(useQuads && generateMips && hasOpacity && mipCount > 1);
+    const localMips = tiledCutout ? 2 : (useQuads ? (generateMips ? Math.min(3, mipCount) : 1) : mipCount);
+    const coarseStartMip = tiledCutout ? 1 : (useQuads && generateMips && mipCount > 2 ? 2 : -1);
 
     const { tex0: rawAlb, tex1: rawNrm } = this._getWorkPair(coreW, localMips);
     const auxPair = needExtLinear ? this._getAuxWorkPair(coreW, localMips) : null;
     const rawExtBox = auxPair ? auxPair.texA : null;
-    const rawExtScaled = (auxPair && hasOpacity) ? auxPair.texB : null;
+    const rawExtScaled = (auxPair && hasOpacity && !tiledCutout) ? auxPair.texB : null;
     const rawEmissive = wantEmissive ? this._getEmissiveWork(coreW, localMips) : null;
-    const gltfWork = this._getGltfWorkTriple(coreW, 1);
+    const gltfWorkW = coarseStartMip >= 0 ? Math.max(coreW, size >> coarseStartMip) : coreW;
+    const gltfWork = this._getGltfWorkTriple(gltfWorkW, 1);
 
     let coarseAlb = null;
     let coarseNrm = null;
@@ -4741,7 +5039,7 @@ export class Synth6kBaker {
         const dOrm = metallicRoughnessTexture.createView({ dimension: '2d', baseMipLevel: dstMip, mipLevelCount: 1 });
         this._encodePackGltfPbr(enc, sAlb, sNrm, sExt, dBase, dNrm, dOrm, {
           dstW: mw, dstH: mw, auxType, slots: packSlots, packMode: 0, auxCh: 0, fallbackMetallic, fallbackThickness,
-          dstOffX: dstX, dstOffY: dstY,
+          normalRange: clampedNr, dstOffX: dstX, dstOffY: dstY,
         });
         if (wantHeight || wantThickness || wantAniso) {
           const allAuxPresent = Boolean(heightTexture && thicknessTexture && anisotropyTexture);
@@ -4795,6 +5093,7 @@ export class Synth6kBaker {
       // Pass A: baseColor (g0, with cutout opacity in .a) + normal (g1) + ORM (g2)
       this._encodePackGltfPbr(enc, sAlb, sNrm, sExt, g0, g1, g2, {
         dstW: mw, dstH: mw, auxType, slots: packSlots, packMode: 0, auxCh: 0, fallbackMetallic, fallbackThickness,
+        normalRange: clampedNr,
       });
       // Encode baseColor (Mode 6 or Adaptive Mode 5 alpha when cutout!) + normal (Normal-weighted Mode 4+5+6) in ONE dispatch!
       this._encodeBcnUpload(enc, g0, g1, baseColorTexture, normalTexture, {
@@ -4847,6 +5146,8 @@ export class Synth6kBaker {
     };
 
     let ntcRes = null;
+    let legacyRescaleTmp = null;
+    let submitted = false;
     try {
       this._beginURingBatch(wait);
       let weightsBuf = null;
@@ -4854,7 +5155,7 @@ export class Synth6kBaker {
       let legacyState = null;
 
       if (ntcb) {
-        ntcRes = this._prepareNtcResources(decoded);
+        ntcRes = this._prepareNtcResources(decoded, { cacheGrid: cacheNtcGrid });
       } else if (ncap) {
         weightsBuf = this._ensureNcaWeights(ncap.gpuWeightsF32.byteLength);
         device.queue.writeBuffer(weightsBuf, 0, ncap.gpuWeightsF32);
@@ -4868,12 +5169,16 @@ export class Synth6kBaker {
         const pool = this._getPool(tileW, dtcwtJ);
         const pre = this._runGlobalPrepasses(pData, pool, { size, seedOffset, ultraS1Flags });
         legacyState = { pData, ultraS1Flags, ultraOt3Flag, halo, tileW, fineSchedule, pool, pre };
+        if (clampedNr < 0.9999) {
+          legacyRescaleTmp = this._createTex({ label: 's6k-gltf-nr-tmp', size: [coreW, coreW, 1], mipLevelCount: 1, format: 'rgba8unorm', usage: coarseTmpUsage }, 'materials-scratch');
+        }
       }
 
       if (hasOpacity) {
         const encClr = device.createCommandEncoder();
         encClr.clearBuffer(this._alphaHistBuf, 0, 258 * 4);
         device.queue.submit([encClr.finish()]);
+        submitted = true;
       }
 
       const wv0 = rawAlb.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
@@ -4889,7 +5194,7 @@ export class Synth6kBaker {
               size, outW: coreW, orgX: qx * coreW, orgY: qy * coreW, useQuads, seed, detailSeed, detailStrength, maxResidual,
             });
             this._encodeNcaPack(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, wv0, wv1, {
-              outW: coreW, srcOffX, srcOffY, dstOffX: 0, dstOffY: 0,
+              outW: coreW, srcOffX, srcOffY, dstOffX: 0, dstOffY: 0, normalRange: clampedNr,
             });
             if (needExtLinear || wantEmissive) {
               this._encodeNcaPackExt(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, wvExt, wvEm, {
@@ -4899,7 +5204,7 @@ export class Synth6kBaker {
             }
           } else if (ncap) {
             if (!useQuads) {
-              this._encodeNcaPack(enc, ncap, weightsBuf, stateGlobal, wv0, wv1, { outW: coreW });
+              this._encodeNcaPack(enc, ncap, weightsBuf, stateGlobal, wv0, wv1, { outW: coreW, normalRange: clampedNr });
               if (needExtLinear || wantEmissive) {
                 this._encodeNcaPackExt(enc, ncap, weightsBuf, stateGlobal, wvExt, wvEm, {
                   outW: coreW, writeExt: needExtLinear, writeEmissive: wantEmissive,
@@ -4908,6 +5213,7 @@ export class Synth6kBaker {
             } else {
               this._encodeNcaHighResTile(enc, ncap, weightsBuf, stateGlobal, wv0, wv1, {
                 size, coreW, outW: coreW, apron: 0, qx, qy, dstOrgX: 0, dstOrgY: 0, seed,
+                normalRange: clampedNr,
                 onTileState: (needExtLinear || wantEmissive)
                   ? (st, sox, soy, ow) => this._encodeNcaPackExt(enc, ncap, weightsBuf, st, wvExt, wvEm, {
                     outW: ow, writeExt: needExtLinear, writeEmissive: wantEmissive,
@@ -4924,6 +5230,10 @@ export class Synth6kBaker {
               dstOrgX: 0, dstOrgY: 0,
               seedOffset, unbounded: 0, ultraS1Flags, ultraOt3Flag,
             });
+            if (legacyRescaleTmp) {
+              enc.copyTextureToTexture({ texture: rawNrm, mipLevel: 0, origin: [0, 0, 0] }, { texture: legacyRescaleTmp, mipLevel: 0, origin: [0, 0, 0] }, [coreW, coreW, 1]);
+              this._encodeRescaleNormalRange(enc, legacyRescaleTmp, rawNrm, coreW, clampedNr);
+            }
           }
 
           // Accumulate exact global mip-0 cutout coverage C_0 before downsampling mips >= 1!
@@ -4935,10 +5245,11 @@ export class Synth6kBaker {
             if (rawExtBox) {
               this._encodeMipChainRGBA8Ext(enc, rawAlb, rawNrm, rawExtBox, rawExtScaled, coreW, 0, localMips - 1, {
                 alphaSlot: slots.opacitySlot, alphaCutoff, fallbackC0: alphaCoverage0,
+                normalRange: clampedNr, linearAlbedoMips: linAlbMips,
               });
             } else {
               const passM = enc.beginComputePass();
-              this._encodeMipChainRGBA8(passM, rawAlb, rawNrm, 0, 0, coreW, 0, localMips - 1);
+              this._encodeMipChainRGBA8(passM, rawAlb, rawNrm, 0, 0, coreW, 0, localMips - 1, mipOpts);
               passM.end();
             }
             if (rawEmissive) this._encodePtMipChain(enc, rawEmissive, coreW, localMips, { isSrgb: true });
@@ -4956,7 +5267,7 @@ export class Synth6kBaker {
             enc.copyTextureToTexture({ texture: rawAlb, mipLevel: coarseStartMip, origin: [0, 0, 0] }, { texture: coarseAlb, mipLevel: 0, origin: [qx * subW, qy * subW, 0] }, [subW, subW, 1]);
             enc.copyTextureToTexture({ texture: rawNrm, mipLevel: coarseStartMip, origin: [0, 0, 0] }, { texture: coarseNrm, mipLevel: 0, origin: [qx * subW, qy * subW, 0] }, [subW, subW, 1]);
             if (coarseExtBox && rawExtBox) {
-              // Copy UNSCALED linear box-filtered mip 2 so global Castaño solver has exact distribution across all quadrants!
+              // Copy UNSCALED linear box-filtered coarseStartMip so global Castaño solver has exact distribution across all quadrants!
               enc.copyTextureToTexture({ texture: rawExtBox, mipLevel: coarseStartMip, origin: [0, 0, 0] }, { texture: coarseExtBox, mipLevel: 0, origin: [qx * subW, qy * subW, 0] }, [subW, subW, 1]);
             }
             if (coarseEmissive && rawEmissive) {
@@ -4965,6 +5276,7 @@ export class Synth6kBaker {
           }
           this._flushURing();
           device.queue.submit([enc.finish()]);
+          submitted = true;
         }
       }
 
@@ -4979,10 +5291,11 @@ export class Synth6kBaker {
           if (coarseExtBox) {
             this._encodeMipChainRGBA8Ext(encC, coarseAlb, coarseNrm, coarseExtBox, coarseExtScaled, cw, 0, cMips - 1, {
               alphaSlot: slots.opacitySlot, alphaCutoff, fallbackC0: alphaCoverage0,
+              normalRange: clampedNr, linearAlbedoMips: linAlbMips,
             });
           } else {
             const passC = encC.beginComputePass();
-            this._encodeMipChainRGBA8(passC, coarseAlb, coarseNrm, 0, 0, cw, 0, cMips - 1);
+            this._encodeMipChainRGBA8(passC, coarseAlb, coarseNrm, 0, 0, cw, 0, cMips - 1, mipOpts);
             passC.end();
           }
           if (coarseEmissive) this._encodePtMipChain(encC, coarseEmissive, cw, cMips, { isSrgb: true });
@@ -4994,6 +5307,7 @@ export class Synth6kBaker {
         }
         this._flushURing();
         device.queue.submit([encC.finish()]);
+        submitted = true;
       }
 
       if (wait) {
@@ -5001,22 +5315,22 @@ export class Synth6kBaker {
         this._flushDeferredDestroy();
       }
     } finally {
-      this._retireTransient(ntcRes?.texG0, wait);
-      this._retireTransient(ntcRes?.texG1, wait);
-      this._retireTransient(coarseExtBox, wait);
-      this._retireTransient(coarseExtScaled, wait);
-      this._retireTransient(coarseEmissive, wait);
+      const transients = [];
+      if (ntcRes && !ntcRes.cached) transients.push(ntcRes.texG0, ntcRes.texG1);
+      if (coarseExtBox) transients.push(coarseExtBox);
+      if (coarseExtScaled) transients.push(coarseExtScaled);
+      if (coarseEmissive) transients.push(coarseEmissive);
+      if (legacyRescaleTmp) transients.push(legacyRescaleTmp);
+      this._retireTransientsAfterSubmit(transients, wait, submitted);
     }
 
+    const mesoInfo = this._uploadMesoTexture(decoded, owned);
     const texCount = 3
       + (heightTexture ? 1 : 0)
       + (thicknessTexture ? 1 : 0)
       + (emissiveTexture ? 1 : 0)
       + (anisotropyTexture ? 1 : 0);
-    const perTexBytes = useBC
-      ? (generateMips ? mipChainBytesBC(size, 16) : ((Math.max(4, size) >> 2) ** 2) * 16)
-      : (generateMips ? mipChainBytesRGBA8(size) : size * size * 4);
-    const residentBytes = perTexBytes * texCount;
+    const residentBytes = textureMipChainBytes(size, mipCount, gpuFormat) * texCount + (mesoInfo ? mesoInfo.mesoBytes : 0);
 
     const materialProps = {
       color: [1, 1, 1],
@@ -5057,6 +5371,7 @@ export class Synth6kBaker {
       thicknessTexture?.destroy();
       emissiveTexture?.destroy();
       anisotropyTexture?.destroy();
+      mesoInfo?.mesoTex?.destroy();
     };
 
     return {
@@ -5069,6 +5384,11 @@ export class Synth6kBaker {
       thicknessTexture,
       emissiveTexture,
       anisotropyTexture,
+      mesoTex: mesoInfo?.mesoTex ?? null,
+      ...(mesoInfo ? {
+        mesoTileMm: mesoInfo.mesoTileMm,
+        mesoNormalRange: mesoInfo.mesoNormalRange,
+      } : null),
       materialProps,
       channelMask,
       slots,
@@ -5137,6 +5457,9 @@ export class Synth6kBaker {
   // ---------------------------------------------------------------------------
   async bakeMaterial(presetInput, opts = {}) {
     this._assertNotLost();
+    const isReusableDecoded = opts._cacheNtcGrid !== undefined
+      ? Boolean(opts._cacheNtcGrid)
+      : Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const decoded = this._resolvePreset(presetInput);
     const hasNtcb = Boolean(decoded.sections?.NTCB);
     const hasNcap = Boolean(decoded.sections?.NCAP);
@@ -5152,12 +5475,12 @@ export class Synth6kBaker {
 
     // B5: Optional height-modulated variance-preserving stochastic hexagonal anti-repetition
     if (isAntiRepeatEnabled(antiRepeat) && !opts.auxPack) {
-      return this._bakeWithAntiRepeat(decoded, { ...opts, size: reqSize, antiRepeat, wait, _reentrant });
+      return this._bakeWithAntiRepeat(decoded, { ...opts, size: reqSize, antiRepeat, wait, _reentrant, _cacheNtcGrid: isReusableDecoded });
     }
 
     return this._runGuarded(async (owned) => {
       if (hasNtcb) {
-        return this._bakeNtcbMaterial(decoded, { ...opts, size: reqSize, _owned: owned });
+        return this._bakeNtcbMaterial(decoded, { ...opts, size: reqSize, _owned: owned, _cacheNtcGrid: isReusableDecoded });
       }
       if (hasNcap) {
         return this._bakeNcaMaterial(decoded, { ...opts, size: reqSize, _owned: owned });
@@ -5171,6 +5494,7 @@ export class Synth6kBaker {
       size = 1024,
       format = 'auto',
       generateMips = true,
+      mipCount: reqMipCount = null,
       seedOffset = 0,
       targetTex0 = null,
       targetTex1 = null,
@@ -5180,14 +5504,15 @@ export class Synth6kBaker {
       wait = true,
       antiRepeat = true,
       _reentrant = false,
+      _skipMeso = false,
     } = opts;
     const ar = typeof antiRepeat === 'object' ? antiRepeat : {};
     const detailOpts = normalizeDetailOptions(opts);
     const isDetailProfile = detailOpts.outputProfile !== 'pbr-2tex';
     const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
     const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
-    const rot = normalizeAntiRepeatRotateMode(ar);
-    const useFlowKernel = rot.needsFlow || Boolean(ar.flowTex);
+    const arParams = resolveAntiRepeatParams(ar);
+    const { rot, scale, uvRepeat, wrapPeriod, useFlowKernel } = arParams;
     const fmt = this._resolveProfileFormats(detailOpts, format);
     const means = this._extractPresetMeans(decoded);
 
@@ -5202,6 +5527,7 @@ export class Synth6kBaker {
         normalRange: detailOpts.normalRange,
         linearAlbedoMips: detailOpts.linearAlbedoMips,
         generateMips: false,
+        mipCount: 1,
         targetTex0: null,
         targetTex1: null,
         targetLayer: 0,
@@ -5210,13 +5536,19 @@ export class Synth6kBaker {
         antiRepeat: null,
         wait: false,
         _reentrant: true,
+        _skipMeso: true,
       });
 
       const writeTex0 = targetLayer0 !== null && targetLayer0 !== undefined;
       const writeTex1 = isCompact ? false : (targetLayer1 !== null && targetLayer1 !== undefined);
-      const mipCountNormal = generateMips ? (Math.floor(Math.log2(size)) + 1) : 1;
+      const mipCountNormal = resolveTargetMipCount(size, generateMips, reqMipCount, writeTex0 ? targetTex0 : null, writeTex1 ? targetTex1 : null, { isHybrid, isNormal: true });
       const scalarSize = (isHybrid && detailOpts.scalarScale === 0.5) ? Math.max(4, size >> 1) : size;
-      const mipCountScalar = isHybrid ? (generateMips ? (Math.floor(Math.log2(scalarSize)) + 1) : 1) : 0;
+      const scalarReqMips = (reqMipCount !== null && reqMipCount !== undefined && detailOpts.scalarScale === 0.5)
+        ? Math.max(1, reqMipCount - 1)
+        : reqMipCount;
+      const mipCountScalar = isHybrid
+        ? resolveTargetMipCount(scalarSize, generateMips, scalarReqMips, null, writeTex1 ? targetTex1 : null, { isHybrid: true, isNormal: false })
+        : 0;
       const workMipsNeeded = isHybrid && detailOpts.scalarScale === 0.5
         ? Math.max(mipCountNormal, mipCountScalar + 1)
         : mipCountNormal;
@@ -5225,6 +5557,7 @@ export class Synth6kBaker {
       let tex0 = targetTex0;
       let tex1 = isCompact ? null : targetTex1;
       let flowRes = null;
+      let submitted = false;
 
       try {
         if (useFlowKernel) await this._ensureLivingFlowReady();
@@ -5264,11 +5597,8 @@ export class Synth6kBaker {
         const dstL0 = needsWork ? 0 : targetLayer0;
         const dstL1 = needsWork ? 0 : targetLayer1;
 
-        const scale = ar.scale ?? 4.0;
-        const uvRepeat = ar.uvRepeat ?? 1.0;
         const seed = ((ar.seed ?? ((decoded.seed ?? 311) + seedOffset)) >>> 0);
         const tileOff = ar.tileOffset ?? [0, 0];
-        const wrapPeriod = ar.wrapPeriod ?? (ar.seamless ? Math.max(1, Math.round((scale * uvRepeat) / 2)) : 0);
         const contrastPreserve = ar.contrastPreserve ?? 0.85;
         const heightSharpen = ar.heightSharpen ?? 0.85;
         const flowStrength = ar.flowStrength ?? 1.0;
@@ -5283,9 +5613,12 @@ export class Synth6kBaker {
           flowRes = this._uploadFlowTexture(ar.flowTex ?? null);
         }
 
-        const u = new Float32Array(32);
+        const uAb = new ArrayBuffer(128);
+        const u = new Float32Array(uAb);
+        const u32 = new Uint32Array(uAb);
         u.set([size, size, size, size], 0);
-        u.set([scale, seed, tileOff[0] || 0, tileOff[1] || 0], 4);
+        u.set([scale, 0, tileOff[0] || 0, tileOff[1] || 0], 4);
+        u32[5] = seed >>> 0;
         u.set([mAlb[0], mAlb[1], mAlb[2], contrastPreserve], 8);
         u.set([mRgh, rot.code, wrapPeriod, heightSharpen], 12);
         u.set([uvRepeat, nrParam, flowStrength, useLinearAlb ? 1.0 : 0.0], 16);
@@ -5305,7 +5638,7 @@ export class Synth6kBaker {
             dst0.createView({ dimension: '2d', baseArrayLayer: dstL0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
             dst1.createView({ dimension: '2d', baseArrayLayer: dstL1, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
             flowRes.tex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-          ]), [this._pushUniform(u)]);
+          ]), [this._pushUniform(uAb)]);
         } else {
           pass.setPipeline(this._pAntiRepeat);
           pass.setBindGroup(0, this._bg(this._liveBgl, [
@@ -5314,7 +5647,7 @@ export class Synth6kBaker {
             base.tex1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
             dst0.createView({ dimension: '2d', baseArrayLayer: dstL0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
             dst1.createView({ dimension: '2d', baseArrayLayer: dstL1, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
-          ]), [this._pushUniform(u)]);
+          ]), [this._pushUniform(uAb)]);
         }
         pass.dispatchWorkgroups(Math.ceil(size / 8), Math.ceil(size / 8), 1);
         pass.end();
@@ -5353,19 +5686,21 @@ export class Synth6kBaker {
         }
         this._flushURing();
         device.queue.submit([enc.finish()]);
+        submitted = true;
         if (wait) {
           await this._raceLost(device.queue.onSubmittedWorkDone());
           this._flushDeferredDestroy();
         }
       } finally {
-        this._retireTransient(base.tex0, wait);
-        this._retireTransient(base.tex1, wait);
-        this._retireTransient(flowRes?.transient, wait);
+        const transients = [base.tex0, base.tex1];
+        if (flowRes?.transient) transients.push(flowRes.transient);
+        this._retireTransientsAfterSubmit(transients, wait, submitted);
       }
 
+      const mesoInfo = (!_skipMeso && !targetTex0 && !targetTex1) ? this._uploadMesoTexture(decoded, owned) : null;
       const detailMeta = this._buildDetailResultMeta({
         detailOpts, fmt, size, mipCountNormal, mipCountScalar, scalarSize,
-        tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1,
+        tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1, mesoInfo,
       });
 
       return {
@@ -5380,11 +5715,18 @@ export class Synth6kBaker {
   }
 
   async _bakeLegacyCoreMaterial(decoded, opts = {}) {
+    if (opts.auxPack) {
+      throw new S6kBakeError(
+        `Aux channel packing requires an NCAP or NTCB preset (${decoded.slug || 'legacy-core'} is a legacy CORE preset)`,
+        { code: 'UNSUPPORTED_AUX_CHANNEL' },
+      );
+    }
     const {
       size = 4096,
       mode = 'auto',        // 'auto' | 'tiled' | 'monolithic'
       format = 'auto',      // 'auto' | 'bc7' | 'bc7+bc5' | 'astc' | 'rgba8'
       generateMips = true,
+      mipCount: reqMipCount = null,
       seedOffset = 0,
       unbounded = false,
       overrideOtEnabled = null,
@@ -5397,6 +5739,7 @@ export class Synth6kBaker {
       targetLayer1 = targetLayer,
       wait = true,
       _owned = null,
+      _skipMeso = false,
     } = opts;
     const t0 = performance.now();
     const detailOpts = normalizeDetailOptions(opts);
@@ -5432,9 +5775,14 @@ export class Synth6kBaker {
     const actualFormat0 = fmt.format0;
     const actualFormat1 = fmt.format1;
 
-    const mipCountNormal = generateMips ? (Math.floor(Math.log2(size)) + 1) : 1;
+    const mipCountNormal = resolveTargetMipCount(size, generateMips, reqMipCount, writeTex0 ? targetTex0 : null, writeTex1 ? targetTex1 : null, { isHybrid, isNormal: true });
     const scalarSize = (isHybrid && detailOpts.scalarScale === 0.5) ? Math.max(4, size >> 1) : size;
-    const mipCountScalar = isHybrid ? (generateMips ? (Math.floor(Math.log2(scalarSize)) + 1) : 1) : 0;
+    const scalarReqMips = (reqMipCount !== null && reqMipCount !== undefined && detailOpts.scalarScale === 0.5)
+      ? Math.max(1, reqMipCount - 1)
+      : reqMipCount;
+    const mipCountScalar = isHybrid
+      ? resolveTargetMipCount(scalarSize, generateMips, scalarReqMips, null, writeTex1 ? targetTex1 : null, { isHybrid: true, isNormal: false })
+      : 0;
     const workMipsNeeded = isHybrid && detailOpts.scalarScale === 0.5
       ? Math.max(mipCountNormal, mipCountScalar + 1)
       : mipCountNormal;
@@ -5477,6 +5825,7 @@ export class Synth6kBaker {
       const bakeDst1 = temp1 ?? tex1;
       const bakeLayer0 = temp0 ? 0 : targetLayer0;
       const bakeLayer1 = temp1 ? 0 : targetLayer1;
+      let submitted = false;
 
       try {
         const v0 = bakeDst0.createView({ dimension: '2d', baseArrayLayer: bakeLayer0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
@@ -5494,15 +5843,17 @@ export class Synth6kBaker {
             });
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            submitted = true;
           }
         }
 
         if (rescaleTmp) {
           const encR = device.createCommandEncoder();
           encR.copyTextureToTexture({ texture: bakeDst1, mipLevel: 0, origin: [0, 0, bakeLayer1] }, { texture: rescaleTmp, mipLevel: 0, origin: [0, 0, 0] }, [size, size, 1]);
-          this._encodeRescaleNormalRange(encR, rescaleTmp, bakeDst1, size, detailOpts.normalRange);
+          this._encodeRescaleNormalRange(encR, rescaleTmp, bakeDst1, size, detailOpts.normalRange, { srcLayer: 0, dstLayer: bakeLayer1 });
           this._flushURing();
           device.queue.submit([encR.finish()]);
+          submitted = true;
         }
 
         if (generateMips && mipCountNormal > 1) {
@@ -5512,6 +5863,7 @@ export class Synth6kBaker {
           passM.end();
           this._flushURing();
           device.queue.submit([encM.finish()]);
+          submitted = true;
         }
 
         if ((temp0 && writeTex0) || (temp1 && writeTex1)) {
@@ -5534,14 +5886,17 @@ export class Synth6kBaker {
             }
           }
           device.queue.submit([encCp.finish()]);
+          submitted = true;
         }
         if (wait || captureDiagnostics) {
           await this._raceLost(device.queue.onSubmittedWorkDone());
         }
       } finally {
-        temp0?.destroy();
-        temp1?.destroy();
-        rescaleTmp?.destroy();
+        const transients = [];
+        if (temp0) transients.push(temp0);
+        if (temp1) transients.push(temp1);
+        if (rescaleTmp) transients.push(rescaleTmp);
+        this._retireTransientsAfterSubmit(transients, Boolean(wait || captureDiagnostics), submitted);
       }
     } else {
       const outUsage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC;
@@ -5580,6 +5935,7 @@ export class Synth6kBaker {
 
       const dstOut0 = writeTex0 ? tex0 : null;
       const dstOut1 = writeTex1 ? tex1 : null;
+      let submitted = false;
 
       try {
         const wv0 = work0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
@@ -5641,6 +5997,7 @@ export class Synth6kBaker {
 
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            submitted = true;
           }
         }
 
@@ -5671,16 +6028,17 @@ export class Synth6kBaker {
           }
           this._flushURing();
           device.queue.submit([encC.finish()]);
+          submitted = true;
         }
         if (wait || captureDiagnostics) {
           await this._raceLost(device.queue.onSubmittedWorkDone());
         }
       } finally {
-        work0.destroy();
-        work1.destroy();
-        rescaleTmp?.destroy();
-        coarseTex0?.destroy();
-        coarseTex1?.destroy();
+        const transients = [work0, work1];
+        if (rescaleTmp) transients.push(rescaleTmp);
+        if (coarseTex0) transients.push(coarseTex0);
+        if (coarseTex1) transients.push(coarseTex1);
+        this._retireTransientsAfterSubmit(transients, Boolean(wait || captureDiagnostics), submitted);
       }
     }
 
@@ -5691,9 +6049,10 @@ export class Synth6kBaker {
       for (let i = 0; i < 512 * 512; i++) height512[i] = vec4Raw[i * 4];
     }
 
+    const mesoInfo = (!_skipMeso && !targetTex0 && !targetTex1) ? this._uploadMesoTexture(decoded, _owned) : null;
     const detailMeta = this._buildDetailResultMeta({
       detailOpts, fmt, size, mipCountNormal, mipCountScalar, scalarSize,
-      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1,
+      tex0, tex1, targetTex0, targetTex1, targetLayer0, targetLayer1, writeTex0, writeTex1, mesoInfo,
     });
     const pxSc = Math.max(pData[W.HEIGHT_PX_SCALE], 0.05);
     const slopeSc = Math.max(pData[W.SLOPE_SCALE], 0.05);
@@ -5715,6 +6074,25 @@ export class Synth6kBaker {
   // RGBA8 source (GPUTexture, Uint8Array, ImageBitmap/Canvas, or compute callback)
   // directly into a target array slice with ZERO full-atlas RGBA8 allocation!
   // ---------------------------------------------------------------------------
+  _canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC) {
+    const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
+    if (!isGpuTex || !hasMips) return false;
+    if (source.width !== targetW || source.height !== targetH) return false;
+    if ((source.mipLevelCount ?? 1) < mipCount) return false;
+    const canFastCopy = isBC || source.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
+    if (!canFastCopy) return false;
+    const srcFmt = typeof source.format === 'string' ? source.format : 'rgba8unorm';
+    const srcIsHwSrgb = srcFmt.endsWith('-srgb');
+    const isSrgb = colorSpace === 'srgb';
+    if (isBC) {
+      if (srcIsHwSrgb && isSrgb) return false;
+      return true;
+    }
+    if (srcFmt !== dstFormat) return false;
+    if (srcIsHwSrgb && !isSrgb) return false;
+    return true;
+  }
+
   async _stagePassthroughSource(source, workTex, dstLayer, {
     targetSize,
     targetWidth = targetSize,
@@ -5728,13 +6106,13 @@ export class Synth6kBaker {
     colorSpace = 'linear',
     wrap = true,
     isBC = false,
+    dstFormat = 'rgba8unorm',
   }) {
     const { device } = this;
     const isSrgb = colorSpace === 'srgb';
     const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
-    const canFastCopy = isBC || source?.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
-    if (isGpuTex && hasMips && canFastCopy && source.width === targetWidth && source.height === targetHeight && (source.mipLevelCount ?? 1) >= mipCount) {
-      return { readyTex: source, readyLayer: srcLayer, resample: null, needsMips: false, uploadTex: null };
+    if (this._canPassthroughFast(source, targetWidth, targetHeight, mipCount, hasMips, colorSpace, dstFormat, isBC)) {
+      return { readyTex: source, readyLayer: srcLayer, resample: null, needsMips: false, mipStart: 0, isSrgb, uploadTex: null };
     }
 
     let uploadTex = null;
@@ -5743,6 +6121,7 @@ export class Synth6kBaker {
     let sw = targetWidth;
     let sh = targetHeight;
     let srcIsHwSrgb = false;
+    let stagedMips = 1;
 
     if (typeof source === 'function') {
       const view0 = workTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
@@ -5753,6 +6132,9 @@ export class Synth6kBaker {
       srcIsHwSrgb = typeof source.format === 'string' && source.format.endsWith('-srgb');
       resampleSrc = source;
       resampleLayer = srcLayer;
+      if (hasMips) {
+        stagedMips = Math.max(1, Math.min(mipCount, source.mipLevelCount ?? 1));
+      }
     } else if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
       const bytes = source instanceof Uint8Array
         ? source
@@ -5805,11 +6187,13 @@ export class Synth6kBaker {
       throw new Error('Unsupported passthrough layer source (expected GPUTexture, Uint8Array, ImageBitmap/Canvas, or callback)');
     }
 
+    const needsMips = Boolean(stagedMips < mipCount && (generateMips || (isGpuTex && hasMips)));
     return {
       readyTex: workTex,
       readyLayer: 0,
-      resample: resampleSrc ? { src: resampleSrc, layer: resampleLayer, sw, sh, isSrgb, wrap, srcIsHwSrgb } : null,
-      needsMips: !hasMips && generateMips && mipCount > 1,
+      resample: resampleSrc ? { src: resampleSrc, layer: resampleLayer, sw, sh, isSrgb, wrap, srcIsHwSrgb, mipLevels: stagedMips } : null,
+      needsMips,
+      mipStart: Math.max(0, stagedMips - 1),
       isSrgb,
       uploadTex,
     };
@@ -5817,23 +6201,34 @@ export class Synth6kBaker {
 
   _encodeStagedPassthroughPrep(enc, staged, targetWidth, mipCount, targetHeight = targetWidth) {
     if (staged.resample) {
-      const { src, layer, sw, sh, isSrgb, wrap, srcIsHwSrgb } = staged.resample;
+      const { src, layer, sw, sh, isSrgb, wrap, srcIsHwSrgb, mipLevels = 1 } = staged.resample;
       const passR = enc.beginComputePass();
       passR.setPipeline(this._pPtResample);
-      const uOff = this._pushUniform(new Uint32Array([
-        targetWidth, targetHeight, sw, sh,
-        isSrgb ? 1 : 0, wrap ? 1 : 0, (isSrgb && !srcIsHwSrgb) ? 1 : 0, 0,
-      ]));
-      passR.setBindGroup(0, this._bg(this._ptBgl, [
-        this._uRingBuf,
-        src.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }),
-        staged.readyTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-      ]), [uOff]);
-      passR.dispatchWorkgroups(Math.ceil(targetWidth / 8), Math.ceil(targetHeight / 8), 1);
+      for (let m = 0; m < mipLevels; m++) {
+        const dstW = Math.max(1, targetWidth >> m);
+        const dstH = Math.max(1, targetHeight >> m);
+        const srcW = Math.max(1, sw >> m);
+        const srcH = Math.max(1, sh >> m);
+        const uOff = this._pushUniform(new Uint32Array([
+          dstW, dstH, srcW, srcH,
+          isSrgb ? 1 : 0, wrap ? 1 : 0, (isSrgb && !srcIsHwSrgb) ? 1 : 0, 0,
+        ]));
+        passR.setBindGroup(0, this._bg(this._ptBgl, [
+          this._uRingBuf,
+          src.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 }),
+          staged.readyTex.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }),
+        ]), [uOff]);
+        passR.dispatchWorkgroups(Math.ceil(dstW / 8), Math.ceil(dstH / 8), 1);
+      }
       passR.end();
     }
     if (staged.needsMips) {
-      this._encodePtMipChain(enc, staged.readyTex, targetWidth, mipCount, { isSrgb: staged.isSrgb, layer: 0, startH: targetHeight });
+      this._encodePtMipChain(enc, staged.readyTex, targetWidth, mipCount, {
+        isSrgb: staged.isSrgb,
+        layer: 0,
+        startH: targetHeight,
+        startMip: staged.mipStart ?? 0,
+      });
     }
   }
 
@@ -5879,9 +6274,7 @@ export class Synth6kBaker {
         : (Boolean(enableMode5) || bc5);
       const useUniformW = Boolean(uniformWeights || bcMode === 'uniform');
 
-    const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
-    const canFastCopy = isBC || source?.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
-    const isFast = isGpuTex && hasMips && canFastCopy && source.width === targetW && source.height === targetH && (source.mipLevelCount ?? 1) >= mipCount;
+    const isFast = this._canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC);
     let tempWorkTex = null;
     let workTex = null;
     if (!isFast) {
@@ -5901,10 +6294,11 @@ export class Synth6kBaker {
     }
 
     let staged = null;
+    let submitted = false;
     try {
       staged = await this._stagePassthroughSource(source, workTex, dstLayer, {
         targetSize: targetW, targetWidth: targetW, targetHeight: targetH,
-        mipCount, generateMips, srcLayer, srcWidth, srcHeight, hasMips, colorSpace, wrap, isBC,
+        mipCount, generateMips, srcLayer, srcWidth, srcHeight, hasMips, colorSpace, wrap, isBC, dstFormat,
       });
 
       const enc = device.createCommandEncoder();
@@ -5944,13 +6338,16 @@ export class Synth6kBaker {
       }
       this._flushURing();
       device.queue.submit([enc.finish()]);
+      submitted = true;
       if (wait) {
         await this._raceLost(device.queue.onSubmittedWorkDone());
         this._flushDeferredDestroy();
       }
     } finally {
-      this._retireTransient(staged?.uploadTex, wait);
-      this._retireTransient(tempWorkTex, wait);
+      const transients = [];
+      if (staged?.uploadTex) transients.push(staged.uploadTex);
+      if (tempWorkTex) transients.push(tempWorkTex);
+      this._retireTransientsAfterSubmit(transients, wait, submitted);
     }
 
     return { bakeMs: +(performance.now() - t0).toFixed(2), layer: dstLayer, size: targetW, width: targetW, height: targetH, mipCount, format: dstFormat };
@@ -6006,25 +6403,23 @@ export class Synth6kBaker {
         ? Math.max(1, Math.min(reqMips, maxMips))
         : (generateMips ? maxMips : 1);
 
-    const isFast = (src, hm) => {
-      const isG = Boolean(src && typeof src === 'object' && typeof src.createView === 'function');
-      const okC = isBC || src?.usage === undefined || (src.usage & GPUTextureUsage.COPY_SRC) !== 0;
-      return isG && hm && okC && src.width === targetSize && src.height === targetSize && (src.mipLevelCount ?? 1) >= mipCount;
-    };
-    const needWorkA = !isFast(sourceA, hasMipsA);
-    const needWorkB = !isFast(sourceB, hasMipsB);
+    const dstFormatB = dstTexB?.format ?? dstFormat;
+    const isBCB = isCompressedGpuFormat(dstFormatB);
+    const needWorkA = !this._canPassthroughFast(sourceA, targetSize, targetSize, mipCount, hasMipsA, colorSpaceA, dstFormat, isBC);
+    const needWorkB = !this._canPassthroughFast(sourceB, targetSize, targetSize, mipCount, hasMipsB, colorSpaceB, dstFormatB, isBCB);
     const workPair = (needWorkA || needWorkB) ? this._getWorkPair(targetSize, mipCount, true) : null;
 
     let stagedA = null;
     let stagedB = null;
+    let submitted = false;
     try {
       stagedA = await this._stagePassthroughSource(sourceA, workPair?.tex0 ?? null, layerA, {
         targetSize, mipCount, generateMips, srcLayer: srcLayerA, srcWidth: srcWidthA, srcHeight: srcHeightA,
-        hasMips: hasMipsA, colorSpace: colorSpaceA, wrap: wrapA, isBC,
+        hasMips: hasMipsA, colorSpace: colorSpaceA, wrap: wrapA, isBC, dstFormat,
       });
       stagedB = await this._stagePassthroughSource(sourceB, workPair?.tex1 ?? null, layerB, {
         targetSize, mipCount, generateMips, srcLayer: srcLayerB, srcWidth: srcWidthB, srcHeight: srcHeightB,
-        hasMips: hasMipsB, colorSpace: colorSpaceB, wrap: wrapB, isBC,
+        hasMips: hasMipsB, colorSpace: colorSpaceB, wrap: wrapB, isBC: isBCB, dstFormat: dstFormatB,
       });
 
       // Route adaptive Mode-5-preferred slice into slot 1 automatically when A is data/normal and B is color
@@ -6076,13 +6471,16 @@ export class Synth6kBaker {
       }
       this._flushURing();
       device.queue.submit([enc.finish()]);
+      submitted = true;
       if (wait) {
         await this._raceLost(device.queue.onSubmittedWorkDone());
         this._flushDeferredDestroy();
       }
     } finally {
-      this._retireTransient(stagedA?.uploadTex, wait);
-      this._retireTransient(stagedB?.uploadTex, wait);
+      const transients = [];
+      if (stagedA?.uploadTex) transients.push(stagedA.uploadTex);
+      if (stagedB?.uploadTex) transients.push(stagedB.uploadTex);
+      this._retireTransientsAfterSubmit(transients, wait, submitted);
     }
 
     return {
@@ -6096,6 +6494,7 @@ export class Synth6kBaker {
   }
 
   releaseScratch() {
+    this._clearNtcGridCache();
     this._destroyPool();
     this._destroyNcaPool();
     this._destroyWorkScratch();
@@ -6114,10 +6513,13 @@ export class Synth6kBaker {
   // ---------------------------------------------------------------------------
   async bakeVirtualApronTile(presetInput, qx, qy, dstBc0, dstBc1, slotLayer, opts = {}) {
     this._assertNotLost();
+    const isReusableDecoded = opts._cacheNtcGrid !== undefined
+      ? Boolean(opts._cacheNtcGrid)
+      : Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const decoded = this._resolvePreset(presetInput);
     const virtualSize = opts.virtualSize ?? (opts.tileSize ? opts.tileSize * 4 : 4096);
     validateBakeSize(this.device, virtualSize, { min: 512, max: 4096, label: 'virtualSize' });
-    const resolvedOpts = opts.virtualSize === virtualSize ? opts : { ...opts, virtualSize };
+    const resolvedOpts = { ...opts, virtualSize, _cacheNtcGrid: isReusableDecoded };
     return this._runGuarded(async () => {
       if (decoded.sections?.NTCB) {
         return this._bakeNtcbVirtualApronTile(decoded, qx, qy, dstBc0, dstBc1, slotLayer, resolvedOpts);
@@ -6364,29 +6766,23 @@ export class Synth6kBaker {
     const {
       outW = src0Tex.width,
       outH = src0Tex.height,
-      scale = 4.0,
-      uvRepeat = 1.0,
       seed = 42,
       tileOffset = [0, 0],
       meanAlb = null,
       meanAlbLin = [0.25, 0.25, 0.25],
       meanRough = 0.65,
       contrastPreserve = 0.85,
-      rotate = false,
-      rotateMode = undefined,
       flowTex = null,
       flowStrength = 1.0,
       normalRange = 1.0,
       linearAlbedoMips = false,
       linearAlbedo = linearAlbedoMips,
-      wrapPeriod = 0,
       heightSharpen = 0.85,
     } = opts;
     this._assertNotLost();
     validateRectDimensions(this.device, outW, outH, { min: 64, label: 'antiRepeat' });
-    const rot = normalizeAntiRepeatRotateMode({ rotateMode, rotate });
+    const { rot, scale, uvRepeat, wrapPeriod, useFlowKernel } = resolveAntiRepeatParams(opts);
     const clampedNr = normalizeNormalRange(normalRange);
-    const useFlowKernel = rot.needsFlow || Boolean(flowTex);
     const useLinearAlb = Boolean(linearAlbedo);
     const mAlb = meanAlb ?? (useLinearAlb ? [0.5, 0.5, 0.5] : meanAlbLin);
 
@@ -6409,9 +6805,12 @@ export class Synth6kBaker {
         }
 
         const nrParam = clampedNr < 0.9999 ? clampedNr : 0.0;
-        const u = new Float32Array(32);
+        const uAb = new ArrayBuffer(128);
+        const u = new Float32Array(uAb);
+        const u32 = new Uint32Array(uAb);
         u.set([outW, outH, src0Tex.width, src0Tex.height], 0);
-        u.set([scale, seed >>> 0, tileOffset[0] || 0, tileOffset[1] || 0], 4);
+        u.set([scale, 0, tileOffset[0] || 0, tileOffset[1] || 0], 4);
+        u32[5] = seed >>> 0;
         u.set([mAlb[0], mAlb[1], mAlb[2], contrastPreserve], 8);
         u.set([meanRough, rot.code, wrapPeriod, heightSharpen], 12);
         u.set([uvRepeat, nrParam, flowStrength, useLinearAlb ? 1.0 : 0.0], 16);
@@ -6430,7 +6829,7 @@ export class Synth6kBaker {
             out0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
             out1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
             flowRes.tex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-          ]), [this._pushUniform(u)]);
+          ]), [this._pushUniform(uAb)]);
         } else {
           pass.setPipeline(this._pAntiRepeat);
           pass.setBindGroup(0, this._bg(this._liveBgl, [
@@ -6439,7 +6838,7 @@ export class Synth6kBaker {
             src1Tex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
             out0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
             out1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }),
-          ]), [this._pushUniform(u)]);
+          ]), [this._pushUniform(uAb)]);
         }
         pass.dispatchWorkgroups(Math.ceil(outW / 8), Math.ceil(outH / 8), 1);
         pass.end();
@@ -6471,6 +6870,8 @@ export class Synth6kBaker {
   async applySurfaceEdit(tex0, tex1, edit = {}, {
     layer = 0,
     wait = true,
+    normalRange = undefined,
+    linearAlbedoMips = undefined,
   } = {}) {
     this._assertNotLost();
     if (!tex0 || !tex1) throw new S6kBakeError('applySurfaceEdit requires both tex0 and tex1 GPUTextures');
@@ -6480,6 +6881,10 @@ export class Synth6kBaker {
       throw new S6kSizeError(`applySurfaceEdit texture mismatch: tex0=${texW}x${texH} vs tex1=${tex1.width}x${tex1.height}`);
     }
     validateRectDimensions(this.device, texW, texH, { min: 32, label: 'applySurfaceEdit' });
+    const clampedNr = normalizeNormalRange(normalRange !== undefined ? normalRange : (edit.normalRange ?? 1.0));
+    const nrParam = clampedNr < 0.9999 ? clampedNr : 0.0;
+    const nrBits = clampedNr < 0.9999 ? float32ToU32Bits(clampedNr) : 0;
+    const linAlb = Boolean(linearAlbedoMips !== undefined ? linearAlbedoMips : (edit.linearAlbedoMips ?? false));
 
     return this._runGuarded(async () => {
       const t0 = performance.now();
@@ -6578,10 +6983,11 @@ export class Synth6kBaker {
           let maxBcBytes = 0;
           for (const levelRects of mipRectLevels) {
             for (const r of levelRects) {
-              const physW = Math.max(4, r.width);
-              const physH = Math.max(4, r.height);
+              const blocksX = Math.max(1, (r.width + 3) >> 2);
+              const blocksY = Math.max(1, (r.height + 3) >> 2);
+              const physW = blocksX << 2;
               const { bytesPerRow } = bcnRowStrideVec4(physW);
-              const needed = bytesPerRow * (physH >> 2);
+              const needed = bytesPerRow * blocksY;
               if (needed > maxBcBytes) maxBcBytes = needed;
             }
           }
@@ -6596,9 +7002,10 @@ export class Synth6kBaker {
         const u = new Float32Array(32);
         u.set([radius, heightDelta, wetness, patina], 4);
         u.set([wear, rimStrength, normalStrength, 0.0], 8);
-        u.set([texW, texH, wrap ? 1.0 : 0.0, 0.0], 16);
+        u.set([texW, texH, wrap ? 1.0 : 0.0, nrParam], 16);
         u.set([coatKc[0], coatKc[1], coatKc[2], coatDepth], 20);
         u.set([coatSc[0], coatSc[1], coatSc[2], roughBias], 24);
+        u.set([linAlb ? 1.0 : 0.0, 0.0, 0.0, 0.0], 28);
 
         let segBuf = null;
         if (useMultiSeg) {
@@ -6705,7 +7112,7 @@ export class Synth6kBaker {
             transients.push(mipOut0, mipOut1);
             mipScratch.push({ mr, mipOut0, mipOut1 });
 
-            const uMip = new Uint32Array([mr.width, mr.height, mr.x * 2, mr.y * 2, srcMipW, srcMipH, 0, 0]);
+            const uMip = new Uint32Array([mr.width, mr.height, mr.x * 2, mr.y * 2, srcMipW, srcMipH, linAlb ? 1 : 0, nrBits]);
             const passM = enc.beginComputePass();
             passM.setPipeline(this._pSpotMipSubrect);
             passM.setBindGroup(0, this._bg(this._liveBgl, [
@@ -6853,10 +7260,10 @@ export class Synth6kBaker {
         stage.destroy();
       }
     }
-    const physW = Math.max(4, w);
-    const physH = Math.max(4, h);
-    const blocksX = Math.max(1, (physW + 3) >> 2);
-    const blocksY = Math.max(1, (physH + 3) >> 2);
+    const blocksX = Math.max(1, (w + 3) >> 2);
+    const blocksY = Math.max(1, (h + 3) >> 2);
+    const physW = blocksX << 2;
+    const physH = blocksY << 2;
     const bpr = Math.ceil((blocksX * 16) / 256) * 256;
     const total = bpr * blocksY;
     const stage = this._createTempReadStage(total);

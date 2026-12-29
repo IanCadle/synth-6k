@@ -51,6 +51,18 @@ export function parseCliArgs(argv) {
     help: false,
   };
 
+  const parseNumFlag = (flag, raw) => {
+    const trimmed = String(raw).trim();
+    if (trimmed.length === 0) {
+      throw new Error(`Invalid empty numeric value for ${flag}`);
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) {
+      throw new Error(`Invalid numeric value for ${flag}: "${raw}"`);
+    }
+    return n;
+  };
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = () => {
@@ -62,15 +74,15 @@ export function parseCliArgs(argv) {
     } else if (arg === '--input' || arg === '-i') {
       opts.input = next();
     } else if (arg === '--budget-mb' || arg === '--budget-mib') {
-      opts.budgetMiB = Number(next());
+      opts.budgetMiB = parseNumFlag(arg, next());
     } else if (arg === '--budget-bytes') {
-      opts.budgetBytes = Number(next());
+      opts.budgetBytes = parseNumFlag(arg, next());
     } else if (arg === '--priority' || arg === '-p') {
       opts.priority = next();
     } else if (arg === '--min-psnr') {
-      opts.minAlbedoPSNR = Number(next());
+      opts.minAlbedoPSNR = parseNumFlag(arg, next());
     } else if (arg === '--max-normal') {
-      opts.maxNormalError = Number(next());
+      opts.maxNormalError = parseNumFlag(arg, next());
     } else if (arg === '--tiers') {
       opts.tiers = next().split(',').map((s) => s.trim()).filter(Boolean);
     } else if (arg === '--allow-stochastic') {

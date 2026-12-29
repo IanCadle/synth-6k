@@ -1287,8 +1287,10 @@ export function evaluateMicroChannels({
       const g = albedoRgb[i * 3 + 1];
       const b = albedoRgb[i * 3 + 2];
       sr += r; sg += g; sb += b;
-      meanCo += 0.5 * (r - b);
-      meanCg += -0.25 * r + 0.5 * g - 0.25 * b;
+      // Aligned with Python s6k-gen-skin.py / s6k-gen-textiles.py / s6k-train-nca.py unscaled YCoCg (T08):
+      // Co = R - B in [-1, 1], Cg = G - 0.5 * (R + B) in [-1, 1].
+      meanCo += (r - b);
+      meanCg += g - 0.5 * (r + b);
     }
     meanRgb = [+(sr / count).toFixed(5), +(sg / count).toFixed(5), +(sb / count).toFixed(5)];
     meanCo /= count;
@@ -1309,7 +1311,8 @@ export function evaluateMicroChannels({
 
   const maxMipLimit = isTextile ? 0.006 : 0.004;
   const meanNeutralLimit = isTextile ? 0.008 : 0.004;
-  const chromaLimit = isTextile ? 0.005 : 0.003;
+  // Unscaled Co/Cg limits (2x the legacy half-scale 0.005/0.003 -> same physical RGB neutrality bound, matching Python T08).
+  const chromaLimit = isTextile ? 0.010 : 0.006;
   const contrastLo = isTextile ? 0.08 : 0.06;
   const contrastHi = isTextile ? 0.28 : 0.20;
   const gate3Pass = isTextile
@@ -1335,6 +1338,7 @@ export function evaluateMicroChannels({
     maxMipDriftFromHalf: +maxMipDrift.toFixed(5),
     mipLumaMeans: mipLumaMeans ? mipLumaMeans.map((v) => +v.toFixed(5)) : null,
     mipRgbMeans: mipRgbMeans ? mipRgbMeans.map((rgb) => rgb.map((v) => +v.toFixed(5))) : null,
+    chromaScale: 'unscaled_R_minus_B',
     meanCo: +meanCo.toFixed(5),
     meanCg: +meanCg.toFixed(5),
     p01: +p01.toFixed(4),
@@ -1718,8 +1722,13 @@ async function bakeAndAuditProfile(device, presetBytes, {
           gates.gate4.flowWarp2x2AutocorrMax = flSpec.autocorrMaxOffOrigin;
           gates.gate4.flowWarp2x2HvMax = flSpec.autocorrMaxHvAxis;
           gates.gate4.pass.flowWarp2x2 = flSpec.autocorrMaxOffOrigin < 0.07;
+          gates.gate4.flowWarpStatus = gates.gate4.pass.flowWarp2x2 ? 'passed' : 'failed';
         } catch (err) {
-          gates.gate4.flowWarpNote = `flow-warp check skipped: ${err.message}`;
+          // Never silently pass Gate 4 when the flow-warp check throws (T06).
+          gates.gate4.pass.flowWarp2x2 = false;
+          gates.gate4.flowWarpStatus = 'failed';
+          gates.gate4.flowWarpError = err.message;
+          gates.gate4.flowWarpNote = `flow-warp check failed: ${err.message}`;
         }
         gates.gate4.passed = Object.values(gates.gate4.pass).every(Boolean);
       }
@@ -1814,8 +1823,9 @@ async function auditPbr2TexMipNeutrality(device, presetBytes, { size, normalRang
     let meanCo = 0; let meanCg = 0;
     for (let i = 0; i < size * size; i++) {
       const r = albedoM0[i * 3]; const g = albedoM0[i * 3 + 1]; const b = albedoM0[i * 3 + 2];
-      meanCo += 0.5 * (r - b);
-      meanCg += -0.25 * r + 0.5 * g - 0.25 * b;
+      // Aligned with Python unscaled YCoCg (T08): Co = R - B, Cg = G - 0.5*(R + B)
+      meanCo += (r - b);
+      meanCg += g - 0.5 * (r + b);
     }
     meanCo /= (size * size);
     meanCg /= (size * size);
@@ -1829,6 +1839,7 @@ async function auditPbr2TexMipNeutrality(device, presetBytes, { size, normalRang
     return {
       mipRgbMeans: mipRgbMeans.map((rgb) => rgb.map((v) => +v.toFixed(5))),
       maxMipDriftFromHalf: +maxMipDrift.toFixed(5),
+      chromaScale: 'unscaled_R_minus_B',
       meanCo: +meanCo.toFixed(5),
       meanCg: +meanCg.toFixed(5),
       fitzpatrickShift: fitz,
@@ -2106,35 +2117,33 @@ async function main() {
         && pbr2TexNeutral.postDisposeLiveBytes === 0;
 
       const primaryGates = comp ? comp.gates : uncomp.gates;
-      if (zone === 'textile') {
-        const pbrNeutralOk = pbr2TexNeutral.maxMipDriftFromHalf <= 0.006
-          && Math.abs(pbr2TexNeutral.meanCo) <= 0.005
-          && Math.abs(pbr2TexNeutral.meanCg) <= 0.005;
-        report.summary = {
-          zone,
-          gate6Passed: Boolean(primaryGates.gate6?.passed && pbrNeutralOk),
-          gate2Passed: primaryGates.gate2.passed,
-          gate3Passed: primaryGates.gate3.passed && pbrNeutralOk,
-          gate5ZeroLeakPassed: gate5ZeroLeak,
-        };
-      } else {
-        report.summary = {
-          zone,
-          gate1Passed: primaryGates.gate1.passed,
-          gate2Passed: primaryGates.gate2.passed,
-          gate3Passed: primaryGates.gate3.passed
-            && pbr2TexNeutral.maxMipDriftFromHalf <= 0.004
-            && pbr2TexNeutral.fitzpatrickShift.meanDeltaE00 < 0.4,
-          gate4Passed: uncomp.gates.gate4.passed,
-          gate5ZeroLeakPassed: gate5ZeroLeak,
-        };
-      }
-      report.summary.allGatesPassed = Object.entries(report.summary)
-        .filter(([k]) => k !== 'zone')
-        .every(([, v]) => Boolean(v));
+      report.summary = buildMicroVerifierSummary({
+        zone,
+        primaryGates,
+        uncompGates: uncomp.gates,
+        pbr2TexNeutral,
+        gate5ZeroLeak,
+        codecFidelity,
+      });
     } finally {
       device.destroy();
     }
+  }
+
+  let overallPassed = true;
+  if (report.summary) {
+    overallPassed = Boolean(report.summary.allGatesPassed);
+  } else if (report.sourceAudit) {
+    const srcOk = zone === 'textile'
+      ? Boolean(report.sourceAudit.gate6?.passed)
+      : Boolean(
+        report.sourceAudit.gate1?.passed
+        && report.sourceAudit.gate2?.passed
+        && report.sourceAudit.gate3?.passed
+        && report.sourceAudit.gate4?.passed,
+      );
+    report.sourceAuditPassed = srcOk;
+    overallPassed = srcOk;
   }
 
   if (opts.jsonOut) {
@@ -2143,6 +2152,87 @@ async function main() {
   }
 
   console.log(JSON.stringify(report, null, 2));
+  if (!overallPassed) {
+    process.exitCode = 1;
+  }
+}
+
+export function evaluateCodecFidelityGates(codecFidelity) {
+  if (!codecFidelity || typeof codecFidelity !== 'object') return null;
+  const checks = {};
+  const cmp = codecFidelity.compressedVsUncompressed;
+  if (cmp) {
+    if (cmp.bc5NormalAngErr && Number.isFinite(cmp.bc5NormalAngErr.meanDeg)) {
+      checks.bc5MeanDeg = cmp.bc5NormalAngErr.meanDeg <= 0.5;
+    }
+    if (cmp.bc7ScalarPsnrDb) {
+      const vals = Object.values(cmp.bc7ScalarPsnrDb).filter((v) => Number.isFinite(v));
+      if (vals.length > 0) checks.bc7MinPsnrDb = Math.min(...vals) >= 34.0;
+    }
+  }
+  const compact = codecFidelity.compact1TexCompressedVsUncompressed;
+  if (compact) {
+    if (compact.normalAngErr && Number.isFinite(compact.normalAngErr.meanDeg)) {
+      checks.compactNormalMeanDeg = compact.normalAngErr.meanDeg <= 1.0;
+    }
+    if (Number.isFinite(compact.roughnessPsnrDb)) {
+      checks.compactRoughnessPsnrDb = compact.roughnessPsnrDb >= 32.0;
+    }
+    if (Number.isFinite(compact.alphaPsnrDb)) {
+      checks.compactAlphaPsnrDb = compact.alphaPsnrDb >= 32.0;
+    }
+  }
+  const keys = Object.keys(checks);
+  if (keys.length === 0) return null;
+  return {
+    checks,
+    passed: keys.every((k) => checks[k]),
+  };
+}
+
+export function buildMicroVerifierSummary({
+  zone,
+  primaryGates,
+  uncompGates,
+  pbr2TexNeutral,
+  gate5ZeroLeak,
+  codecFidelity = null,
+}) {
+  const cfGate = evaluateCodecFidelityGates(codecFidelity);
+  let summary;
+  if (zone === 'textile') {
+    const pbrNeutralOk = pbr2TexNeutral.maxMipDriftFromHalf <= 0.006
+      && Math.abs(pbr2TexNeutral.meanCo) <= 0.010
+      && Math.abs(pbr2TexNeutral.meanCg) <= 0.010;
+    summary = {
+      zone,
+      gate6Passed: Boolean(primaryGates.gate6?.passed && pbrNeutralOk),
+      gate2Passed: Boolean(primaryGates.gate2?.passed),
+      gate3Passed: Boolean(primaryGates.gate3?.passed && pbrNeutralOk),
+      gate5ZeroLeakPassed: Boolean(gate5ZeroLeak),
+      ...(cfGate ? { codecFidelityPassed: cfGate.passed, codecFidelityChecks: cfGate.checks } : {}),
+    };
+  } else {
+    summary = {
+      zone,
+      gate1Passed: Boolean(primaryGates.gate1?.passed),
+      gate2Passed: Boolean(primaryGates.gate2?.passed),
+      gate3Passed: Boolean(
+        primaryGates.gate3?.passed
+        && pbr2TexNeutral.maxMipDriftFromHalf <= 0.004
+        && Math.abs(pbr2TexNeutral.meanCo) <= 0.006
+        && Math.abs(pbr2TexNeutral.meanCg) <= 0.006
+        && pbr2TexNeutral.fitzpatrickShift.meanDeltaE00 < 0.4,
+      ),
+      gate4Passed: Boolean(uncompGates.gate4?.passed),
+      gate5ZeroLeakPassed: Boolean(gate5ZeroLeak),
+      ...(cfGate ? { codecFidelityPassed: cfGate.passed, codecFidelityChecks: cfGate.checks } : {}),
+    };
+  }
+  summary.allGatesPassed = Object.entries(summary)
+    .filter(([k]) => k !== 'zone' && k !== 'codecFidelityChecks')
+    .every(([, v]) => Boolean(v));
+  return summary;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

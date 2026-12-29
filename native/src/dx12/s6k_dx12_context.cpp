@@ -178,13 +178,26 @@ s6k_status create_tex2d_resource(
 
 s6k_status standalone_begin_cmd(s6k_dx12_context* ctx, ID3D12GraphicsCommandList** out_cmd) {
     if (!ctx || !out_cmd) return S6K_ERR_INVALID_ARG;
+    if (ctx->device_lost) return S6K_ERR_DEVICE_LOST;
     if (ctx->caps.is_injected || !ctx->standalone_queue || !ctx->standalone_alloc || !ctx->standalone_cmd) {
         return S6K_ERR_FEATURE_NOT_ENABLED;
     }
+    if (ctx->device && FAILED(ctx->device->GetDeviceRemovedReason())) {
+        ctx->device_lost = 1u;
+        return S6K_ERR_DEVICE_LOST;
+    }
     HRESULT hr = ctx->standalone_alloc->Reset();
-    if (FAILED(hr)) return hresult_to_status(hr);
+    if (FAILED(hr)) {
+        const s6k_status st = hresult_to_status(hr);
+        if (st == S6K_ERR_DEVICE_LOST) ctx->device_lost = 1u;
+        return st;
+    }
     hr = ctx->standalone_cmd->Reset(ctx->standalone_alloc.get(), nullptr);
-    if (FAILED(hr)) return hresult_to_status(hr);
+    if (FAILED(hr)) {
+        const s6k_status st = hresult_to_status(hr);
+        if (st == S6K_ERR_DEVICE_LOST) ctx->device_lost = 1u;
+        return st;
+    }
     *out_cmd = ctx->standalone_cmd.get();
     return S6K_OK;
 }
@@ -193,26 +206,42 @@ s6k_status standalone_end_and_wait(s6k_dx12_context* ctx) {
     if (!ctx || ctx->caps.is_injected || !ctx->standalone_queue || !ctx->standalone_cmd || !ctx->standalone_fence) {
         return S6K_ERR_FEATURE_NOT_ENABLED;
     }
+    if (ctx->device_lost) return S6K_ERR_DEVICE_LOST;
+
     HRESULT hr = ctx->standalone_cmd->Close();
-    if (FAILED(hr)) return hresult_to_status(hr);
+    if (FAILED(hr)) {
+        const s6k_status st = hresult_to_status(hr);
+        if (st == S6K_ERR_DEVICE_LOST) ctx->device_lost = 1u;
+        return st;
+    }
 
     ID3D12CommandList* lists[1] = { ctx->standalone_cmd.get() };
     ctx->standalone_queue->ExecuteCommandLists(1u, lists);
 
+    if (ctx->standalone_fence_val == UINT64_MAX - 1u) {
+        ctx->device_lost = 1u;
+        return S6K_ERR_DEVICE_LOST;
+    }
     const uint64_t target_val = ++ctx->standalone_fence_val;
     hr = ctx->standalone_queue->Signal(ctx->standalone_fence.get(), target_val);
-    if (FAILED(hr)) return hresult_to_status(hr);
-
-    if (ctx->standalone_fence->GetCompletedValue() < target_val) {
-        hr = ctx->standalone_fence->SetEventOnCompletion(target_val, ctx->standalone_fence_event);
-        if (FAILED(hr)) return hresult_to_status(hr);
-        const DWORD timeout_ms = ctx->caps.is_warp ? 300000u : 60000u;
-        const DWORD wait_rc = WaitForSingleObject(ctx->standalone_fence_event, timeout_ms);
-        if (wait_rc != WAIT_OBJECT_0) {
-            return S6K_ERR_DEVICE_LOST;
-        }
+    if (FAILED(hr)) {
+        const s6k_status st = hresult_to_status(hr);
+        if (st == S6K_ERR_DEVICE_LOST) ctx->device_lost = 1u;
+        return st;
     }
-    return S6K_OK;
+
+    const uint32_t timeout_ms = ctx->caps.is_warp ? 300000u : 60000u;
+    const s6k_status st = s6k_dx12_wait_fence(
+        ctx->device.get(),
+        ctx->standalone_fence.get(),
+        ctx->standalone_fence_event,
+        target_val,
+        timeout_ms
+    );
+    if (st == S6K_ERR_DEVICE_LOST) {
+        ctx->device_lost = 1u;
+    }
+    return st;
 }
 
 static bool probe_format_sampled_2d(ID3D12Device* dev, DXGI_FORMAT fmt) noexcept {
@@ -618,6 +647,48 @@ S6K_API s6k_status s6k_dx12_context_get_caps(
 
 S6K_API ID3D12Device* s6k_dx12_context_get_device(const s6k_dx12_context* ctx) {
     return ctx ? ctx->device.get() : nullptr;
+}
+
+S6K_API uint32_t s6k_dx12_context_is_device_lost(const s6k_dx12_context* ctx) {
+    if (!ctx) return 0u;
+    if (ctx->device_lost) return 1u;
+    if (ctx->device && FAILED(ctx->device->GetDeviceRemovedReason())) return 1u;
+    return 0u;
+}
+
+S6K_API s6k_status s6k_dx12_wait_fence(
+    ID3D12Device* device,
+    ID3D12Fence*  fence,
+    HANDLE        fence_event,
+    uint64_t      target_value,
+    uint32_t      timeout_ms
+) {
+    using namespace s6k::dx12;
+    if (!fence || !fence_event || target_value == UINT64_MAX) {
+        return S6K_ERR_INVALID_ARG;
+    }
+
+    const uint64_t done_before = fence->GetCompletedValue();
+    if (done_before == UINT64_MAX || (device && FAILED(device->GetDeviceRemovedReason()))) {
+        return S6K_ERR_DEVICE_LOST;
+    }
+
+    if (done_before < target_value) {
+        const HRESULT hr = fence->SetEventOnCompletion(target_value, fence_event);
+        if (FAILED(hr)) {
+            return hresult_to_status(hr);
+        }
+        const DWORD wait_rc = WaitForSingleObject(fence_event, static_cast<DWORD>(timeout_ms));
+        if (wait_rc != WAIT_OBJECT_0) {
+            return S6K_ERR_DEVICE_LOST;
+        }
+        const uint64_t done_after = fence->GetCompletedValue();
+        if (done_after == UINT64_MAX || done_after < target_value ||
+            (device && FAILED(device->GetDeviceRemovedReason()))) {
+            return S6K_ERR_DEVICE_LOST;
+        }
+    }
+    return S6K_OK;
 }
 
 S6K_API s6k_status s6k_dx12_context_get_vram_stats(

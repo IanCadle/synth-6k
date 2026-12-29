@@ -14,9 +14,9 @@ struct NcaStepCfg {
                   // pack_aux: (channelMode[0=gray,1=R,2=G,3=B,4=A], auxFlags[bit0=initZero,bit1=forceAlphaOne,bit2=useSlotOverride], slotOverride, numLevels)
                   // pack_ext: (writeMask[bit0=writeExtLinear,bit1=writeEmissiveSrgb], 0, 0, numLevels)
                   // gltf_pack:
-                  //   legacy (flags.w == 0): (auxType[0=none,1=Met,2=Thick], packMode[0=PBR,1=HT], auxCh[0..3], 0)
-                  //   v5     (flags.w != 0): (packedSlots4b[m|t<<4|o<<8|a<<12], packMode[0=PBR,1=HeightThickAniso], 0, 1 | (channelMask<<1))
-    float4 aux;   // upsample/step: (stepFrac, srcOffX, srcOffY, noiseMult); gltf_pack: (fallbackMetallic, fallbackThickness, 0, 0)
+                  //   legacy (flags.w == 0): (auxType[0=none,1=Met,2=Thick], packMode[0=PBR,1=HT,2=Occlusion], auxCh[0..3], 0)
+                  //   v5     (flags.w != 0): (packedSlots4b[m|t<<4|o<<8|a<<12], packMode[0=PBR,1=HeightThickAniso,2=Occlusion], 0, 1 | (channelMask<<1))
+    float4 aux;   // upsample/step: (stepFrac, srcOffX, srcOffY, noiseMult); gltf_pack: (fallbackMetallic, fallbackThickness, normalRange[<=0 => 1.0], 0)
     int4 tile;    // upsample: (originX, originY, fullW, srcSpanPx); pack/gltf: (srcOffX, srcOffY, dstOffX, dstOffY)
 };
 
@@ -442,6 +442,8 @@ void cs_nca_pack_ext(uint3 gid : SV_DispatchThreadID) {
 //       outAlbedoRough (b5)    -> height            (H, H, H, 1.0)
 //       outNormalAoHeight (b6) -> thickness         (T, T, T, 1.0)
 //       outGltfOrm (b10)       -> anisotropy        (0.5+0.5*cosT, 0.5+0.5*sinT, strength, 1.0) if hasAniso else (H, T, 0, 1)
+//     packMode == 2 (Separate Occlusion map):
+//       outAlbedoRough (b5)    -> occlusion         (AO, AO, AO, 1.0)
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_pack_gltf_pbr(uint3 gid : SV_DispatchThreadID) {
@@ -452,9 +454,15 @@ void cs_pack_gltf_pbr(uint3 gid : SV_DispatchThreadID) {
     int2 sp = int2(int(gid.x) + u_cfg.tile.x, int(gid.y) + u_cfg.tile.y);
     uint2 dstXY = uint2(uint(int(gid.x) + u_cfg.tile.z), uint(int(gid.y) + u_cfg.tile.w));
 
-    float4 albRgh = srcAuxOrAlb.Load(int3(sp, 0));
     float4 nrmAoH = srcNrmAoH.Load(int3(sp, 0));
     uint packMode = u_cfg.flags.y;
+    if (packMode == 2u) {
+        float aoOnly = clamp(nrmAoH.z, 0.0, 1.0);
+        outAlbedoRough.Store(dstXY, float4(aoOnly, aoOnly, aoOnly, 1.0));
+        return;
+    }
+
+    float4 albRgh = srcAuxOrAlb.Load(int3(sp, 0));
     bool isV5 = u_cfg.flags.w != 0u;
 
     int metSlot = -1;
@@ -505,7 +513,8 @@ void cs_pack_gltf_pbr(uint3 gid : SV_DispatchThreadID) {
         return;
     }
 
-    float2 nxy = clamp_normal_disk(nrmAoH.xy * 2.0 - 1.0, 0.96);
+    float nr = u_cfg.aux.z > 0.0 ? clamp(u_cfg.aux.z, 0.05, 1.0) : 1.0;
+    float2 nxy = clamp_normal_disk((nrmAoH.xy * 2.0 - 1.0) * nr, 0.96);
     float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.01));
     float3 n01 = float3(0.5 + 0.5 * nxy.x, 0.5 + 0.5 * nxy.y, 0.5 + 0.5 * nz);
 

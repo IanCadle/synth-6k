@@ -712,6 +712,7 @@ static int test_suite3_ncap_blueprint_and_seam(
         REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "reset fence");
         CHECK(s6k_vk_submit_bake_on_queue(ctx, scratch, ctx->standalone_queue, ctx->standalone_cmd_pool,
               sign, &bd, &bt, ctx->standalone_fence) == S6K_OK, "s6k_vk_submit_bake_on_queue failed");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait submit fence");
         CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "scratch reset");
 
         /* Test s6k_vk_record_encode_rgba8_layer & _pair (BC7 if BC supported, else RGBA8) */
@@ -1556,6 +1557,530 @@ static int test_suite5_runtime_astc_and_atlas(
     return 0;
 }
 
+/* =========================================================================
+ * Suite 6: v7.1 Vulkan Hardening & Shader Regressions (G01, G02, G05, G06, N04, M01, M07)
+ * ========================================================================= */
+static uint32_t s6k_get_bits_u128(const uint8_t b[16], uint32_t pos, uint32_t nbits) {
+    uint32_t val = 0u;
+    for (uint32_t k = 0u; k < nbits; ++k) {
+        uint32_t bp = pos + k;
+        uint32_t bit = (uint32_t)((b[bp >> 3u] >> (bp & 7u)) & 1u);
+        val |= (bit << k);
+    }
+    return val;
+}
+
+static int test_suite6_v71_vk_regressions(
+    s6k_vk_context*       ctx,
+    s6k_vk_frame_scratch* scratch,
+    const char*           repo_root
+) {
+    printf("\n--- Suite 6: v7.1 Vulkan Regressions (G01, G02, G05, G06, N04, M01, M07) ---\n");
+    s6k_preset* pebbles = load_preset(repo_root, "presets/blueprint/pebbles.s6k");
+    REQUIRE(pebbles != NULL, "Failed to load pebbles.s6k");
+
+    VkImageUsageFlags u_rw = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT
+        | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkImageUsageFlags u_bc = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+    /* 6a. G02 + N04: bc5_normal + emit_occlusion + normal_range=0.25 + linear_albedo_mips=1 */
+    {
+        s6k_bake_gltf_desc gd;
+        memset(&gd, 0, sizeof(gd));
+        gd.struct_size = (uint32_t)sizeof(gd);
+        gd.size = 128u;
+        gd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        gd.generate_mips = 1u;
+        gd.linear_albedo_mips = 1u;
+        gd.emit_occlusion = 1u;
+        gd.emit_height = 1u;
+        gd.normal_range = 0.25f;
+
+        s6k_vk_bake_result r_un;
+        REQUIRE(s6k_vk_bake_gltf_pbr_sync(ctx, scratch, pebbles, &gd, &r_un) == S6K_OK, "G02/N04 uncomp gltf failed");
+        CHECK(r_un.tex[0].image != VK_NULL_HANDLE && r_un.tex[1].image != VK_NULL_HANDLE
+              && r_un.tex[2].image != VK_NULL_HANDLE && r_un.tex[3].image != VK_NULL_HANDLE
+              && r_un.tex[4].image != VK_NULL_HANDLE, "G02: expected baseColor, normal, orm, occlusion, height!");
+
+        size_t nb = 128u * 128u * 4u;
+        uint8_t* orm = (uint8_t*)malloc(nb);
+        uint8_t* occ = (uint8_t*)malloc(nb);
+        uint8_t* nrm025 = (uint8_t*)malloc(nb);
+        size_t got = 0u;
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_un.tex[2].image, r_un.tex[2].format, 128u, 128u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, orm, nb, &got) == S6K_OK, "read orm");
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_un.tex[3].image, r_un.tex[3].format, 128u, 128u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, occ, nb, &got) == S6K_OK, "read occ");
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_un.tex[1].image, r_un.tex[1].format, 128u, 128u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, nrm025, nb, &got) == S6K_OK, "read nrm025");
+
+        uint32_t occ_mismatch = 0u;
+        for (size_t i = 0u; i < 128u * 128u; ++i) {
+            uint8_t ao = orm[i * 4u + 0u];
+            if (occ[i * 4u + 0u] != ao || occ[i * 4u + 1u] != ao || occ[i * 4u + 2u] != ao || occ[i * 4u + 3u] != 255u) {
+                occ_mismatch++;
+            }
+        }
+        CHECK(occ_mismatch == 0u, "G02: occlusion RGB must match ORM.R exactly (mismatches=%u)", occ_mismatch);
+        s6k_vk_bake_result_destroy(ctx, &r_un);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+
+        /* Compare normal_range=0.25 vs 1.0 to prove N04 propagation into cs_pack_gltf_pbr */
+        gd.normal_range = 1.0f;
+        s6k_vk_bake_result r_nr1;
+        REQUIRE(s6k_vk_bake_gltf_pbr_sync(ctx, scratch, pebbles, &gd, &r_nr1) == S6K_OK, "N04 nr1 failed");
+        uint8_t* nrm10 = (uint8_t*)malloc(nb);
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_nr1.tex[1].image, r_nr1.tex[1].format, 128u, 128u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, nrm10, nb, &got) == S6K_OK, "read nrm10");
+        double mean_nz_025 = 0.0, mean_nz_10 = 0.0;
+        for (size_t i = 0u; i < 128u * 128u; ++i) {
+            mean_nz_025 += (double)nrm025[i * 4u + 2u];
+            mean_nz_10  += (double)nrm10[i * 4u + 2u];
+        }
+        mean_nz_025 /= (double)(128u * 128u);
+        mean_nz_10  /= (double)(128u * 128u);
+        CHECK(mean_nz_025 > mean_nz_10 + 1.0,
+              "N04: expected normal_range=0.25 higher mean Nz (%.2f) than normal_range=1.0 (%.2f)", mean_nz_025, mean_nz_10);
+        free(orm); free(occ); free(nrm025); free(nrm10);
+        s6k_vk_bake_result_destroy(ctx, &r_nr1);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+
+        /* G02 compressed BC5 normal + BC7 occlusion check */
+        if (ctx->adapter_info.supports_bc) {
+            gd.compression = S6K_COMPRESS_BC;
+            gd.bc5_normal = 1u;
+            gd.emit_occlusion = 1u;
+            s6k_vk_bake_result r_bc;
+            REQUIRE(s6k_vk_bake_gltf_pbr_sync(ctx, scratch, pebbles, &gd, &r_bc) == S6K_OK, "G02 BC5+occ failed");
+            CHECK(r_bc.tex[1].format == VK_FORMAT_BC5_UNORM_BLOCK,
+                  "G02: expected BC5 normal format, got %d", (int)r_bc.tex[1].format);
+            CHECK(r_bc.tex[3].image != VK_NULL_HANDLE && r_bc.tex[3].format == VK_FORMAT_BC7_UNORM_BLOCK,
+                  "G02: expected BC7 occlusion at slot 3");
+            s6k_vk_bake_result_destroy(ctx, &r_bc);
+            CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+        }
+        printf("  [PASS] Suite 6a (G02 + N04): bc5_normal + emit_occlusion (0 LSB ORM.R mismatch) + normal_range=0.25\n");
+    }
+
+    /* 6b. G01: glTF bake to layer 1 of a 2-layer array preserves layer 0 sentinels & matches layer-0 reference */
+    {
+        const uint32_t sz = 128u;
+        const uint32_t mips = 8u; /* 128..1 */
+        const uint32_t layers = 2u;
+        const uint32_t slots[5] = { 0u, 1u, 2u, 3u, 4u }; /* baseColor, normal, orm, occlusion, height */
+
+        /* Reference single-layer bake */
+        s6k_bake_gltf_desc ref_d;
+        memset(&ref_d, 0, sizeof(ref_d));
+        ref_d.struct_size = (uint32_t)sizeof(ref_d);
+        ref_d.size = sz;
+        ref_d.compression = ctx->adapter_info.supports_bc ? S6K_COMPRESS_BC : S6K_COMPRESS_UNCOMPRESSED;
+        ref_d.generate_mips = 1u;
+        ref_d.bc5_normal = ctx->adapter_info.supports_bc ? 1u : 0u;
+        ref_d.emit_occlusion = 1u;
+        ref_d.emit_height = 1u;
+
+        s6k_vk_bake_result ref_r;
+        REQUIRE(s6k_vk_bake_gltf_pbr_sync(ctx, scratch, pebbles, &ref_d, &ref_r) == S6K_OK, "G01 ref bake");
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+
+        /* Create 2-layer target array textures, fill layer 0 with 0xA5 sentinel */
+        s6k_vk_texture arr[5];
+        s6k_vk_output_binding ob[5];
+        memset(ob, 0, sizeof(ob));
+        s6k_bake_gltf_desc l1_d = ref_d;
+        for (uint32_t k = 0u; k < 5u; ++k) {
+            uint32_t s = slots[k];
+            VkFormat vf = ref_r.tex[s].format;
+            VkImageUsageFlags iu = s6k_vk_format_is_compressed(vf) ? u_bc : u_rw;
+            REQUIRE(s6k_vk_texture_create(ctx, vf, sz, sz, mips, layers, iu, 0u, &arr[k]) == S6K_OK, "G01 arr[%u]", k);
+            for (uint32_t m = 0u; m < mips; ++m) {
+                uint32_t mw = (sz >> m) > 0u ? (sz >> m) : 1u;
+                uint32_t bw = s6k_vk_format_block_width(vf);
+                uint32_t bpb = s6k_vk_format_bytes_per_block(vf);
+                size_t nb = (size_t)((mw + bw - 1u) / bw) * (size_t)((mw + bw - 1u) / bw) * (size_t)bpb;
+                uint8_t* sent = (uint8_t*)malloc(nb);
+                memset(sent, 0xA5, nb);
+                REQUIRE(s6k_vk_texture_upload_mip_sync(ctx, arr[k].image, vf, sz, sz, m, 0u,
+                        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, sent, nb) == S6K_OK, "init l0");
+                free(sent);
+            }
+            l1_d.targets[s].resource_key = (uint64_t)(uintptr_t)arr[k].image;
+            l1_d.targets[s].layer = 1u;
+            l1_d.targets[s].array_layers = layers;
+            l1_d.targets[s].mip_levels = mips;
+            l1_d.targets[s].initial_access = S6K_ACCESS_UNDEFINED;
+
+            ob[k].slot_index = s;
+            ob[k].image = arr[k].image;
+            ob[k].view = arr[k].view;
+            ob[k].format = vf;
+            ob[k].width = sz;
+            ob[k].height = sz;
+            ob[k].mip_levels = mips;
+            ob[k].array_layers = layers;
+            ob[k].target_layer = 1u;
+            ob[k].initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            ob[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        }
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 5u, ob, 0u, NULL };
+
+        VkCommandBufferAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        ai.commandPool = ctx->standalone_cmd_pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd) == VK_SUCCESS, "alloc g01 cmd");
+        VkCommandBufferBeginInfo bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd, &bi) == VK_SUCCESS, "begin g01 cmd");
+        REQUIRE(s6k_vk_record_bake_gltf_pbr(ctx, scratch, cmd, pebbles, &l1_d, &bt) == S6K_OK, "record g01 layer 1");
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd) == VK_SUCCESS, "end g01 cmd");
+        REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "reset g01 fence");
+        VkSubmitInfo si;
+        memset(&si, 0, sizeof(si));
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1u;
+        si.pCommandBuffers = &cmd;
+        REQUIRE(ctx->fn.QueueSubmit(ctx->standalone_queue, 1u, &si, ctx->standalone_fence) == VK_SUCCESS, "submit g01");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait g01");
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd);
+
+        uint32_t l0_corrupt = 0u, l1_mismatch = 0u;
+        for (uint32_t k = 0u; k < 5u; ++k) {
+            uint32_t s = slots[k];
+            VkFormat vf = ref_r.tex[s].format;
+            uint32_t bw = s6k_vk_format_block_width(vf);
+            uint32_t bpb = s6k_vk_format_bytes_per_block(vf);
+            for (uint32_t m = 0u; m < mips; ++m) {
+                uint32_t mw = (sz >> m) > 0u ? (sz >> m) : 1u;
+                size_t nb = (size_t)((mw + bw - 1u) / bw) * (size_t)((mw + bw - 1u) / bw) * (size_t)bpb;
+                uint8_t* b0 = (uint8_t*)malloc(nb);
+                uint8_t* b1 = (uint8_t*)malloc(nb);
+                uint8_t* br = (uint8_t*)malloc(nb);
+                size_t got = 0u;
+                REQUIRE(s6k_vk_read_texture_mip_sync(ctx, arr[k].image, vf, sz, sz, m, 0u,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b0, nb, &got) == S6K_OK, "rd l0");
+                REQUIRE(s6k_vk_read_texture_mip_sync(ctx, arr[k].image, vf, sz, sz, m, 1u,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b1, nb, &got) == S6K_OK, "rd l1");
+                REQUIRE(s6k_vk_read_texture_mip_sync(ctx, ref_r.tex[s].image, vf, sz, sz, m, 0u,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, br, nb, &got) == S6K_OK, "rd ref");
+                for (size_t b = 0u; b < nb; ++b) if (b0[b] != 0xA5u) l0_corrupt++;
+                if (memcmp(b1, br, nb) != 0) l1_mismatch++;
+                free(b0); free(b1); free(br);
+            }
+            s6k_vk_texture_destroy(ctx, &arr[k]);
+        }
+        CHECK(l0_corrupt == 0u, "G01: layer 0 sentinel corrupted (%u bytes)!", l0_corrupt);
+        CHECK(l1_mismatch == 0u, "G01: layer 1 mismatch vs standalone ref (%u slot-mips)!", l1_mismatch);
+        s6k_vk_bake_result_destroy(ctx, &ref_r);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+        printf("  [PASS] Suite 6b (G01): glTF layer-1 bake across 5 slots x 8 mips (0 layer-0 corrupt, 0 layer-1 mismatch)\n");
+    }
+
+    /* 6c. G05: External RGBA input returns in ext_final_layout (never stranded in TRANSFER_SRC_OPTIMAL!) */
+    {
+        const uint32_t sz = 64u;
+        s6k_vk_texture src_t, dst_t;
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u_rw, 0u, &src_t) == S6K_OK, "g05 src");
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u_rw, 0u, &dst_t) == S6K_OK, "g05 dst");
+        uint8_t* init_px = (uint8_t*)malloc((size_t)sz * sz * 4u);
+        memset(init_px, 0x77, (size_t)sz * sz * 4u);
+        REQUIRE(s6k_vk_texture_upload_mip_sync(ctx, src_t.image, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 0u, 0u,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, init_px, (size_t)sz * sz * 4u) == S6K_OK, "g05 init");
+        free(init_px);
+
+        s6k_encode_rgba8_desc ed;
+        memset(&ed, 0, sizeof(ed));
+        ed.struct_size = (uint32_t)sizeof(ed);
+        ed.width = sz; ed.height = sz; ed.generate_mips = 0u;
+        ed.dst_format0 = S6K_TEX_FMT_RGBA8_UNORM;
+        ed.src0.initial_access = S6K_ACCESS_SHADER_READ;
+        ed.dst0.resource_key = (uint64_t)(uintptr_t)dst_t.image;
+
+        s6k_vk_output_binding in_b = {
+            0u, src_t.image, src_t.view, src_t.format, sz, sz, 1u, 1u, 0u,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        };
+        s6k_vk_output_binding out_b = {
+            0u, dst_t.image, dst_t.view, dst_t.format, sz, sz, 1u, 1u, 0u,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        };
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 1u, &out_b, 1u, &in_b };
+
+        VkCommandBufferAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        ai.commandPool = ctx->standalone_cmd_pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd) == VK_SUCCESS, "alloc g05 cmd");
+        VkCommandBufferBeginInfo bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd, &bi) == VK_SUCCESS, "begin g05");
+        REQUIRE(s6k_vk_record_encode_rgba8_layer(ctx, scratch, cmd, &ed, &bt) == S6K_OK, "record g05");
+        /* Immediately assert layout == SHADER_READ_ONLY_OPTIMAL via follow-up barrier (Validation catches TRANSFER_SRC mismatch!) */
+        s6k_vk_cmd_image_barrier(
+            ctx, cmd, src_t.image,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+            VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            0u, 1u, 0u, 1u
+        );
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd) == VK_SUCCESS, "end g05");
+        REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "reset g05");
+        VkSubmitInfo si;
+        memset(&si, 0, sizeof(si));
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1u;
+        si.pCommandBuffers = &cmd;
+        REQUIRE(ctx->fn.QueueSubmit(ctx->standalone_queue, 1u, &si, ctx->standalone_fence) == VK_SUCCESS, "submit g05");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait g05");
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd);
+        CHECK(s6k_vk_context_get_validation_errors(ctx) == 0u, "G05: validation error on external RGBA input layout!");
+        s6k_vk_texture_destroy(ctx, &src_t);
+        s6k_vk_texture_destroy(ctx, &dst_t);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+        printf("  [PASS] Suite 6c (G05): External RGBA input exits in SHADER_READ_ONLY_OPTIMAL (0 val errors)\n");
+    }
+
+    /* 6d. G06: Compute-only queue family (!VK_QUEUE_GRAPHICS_BIT) omits FRAGMENT_SHADER_BIT (0 val errors!) */
+    {
+        uint32_t qf_count = 0u;
+        ctx->fn.GetPhysicalDeviceQueueFamilyProperties(ctx->physical_device, &qf_count, NULL);
+        uint32_t comp_qf = UINT32_MAX;
+        if (qf_count > 0u) {
+            VkQueueFamilyProperties* qfs = (VkQueueFamilyProperties*)malloc(qf_count * sizeof(VkQueueFamilyProperties));
+            ctx->fn.GetPhysicalDeviceQueueFamilyProperties(ctx->physical_device, &qf_count, qfs);
+            for (uint32_t q = 0u; q < qf_count; ++q) {
+                if ((qfs[q].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0u
+                    && (qfs[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0u
+                    && qfs[q].queueCount > 0u) {
+                    comp_qf = q;
+                    break;
+                }
+            }
+            free(qfs);
+        }
+        if (comp_qf != UINT32_MAX) {
+            float prio = 1.0f;
+            VkDeviceQueueCreateInfo qci;
+            memset(&qci, 0, sizeof(qci));
+            qci.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+            qci.queueFamilyIndex = comp_qf;
+            qci.queueCount = 1u;
+            qci.pQueuePriorities = &prio;
+            VkDeviceCreateInfo dci;
+            memset(&dci, 0, sizeof(dci));
+            dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+            dci.queueCreateInfoCount = 1u;
+            dci.pQueueCreateInfos = &qci;
+
+            VkDevice comp_dev = VK_NULL_HANDLE;
+            REQUIRE(ctx->fn.CreateDevice(ctx->physical_device, &dci, NULL, &comp_dev) == VK_SUCCESS, "create compute-only VkDevice");
+            s6k_vk_external_desc ed;
+            memset(&ed, 0, sizeof(ed));
+            ed.struct_size = (uint32_t)sizeof(ed);
+            ed.instance = ctx->instance;
+            ed.physical_device = ctx->physical_device;
+            ed.device = comp_dev;
+            ed.compute_queue_family = comp_qf;
+            ed.get_instance_proc_addr = ctx->fn.GetInstanceProcAddr;
+            ed.enabled_features.struct_size = (uint32_t)sizeof(ed.enabled_features);
+
+            s6k_vk_context* cctx = NULL;
+            REQUIRE(s6k_vk_context_create_external(&ed, &cctx) == S6K_OK && cctx != NULL, "G06 external compute ctx");
+            CHECK(cctx->queue_supports_graphics == 0u, "G06: expected queue_supports_graphics == 0 on qf %u", comp_qf);
+
+            VkQueue cq = VK_NULL_HANDLE;
+            cctx->fn.GetDeviceQueue(comp_dev, comp_qf, 0u, &cq);
+            VkCommandPoolCreateInfo cpci;
+            memset(&cpci, 0, sizeof(cpci));
+            cpci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+            cpci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT | VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+            cpci.queueFamilyIndex = comp_qf;
+            VkCommandPool cpool = VK_NULL_HANDLE;
+            REQUIRE(cctx->fn.CreateCommandPool(comp_dev, &cpci, NULL, &cpool) == VK_SUCCESS, "comp pool");
+            VkFenceCreateInfo fci;
+            memset(&fci, 0, sizeof(fci));
+            fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            VkFence cfence = VK_NULL_HANDLE;
+            REQUIRE(cctx->fn.CreateFence(comp_dev, &fci, NULL, &cfence) == VK_SUCCESS, "comp fence");
+
+            s6k_vk_frame_scratch* csc = NULL;
+            REQUIRE(s6k_vk_frame_scratch_create(cctx, 0u, &csc) == S6K_OK, "comp scratch");
+            s6k_vk_texture ct0, ct1;
+            REQUIRE(s6k_vk_texture_create(cctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &ct0) == S6K_OK, "ct0");
+            REQUIRE(s6k_vk_texture_create(cctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &ct1) == S6K_OK, "ct1");
+
+            s6k_bake_material_desc bd;
+            memset(&bd, 0, sizeof(bd));
+            bd.struct_size = (uint32_t)sizeof(bd);
+            bd.size = 64u; bd.output_profile = S6K_OUTPUT_PBR_2TEX;
+            bd.compression = S6K_COMPRESS_UNCOMPRESSED; bd.generate_mips = 0u;
+            s6k_vk_output_binding cob[2] = {
+                { 0u, ct0.image, ct0.view, ct0.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+                { 1u, ct1.image, ct1.view, ct1.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }
+            };
+            s6k_vk_bake_targets cbt = { (uint32_t)sizeof(cbt), 2u, cob, 0u, NULL };
+
+            REQUIRE(s6k_vk_submit_bake_on_queue(cctx, csc, cq, cpool, pebbles, &bd, &cbt, cfence) == S6K_OK, "G06 submit");
+            REQUIRE(cctx->fn.WaitForFences(comp_dev, 1u, &cfence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "G06 wait");
+            REQUIRE(s6k_vk_frame_scratch_reset(csc) == S6K_OK, "G06 reset");
+            CHECK(s6k_vk_context_get_validation_errors(ctx) == 0u, "G06: validation error on compute-only queue!");
+
+            s6k_vk_texture_destroy(cctx, &ct0);
+            s6k_vk_texture_destroy(cctx, &ct1);
+            s6k_vk_frame_scratch_destroy(csc);
+            cctx->fn.DestroyFence(comp_dev, cfence, NULL);
+            cctx->fn.DestroyCommandPool(comp_dev, cpool, NULL);
+            PFN_vkDestroyDevice pfn_destroy_dev = cctx->fn.DestroyDevice;
+            s6k_vk_context_destroy(cctx);
+            pfn_destroy_dev(comp_dev, NULL);
+            printf("  [PASS] Suite 6d (G06): Live compute-only queue family %u bake (0 FRAGMENT_SHADER_BIT / 0 val errors)\n", comp_qf);
+        } else {
+            printf("  [SKIP] Suite 6d (G06): Adapter exposes no dedicated compute-only queue family (queue_supports_graphics=%u)\n",
+                   ctx->queue_supports_graphics);
+        }
+    }
+
+    /* 6e. M01: Low-roughness Toksvig cs_mip_joint mip-1 must stay < 0.10 (no r >= 0.212 floor!) */
+    {
+        /* Temporarily override pebbles pbr_weights_f32 to constant r=0.051 and flat normal (0,0,1) so mip0->mip1 runs real cs_mip_joint! */
+        REQUIRE(pebbles->has_ntcb && pebbles->ntcb.pbr_weights_f32 != NULL, "M01 requires NTCB pebbles");
+        float* pw = pebbles->ntcb.pbr_weights_f32;
+        float save_m[3] = { pw[3], pw[4], pw[5] };
+        float save_s[3] = { pw[11], pw[12], pw[13] };
+        pw[3] = 0.051f; pw[11] = 0.0f; /* constant roughness = 0.051 (byte 13) */
+        pw[4] = 0.0f;   pw[12] = 0.0f; /* flat Nx = 0 */
+        pw[5] = 0.0f;   pw[13] = 0.0f; /* flat Ny = 0 */
+
+        s6k_bake_material_desc bd;
+        memset(&bd, 0, sizeof(bd));
+        bd.struct_size = (uint32_t)sizeof(bd);
+        bd.size = 64u;
+        bd.output_profile = S6K_OUTPUT_PBR_2TEX;
+        bd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        bd.generate_mips = 1u;
+
+        s6k_vk_bake_result m01_res;
+        s6k_status m01_st = s6k_vk_bake_sync(ctx, scratch, pebbles, &bd, &m01_res);
+        /* Restore pebbles weights unconditionally before checking */
+        pw[3] = save_m[0]; pw[4] = save_m[1]; pw[5] = save_m[2];
+        pw[11] = save_s[0]; pw[12] = save_s[1]; pw[13] = save_s[2];
+        REQUIRE(m01_st == S6K_OK, "M01 low-roughness bake failed");
+
+        uint8_t m0_px[64u * 64u * 4u];
+        uint8_t m1_px[32u * 32u * 4u];
+        size_t got = 0u;
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, m01_res.tex[0].image, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                m0_px, sizeof(m0_px), &got) == S6K_OK, "read m01 m0");
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, m01_res.tex[0].image, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                m1_px, sizeof(m1_px), &got) == S6K_OK, "read m01 m1");
+        float r_mip0 = (float)m0_px[3] / 255.0f;
+        float r_mip1 = (float)m1_px[3] / 255.0f;
+        CHECK(m0_px[3] >= 12u && m0_px[3] <= 15u,
+              "M01: expected flat mip0 roughness ~= 13 (0.051), got byte %u (%.4f)", m0_px[3], (double)r_mip0);
+        CHECK(r_mip1 < 0.10f && m1_px[3] >= 12u && m1_px[3] <= 16u,
+              "M01: expected cs_mip_joint flat low-roughness mip1 ~= 13 (0.051 < 0.10), got byte %u (%.4f)",
+              m1_px[3], (double)r_mip1);
+        s6k_vk_bake_result_destroy(ctx, &m01_res);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+        printf("  [PASS] Suite 6e (M01): cs_mip_joint low-roughness mip0=%u (%.4f) -> mip1=%u (%.4f < 0.10; old bug was 54)\n",
+               m0_px[3], (double)r_mip0, m1_px[3], (double)r_mip1);
+    }
+
+    /* 6f. M07: Orthogonal 2-color BC7 block does NOT collapse to mean! */
+    if (ctx->adapter_info.supports_bc) {
+        const uint32_t sz = 16u;
+        s6k_vk_texture s0, d0;
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u_rw, 0u, &s0) == S6K_OK, "m07 s0");
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_BC7_UNORM_BLOCK, sz, sz, 1u, 1u, u_bc, 0u, &d0) == S6K_OK, "m07 d0");
+
+        uint8_t px[16u * 16u * 4u];
+        for (uint32_t y = 0u; y < sz; ++y) {
+            for (uint32_t x = 0u; x < sz; ++x) {
+                size_t i = ((size_t)y * sz + x) * 4u;
+                if ((x & 3u) < 2u) {
+                    px[i + 0u] = 182u; px[i + 1u] = 2u;   px[i + 2u] = 100u; px[i + 3u] = 100u;
+                } else {
+                    px[i + 0u] = 2u;   px[i + 1u] = 146u; px[i + 2u] = 100u; px[i + 3u] = 100u;
+                }
+            }
+        }
+        REQUIRE(s6k_vk_texture_upload_mip_sync(ctx, s0.image, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 0u, 0u,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, px, sizeof(px)) == S6K_OK, "up m07");
+
+        s6k_encode_rgba8_desc ed;
+        memset(&ed, 0, sizeof(ed));
+        ed.struct_size = (uint32_t)sizeof(ed);
+        ed.width = sz; ed.height = sz; ed.generate_mips = 0u;
+        ed.dst_format0 = S6K_TEX_FMT_BC7_RGBA_UNORM;
+        ed.src0.initial_access = S6K_ACCESS_SHADER_READ;
+        ed.dst0.resource_key = (uint64_t)(uintptr_t)d0.image;
+        s6k_vk_output_binding in_b = { 0u, s0.image, s0.view, s0.format, sz, sz, 1u, 1u, 0u, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        s6k_vk_output_binding out_b = { 0u, d0.image, d0.view, d0.format, sz, sz, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 1u, &out_b, 1u, &in_b };
+
+        VkCommandBufferAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        ai.commandPool = ctx->standalone_cmd_pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd) == VK_SUCCESS, "alloc m07");
+        VkCommandBufferBeginInfo bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd, &bi) == VK_SUCCESS, "begin m07");
+        REQUIRE(s6k_vk_record_encode_rgba8_layer(ctx, scratch, cmd, &ed, &bt) == S6K_OK, "record m07");
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd) == VK_SUCCESS, "end m07");
+        REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "reset m07");
+        VkSubmitInfo si;
+        memset(&si, 0, sizeof(si));
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1u; si.pCommandBuffers = &cmd;
+        REQUIRE(ctx->fn.QueueSubmit(ctx->standalone_queue, 1u, &si, ctx->standalone_fence) == VK_SUCCESS, "submit m07");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait m07");
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd);
+
+        uint8_t blks[4u * 4u * 16u];
+        size_t got = 0u;
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, d0.image, VK_FORMAT_BC7_UNORM_BLOCK, sz, sz, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                blks, sizeof(blks), &got) == S6K_OK, "read m07");
+        /* Decode BC7 Mode-6 block 0 endpoints (bits 0..6 = 0x40, R0/R1/G0/G1 7-bit + P0/P1) */
+        uint32_t mode = s6k_get_bits_u128(blks, 0u, 7u);
+        uint32_t r0 = (s6k_get_bits_u128(blks, 7u, 7u) << 1u) | s6k_get_bits_u128(blks, 63u, 1u);
+        uint32_t r1 = (s6k_get_bits_u128(blks, 14u, 7u) << 1u) | s6k_get_bits_u128(blks, 64u, 1u);
+        uint32_t g0 = (s6k_get_bits_u128(blks, 21u, 7u) << 1u) | s6k_get_bits_u128(blks, 63u, 1u);
+        uint32_t g1 = (s6k_get_bits_u128(blks, 28u, 7u) << 1u) | s6k_get_bits_u128(blks, 64u, 1u);
+        uint32_t dr = (r0 > r1) ? (r0 - r1) : (r1 - r0);
+        uint32_t dg = (g0 > g1) ? (g0 - g1) : (g1 - g0);
+        CHECK(mode == 0x40u && dr >= 175u && dg >= 140u,
+              "M07: BC7 Mode-6 orthogonal block collapsed! mode=0x%x R=(%u,%u) G=(%u,%u)", mode, r0, r1, g0, g1);
+        s6k_vk_texture_destroy(ctx, &s0);
+        s6k_vk_texture_destroy(ctx, &d0);
+        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "reset");
+        printf("  [PASS] Suite 6f (M07): BC7 Mode-6 orthogonal 2-color block preserved R=(%u,%u) G=(%u,%u)\n", r0, r1, g0, g1);
+    }
+
+    s6k_preset_free(pebbles);
+    CHECK(s6k_vk_context_get_validation_errors(ctx) == 0u, "Validation errors in Suite 6");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const char* repo_root = ".";
     const char* dump_dir  = NULL;
@@ -1603,6 +2128,7 @@ int main(int argc, char** argv) {
     if (test_suite3_ncap_blueprint_and_seam(ctx, scratch, repo_root, skip_4k) != 0) g_failures++;
     if (test_suite4_v5_extended(ctx, scratch, repo_root, dump_dir) != 0) g_failures++;
     if (test_suite5_runtime_astc_and_atlas(ctx, scratch, repo_root, dump_dir) != 0) g_failures++;
+    if (test_suite6_v71_vk_regressions(ctx, scratch, repo_root) != 0) g_failures++;
 
     /* Strict 4-bucket VRAM leak & validation error check */
     s6k_vk_frame_scratch_release_scratch(scratch);
@@ -1632,6 +2158,6 @@ int main(int argc, char** argv) {
         fprintf(stderr, "\n[FAILED] test_vk_full_parity finished with %d failure(s)!\n", g_failures);
         return 1;
     }
-    printf("\n[ALL PASS] Synth-6K v7.0 Step 3 Vulkan Full Parity Suite passed 5/5 suites (0 leaks, 0 validation errors)!\n");
+    printf("\n[ALL PASS] Synth-6K v7.1 Vulkan Full Parity Suite passed 6/6 suites (0 leaks, 0 validation errors)!\n");
     return 0;
 }

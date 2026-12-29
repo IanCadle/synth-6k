@@ -193,29 +193,119 @@ fn cs_pt_resample(@builtin(global_invocation_id) gid_0 : vec3<u32>)
 @workgroup_size(8, 8, 1)
 fn cs_pt_mip(@builtin(global_invocation_id) gid_1 : vec3<u32>)
 {
+    var dstW_1 : u32 = u_pt_0.dims_0.x;
     var dstH_1 : u32 = u_pt_0.dims_0.y;
-    var _S19 : bool;
-    if(((gid_1.x) >= (u_pt_0.dims_0.x)))
+    var _S19 : u32 = gid_1.x;
+    var _S20 : bool;
+    if((_S19 >= dstW_1))
     {
-        _S19 = true;
+        _S20 = true;
     }
     else
     {
-        _S19 = ((gid_1.y) >= dstH_1);
+        _S20 = ((gid_1.y) >= dstH_1);
     }
-    if(_S19)
+    if(_S20)
     {
         return;
     }
-    var srcDim_2 : vec2<i32> = vec2<i32>(i32(u_pt_0.dims_0.z), i32(u_pt_0.dims_0.w));
+    var srcW_1 : u32 = u_pt_0.dims_0.z;
+    var srcH_1 : u32 = u_pt_0.dims_0.w;
+    var _S21 : i32 = i32(srcW_1);
+    var _S22 : i32 = i32(srcH_1);
+    var srcDim_2 : vec2<i32> = vec2<i32>(_S21, _S22);
     var srgb_0 : bool = (u_pt_0.flags_0.x) != u32(0);
-    var _S20 : vec2<u32> = gid_1.xy;
-    var _S21 : vec2<i32> = vec2<i32>(_S20 * vec2<u32>(u32(2)));
-    var c00_1 : vec4<f32> = pt_load_0(_S21, srcDim_2, false, srgb_0);
-    var c10_1 : vec4<f32> = pt_load_0(_S21 + vec2<i32>(i32(1), i32(0)), srcDim_2, false, srgb_0);
-    var c01_1 : vec4<f32> = pt_load_0(_S21 + vec2<i32>(i32(0), i32(1)), srcDim_2, false, srgb_0);
-    var c11_1 : vec4<f32> = pt_load_0(_S21 + vec2<i32>(i32(1), i32(1)), srcDim_2, false, srgb_0);
-    var avg_0 : vec4<f32> = vec4<f32>(0.25f) * (c00_1 + c10_1 + c01_1 + c11_1);
+    if(srcW_1 == (dstW_1 * u32(2)))
+    {
+        _S20 = srcH_1 == (dstH_1 * u32(2));
+    }
+    else
+    {
+        _S20 = false;
+    }
+    var avg_0 : vec4<f32>;
+    if(_S20)
+    {
+        var _S23 : vec2<i32> = vec2<i32>(gid_1.xy * vec2<u32>(u32(2)));
+        var c00_1 : vec4<f32> = pt_load_0(_S23, srcDim_2, false, srgb_0);
+        var c10_1 : vec4<f32> = pt_load_0(_S23 + vec2<i32>(i32(1), i32(0)), srcDim_2, false, srgb_0);
+        var c01_1 : vec4<f32> = pt_load_0(_S23 + vec2<i32>(i32(0), i32(1)), srcDim_2, false, srgb_0);
+        var c11_1 : vec4<f32> = pt_load_0(_S23 + vec2<i32>(i32(1), i32(1)), srcDim_2, false, srgb_0);
+        avg_0 = vec4<f32>(0.25f) * (c00_1 + c10_1 + c01_1 + c11_1);
+    }
+    else
+    {
+        var _S24 : f32 = f32(srcW_1);
+        var _S25 : f32 = f32(dstW_1);
+        var aX_0 : f32 = f32(_S19) * _S24 / _S25;
+        var bX_0 : f32 = f32(_S19 + u32(1)) * _S24 / _S25;
+        var _S26 : u32 = gid_1.y;
+        var _S27 : f32 = f32(srcH_1);
+        var _S28 : f32 = f32(dstH_1);
+        var aY_0 : f32 = f32(_S26) * _S27 / _S28;
+        var bY_0 : f32 = f32(_S26 + u32(1)) * _S27 / _S28;
+        var x0_0 : i32 = i32(floor(aX_0));
+        var _S29 : i32 = min(min(i32(ceil(bX_0)) - i32(1), _S21 - i32(1)), x0_0 + i32(3));
+        var y0_0 : i32 = i32(floor(aY_0));
+        var _S30 : i32 = min(min(i32(ceil(bY_0)) - i32(1), _S22 - i32(1)), y0_0 + i32(3));
+        const _S31 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
+        var iy_0 : i32 = y0_0;
+        avg_0 = _S31;
+        var wSum_0 : f32 = 0.0f;
+        loop
+        {
+            if((iy_0 <= _S30))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var _S32 : i32 = iy_0 + i32(1);
+            var _S33 : f32 = max(min(f32(_S32), bY_0) - max(f32(iy_0), aY_0), 0.0f);
+            var acc_0 : vec4<f32>;
+            var wSum_1 : f32;
+            if((_S33 <= 9.99999997475242708e-07f))
+            {
+                acc_0 = avg_0;
+                wSum_1 = wSum_0;
+                iy_0 = _S32;
+                avg_0 = acc_0;
+                wSum_0 = wSum_1;
+                continue;
+            }
+            var ix_0 : i32 = x0_0;
+            acc_0 = avg_0;
+            wSum_1 = wSum_0;
+            loop
+            {
+                if((ix_0 <= _S29))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var _S34 : i32 = ix_0 + i32(1);
+                var _S35 : f32 = max(min(f32(_S34), bX_0) - max(f32(ix_0), aX_0), 0.0f);
+                if((_S35 <= 9.99999997475242708e-07f))
+                {
+                    ix_0 = _S34;
+                    continue;
+                }
+                var w_0 : f32 = _S35 * _S33;
+                var _S36 : vec4<f32> = pt_load_0(vec2<i32>(ix_0, iy_0), srcDim_2, false, srgb_0);
+                var wSum_2 : f32 = wSum_1 + w_0;
+                acc_0 = acc_0 + vec4<f32>(w_0) * _S36;
+                wSum_1 = wSum_2;
+                ix_0 = _S34;
+            }
+            iy_0 = _S32;
+            avg_0 = acc_0;
+            wSum_0 = wSum_1;
+        }
+        avg_0 = avg_0 / vec4<f32>(max(wSum_0, 9.99999997475242708e-07f));
+    }
     var rgbOut_1 : vec3<f32>;
     if(srgb_0)
     {
@@ -225,7 +315,7 @@ fn cs_pt_mip(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     {
         rgbOut_1 = avg_0.xyz;
     }
-    textureStore((ptDst_0), (_S20), (clamp(vec4<f32>(rgbOut_1, avg_0.w), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f))));
+    textureStore((ptDst_0), (gid_1.xy), (clamp(vec4<f32>(rgbOut_1, avg_0.w), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f))));
     return;
 }
 

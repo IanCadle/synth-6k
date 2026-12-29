@@ -708,7 +708,7 @@
           <label>Benchmark Dataset
             <select id="plannerDatasetSelect">
               <option value="v60" selected>v6.0 11-Material Benchmark (clickable)</option>
-              <option value="v62">v6.2 Unseen 10-Material 4K Holdout</option>
+              <option value="v62">v6.2 Unseen 10-Material 1K Evaluation (4K Scans)</option>
             </select>
           </label>
           <label>
@@ -771,7 +771,7 @@
   <script type="module">
     import { createGelatinSynth6k } from '../src/gelatin-synth6k.js';
     import { decodeS6k } from '../src/s6k-codec.js';
-    import { decodeS6kAsync, terminateDefaultDecodePool } from '../src/s6k-worker-decode.js';
+    import { createDecodeWorkerPool, decodeS6kAsync, terminateDefaultDecodePool } from '../src/s6k-worker-decode.js';
     import {
       candidatesFromBenchmarkJson,
       estimateBudgetBounds,
@@ -817,7 +817,7 @@
     const RENDER_WGSL_BODY = /* wgsl */ `
 struct FrameU {
   viewPos: vec4f,          // 0..15:   camX, camY, camZ, tanHalfFov
-  lightDir: vec4f,         // 16..31:  lx, ly, lz, 0
+  lightDir: vec4f,         // 16..31:  lx, ly, lz, alphaCutoffA
   live: vec4f,             // 32..47:  wet, patina, wear, roughBias
   opts: vec4f,             // 48..63:  uvScale, viewMode, geoMode, aspect
   cam: vec4f,              // 64..79:  yaw, pitch, splitX, splitActive
@@ -827,7 +827,7 @@ struct FrameU {
   anchorCellA: vec4<i32>,  // 128..143:cTexAX, cTexAY, tileAX, tileAY
   anchorFracA: vec4f,      // 144..159:fTexAX, fTexAY, camFracU, camFracV
   anchorCellB: vec4<i32>,  // 160..175:cTexBX, cTexBY, tileBX, tileBY
-  anchorFracB: vec4f,      // 176..191:fTexBX, fTexBY, debugMode, 0
+  anchorFracB: vec4f,      // 176..191:fTexBX, fTexBY, debugMode, alphaCutoffB
   microA0: vec4f,          // 192..207:mode, strength, normalScale, roughScale
   microA1: vec4f,          // 208..223:0.0, anisoRatio, anisoAngleRad, fadeStartMag
   microB0: vec4f,          // 224..239:mode, strength, normalScale, roughScale
@@ -905,7 +905,7 @@ fn camera_debug_color(localM: f32, validFp: bool) -> vec4f {
 
 fn shade_pbr(
   s0: vec4f, s1: vec4f, s2: vec4f, s3: vec4f, s4: vec4f, s5: vec4f,
-  slotMeta: vec4f, N: vec3f, T: vec3f, B: vec3f, V: vec3f, geo: i32, mode: i32, fragPos: vec2f,
+  slotMeta: vec4f, slotAlphaCutoff: f32, N: vec3f, T: vec3f, B: vec3f, V: vec3f, geo: i32, mode: i32, fragPos: vec2f,
   cTex: vec2<i32>, fTex: vec2f, bakedSizeU: vec2<u32>, isClampU: u32, slotSeed: u32,
   fp: vec4f, surfaceMask: f32, edgeMask: f32, microActive: bool, micro0: vec4f, micro1: vec4f
 ) -> vec4f {
@@ -931,7 +931,7 @@ fn shade_pbr(
     n_ts = normalize(s1.rgb * 2.0 - 1.0);
   }
 
-  if (hasOpa && mode == 0 && alpha < 0.5) {
+  if (hasOpa && !packed2 && mode == 0 && alpha < slotAlphaCutoff) {
     let chk = f32((i32(floor(fragPos.x / 18.0)) + i32(floor(fragPos.y / 18.0))) & 1);
     let cbg = mix(vec3f(0.06, 0.07, 0.095), vec3f(0.11, 0.13, 0.17), chk);
     return vec4f(lin_to_srgb(cbg), 1.0);
@@ -998,20 +998,27 @@ fn shade_pbr(
 
   var D = 0.0;
   if (hasAniso && !packed2) {
-    let dir2 = normalize(s5.rg * 2.0 - 1.0);
+    let rawDir = s5.rg * 2.0 - 1.0;
+    let dirLen2 = dot(rawDir, rawDir);
+    let dir2 = select(vec2f(1.0, 0.0), rawDir * inverseSqrt(dirLen2), dirLen2 > 1e-8);
     let s = clamp(s5.b, 0.0, 0.95);
-    let Tw = normalize(T * dir2.x + B * dir2.y);
-    let Bw = normalize(cross(Nw, Tw));
+    let Traw = T * dir2.x + B * dir2.y;
+    let Tproj = Traw - Nw * dot(Nw, Traw);
+    let Tlen2 = dot(Tproj, Tproj);
+    let fallbackAxis = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(Nw.x) > 0.9);
+    let Tw = select(normalize(cross(fallbackAxis, Nw)), Tproj * inverseSqrt(Tlen2), Tlen2 > 1e-8);
+    let Bw = cross(Nw, Tw);
     let at = max(a * (1.0 + s), 0.02);
     let ab = max(a * (1.0 - s), 0.02);
     let toh = dot(Tw, H);
     let boh = dot(Bw, H);
     let d_a = (toh * toh) / (at * at) + (boh * boh) / (ab * ab) + ndh * ndh;
-    D = 1.0 / max(3.14159265 * at * ab * d_a * d_a, 1e-5);
+    D = 1.0 / max(3.14159265 * at * ab * d_a * d_a, 1e-12);
   } else {
     let a2 = a * a;
-    let den = ndh * ndh * (a2 - 1.0) + 1.0;
-    D = a2 / max(3.14159265 * den * den, 1e-5);
+    let ndh2 = ndh * ndh;
+    let den = (1.0 - ndh2) + ndh2 * a2;
+    D = a2 / max(3.14159265 * den * den, 1e-15);
   }
 
   let k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
@@ -1025,7 +1032,7 @@ fn shade_pbr(
   let envSpec = mix(vec3f(0.10, 0.12, 0.16), vec3f(0.58, 0.68, 0.86), clamp(refDir.y * 0.5 + 0.5, 0.0, 1.0)) * F * (1.0 - rgh * 0.72);
   var col = (kD * alb / 3.14159265 + spec) * ndl * 2.9 + alb * sky * (0.48 * ao) + envSpec * (0.45 * ao);
   if (hasEmi && !packed2) {
-    col += srgb_to_lin(s4.rgb) * max(slotMeta.x, 1.0);
+    col += srgb_to_lin(s4.rgb) * max(slotMeta.x, 0.0);
   }
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   return vec4f(lin_to_srgb(col), 1.0);
@@ -1039,13 +1046,17 @@ fn shade_pbr(
   let splitOn = u.cam.w > 0.5;
   let useB = splitOn && (in.uv.x >= splitX);
   let activeMeta = select(u.metaA, u.metaB, useB);
+  let activeAlphaCutoff = select(u.lightDir.w, u.anchorFracB.w, useB);
   let activeMicro0 = select(u.microA0, u.microB0, useB);
   let activeMicro1 = select(u.microA1, u.microB1, useB);
   let activeAnchorCell = select(u.anchorCellA, u.anchorCellB, useB);
   let activeAnchorFrac = select(u.anchorFracA, u.anchorFracB, useB);
   let activeSeed = select(u.seeds.x, u.seeds.y, useB);
+  let fbitsA = u32(round(u.metaA.y));
   let fbitsActive = u32(round(activeMeta.y));
   let isClamp = (fbitsActive & 8u) != 0u;
+  // V02: In A|B split comparisons, keep geometry UV tiling & Wall [0,1] clipping unified to Side A
+  let isClampGeom = select(isClamp, (fbitsA & 8u) != 0u, splitOn);
 
   // Compute small camera-relative Wall deltaUv & screen derivatives in uniform control flow
   let wallDeltaUv = vec2f((in.uv.x - 0.5) * aspect, (0.5 - in.uv.y)) * u.opts.x;
@@ -1064,7 +1075,7 @@ fn shade_pbr(
 
   if (geo == 1) {
     uv = u.anchorFracA.zw + wallDeltaUv;
-    if (isClamp && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) {
+    if (isClampGeom && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) {
       hit = false;
     }
   } else {
@@ -1097,7 +1108,7 @@ fn shade_pbr(
           N = normalize(p);
           let phi = atan2(N.z, N.x);
           let theta = acos(clamp(N.y, -1.0, 1.0));
-          let tile = select(2.0, 1.0, isClamp);
+          let tile = select(2.0, 1.0, isClampGeom);
           uv = vec2f(phi / 6.28318530718 + 0.5, theta / 3.14159265359) * tile;
           T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
           B = cross(N, T);
@@ -1128,7 +1139,7 @@ fn shade_pbr(
         else {
           N = normalize(vec3f(p.x, 0.0, p.z));
           let phi = atan2(N.z, N.x);
-          let tile = select(2.0, 1.0, isClamp);
+          let tile = select(2.0, 1.0, isClampGeom);
           uv = vec2f(phi / 6.28318530718 + 0.5, (1.05 - p.y) / 2.1) * tile;
           T = normalize(vec3f(-sin(phi), 0.0, cos(phi)));
           B = vec3f(0.0, -1.0, 0.0);
@@ -1150,28 +1161,14 @@ fn shade_pbr(
     }
   }
 
-  // Unconditional explicit-gradient sampling (seam-free across longitude phi = +-pi & uniform control flow)
-  let a0 = textureSampleGrad(texA0, sampA, uv, dUvDx, dUvDy);
-  let a1 = textureSampleGrad(texA1, sampA, uv, dUvDx, dUvDy);
-  let a2 = textureSampleGrad(texA2, sampA, uv, dUvDx, dUvDy);
-  let a3 = textureSampleGrad(texA3, sampA, uv, dUvDx, dUvDy);
-  let a4 = textureSampleGrad(texA4, sampA, uv, dUvDx, dUvDy);
-  let a5 = textureSampleGrad(texA5, sampA, uv, dUvDx, dUvDy);
-
-  let b0 = textureSampleGrad(texB0, sampB, uv, dUvDx, dUvDy);
-  let b1 = textureSampleGrad(texB1, sampB, uv, dUvDx, dUvDy);
-  let b2 = textureSampleGrad(texB2, sampB, uv, dUvDx, dUvDy);
-  let b3 = textureSampleGrad(texB3, sampB, uv, dUvDx, dUvDy);
-  let b4 = textureSampleGrad(texB4, sampB, uv, dUvDx, dUvDy);
-  let b5 = textureSampleGrad(texB5, sampB, uv, dUvDx, dUvDy);
+  // V08: Early-out before any explicit-gradient textureSampleGrad fetches
+  let bg = mix(vec3f(0.032, 0.042, 0.062), vec3f(0.070, 0.090, 0.125), in.uv.y);
+  if (!hit) { return vec4f(lin_to_srgb(bg), 1.0); }
 
   let bakedSize = max(activeMeta.zw, vec2f(1.0));
   let dTexDx = dUvDx * bakedSize;
   let dTexDy = dUvDy * bakedSize;
   let fp = s6k_micro_detail_footprint(dTexDx, dTexDy, activeMicro0, activeMicro1);
-
-  let bg = mix(vec3f(0.032, 0.042, 0.062), vec3f(0.070, 0.090, 0.125), in.uv.y);
-  if (!hit) { return vec4f(lin_to_srgb(bg), 1.0); }
 
   let mode = i32(round(u.opts.y));
   if (mode == 10) {
@@ -1179,7 +1176,7 @@ fn shade_pbr(
   }
 
   let poleMask = select(1.0 - smoothstep(0.96, u.curvedCam.w, abs(N.y)), 1.0, geo != 0);
-  let surfaceMask = select(0.0, poleMask * smoothstep(0.08, 0.20, dot(N, V)), hit);
+  let surfaceMask = poleMask * smoothstep(0.08, 0.20, dot(N, V));
   let isSource = (fbitsActive & 32u) != 0u;
   let isRawMap = (mode >= 1 && mode <= 9);
   let hasOpa = (fbitsActive & 1u) != 0u;
@@ -1234,16 +1231,37 @@ fn shade_pbr(
     return vec4f(gateVis, edgeMask, bandNorm, 1.0);
   }
 
+  // V08: Explicit-gradient textureSampleGrad does not require uniform control flow — sample ONLY active side
+  var s0 = vec4f(0.0);
+  var s1 = vec4f(0.0);
+  var s2 = vec4f(1.0, 0.5, 0.0, 1.0);
+  var s3 = vec4f(0.5, 0.5, 0.5, 1.0);
+  var s4 = vec4f(0.0, 0.0, 0.0, 1.0);
+  var s5 = vec4f(1.0, 0.5, 0.0, 1.0);
+  if (useB) {
+    s0 = textureSampleGrad(texB0, sampB, uv, dUvDx, dUvDy);
+    s1 = textureSampleGrad(texB1, sampB, uv, dUvDx, dUvDy);
+    if (!packed2) {
+      s2 = textureSampleGrad(texB2, sampB, uv, dUvDx, dUvDy);
+      s3 = textureSampleGrad(texB3, sampB, uv, dUvDx, dUvDy);
+      s4 = textureSampleGrad(texB4, sampB, uv, dUvDx, dUvDy);
+      s5 = textureSampleGrad(texB5, sampB, uv, dUvDx, dUvDy);
+    }
+  } else {
+    s0 = textureSampleGrad(texA0, sampA, uv, dUvDx, dUvDy);
+    s1 = textureSampleGrad(texA1, sampA, uv, dUvDx, dUvDy);
+    if (!packed2) {
+      s2 = textureSampleGrad(texA2, sampA, uv, dUvDx, dUvDy);
+      s3 = textureSampleGrad(texA3, sampA, uv, dUvDx, dUvDy);
+      s4 = textureSampleGrad(texA4, sampA, uv, dUvDx, dUvDy);
+      s5 = textureSampleGrad(texA5, sampA, uv, dUvDx, dUvDy);
+    }
+  }
+
   let bakedSizeU = vec2<u32>(bakedSize);
   let isClampU = select(0u, 1u, isClamp);
-  if (useB) {
-    return shade_pbr(
-      b0, b1, b2, b3, b4, b5, u.metaB, N, T, B, V, geo, mode, in.pos.xy,
-      cTex, fTex, bakedSizeU, isClampU, activeSeed, fp, surfaceMask, edgeMask, microActive, activeMicro0, activeMicro1
-    );
-  }
   return shade_pbr(
-    a0, a1, a2, a3, a4, a5, u.metaA, N, T, B, V, geo, mode, in.pos.xy,
+    s0, s1, s2, s3, s4, s5, activeMeta, activeAlphaCutoff, N, T, B, V, geo, mode, in.pos.xy,
     cTex, fTex, bakedSizeU, isClampU, activeSeed, fp, surfaceMask, edgeMask, microActive, activeMicro0, activeMicro1
   );
 }`;
@@ -1292,10 +1310,18 @@ fn shade_pbr(
       throw new Error(`Failed to fetch JSON from: ${urls.join(', ')}`);
     }
 
+    let studioDecodePool = null;
+    function getStudioDecodePool() {
+      if (!studioDecodePool) {
+        studioDecodePool = createDecodeWorkerPool({ fallbackMainThread: false });
+      }
+      return studioDecodePool;
+    }
+
     async function decodePresetFast(bytes) {
       const t0 = performance.now();
       try {
-        const dec = await decodeS6kAsync(bytes, { fallbackMainThread: true });
+        const dec = await decodeS6kAsync(bytes, { pool: getStudioDecodePool(), fallbackMainThread: false });
         return { dec, ms: performance.now() - t0, usedWorker: true };
       } catch (err) {
         if (err && err.name === 'S6kFormatError') throw err;
@@ -1433,10 +1459,22 @@ fn shade_pbr(
       let detailSeed = 101;
       let splitX = 0.5;
       let bakeGen = 0;
+      let sideBGen = 0;
+      let sourceDropGen = 0;
+      let s6kDropGen = 0;
       let activeBrush = 'puddle';
       let paintStampCount = 0;
       let paintQueue = Promise.resolve();
       let activeZoomPreset = 'fit';
+      let renderDirty = true;
+      let rafId = 0;
+      let renderFrameFn = null;
+      function requestRender() {
+        renderDirty = true;
+        if (!rafId && renderFrameFn) {
+          rafId = requestAnimationFrame(renderFrameFn);
+        }
+      }
 
       const zoomLogSlider = document.getElementById('sZoomLog');
       const brushCursorEl = document.getElementById('brushCursor');
@@ -1535,7 +1573,7 @@ fn shade_pbr(
         updateSplitOverlay(resolveActiveSideB());
       }
 
-      function syncZoomUi() {
+      function syncZoomUi(triggerRender = true) {
         const minZ = Math.log2(camera.minM);
         const maxZ = Math.log2(camera.maxM);
         zoomLogSlider.min = minZ.toFixed(4);
@@ -1545,18 +1583,20 @@ fn shade_pbr(
           const p = b.dataset.preset;
           b.classList.toggle('active', activeZoomPreset !== null && String(activeZoomPreset) === p);
         });
+        if (triggerRender) requestRender();
       }
 
-      function slotTextures(slot) {
+      function slotTextures(slot, clampOverride = null) {
         if (!slot) {
           return {
-            samp: sampRep,
+            samp: clampOverride ? sampClamp : sampRep,
             t0: dummyAlb, t1: dummyNrm, t2: dummyOrm, t3: dummyH, t4: dummyEm, t5: dummyAn,
             emIntensity: 1.0, flags: 0,
           };
         }
+        const useClamp = clampOverride === null ? Boolean(slot.isClamp) : Boolean(clampOverride);
         return {
-          samp: slot.isClamp ? sampClamp : sampRep,
+          samp: useClamp ? sampClamp : sampRep,
           t0: slot.t0 || dummyAlb,
           t1: slot.t1 || dummyNrm,
           t2: slot.t2 || dummyOrm,
@@ -1572,11 +1612,14 @@ fn shade_pbr(
         if (!slotA) {
           bindGroup = null;
           updateSplitOverlay(null);
+          requestRender();
           return;
         }
         const a = slotTextures(slotA);
         const activeB = resolveActiveSideB();
-        const b = slotTextures(activeB);
+        // V02: Match Side B sampler clamping to Side A during source comparison
+        const bClampOverride = splitModeSel.value === 'source' ? Boolean(slotA.isClamp) : null;
+        const b = slotTextures(activeB, bClampOverride);
         bindGroup = device.createBindGroup({
           layout: pipe.getBindGroupLayout(0),
           entries: [
@@ -1598,12 +1641,14 @@ fn shade_pbr(
           ],
         });
         updateSplitOverlay(activeB);
+        requestRender();
       }
 
       function updateSplitOverlay(activeB) {
         const splitMode = splitModeSel.value;
         const show = splitMode !== 'off' && Boolean(slotA) && Boolean(activeB);
         splitOverlay.classList.toggle('active', show);
+        requestRender();
         if (!show) return;
         const pct = `${(splitX * 100).toFixed(2)}%`;
         splitLine.style.left = pct;
@@ -1625,13 +1670,19 @@ fn shade_pbr(
 
       function renderChannelPills(slot) {
         const m = slot?.channels || {};
+        const p2 = Boolean(slot?.packed2Tex);
         const pills = [
-          ['ALBEDO', true], ['NORM', true], ['ORM', true],
-          ['MET', !!m.hasMetallic], ['OPA', !!m.hasOpacity],
-          ['EMI', !!m.hasEmissive], ['ANI', !!m.hasAnisotropy], ['THK', !!m.hasThickness],
+          ['ALBEDO', true, ''],
+          ['NORM', true, ''],
+          [p2 ? 'RGH/AO/H' : 'ORM', true, p2 ? 'Packed 2-tex layout (Paint / Anti-Repeat)' : ''],
+          ['MET', !p2 && !!m.hasMetallic, p2 && m.hasMetallic ? 'Omitted in packed 2-tex mode' : ''],
+          ['OPA', !p2 && !!m.hasOpacity, p2 && m.hasOpacity ? 'Omitted in packed 2-tex mode' : ''],
+          ['EMI', !p2 && !!m.hasEmissive, p2 && m.hasEmissive ? 'Omitted in packed 2-tex mode' : ''],
+          ['ANI', !p2 && !!m.hasAnisotropy, p2 && m.hasAnisotropy ? 'Omitted in packed 2-tex mode' : ''],
+          ['THK', !p2 && !!m.hasThickness, p2 && m.hasThickness ? 'Omitted in packed 2-tex mode' : ''],
         ];
         document.getElementById('chanPills').innerHTML = pills
-          .map(([k, on]) => `<span class="pill ${on ? '' : 'off'}">${k}</span>`).join('');
+          .map(([k, on, tip]) => `<span class="pill ${on ? '' : 'off'}"${tip ? ` title="${tip}"` : ''}>${k}</span>`).join('');
       }
 
       // Bake one .s6k byte buffer into a clean SlotResource (supports BC7, native ASTC, desktop ASTC compute validation, RGBA8, antiRepeat, & paint mode)
@@ -1645,120 +1696,135 @@ fn shade_pbr(
         const usePacked2Tex = Boolean(antiRepeatOn || paintOn);
 
         const tBake0 = performance.now();
-        let baked;
+        let baked = null;
+        let committed = false;
         let t0, t1, t2, t3, t4, t5;
         let flags = isClamp ? 8 : 0;
-        let emIntensity = 1.0;
+        let emIntensity = 0.0;
+        let alphaCutoff = 0.5;
         let channels = {};
         let gpuFmt = '';
         let residentMiB = 0;
 
-        if (usePacked2Tex) {
-          baked = await s6k.bakeMaterial(dec, {
-            size,
-            format: bakeFmt,
-            generateMips: !paintOn,
-            detailSeed,
-            antiRepeat: antiRepeatOn ? { uvRepeat, seed: detailSeed } : null,
-          });
-          t0 = baked.tex0;
-          t1 = baked.tex1;
-          flags |= 16; // packed2Tex
-          gpuFmt = baked.format0;
-          residentMiB = baked.residentMiB;
-          channels = {
-            hasMetallic: Boolean((baked.channelMask || 0) & 1),
-            hasThickness: Boolean((baked.channelMask || 0) & 2),
-            hasOpacity: Boolean((baked.channelMask || 0) & 4),
-            hasEmissive: Boolean((baked.channelMask || 0) & 24),
-            hasAnisotropy: Boolean((baked.channelMask || 0) & 32),
-          };
-        } else {
-          baked = await s6k.bakeGelatinMaterial(dec, {
-            size,
-            format: bakeFmt,
-            includeHeight: true,
-            includeAux: true,
-            detailSeed,
-          });
-          t0 = baked.baseColorTexture;
-          t1 = baked.normalTexture;
-          t2 = baked.metallicRoughnessTexture;
-          t3 = baked.heightTexture;
-          t4 = baked.emissiveTexture;
-          t5 = baked.anisotropyTexture;
-          flags |= (baked.hasOpacity ? 1 : 0) | (baked.hasEmissive ? 2 : 0) | (baked.hasAnisotropy ? 4 : 0);
-          emIntensity = baked.materialProps?.emissiveIntensity ?? 1.0;
-          gpuFmt = baked.format;
-          residentMiB = baked.residentMiB;
-          channels = {
-            hasMetallic: baked.hasMetallic,
-            hasThickness: baked.hasThickness,
-            hasOpacity: baked.hasOpacity,
-            hasEmissive: baked.hasEmissive,
-            hasAnisotropy: baked.hasAnisotropy,
-          };
-        }
-        const bakeMs = performance.now() - tBake0;
-
-        // Desktop Khronos C.2 ASTC 4x4 GPU compute encoder validation when ASTC is selected without native HW ASTC sampling
-        let astcInfo = null;
-        if (wantAstcComputePreview && t0 && t1) {
-          const astcW = Math.min(size, 1024);
-          let astcSrc0 = t0;
-          let astcSrc1 = t1;
-          let tmpAstcPair = null;
-          if (size > 1024) {
-            tmpAstcPair = await s6k.bakeMaterial(dec, { size: astcW, format: 'rgba8', generateMips: false, detailSeed });
-            astcSrc0 = tmpAstcPair.tex0;
-            astcSrc1 = tmpAstcPair.tex1;
-          }
-          try {
-            const r0 = await s6k.encodeAstc4x4Blocks(astcSrc0, astcW, astcW);
-            const r1 = await s6k.encodeAstc4x4Blocks(astcSrc1, astcW, astcW, { enableDualPlane: true });
-            const totalBlocks = r0.blocksX * r0.blocksY + r1.blocksX * r1.blocksY;
-            astcInfo = {
-              blocks: totalBlocks,
-              encodeMs: +(r0.encodeMs + r1.encodeMs).toFixed(1),
-              compressedMiB: +((totalBlocks * 16 * 1.3333) / 1048576).toFixed(2),
-              size: astcW,
+        try {
+          if (usePacked2Tex) {
+            baked = await s6k.bakeMaterial(dec, {
+              size,
+              format: bakeFmt,
+              generateMips: !paintOn,
+              detailSeed,
+              antiRepeat: antiRepeatOn ? { uvRepeat, seed: detailSeed } : null,
+            });
+            t0 = baked.tex0;
+            t1 = baked.tex1;
+            flags |= 16; // packed2Tex
+            gpuFmt = baked.format0;
+            residentMiB = baked.residentMiB;
+            channels = {
+              hasMetallic: Boolean((baked.channelMask || 0) & 1),
+              hasThickness: Boolean((baked.channelMask || 0) & 2),
+              hasOpacity: Boolean((baked.channelMask || 0) & 4),
+              hasEmissive: Boolean((baked.channelMask || 0) & 24),
+              hasAnisotropy: Boolean((baked.channelMask || 0) & 32),
             };
-          } finally {
-            tmpAstcPair?.destroy();
+          } else {
+            baked = await s6k.bakeGelatinMaterial(dec, {
+              size,
+              format: bakeFmt,
+              includeHeight: true,
+              includeAux: true,
+              detailSeed,
+            });
+            t0 = baked.baseColorTexture;
+            t1 = baked.normalTexture;
+            t2 = baked.metallicRoughnessTexture;
+            t3 = baked.heightTexture;
+            t4 = baked.emissiveTexture;
+            t5 = baked.anisotropyTexture;
+            flags |= (baked.hasOpacity ? 1 : 0) | (baked.hasEmissive ? 2 : 0) | (baked.hasAnisotropy ? 4 : 0);
+            emIntensity = baked.emissiveIntensity ?? baked.materialProps?.emissiveIntensity ?? 0.0;
+            alphaCutoff = baked.alphaCutoff ?? baked.materialProps?.alphaCutoff ?? 0.5;
+            gpuFmt = baked.format;
+            residentMiB = baked.residentMiB;
+            channels = {
+              hasMetallic: baked.hasMetallic,
+              hasThickness: baked.hasThickness,
+              hasOpacity: baked.hasOpacity,
+              hasEmissive: baked.hasEmissive,
+              hasAnisotropy: baked.hasAnisotropy,
+            };
+          }
+          const bakeMs = performance.now() - tBake0;
+
+          // Desktop Khronos C.2 ASTC 4x4 GPU compute encoder validation when ASTC is selected without native HW ASTC sampling
+          let astcInfo = null;
+          if (wantAstcComputePreview && t0 && t1) {
+            const astcW = Math.min(size, 1024);
+            let astcSrc0 = t0;
+            let astcSrc1 = t1;
+            let tmpAstcPair = null;
+            if (size > 1024) {
+              tmpAstcPair = await s6k.bakeMaterial(dec, { size: astcW, format: 'rgba8', generateMips: false, detailSeed });
+              astcSrc0 = tmpAstcPair.tex0;
+              astcSrc1 = tmpAstcPair.tex1;
+            }
+            try {
+              const r0 = await s6k.encodeAstc4x4Blocks(astcSrc0, astcW, astcW);
+              const r1 = await s6k.encodeAstc4x4Blocks(astcSrc1, astcW, astcW, { enableDualPlane: true });
+              const totalBlocks = r0.blocksX * r0.blocksY + r1.blocksX * r1.blocksY;
+              astcInfo = {
+                blocks: totalBlocks,
+                encodeMs: +(r0.encodeMs + r1.encodeMs).toFixed(1),
+                compressedMiB: +((totalBlocks * 16 * 1.3333) / 1048576).toFixed(2),
+                size: astcW,
+              };
+            } finally {
+              tmpAstcPair?.destroy();
+            }
+          }
+
+          const microDefault = baked?.microDetailDefault || inferMicroDetailParams(dec);
+          const fmtBadge = astcInfo
+            ? `ASTC 4×4 C.2 (${astcInfo.blocks.toLocaleString()} blks, ${astcInfo.encodeMs} ms; RGBA8 preview)`
+            : `${gpuFmt}`;
+          const slotResult = {
+            presetId: title,
+            title: `${title} (${tierLabel})`,
+            subtitle: `${fmtBytes(bytes.byteLength)} · ${size}² ${astcInfo ? 'ASTC-C.2' : gpuFmt} · ${residentMiB.toFixed(2)} MiB VRAM`,
+            tierLabel,
+            rawBytes: bytes,
+            bytes: bytes.byteLength,
+            decMs,
+            bakeMs,
+            usedWorker,
+            size,
+            bakedW: size,
+            bakedH: size,
+            gpuFmt,
+            fmtBadge,
+            residentMiB,
+            isClamp,
+            isSource: false,
+            microDefault,
+            slotSeed: hashSlotSeed(title, detailSeed),
+            emIntensity,
+            alphaCutoff,
+            flags,
+            packed2Tex: usePacked2Tex,
+            channels,
+            astcInfo,
+            baked,
+            t0, t1, t2, t3, t4, t5,
+          };
+          committed = true;
+          return slotResult;
+        } finally {
+          // V10: Never leak primary RGBA8 `baked` when desktop ASTC validation throws
+          if (!committed && baked) {
+            if (baked.dispose) baked.dispose();
+            else if (baked.destroy) baked.destroy();
           }
         }
-
-        const microDefault = baked?.microDetailDefault || inferMicroDetailParams(dec);
-        const fmtBadge = astcInfo
-          ? `ASTC 4×4 C.2 (${astcInfo.blocks.toLocaleString()} blks, ${astcInfo.encodeMs} ms; RGBA8 preview)`
-          : `${gpuFmt}`;
-        return {
-          presetId: title,
-          title: `${title} (${tierLabel})`,
-          subtitle: `${fmtBytes(bytes.byteLength)} · ${size}² ${astcInfo ? 'ASTC-C.2' : gpuFmt} · ${residentMiB.toFixed(2)} MiB VRAM`,
-          tierLabel,
-          bytes: bytes.byteLength,
-          decMs,
-          bakeMs,
-          usedWorker,
-          size,
-          bakedW: size,
-          bakedH: size,
-          gpuFmt,
-          fmtBadge,
-          residentMiB,
-          isClamp,
-          isSource: false,
-          microDefault,
-          slotSeed: hashSlotSeed(title, detailSeed),
-          emIntensity,
-          flags,
-          packed2Tex: usePacked2Tex,
-          channels,
-          astcInfo,
-          baked,
-          t0, t1, t2, t3, t4, t5,
-        };
       }
 
       function populateMaterials(preferredId = null) {
@@ -1815,6 +1881,7 @@ fn shade_pbr(
 
       async function rebakeAll() {
         const gen = ++bakeGen;
+        sideBGen++;
         pendingBake = true;
         let nextA = null;
         let nextB = null;
@@ -1872,7 +1939,7 @@ fn shade_pbr(
                   requestedFmt: fmt,
                   antiRepeatOn,
                   uvRepeat,
-                  paintOn: false,
+                  paintOn,
                 });
               }
             }
@@ -1886,7 +1953,7 @@ fn shade_pbr(
               requestedFmt: fmtB,
               antiRepeatOn,
               uvRepeat,
-              paintOn: false,
+              paintOn,
             });
           }
 
@@ -1936,8 +2003,74 @@ fn shade_pbr(
         }
       }
 
+      // V01: Rebake ONLY Side B so split tier/format changes preserve slotA, paintStampCount & painted strokes
+      async function rebakeSideBOnly() {
+        if (pendingBake || !slotA || slotA.slotKey !== desiredSlotAKey()) {
+          return rebakeAll();
+        }
+        const aGen = bakeGen;
+        const bGen = ++sideBGen;
+        const expectedSlotA = slotA;
+        let nextB = null;
+        let committed = false;
+        try {
+          const splitMode = splitModeSel.value;
+          const sz = expectedSlotA.size;
+          const fmt = fmtSel.value;
+          const antiRepeatOn = document.getElementById('chkAntiRepeat').checked;
+          const uvRepeat = Number(document.getElementById('sArRepeat').value);
+          const paintOn = document.getElementById('chkPaintMode').checked;
+
+          if (splitMode === 'tier' && !droppedS6k) {
+            const tidB = splitTierBSel.value;
+            const pB = tidB ? presetLookup.get(`${tidB}/${matSel.value}`) : null;
+            if (pB) {
+              setStatus(`Baking Side B (${presetsByTier[tidB].shortName}) for A|B split...`);
+              const respB = await fetch(pB.path);
+              if (respB.ok) {
+                const bytesB = new Uint8Array(await respB.arrayBuffer());
+                nextB = await bakeBytesToSlot(bytesB, {
+                  title: pB.id,
+                  tierLabel: presetsByTier[tidB].shortName,
+                  size: sz,
+                  requestedFmt: fmt,
+                  antiRepeatOn,
+                  uvRepeat,
+                  paintOn,
+                });
+              }
+            }
+          } else if (splitMode === 'format') {
+            const fmtB = splitFmtBSel.value;
+            if (!expectedSlotA.rawBytes) return rebakeAll();
+            setStatus(`Baking Side B (${fmtB.toUpperCase()}) for format A|B split...`);
+            nextB = await bakeBytesToSlot(expectedSlotA.rawBytes, {
+              title: expectedSlotA.presetId,
+              tierLabel: `${expectedSlotA.tierLabel} ${fmtB.toUpperCase()}`,
+              size: sz,
+              requestedFmt: fmtB,
+              antiRepeatOn,
+              uvRepeat,
+              paintOn,
+            });
+          }
+
+          if (aGen !== bakeGen || bGen !== sideBGen || slotA !== expectedSlotA) return;
+
+          const oldB = (slotB && slotB !== slotA) ? slotB : null;
+          slotB = nextB;
+          committed = true;
+          rebuildBindGroup();
+          disposeSlot(oldB);
+          setLiveStatusForSlot(slotA);
+        } finally {
+          if (!committed) disposeSlot(nextB);
+        }
+      }
+
       // Upload dropped source PBR image(s) directly to WebGPU textures for Source vs Baked .s6k split comparison
       async function loadDroppedSourceImages(imgFiles) {
+        const gen = ++sourceDropGen;
         setStatus(`Uploading ${imgFiles.length} dropped source PBR image(s) to WebGPU...`);
         const assigned = {};
         let flipDxNormal = false;
@@ -1960,22 +2093,56 @@ fn shade_pbr(
         let totalBytes = 0;
         for (const f of imgFiles) totalBytes += f.size;
 
-        async function uploadBitmapTex(file, { flipGreen = false } = {}) {
+        async function uploadBitmapTex(file, { flipGreen = false, opacityFile = null, detectAlpha = false } = {}) {
           const bmp = await createImageBitmap(file);
+          let opaBmp = null;
           try {
             const w = Math.min(bmp.width, 4096);
             const h = Math.min(bmp.height, 4096);
             let source = bmp;
-            if (flipGreen || w !== bmp.width || h !== bmp.height) {
+            let hasOpacity = false;
+            if (flipGreen || opacityFile || detectAlpha || w !== bmp.width || h !== bmp.height) {
               const c = document.createElement('canvas');
               c.width = w; c.height = h;
               const g = c.getContext('2d');
               g.drawImage(bmp, 0, 0, w, h);
-              if (flipGreen) {
+              if (flipGreen || opacityFile || detectAlpha) {
                 const imgD = g.getImageData(0, 0, w, h);
                 const d = imgD.data;
-                for (let i = 1; i < d.length; i += 4) d[i] = 255 - d[i];
-                g.putImageData(imgD, 0, 0);
+                if (flipGreen) {
+                  for (let i = 1; i < d.length; i += 4) d[i] = 255 - d[i];
+                }
+                if (opacityFile) {
+                  // V05: Merge dropped opacity/alpha/cutout map into tex0.a (rescaled to albedo size)
+                  opaBmp = await createImageBitmap(opacityFile);
+                  const oc = document.createElement('canvas');
+                  oc.width = w; oc.height = h;
+                  const og = oc.getContext('2d');
+                  og.drawImage(opaBmp, 0, 0, w, h);
+                  const od = og.getImageData(0, 0, w, h).data;
+                  let opaHasAlpha = false;
+                  let opaRgbUniform = true;
+                  const r0 = od[0], g0 = od[1], b0 = od[2];
+                  for (let i = 0; i < od.length; i += 4) {
+                    if (od[i + 3] < 255) opaHasAlpha = true;
+                    if (od[i] !== r0 || od[i + 1] !== g0 || od[i + 2] !== b0) opaRgbUniform = false;
+                  }
+                  const useAlphaChan = opaHasAlpha && opaRgbUniform;
+                  for (let i = 0; i < d.length; i += 4) {
+                    const aVal = useAlphaChan
+                      ? od[i + 3]
+                      : Math.round(0.299 * od[i] + 0.587 * od[i + 1] + 0.114 * od[i + 2]);
+                    d[i + 3] = aVal;
+                  }
+                  hasOpacity = true;
+                } else if (detectAlpha) {
+                  for (let i = 3; i < d.length; i += 4) {
+                    if (d[i] < 255) { hasOpacity = true; break; }
+                  }
+                }
+                if (flipGreen || opacityFile) {
+                  g.putImageData(imgD, 0, 0);
+                }
               }
               source = c;
             }
@@ -1986,9 +2153,10 @@ fn shade_pbr(
             });
             device.queue.copyExternalImageToTexture({ source }, { texture: tex }, [w, h]);
             ownedTextures.push(tex);
-            return { tex, w, h };
+            return { tex, w, h, hasOpacity };
           } finally {
             bmp.close();
+            opaBmp?.close();
           }
         }
 
@@ -2026,7 +2194,7 @@ fn shade_pbr(
         }
 
         try {
-          const alb = await uploadBitmapTex(assigned.albedo);
+          const alb = await uploadBitmapTex(assigned.albedo, { opacityFile: assigned.opacity || null, detectAlpha: true });
           const nrm = assigned.normal ? (await uploadBitmapTex(assigned.normal, { flipGreen: flipDxNormal })).tex : null;
           let orm = null;
           if (assigned.arm) {
@@ -2036,6 +2204,12 @@ fn shade_pbr(
           }
           const hgt = assigned.height ? (await uploadBitmapTex(assigned.height)).tex : null;
           const emi = assigned.emissive ? (await uploadBitmapTex(assigned.emissive)).tex : null;
+
+          // V09: Discard stale async drop if a newer drop or Clear Source intervened
+          if (gen !== sourceDropGen) {
+            for (const t of ownedTextures) t.destroy();
+            return;
+          }
 
           const vramMiB = (ownedTextures.reduce((acc, t) => acc + t.width * t.height * 4, 0)) / 1048576;
           const nextSrc = {
@@ -2048,8 +2222,9 @@ fn shade_pbr(
             isSource: true,
             microDefault: S6K_MICRO_DETAIL_DEFAULTS.OFF,
             slotSeed: 0,
-            emIntensity: emi ? 2.0 : 1.0,
-            flags: (emi ? 2 : 0) | 32, // bit 5 = isSource (never micro-detail enhanced)
+            emIntensity: emi ? 1.0 : 0.0,
+            alphaCutoff: 0.5,
+            flags: (alb.hasOpacity ? 1 : 0) | (emi ? 2 : 0) | 32, // bit 0 = hasOpa, bit 1 = hasEmi, bit 5 = isSource
             ownedTextures,
             sourceSummary: `Source loaded: ${imgFiles.length} map(s) (${alb.w}×${alb.h})`,
             t0: alb.tex, t1: nrm, t2: orm, t3: hgt, t4: emi, t5: null,
@@ -2075,24 +2250,28 @@ fn shade_pbr(
         const s6kFile = files.find((f) => f.name.toLowerCase().endsWith('.s6k'));
         const imgFiles = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
         if (s6kFile) {
+          // V09: Capture monotonic s6kDropGen BEFORE awaiting arrayBuffer()
+          const s6kGen = ++s6kDropGen;
           const prevDropped = droppedS6k;
           const bytes = new Uint8Array(await s6kFile.arrayBuffer());
-          const candidate = {
-            name: s6kFile.name.replace(/\.s6k$/i, ''),
-            fileName: s6kFile.name,
-            bytes,
-            seq: ++droppedS6kSeq,
-          };
-          droppedS6k = candidate;
-          syncDropStatusUi();
-          try {
-            await rebakeAll();
-          } catch (err) {
-            if (droppedS6k === candidate) {
-              droppedS6k = prevDropped;
-              syncDropStatusUi();
+          if (s6kGen === s6kDropGen) {
+            const candidate = {
+              name: s6kFile.name.replace(/\.s6k$/i, ''),
+              fileName: s6kFile.name,
+              bytes,
+              seq: ++droppedS6kSeq,
+            };
+            droppedS6k = candidate;
+            syncDropStatusUi();
+            try {
+              await rebakeAll();
+            } catch (err) {
+              if (droppedS6k === candidate) {
+                droppedS6k = prevDropped;
+                syncDropStatusUi();
+              }
+              throw err;
             }
-            throw err;
           }
         }
         if (imgFiles.length > 0) {
@@ -2121,6 +2300,8 @@ fn shade_pbr(
         });
       }
       document.getElementById('btnClearDrop').addEventListener('click', () => {
+        sourceDropGen++;
+        s6kDropGen++;
         const hadS6k = Boolean(droppedS6k);
         const oldSource = droppedSource;
         droppedS6k = null;
@@ -2153,6 +2334,7 @@ fn shade_pbr(
         syncSplitUi();
         const mode = splitModeSel.value;
         if (mode === 'off' || mode === 'micro' || mode === 'source') {
+          sideBGen++;
           const oldB = (slotB && slotB !== slotA) ? slotB : null;
           slotB = null;
           syncMicroUi();
@@ -2172,12 +2354,16 @@ fn shade_pbr(
           }
           return;
         }
-        rebakeAll().catch((e) => setStatus(e.message, 'err'));
+        rebakeSideBOnly().catch((e) => setStatus(e.message, 'err'));
       });
-      splitTierBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
-      splitFmtBSel.addEventListener('change', () => rebakeAll().catch((e) => setStatus(e.message, 'err')));
+      splitTierBSel.addEventListener('change', () => rebakeSideBOnly().catch((e) => setStatus(e.message, 'err')));
+      splitFmtBSel.addEventListener('change', () => rebakeSideBOnly().catch((e) => setStatus(e.message, 'err')));
       microModeSel.addEventListener('change', () => syncMicroUi());
       microStrengthSlider.addEventListener('input', () => syncMicroUi());
+      document.getElementById('viewSelect').addEventListener('change', () => requestRender());
+      for (const id of ['sWet', 'sPat', 'sWear', 'sRgh', 'sAz', 'sEl']) {
+        document.getElementById(id).addEventListener('input', () => requestRender());
+      }
 
       let draggingSplit = false;
       splitHandle.addEventListener('pointerdown', (e) => {
@@ -2247,6 +2433,7 @@ fn shade_pbr(
             if (slotA !== targetSlot) return; // slot was replaced
             const res = await s6k.applySurfaceEdit(targetSlot.baked.tex0, targetSlot.baked.tex1, edit);
             paintStampCount++;
+            requestRender();
             document.getElementById('paintTelemetry').innerHTML =
               `Stamp #${paintStampCount} (${activeBrush}, r=${radiusTexels.toFixed(1)} tex): <strong>${res.dirtyTiles} / ${res.totalTiles}</strong> tiles (<strong>${(res.touchedFraction * 100).toFixed(1)}%</strong>) in <strong>${res.editMs.toFixed(2)} ms</strong> on ${targetSlot.gpuFmt}`;
           }).catch((e) => setStatus(`Spot edit error: ${e.message}`, 'err'));
@@ -2293,6 +2480,7 @@ fn shade_pbr(
         const rect = canvas.getBoundingClientRect();
         camera.drag(e.clientX - lx, e.clientY - ly, Math.max(rect.width, 1), Math.max(rect.height, 1));
         lx = e.clientX; ly = e.clientY;
+        requestRender();
       });
       canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -2374,12 +2562,14 @@ fn shade_pbr(
       tierSel.addEventListener('change', () => {
         droppedS6k = null;
         syncDropStatusUi();
+        s6kDropGen++;
         populateMaterials(matSel.value);
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
       });
       matSel.addEventListener('change', () => {
         droppedS6k = null;
         syncDropStatusUi();
+        s6kDropGen++;
         populateSplitTierBOptions();
         rebakeAll().catch((e) => setStatus(e.message, 'err'));
       });
@@ -2390,9 +2580,13 @@ fn shade_pbr(
       const plannerState = {
         cache: {},
         priority: 'balanced',
+        minBytes: 0,
+        maxBytes: 0,
+        etc1sBytes: 5613472,
         etc1sMiB: 5.35,
         etc1sMeanPsnr: 31.73,
         etc1sMeanNrm: 5.81,
+        exactBudgetBytes: null,
         materials: [],
         datasetKey: 'v60',
       };
@@ -2414,39 +2608,63 @@ fn shade_pbr(
         const etcNrm = etcMats.reduce((s, m) => s + (m.codecs?.ktx2_etc1s_q160?.bc7Metrics?.normalAngMeanDeg || 0), 0) / Math.max(etcMats.length, 1);
 
         plannerState.materials = mats;
-        plannerState.etc1sMiB = +(etcBytes / 1048576).toFixed(2);
+        plannerState.minBytes = bounds.minBytes;
+        plannerState.maxBytes = bounds.maxBytes;
+        plannerState.etc1sBytes = etcBytes;
+        plannerState.etc1sMiB = etcBytes / 1048576;
         plannerState.etc1sMeanPsnr = etcPsnr;
         plannerState.etc1sMeanNrm = etcNrm;
 
+        // V06: Ceil slider minimum to 2 decimals so the minimum slider position is ALWAYS strictly feasible
+        const minMiBCeil = Math.ceil((bounds.minBytes / 1048576) * 100) / 100;
+        const maxMiBCeil = Math.ceil((bounds.maxBytes / 1048576) * 100) / 100;
         const slider = document.getElementById('sPlanBudget');
-        slider.min = bounds.minMiB.toFixed(2);
-        slider.max = bounds.maxMiB.toFixed(2);
-        slider.value = Math.min(bounds.maxMiB, Math.max(bounds.minMiB, plannerState.etc1sMiB)).toFixed(2);
-        document.getElementById('btnMatchEtc1s').textContent = `Match KTX2 ETC1S q=160 (${plannerState.etc1sMiB.toFixed(2)} MiB)`;
+        slider.min = minMiBCeil.toFixed(2);
+        slider.max = maxMiBCeil.toFixed(2);
+        plannerState.exactBudgetBytes = Math.min(bounds.maxBytes, Math.max(bounds.minBytes, etcBytes));
+        slider.value = Math.min(maxMiBCeil, Math.max(minMiBCeil, plannerState.etc1sMiB)).toFixed(2);
+        document.getElementById('btnMatchEtc1s').textContent = `Match KTX2 ETC1S q=160 (${plannerState.etc1sMiB.toFixed(2)} MiB · ${etcBytes.toLocaleString('en-US')} B)`;
         updatePlannerView();
       }
 
       function updatePlannerView() {
         if (!plannerState.materials.length) return;
-        const budgetMiB = Number(document.getElementById('sPlanBudget').value);
-        document.getElementById('vPlanBudget').textContent = `${budgetMiB.toFixed(2)} MiB`;
+        const sliderMiB = Number(document.getElementById('sPlanBudget').value);
+        const budgetOpts = plannerState.exactBudgetBytes !== null
+          ? { budgetBytes: plannerState.exactBudgetBytes }
+          : { budgetMiB: sliderMiB };
 
         const plan = optimiseMaterials(plannerState.materials, {
-          budgetMiB,
+          ...budgetOpts,
           priority: plannerState.priority,
           infeasiblePolicy: 'best-effort',
         });
 
+        const budgetMiBDisplay = plan.budgetBytes / 1048576;
+        document.getElementById('vPlanBudget').textContent = plannerState.exactBudgetBytes !== null
+          ? `${budgetMiBDisplay.toFixed(2)} MiB (${plan.budgetBytes.toLocaleString('en-US')} B)`
+          : `${sliderMiB.toFixed(2)} MiB`;
+
         const dPsnr = (plan.summary.meanPsnr ?? 0) - plannerState.etc1sMeanPsnr;
         const dNrm = (plan.summary.meanNormalErrDeg ?? 0) - plannerState.etc1sMeanNrm;
-        document.getElementById('pTotal').textContent = `${plan.totalMiB.toFixed(2)} / ${budgetMiB.toFixed(2)}`;
+        const pTotalEl = document.getElementById('pTotal');
+        if (plan.feasible) {
+          pTotalEl.style.color = '';
+          pTotalEl.textContent = `${plan.totalMiB.toFixed(2)} / ${budgetMiBDisplay.toFixed(2)}`;
+        } else {
+          pTotalEl.style.color = 'var(--coral)';
+          pTotalEl.textContent = `${plan.totalMiB.toFixed(2)} / ${budgetMiBDisplay.toFixed(2)} (+${plan.overBudgetBytes.toLocaleString('en-US')} B)`;
+        }
         document.getElementById('pSaved').textContent = `-${plan.savingsVsAllBest.savedPercent.toFixed(1)}%`;
         document.getElementById('pPsnr').textContent = `${(plan.summary.meanPsnr ?? 0).toFixed(2)} (${dPsnr >= 0 ? '+' : ''}${dPsnr.toFixed(2)})`;
         document.getElementById('pNrm').textContent = `${(plan.summary.meanNormalErrDeg ?? 0).toFixed(2)}° (${dNrm >= 0 ? '+' : ''}${dNrm.toFixed(2)}°)`;
         document.getElementById('pTierSplit').textContent = `${plan.summary.tierCounts.ntc || 0} NTC / ${plan.summary.tierCounts.blueprint || 0} BP`;
+        const overNote = plan.feasible
+          ? ''
+          : `<strong style="color:var(--coral)">Over budget by +${plan.overBudgetBytes.toLocaleString('en-US')} B</strong> &bull; `;
         document.getElementById('plannerNote').innerHTML =
-          `Solver: <strong>${plan.solver}</strong> &bull; Mean Rgh: <strong>${(plan.summary.meanRoughnessMae ?? 0).toFixed(4)}</strong> &bull; LPIPS: <strong>${(plan.summary.meanLpips ?? 0).toFixed(4)}</strong>`
-          + (plannerState.datasetKey === 'v60' ? ' &bull; Click any material below to load it!' : ' &bull; Held-out unseen 4K validation metrics.');
+          `${overNote}Solver: <strong>${plan.solver}</strong> &bull; Mean Rgh: <strong>${(plan.summary.meanRoughnessMae ?? 0).toFixed(4)}</strong> &bull; <span title="Uncalibrated VGG-19 feature cosine distance (not calibrated LPIPS)">VGG-19 Cos:</span> <strong>${(plan.summary.meanLpips ?? 0).toFixed(4)}</strong>`
+          + (plannerState.datasetKey === 'v60' ? ' &bull; Click any material below to load it!' : ' &bull; 1K (1024²) evaluation on held-out unseen 4K source scans.');
 
         const listEl = document.getElementById('plannerList');
         listEl.innerHTML = '';
@@ -2468,6 +2686,7 @@ fn shade_pbr(
             btn.addEventListener('click', () => {
               droppedS6k = null;
               syncDropStatusUi();
+              s6kDropGen++;
               tierSel.value = sel.tier;
               populateMaterials(sel.id);
               rebakeAll().catch((e) => setStatus(e.message, 'err'));
@@ -2484,7 +2703,10 @@ fn shade_pbr(
           document.getElementById('plannerNote').textContent = `Planner load error: ${err.message}`;
         });
       });
-      document.getElementById('sPlanBudget').addEventListener('input', updatePlannerView);
+      document.getElementById('sPlanBudget').addEventListener('input', () => {
+        plannerState.exactBudgetBytes = null;
+        updatePlannerView();
+      });
       document.querySelectorAll('#prioBtns button').forEach((btn) => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('#prioBtns button').forEach((b) => b.classList.remove('active'));
@@ -2494,12 +2716,23 @@ fn shade_pbr(
         });
       });
       document.getElementById('btnMatchEtc1s').addEventListener('click', () => {
-        document.getElementById('sPlanBudget').value = plannerState.etc1sMiB.toFixed(2);
+        plannerState.exactBudgetBytes = plannerState.etc1sBytes;
+        const slider = document.getElementById('sPlanBudget');
+        slider.value = Math.min(Number(slider.max), Math.max(Number(slider.min), plannerState.etc1sMiB)).toFixed(2);
         updatePlannerView();
       });
 
+      const stageResizeObserver = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => requestRender())
+        : null;
+      stageResizeObserver?.observe(stageEl);
+      window.addEventListener('resize', requestRender);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) requestRender(); });
+
       // Clean GPU disposal on page unload
       window.addEventListener('beforeunload', () => {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        stageResizeObserver?.disconnect();
         disposeSlot(slotA);
         if (slotB && slotB !== slotA) disposeSlot(slotB);
         disposeSlot(droppedSource);
@@ -2507,26 +2740,40 @@ fn shade_pbr(
         dummyH.destroy(); dummyEm.destroy(); dummyAn.destroy();
         uBuf.destroy();
         s6k.dispose();
+        studioDecodePool?.terminate();
         terminateDefaultDecodePool();
       });
 
-      // Initial boot: populate default hero material & start render loop BEFORE first bake
+      // Initial boot: populate default hero material & arm on-demand renderer BEFORE first bake
       // so an initial preset download error never leaves Studio permanently blank!
       populateMaterials('ornate_mosaic');
       loadPlannerDataset('v60').catch((err) => {
         document.getElementById('plannerNote').textContent = `Planner unavailable: ${err.message}`;
       });
 
-      // Render loop with real rolling FPS meter
+      // V08: On-demand render loop (zero GPU submissions or DOM writes while idle!)
       let fpsFrames = 0;
       let fpsLastT = performance.now();
+      let fpsLastFrameT = fpsLastT;
       function frame(now) {
-        fpsFrames++;
-        if (now - fpsLastT >= 500) {
-          const fps = (fpsFrames * 1000) / (now - fpsLastT);
-          document.getElementById('mFps').textContent = `${Math.round(fps)}`;
+        rafId = 0;
+        if (!renderDirty) return;
+        renderDirty = false;
+
+        const dt = now - fpsLastFrameT;
+        fpsLastFrameT = now;
+        if (dt > 0 && dt < 250) {
+          fpsFrames++;
+          if (now - fpsLastT >= 500) {
+            const fps = (fpsFrames * 1000) / (now - fpsLastT);
+            document.getElementById('mFps').textContent = `${Math.round(fps)}`;
+            fpsFrames = 0;
+            fpsLastT = now;
+          }
+        } else {
           fpsFrames = 0;
           fpsLastT = now;
+          document.getElementById('mFps').textContent = 'Idle';
         }
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2536,7 +2783,7 @@ fn shade_pbr(
           canvas.width = w;
           canvas.height = h;
           camera.setViewport(w, h);
-          syncZoomUi();
+          syncZoomUi(false);
         }
 
         const wet = Number(document.getElementById('sWet').value);
@@ -2558,12 +2805,13 @@ fn shade_pbr(
         const splitMode = splitModeSel.value;
         const activeB = resolveActiveSideB();
         const splitActive = (splitMode !== 'off' && Boolean(slotA) && Boolean(activeB)) ? 1 : 0;
+        const effectiveClampB = splitMode === 'source' ? Boolean(slotA?.isClamp) : Boolean(activeB?.isClamp);
 
         const mA = camera.getMeasuredM(0.5, 0.5, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH, slotA?.isClamp ?? false);
         const fmtM = (m) => (m >= 100 ? `${m.toFixed(0)}×` : (m >= 10 ? `${m.toFixed(1)}×` : `${m.toFixed(2)}×`));
         document.getElementById('vUv').textContent = fmtM(mA);
         if (splitActive && activeB && (activeB.bakedW !== slotA.bakedW || activeB.bakedH !== slotA.bakedH)) {
-          const mB = camera.getMeasuredM(0.5, 0.5, activeB.bakedW, activeB.bakedH, activeB.isClamp);
+          const mB = camera.getMeasuredM(0.5, 0.5, activeB.bakedW, activeB.bakedH, effectiveClampB);
           hudMagEl.textContent = `M_A: ${fmtM(mA)} | M_B: ${fmtM(mB)} (${w}×${h})`;
         } else {
           hudMagEl.textContent = `M: ${fmtM(mA)} (${w}×${h})`;
@@ -2587,10 +2835,12 @@ fn shade_pbr(
           splitX,
           splitActive,
           debugMode: (viewMode === 10 || viewMode === 11) ? viewMode : 0,
-          metaA: [slotA?.emIntensity ?? 1.0, slotA?.flags ?? 0, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH],
-          metaB: [activeB?.emIntensity ?? 1.0, activeB?.flags ?? 0, activeB?.bakedW ?? camera.bakedW, activeB?.bakedH ?? camera.bakedH],
+          metaA: [slotA?.emIntensity ?? 0.0, slotA?.flags ?? 0, slotA?.bakedW ?? camera.bakedW, slotA?.bakedH ?? camera.bakedH],
+          metaB: [activeB?.emIntensity ?? 0.0, activeB?.flags ?? 0, activeB?.bakedW ?? camera.bakedW, activeB?.bakedH ?? camera.bakedH],
+          alphaCutoffA: slotA?.alphaCutoff ?? 0.5,
+          alphaCutoffB: activeB?.alphaCutoff ?? 0.5,
           isClampA: Boolean(slotA?.isClamp),
-          isClampB: Boolean(activeB?.isClamp),
+          isClampB: effectiveClampB,
           microA,
           microB,
           seedA: slotA?.slotSeed ?? detailSeed,
@@ -2614,9 +2864,12 @@ fn shade_pbr(
           pass.end();
           device.queue.submit([enc.finish()]);
         }
-        requestAnimationFrame(frame);
+        if (renderDirty && !rafId) {
+          rafId = requestAnimationFrame(frame);
+        }
       }
-      requestAnimationFrame(frame);
+      renderFrameFn = frame;
+      requestRender();
 
       try {
         await rebakeAll();

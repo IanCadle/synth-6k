@@ -615,6 +615,11 @@ typedef struct s6k_antirepeat_desc {
     s6k_external_target     flow_tex;
     s6k_external_target     dst0;
     s6k_external_target     dst1;
+    /* v7.1 additive tail fields (struct_size versioned) */
+    uint32_t                seed_u32;      /* Raw 32-bit seed bits when has_seed_u32 != 0 (avoids f32 precision loss >= 2^24) */
+    uint8_t                 has_seed_u32;  /* 1 = write seed_u32 bits directly to u[5]; 0 = convert float seed to uint32 */
+    uint8_t                 seamless;      /* 1 = snap wrap_period and scale to even hex-lattice period for seamless tiling */
+    uint8_t                 _pad_ar[2];
 } s6k_antirepeat_desc;
 
 typedef struct s6k_spot_segment {
@@ -648,8 +653,12 @@ typedef struct s6k_surface_edit_desc {
     float                   coat_depth;
     float                   coat_sc[3];
     float                   rough_bias;
-    s6k_external_target     target0;         /* Read + write target texture 0 (layer = target0.layer) */
-    s6k_external_target     target1;         /* Read + write target texture 1 (layer = target1.layer) */
+    s6k_external_target     target0;            /* Read + write target texture 0 (layer = target0.layer) */
+    s6k_external_target     target1;            /* Read + write target texture 1 (layer = target1.layer) */
+    /* v7.1 additive tail fields (struct_size versioned) */
+    float                   normal_range;       /* <= 0 or >= 0.9999 -> 1.0f; finite (0.05..1.0] */
+    uint8_t                 linear_albedo_mips; /* 1 = linear-space albedo/microLuma mip averaging */
+    uint8_t                 _pad_m03[3];
 } s6k_surface_edit_desc;
 
 typedef struct s6k_living_preview_desc {
