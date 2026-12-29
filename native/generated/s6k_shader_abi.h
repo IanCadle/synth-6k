@@ -893,7 +893,7 @@ static const s6k_kernel_abi_t S6K_KERNEL_ABI[S6K_PHASE1_KERNEL_COUNT] = {
         S6K_KERNEL_ANTIREPEAT_FLOW, "cs_antirepeat_flow", "s6k_runtime_living.slang",
         "main", "cs_antirepeat_flow",
         "build/shaders/spirv/cs_antirepeat_flow.spv", "build/shaders/dxil/cs_antirepeat_flow.dxil",
-        0x00010500u, 59012u, 18744u,
+        0x00010500u, 67036u, 20516u,
         1u, 1u, 5u,
         7u, s6k_vk_bindings_cs_antirepeat_flow,
         2u, s6k_dx12_ranges_cs_antirepeat_flow,

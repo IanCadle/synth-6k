@@ -641,12 +641,14 @@ static int test_suite3_ncap_blueprint_and_seam(
         uint64_t diff_bytes = 0u;
         uint32_t max_lsb = 0u;
         for (uint32_t slot = 0u; slot < 2u; ++slot) {
+            got = 0u;
             REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_tiled.tex[slot].image, VK_FORMAT_R8G8B8A8_UNORM,
                     seam_sz, seam_sz, 0u, 0u, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    b_t, nb, &got) == S6K_OK, "read tiled slot %u", slot);
+                    b_t, nb, &got) == S6K_OK && got == nb, "read tiled slot %u", slot);
+            got = 0u;
             REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_mono.tex[slot].image, VK_FORMAT_R8G8B8A8_UNORM,
                     seam_sz, seam_sz, 0u, 0u, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    b_m, nb, &got) == S6K_OK, "read mono slot %u", slot);
+                    b_m, nb, &got) == S6K_OK && got == nb, "read mono slot %u", slot);
             for (size_t i = 0u; i < nb; ++i) {
                 if (b_t[i] != b_m[i]) {
                     const uint32_t d = (b_t[i] > b_m[i]) ? (uint32_t)(b_t[i] - b_m[i]) : (uint32_t)(b_m[i] - b_t[i]);
@@ -1191,6 +1193,158 @@ static void eval_patina_cpu_ref(
     out_rgba[3] = (uint8_t)floor(r_out * 255.0 + 0.5);
 }
 
+/* High-resolution 8192-step CPU phase reconstruction reference for F2 narrow-turn flow parity. */
+static int ar_ref_wrap_i(int v, int p) {
+    int r = v % p;
+    return (r < 0) ? (r + p) : r;
+}
+
+static void ar_ref_hash2(int cx, int cy, uint32_t seed, double* out_hx, double* out_hy) {
+    uint32_t hx = ((uint32_t)cx * 374761393u) ^ ((uint32_t)cy * 668265263u) ^ (seed * 2246822519u);
+    hx = (hx ^ (hx >> 13u)) * 1274126177u;
+    uint32_t hy = (hx ^ (hx >> 16u)) * 2246822519u;
+    *out_hx = (double)(hx & 0xFFFFu) / 65536.0;
+    *out_hy = (double)(hy & 0xFFFFu) / 65536.0;
+}
+
+static double ar_ref_angle_diff(double a, double b) {
+    const double tau = 6.28318530717958647692;
+    double d = a - b;
+    return d - tau * floor(d / tau + 0.5);
+}
+
+static int ar_ref_sample_flow_1d(const uint8_t* flow_rgba, uint32_t fw, double u, double* out_a) {
+    double fu = u - floor(u);
+    double px = fu * (double)fw - 0.5;
+    int x0 = (int)floor(px);
+    double fr = px - (double)x0;
+    int wi = (int)fw;
+    if (x0 < 0) x0 = wi - 1;
+    else if (x0 >= wi) x0 = 0;
+    int x1 = (x0 + 1 >= wi) ? 0 : (x0 + 1);
+    double r = ((1.0 - fr) * (double)flow_rgba[(size_t)x0 * 4u + 0u] + fr * (double)flow_rgba[(size_t)x1 * 4u + 0u]) / 255.0;
+    double g = ((1.0 - fr) * (double)flow_rgba[(size_t)x0 * 4u + 1u] + fr * (double)flow_rgba[(size_t)x1 * 4u + 1u]) / 255.0;
+    double tx = r * 2.0 - 1.0;
+    double ty = g * 2.0 - 1.0;
+    if (tx * tx + ty * ty < 1e-3) {
+        *out_a = 0.0;
+        return 0;
+    }
+    *out_a = atan2(ty, tx);
+    return 1;
+}
+
+static void ar_ref_sample_rgba8(const uint8_t* tex, uint32_t w, uint32_t h, double u, double v, double out_rgb[3]) {
+    double fu = u - floor(u);
+    double fv = v - floor(v);
+    double px = fu * (double)w - 0.5;
+    double py = fv * (double)h - 0.5;
+    int x0 = (int)floor(px);
+    int y0 = (int)floor(py);
+    double fx = px - (double)x0;
+    double fy = py - (double)y0;
+    int wi = (int)w, hi = (int)h;
+    if (x0 < 0) x0 = wi - 1; else if (x0 >= wi) x0 = 0;
+    if (y0 < 0) y0 = hi - 1; else if (y0 >= hi) y0 = 0;
+    int x1 = (x0 + 1 >= wi) ? 0 : (x0 + 1);
+    int y1 = (y0 + 1 >= hi) ? 0 : (y0 + 1);
+    const uint8_t* c00 = tex + ((size_t)y0 * w + (size_t)x0) * 4u;
+    const uint8_t* c10 = tex + ((size_t)y0 * w + (size_t)x1) * 4u;
+    const uint8_t* c01 = tex + ((size_t)y1 * w + (size_t)x0) * 4u;
+    const uint8_t* c11 = tex + ((size_t)y1 * w + (size_t)x1) * 4u;
+    for (int ch = 0; ch < 3; ++ch) {
+        double top = (1.0 - fx) * (double)c00[ch] + fx * (double)c10[ch];
+        double bot = (1.0 - fx) * (double)c01[ch] + fx * (double)c11[ch];
+        out_rgb[ch] = ((1.0 - fy) * top + fy * bot) / 255.0;
+    }
+}
+
+static void ar_ref_eval_narrow_pixel(
+    const uint8_t* src_alb, uint32_t src_w, uint32_t src_h,
+    const uint8_t* flow_rgba, uint32_t fw,
+    uint32_t out_w, uint32_t out_h, uint32_t gx, uint32_t gy,
+    double hex_scale, int wrap_period, double flow_strength,
+    int steps, uint8_t out_rgb[3]
+) {
+    const double tau = 6.28318530717958647692;
+    double u = ((double)gx + 0.5) / (double)out_w;
+    double v = ((double)gy + 0.5) / (double)out_h;
+    double px = u * hex_scale;
+    double py = v * hex_scale;
+    double skx = px - 0.5 * py;
+    double sky = py;
+    int bx = (int)floor(skx);
+    int by = (int)floor(sky);
+    double fx = skx - (double)bx;
+    double fy = sky - (double)by;
+    int e1x = (fx > fy) ? 1 : 0;
+    int e1y = (fx > fy) ? 0 : 1;
+
+    int vu_x[3] = { bx, bx + e1x, bx + 1 };
+    int vu_y[3] = { by, by + e1y, by + 1 };
+    double wts[3] = { 1.0 - (fx > fy ? fx : fy), fabs(fx - fy), (fx < fy ? fx : fy) };
+    double fdx[3] = { fx, fx - (double)e1x, fx - 1.0 };
+    double fdy[3] = { fy, fy - (double)e1y, fy - 1.0 };
+
+    double alpha_c = 0.0;
+    int has_alpha_c = ar_ref_sample_flow_1d(flow_rgba, fw, u, &alpha_c);
+
+    double rgb_acc[3] = { 0.0, 0.0, 0.0 };
+    double w_sum = 0.0;
+    int wp2 = wrap_period * 2;
+    int wp4 = wrap_period * 4;
+    for (int ci = 0; ci < 3; ++ci) {
+        double dx = (fdx[ci] + 0.5 * fdy[ci]) / hex_scale;
+        double dy = fdy[ci] / hex_scale;
+        int wx = ar_ref_wrap_i(vu_x[ci], wrap_period);
+        int wy = ar_ref_wrap_i(vu_y[ci], wp2);
+        double hx = 0.0, hy = 0.0;
+        ar_ref_hash2(wx, wy, 0u, &hx, &hy);
+
+        double psi = 0.0;
+        if (has_alpha_c) {
+            if (wts[ci] >= 1e-4) {
+                int cvx = ar_ref_wrap_i(vu_x[ci], wp2);
+                int cvy4 = ar_ref_wrap_i(vu_y[ci], wp4);
+                int cix = ar_ref_wrap_i(2 * cvx + cvy4, wp4);
+                double cx = (double)cix / (double)wp4;
+                double a_prev = alpha_c;
+                double a_start = 0.0;
+                if (ar_ref_sample_flow_1d(flow_rgba, fw, cx, &a_start)) a_prev = a_start;
+                double acc = a_prev;
+                double inv_k = 1.0 / (double)steps;
+                for (int si = 1; si < steps; ++si) {
+                    double a_cur = 0.0;
+                    if (ar_ref_sample_flow_1d(flow_rgba, fw, cx + dx * ((double)si * inv_k), &a_cur)) {
+                        acc += ar_ref_angle_diff(a_cur, a_prev);
+                        a_prev = a_cur;
+                    }
+                }
+                acc += ar_ref_angle_diff(alpha_c, a_prev);
+                double lifted = alpha_c + tau * floor((acc - alpha_c) / tau + 0.5);
+                psi = lifted * flow_strength;
+            } else {
+                psi = alpha_c * flow_strength;
+            }
+        }
+        double cp = cos(psi), sp = sin(psi);
+        double uvx = cp * dx + sp * dy + hx;
+        double uvy = -sp * dx + cp * dy + hy;
+        double sample_rgb[3];
+        ar_ref_sample_rgba8(src_alb, src_w, src_h, uvx, uvy, sample_rgb);
+        double p3 = wts[ci] * wts[ci] * wts[ci];
+        w_sum += p3;
+        for (int ch = 0; ch < 3; ++ch) rgb_acc[ch] += p3 * sample_rgb[ch];
+    }
+    double inv_w = 1.0 / (w_sum > 1e-6 ? w_sum : 1e-6);
+    for (int ch = 0; ch < 3; ++ch) {
+        double val = rgb_acc[ch] * inv_w;
+        if (val < 0.0) val = 0.0;
+        if (val > 1.0) val = 1.0;
+        out_rgb[ch] = (uint8_t)floor(val * 255.0 + 0.5);
+    }
+}
+
 static int test_suite5_runtime_astc_and_atlas(
     s6k_vk_context*       ctx,
     s6k_vk_frame_scratch* scratch,
@@ -1382,6 +1536,254 @@ static int test_suite5_runtime_astc_and_atlas(
             free(fa_px); free(fb_px); free(out_a); free(out_b);
             s6k_vk_texture_destroy(ctx, &flw_a);
             s6k_vk_texture_destroy(ctx, &flw_b);
+        }
+
+        /* 5a-v713 (F1 + F2):
+         *   F1: Half-period X & Y rolled-image periodicity across k=1..4, flow_strength={0.5, 1.0} (16 pairs, 256^2)
+         *   F2: Narrow-turn span={4, 5} (1024x1 flow, 512x64 out, s=0.5) vs 8192-step CPU phase reference */
+        {
+            const uint32_t f1_sz = 256u;
+            const size_t n256 = (size_t)f1_sz * f1_sz * 4u;
+            uint8_t* p_alb  = (uint8_t*)malloc(n256);
+            uint8_t* p_nrm  = (uint8_t*)malloc(n256);
+            uint8_t* f256   = (uint8_t*)malloc((size_t)f1_sz * 4u);
+            uint8_t* o_base = (uint8_t*)malloc(n256);
+            uint8_t* o_shft = (uint8_t*)malloc(n256);
+            REQUIRE(p_alb && p_nrm && f256 && o_base && o_shft, "f1 OOM");
+            for (uint32_t py = 0u; py < f1_sz; ++py) {
+                double vy = ((double)py + 0.5) / (double)f1_sz;
+                for (uint32_t px = 0u; px < f1_sz; ++px) {
+                    double vx = ((double)px + 0.5) / (double)f1_sz;
+                    size_t idx = ((size_t)py * f1_sz + px) * 4u;
+                    p_alb[idx + 0u] = (uint8_t)floor(127.5 * (1.0 + cos(two_pi * vx)) + 0.5);
+                    p_alb[idx + 1u] = (uint8_t)floor(127.5 * (1.0 + sin(two_pi * vx)) + 0.5);
+                    p_alb[idx + 2u] = (uint8_t)floor(127.5 * (1.0 + sin(two_pi * vy)) + 0.5);
+                    p_alb[idx + 3u] = 128u;
+                    p_nrm[idx + 0u] = 128u; p_nrm[idx + 1u] = 128u; p_nrm[idx + 2u] = 255u; p_nrm[idx + 3u] = 128u;
+                }
+            }
+
+            s6k_vk_texture f1_s0 = {0}, f1_s1 = {0}, f1_d0 = {0}, f1_d1 = {0}, flw_1d = {0};
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f1_sz, f1_sz, 1u, 1u, u_rw, 0u, &f1_s0) == S6K_OK, "f1 s0");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f1_sz, f1_sz, 1u, 1u, u_rw, 0u, &f1_s1) == S6K_OK, "f1 s1");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f1_sz, f1_sz, 1u, 1u, u_rw, 0u, &f1_d0) == S6K_OK, "f1 d0");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f1_sz, f1_sz, 1u, 1u, u_rw, 0u, &f1_d1) == S6K_OK, "f1 d1");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f1_sz, 1u, 1u, 1u, u_rw, 0u, &flw_1d) == S6K_OK, "f1 flw");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, f1_s0.image, f1_s0.format, f1_sz, f1_sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, p_alb, n256) == S6K_OK, "f1 up s0");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, f1_s1.image, f1_s1.format, f1_sz, f1_sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, p_nrm, n256) == S6K_OK, "f1 up s1");
+
+            s6k_vk_output_binding f1_in[3], f1_out[2];
+            memset(f1_in, 0, sizeof(f1_in));
+            memset(f1_out, 0, sizeof(f1_out));
+            s6k_vk_texture* f1_it[3] = { &f1_s0, &f1_s1, &flw_1d };
+            for (uint32_t k = 0u; k < 3u; ++k) {
+                f1_in[k].slot_index = k; f1_in[k].image = f1_it[k]->image; f1_in[k].view = f1_it[k]->view;
+                f1_in[k].format = f1_it[k]->format; f1_in[k].width = f1_sz; f1_in[k].height = (k == 2u) ? 1u : f1_sz;
+                f1_in[k].mip_levels = 1u; f1_in[k].array_layers = 1u;
+                f1_in[k].initial_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                f1_in[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            }
+            s6k_vk_texture* f1_ot[2] = { &f1_d0, &f1_d1 };
+            for (uint32_t k = 0u; k < 2u; ++k) {
+                f1_out[k].slot_index = k; f1_out[k].image = f1_ot[k]->image; f1_out[k].view = f1_ot[k]->view;
+                f1_out[k].format = f1_ot[k]->format; f1_out[k].width = f1_sz; f1_out[k].height = f1_sz;
+                f1_out[k].mip_levels = 1u; f1_out[k].array_layers = 1u;
+                f1_out[k].initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                f1_out[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            }
+
+            uint32_t f1_worst_max = 0u;
+            uint64_t f1_total_gt2 = 0u;
+            const float f1_str[2] = { 0.5f, 1.0f };
+            for (uint32_t turns = 1u; turns <= 4u; ++turns) {
+                for (uint32_t fx = 0u; fx < f1_sz; ++fx) {
+                    double ang = two_pi * ((double)turns * (((double)fx + 0.5) / (double)f1_sz) + 0.07);
+                    f256[fx * 4u + 0u] = (uint8_t)floor(127.5 * (1.0 + cos(ang)) + 0.5);
+                    f256[fx * 4u + 1u] = (uint8_t)floor(127.5 * (1.0 + sin(ang)) + 0.5);
+                    f256[fx * 4u + 2u] = 0u;
+                    f256[fx * 4u + 3u] = 255u;
+                }
+                CHECK(s6k_vk_texture_upload_mip_sync(ctx, flw_1d.image, flw_1d.format, f1_sz, 1u, 0u, 0u,
+                      (turns == 1u) ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, f256, (size_t)f1_sz * 4u) == S6K_OK, "f1 up flow");
+
+                for (int si = 0; si < 2; ++si) {
+                    s6k_antirepeat_desc ad1;
+                    s6k_antirepeat_desc_init(&ad1);
+                    ad1.out_w = f1_sz; ad1.out_h = f1_sz; ad1.src_w = f1_sz; ad1.src_h = f1_sz;
+                    ad1.rotate_mode = S6K_AR_ROT_FLOW;
+                    ad1.scale = 4.0f; ad1.seed = 0.0f; ad1.uv_repeat = 1.0f; ad1.seamless = 1u;
+                    ad1.linear_albedo_mips = 1u;
+                    ad1.contrast_preserve = 0.0f; ad1.height_sharpen = 0.0f;
+                    ad1.flow_strength = f1_str[si];
+                    ad1.has_flow_tex = 1u; ad1.flow_w = f1_sz; ad1.flow_h = 1u;
+                    ad1.src0.initial_access = S6K_ACCESS_SHADER_READ;
+                    ad1.src1.initial_access = S6K_ACCESS_SHADER_READ;
+                    ad1.flow_tex.initial_access = S6K_ACCESS_SHADER_READ;
+                    ad1.dst0.resource_key = (uint64_t)(uintptr_t)f1_d0.image;
+                    ad1.dst1.resource_key = (uint64_t)(uintptr_t)f1_d1.image;
+
+                    s6k_vk_bake_targets bt1;
+                    memset(&bt1, 0, sizeof(bt1));
+                    bt1.struct_size = (uint32_t)sizeof(bt1);
+                    bt1.output_count = 2u; bt1.outputs = f1_out;
+                    bt1.input_count = 3u;  bt1.inputs = f1_in;
+
+                    REQUIRE(s6k_vk_anti_repeat_sync(ctx, scratch, &ad1, &bt1) == S6K_OK, "f1 base k=%u s=%.1f", turns, f1_str[si]);
+                    f1_out[0].initial_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    f1_out[1].initial_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    size_t got1 = 0u;
+                    REQUIRE(s6k_vk_read_texture_mip_sync(ctx, f1_d0.image, f1_d0.format, f1_sz, f1_sz, 0u, 0u,
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            o_base, n256, &got1) == S6K_OK && got1 == n256, "f1 rb base");
+                    CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "f1 reset");
+
+                    const uint32_t shifts[2][2] = { { 128u, 0u }, { 0u, 128u } };
+                    for (int ax = 0; ax < 2; ++ax) {
+                        ad1.tile_offset[0] = (float)shifts[ax][0] / (float)f1_sz;
+                        ad1.tile_offset[1] = (float)shifts[ax][1] / (float)f1_sz;
+                        REQUIRE(s6k_vk_anti_repeat_sync(ctx, scratch, &ad1, &bt1) == S6K_OK, "f1 shift k=%u s=%.1f ax=%d", turns, f1_str[si], ax);
+                        got1 = 0u;
+                        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, f1_d0.image, f1_d0.format, f1_sz, f1_sz, 0u, 0u,
+                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                o_shft, n256, &got1) == S6K_OK && got1 == n256, "f1 rb shft");
+                        CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "f1 reset2");
+
+                        uint32_t pmax = 0u;
+                        uint64_t pgt2 = 0u;
+                        for (uint32_t py = 0u; py < f1_sz; ++py) {
+                            uint32_t ry = (py + shifts[ax][1]) % f1_sz;
+                            for (uint32_t px = 0u; px < f1_sz; ++px) {
+                                uint32_t rx = (px + shifts[ax][0]) % f1_sz;
+                                size_t ib = ((size_t)ry * f1_sz + rx) * 4u;
+                                size_t is = ((size_t)py * f1_sz + px) * 4u;
+                                for (size_t ch = 0u; ch < 4u; ++ch) {
+                                    uint32_t dv = (o_base[ib + ch] > o_shft[is + ch])
+                                        ? (uint32_t)(o_base[ib + ch] - o_shft[is + ch])
+                                        : (uint32_t)(o_shft[is + ch] - o_base[ib + ch]);
+                                    if (dv > pmax) pmax = dv;
+                                    if (dv > 2u) pgt2++;
+                                }
+                            }
+                        }
+                        if (pmax > f1_worst_max) f1_worst_max = pmax;
+                        f1_total_gt2 += pgt2;
+                        CHECK(pgt2 == 0u && pmax <= (ctx->adapter_info.is_software_adapter ? 1u : 0u),
+                              "F1 vk roll mismatch k=%u s=%.1f dx=%u dy=%u: gt2=%llu max=%u",
+                              turns, f1_str[si], shifts[ax][0], shifts[ax][1], (unsigned long long)pgt2, pmax);
+                    }
+                }
+            }
+            printf("  [PASS] F1 vk-flow half-period X/Y roll (16/16 pairs, k=1..4, s=0.5/1.0): gt2=%llu max_diff=%u\n",
+                   (unsigned long long)f1_total_gt2, f1_worst_max);
+
+            /* F2: Narrow-turn span={4, 5} (1024x1 flow, 512x64 out, s=0.5) vs exact 8192-step CPU phase reference */
+            const uint32_t f2_fw = 1024u, f2_ow = 512u, f2_oh = 64u;
+            const size_t f2_nb = (size_t)f2_ow * f2_oh * 4u;
+            s6k_vk_texture flw_1024 = {0}, out_f2_0 = {0}, out_f2_1 = {0};
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f2_fw, 1u, 1u, 1u, u_rw, 0u, &flw_1024) == S6K_OK, "f2 flw");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f2_ow, f2_oh, 1u, 1u, u_rw, 0u, &out_f2_0) == S6K_OK, "f2 d0");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, f2_ow, f2_oh, 1u, 1u, u_rw, 0u, &out_f2_1) == S6K_OK, "f2 d1");
+            uint8_t* f1024 = (uint8_t*)malloc((size_t)f2_fw * 4u);
+            uint8_t* o_f2  = (uint8_t*)malloc(f2_nb);
+            REQUIRE(f1024 && o_f2, "f2 OOM");
+
+            const uint32_t spans[2] = { 4u, 5u };
+            uint32_t f2_worst_err = 0u;
+            for (int spi = 0; spi < 2; ++spi) {
+                const double span_d = (double)spans[spi];
+                for (uint32_t fx = 0u; fx < f2_fw; ++fx) {
+                    double u = ((double)fx + 0.5) / (double)f2_fw;
+                    double z = (u - 0.55) * (double)f2_fw / span_d;
+                    if (z < 0.0) z = 0.0;
+                    if (z > 1.0) z = 1.0;
+                    double ang = two_pi * (z * z * (3.0 - 2.0 * z));
+                    f1024[fx * 4u + 0u] = (uint8_t)floor(127.5 * (1.0 + cos(ang)) + 0.5);
+                    f1024[fx * 4u + 1u] = (uint8_t)floor(127.5 * (1.0 + sin(ang)) + 0.5);
+                    f1024[fx * 4u + 2u] = 0u;
+                    f1024[fx * 4u + 3u] = 255u;
+                }
+                CHECK(s6k_vk_texture_upload_mip_sync(ctx, flw_1024.image, flw_1024.format, f2_fw, 1u, 0u, 0u,
+                      (spi == 0) ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, f1024, (size_t)f2_fw * 4u) == S6K_OK, "f2 up flow");
+
+                s6k_vk_output_binding f2_in[3] = { f1_in[0], f1_in[1], f1_in[2] };
+                f2_in[2].image = flw_1024.image; f2_in[2].view = flw_1024.view;
+                f2_in[2].width = f2_fw; f2_in[2].height = 1u;
+                s6k_vk_output_binding f2_out[2];
+                memset(f2_out, 0, sizeof(f2_out));
+                s6k_vk_texture* f2_ot[2] = { &out_f2_0, &out_f2_1 };
+                for (uint32_t k = 0u; k < 2u; ++k) {
+                    f2_out[k].slot_index = k; f2_out[k].image = f2_ot[k]->image; f2_out[k].view = f2_ot[k]->view;
+                    f2_out[k].format = f2_ot[k]->format; f2_out[k].width = f2_ow; f2_out[k].height = f2_oh;
+                    f2_out[k].mip_levels = 1u; f2_out[k].array_layers = 1u;
+                    f2_out[k].initial_layout = (spi == 0) ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    f2_out[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                }
+
+                s6k_antirepeat_desc ad2;
+                s6k_antirepeat_desc_init(&ad2);
+                ad2.out_w = f2_ow; ad2.out_h = f2_oh; ad2.src_w = f1_sz; ad2.src_h = f1_sz;
+                ad2.rotate_mode = S6K_AR_ROT_FLOW;
+                ad2.scale = 4.0f; ad2.seed = 0.0f; ad2.uv_repeat = 1.0f; ad2.seamless = 1u;
+                ad2.linear_albedo_mips = 1u;
+                ad2.contrast_preserve = 0.0f; ad2.height_sharpen = 0.0f;
+                ad2.flow_strength = 0.5f;
+                ad2.has_flow_tex = 1u; ad2.flow_w = f2_fw; ad2.flow_h = 1u;
+                ad2.src0.initial_access = S6K_ACCESS_SHADER_READ;
+                ad2.src1.initial_access = S6K_ACCESS_SHADER_READ;
+                ad2.flow_tex.initial_access = S6K_ACCESS_SHADER_READ;
+                ad2.dst0.resource_key = (uint64_t)(uintptr_t)out_f2_0.image;
+                ad2.dst1.resource_key = (uint64_t)(uintptr_t)out_f2_1.image;
+
+                s6k_vk_bake_targets bt2;
+                memset(&bt2, 0, sizeof(bt2));
+                bt2.struct_size = (uint32_t)sizeof(bt2);
+                bt2.output_count = 2u; bt2.outputs = f2_out;
+                bt2.input_count = 3u;  bt2.inputs = f2_in;
+
+                REQUIRE(s6k_vk_anti_repeat_sync(ctx, scratch, &ad2, &bt2) == S6K_OK, "f2 ar span=%u", spans[spi]);
+                size_t got2 = 0u;
+                REQUIRE(s6k_vk_read_texture_mip_sync(ctx, out_f2_0.image, out_f2_0.format, f2_ow, f2_oh, 0u, 0u,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                        o_f2, f2_nb, &got2) == S6K_OK && got2 == f2_nb, "f2 rb");
+                CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "f2 reset");
+
+                const uint32_t probe_xs[12] = { 264u, 280u, 296u, 312u, 329u, 336u, 352u, 368u, 384u, 400u, 416u, 432u };
+                const uint32_t probe_ys[2]  = { 4u, 52u };
+                uint32_t span_max_err = 0u;
+                for (int yi = 0; yi < 2; ++yi) {
+                    for (int xi = 0; xi < 12; ++xi) {
+                        uint8_t ref_rgb[3];
+                        ar_ref_eval_narrow_pixel(p_alb, f1_sz, f1_sz, f1024, f2_fw, f2_ow, f2_oh,
+                            probe_xs[xi], probe_ys[yi], 4.0, 2, 0.5, 8192, ref_rgb);
+                        const uint8_t* gpu_px = o_f2 + ((size_t)probe_ys[yi] * f2_ow + probe_xs[xi]) * 4u;
+                        for (int ch = 0; ch < 3; ++ch) {
+                            uint32_t dv = (gpu_px[ch] > ref_rgb[ch])
+                                ? (uint32_t)(gpu_px[ch] - ref_rgb[ch])
+                                : (uint32_t)(ref_rgb[ch] - gpu_px[ch]);
+                            if (dv > span_max_err) span_max_err = dv;
+                        }
+                    }
+                }
+                if (span_max_err > f2_worst_err) f2_worst_err = span_max_err;
+                CHECK(span_max_err <= 3u, "F2 vk narrow-turn span=%u max RGB err vs 8192-step CPU ref = %u (> 3)",
+                      spans[spi], span_max_err);
+            }
+            printf("  [PASS] F2 vk-flow narrow-turn span={4,5} vs 8192-step CPU phase ref: max_err=%u <= 3\n", f2_worst_err);
+
+            free(f1024); free(o_f2);
+            s6k_vk_texture_destroy(ctx, &flw_1024);
+            s6k_vk_texture_destroy(ctx, &out_f2_0);
+            s6k_vk_texture_destroy(ctx, &out_f2_1);
+            free(p_alb); free(p_nrm); free(f256); free(o_base); free(o_shft);
+            s6k_vk_texture_destroy(ctx, &f1_s0);
+            s6k_vk_texture_destroy(ctx, &f1_s1);
+            s6k_vk_texture_destroy(ctx, &f1_d0);
+            s6k_vk_texture_destroy(ctx, &f1_d1);
+            s6k_vk_texture_destroy(ctx, &flw_1d);
         }
 
         free(rgba0); free(rgba1); free(flow_px); free(out_px);

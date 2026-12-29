@@ -49,6 +49,7 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 from s6k_schedule import Stage1ScheduleCounters
+from s6k_png_utils import compute_tall_rect_overlap
 
 # Reuse verified physical PBR extractors, renderer, VGG cache, and v5 fine-NCA exporter from s6k-train-nca.py
 _NCA_PATH = Path(__file__).resolve().parent / "s6k-train-nca.py"
@@ -186,28 +187,35 @@ def _paeth_predictor(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
 
 
 def read_png16_stdlib(path: str):
-    """Pure-stdlib lossless 16-bit PNG decoder (color types 0=Gray, 2=RGB, 4=GA, 6=RGBA; filters 0..4). Returns uint16 HxWxC or None if not 16-bit PNG."""
+    """Pure-stdlib lossless 16-bit PNG decoder (color types 0=Gray, 2=RGB, 4=GA, 6=RGBA; filters 0..4).
+    Self-contained (uses only open, struct, zlib, np) so standalone AST extraction works identically;
+    fast 33-byte IHDR peek avoids reading non-16-bit files. Returns uint16 HxWxC or None.
+    """
     with open(path, "rb") as f:
-        data = f.read()
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
-        return None
-    pos = 8
-    width = height = bit_depth = color_type = interlace = 0
+        head = f.read(33)
+        if len(head) < 33 or head[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        ihdr_len, ihdr_type = struct.unpack(">I4s", head[8:16])
+        if ihdr_len != 13 or ihdr_type != b"IHDR":
+            return None
+        width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", head[16:29])
+        if bit_depth != 16 or interlace != 0 or color_type not in (0, 2, 4, 6) or width <= 0 or height <= 0:
+            return None
+        data = head + f.read()
+
+    pos = 33
     idat_parts = []
     while pos + 8 <= len(data):
         length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        if pos + 12 + length > len(data):
+            return None
         chunk = data[pos + 8:pos + 8 + length]
         pos += 12 + length
-        if ctype == b"IHDR":
-            width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", chunk)
-            if bit_depth != 16 or interlace != 0 or color_type not in (0, 2, 4, 6):
-                return None
-        elif ctype == b"IDAT":
+        if ctype == b"IDAT":
             idat_parts.append(chunk)
         elif ctype == b"IEND":
             break
-    if bit_depth != 16 or width <= 0 or height <= 0:
-        return None
+
     ch_map = {0: 1, 2: 3, 4: 2, 6: 4}
     nch = ch_map[color_type]
     bpp = nch * 2
@@ -382,6 +390,31 @@ def compute_detail_gate_4k(full_4096: torch.Tensor, micro_coupled: bool = False,
     return detail_gate_4k_1k
 
 
+def _fix_tall_rect_chw(im_f32: torch.Tensor, border_clamp: bool = False,
+                       is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
+    """
+    Shared tall-scan cosine crossfade helper (used by both load_full_pbr_v6 & evaluate_true_4k_vs_1k_baseline):
+    When a tall scan (h > w) is in wrap mode, overlap-add crossfade bounded by min(overlap, sq, h - sq)
+    preserves exact 1:1 aspect AND C^1 vertical periodicity in float32 without broadcasting overflow on narrow scans.
+    """
+    _, h, w = im_f32.shape
+    sq = min(h, w)
+    eff = 0 if border_clamp else compute_tall_rect_overlap(h, w, overlap)
+    if eff <= 0:
+        return im_f32[:, :sq, :sq]
+    ext = im_f32[:, :sq + eff, :sq].float()
+    if is_normal_gl:
+        ext = ext * 2.0 - 1.0
+    t = (torch.arange(eff, dtype=torch.float32) + 0.5) / float(eff)
+    alpha = (0.5 - 0.5 * torch.cos(math.pi * t)).view(1, eff, 1)
+    out = ext[:, :sq, :].clone()
+    out[:, :eff, :] = alpha * ext[:, :eff, :] + (1.0 - alpha) * ext[:, sq:sq + eff, :]
+    if is_normal_gl:
+        nlen = torch.sqrt((out * out).sum(dim=0, keepdim=True).clamp_min(1e-12))
+        return ((out / nlen) * 0.5 + 0.5).clamp(0.0, 1.0)
+    return out.clamp(0.0, 1.0)
+
+
 def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bool = None,
                      micro_coupled: bool = False):
     files = mat_meta["files"]
@@ -397,34 +430,12 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
     apply_devig = (not border_clamp) and (bool(mat_meta.get("deVignette", False)) if de_vignette is None else bool(de_vignette))
 
-    def _fix_tall_rect_f32(im_f32: torch.Tensor, is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
-        """
-        When a scan has 1:2 vertical aspect (e.g. palm_bark 4096x8192), a raw [:w, :w] crop breaks vertical T^2 wrap.
-        Overlap-add cross-fading rows [w : w + overlap] onto [0 : overlap] preserves exact 1:1 trunk ring aspect AND C^1 vertical periodicity
-        in full float32 precision (zero 8-bit truncation!).
-        """
-        _, h, w = im_f32.shape
-        sq = min(h, w)
-        if border_clamp or h < sq + overlap:
-            return im_f32[:, :sq, :sq]
-        ext = im_f32[:, :sq + overlap, :sq].float()
-        if is_normal_gl:
-            ext = ext * 2.0 - 1.0
-        t = (torch.arange(overlap, dtype=torch.float32) + 0.5) / float(overlap)
-        alpha = (0.5 - 0.5 * torch.cos(math.pi * t)).view(1, overlap, 1)
-        out = ext[:, :sq, :].clone()
-        out[:, :overlap, :] = alpha * ext[:, :overlap, :] + (1.0 - alpha) * ext[:, sq:sq + overlap, :]
-        if is_normal_gl:
-            nlen = torch.sqrt((out * out).sum(dim=0, keepdim=True).clamp_min(1e-12))
-            return ((out / nlen) * 0.5 + 0.5).clamp(0.0, 1.0)
-        return out.clamp(0.0, 1.0)
-
     def _read_sq_f32(rel_name: str, gray: bool = False, is_normal_gl: bool = False) -> torch.Tensor:
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
         im_f32 = read_image_f32_chw(p, gray=gray)
-        return _fix_tall_rect_f32(im_f32, is_normal_gl=(is_normal_gl and not gray))
+        return _fix_tall_rect_chw(im_f32, border_clamp=border_clamp, is_normal_gl=(is_normal_gl and not gray))
 
     jobs = [
         ("diff", files["diff"]["name"], False, False),
@@ -2199,29 +2210,16 @@ def evaluate_true_4k_vs_1k_baseline(ntc_model: NtcBlueprintModelV6, mat_meta: di
     files = mat_meta["files"]
     border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
 
-    def _fix_tall_rect_eval(im_f32: torch.Tensor, is_normal_gl: bool = False, overlap: int = 384) -> torch.Tensor:
-        _, h, w = im_f32.shape
-        sq = min(h, w)
-        if border_clamp or h < sq + overlap:
-            return im_f32[:, :sq, :sq]
-        ext = im_f32[:, :sq + overlap, :sq].float()
-        if is_normal_gl:
-            ext = ext * 2.0 - 1.0
-        t = (torch.arange(overlap, dtype=torch.float32) + 0.5) / float(overlap)
-        alpha = (0.5 - 0.5 * torch.cos(math.pi * t)).view(1, overlap, 1)
-        out = ext[:, :sq, :].clone()
-        out[:, :overlap, :] = alpha * ext[:, :overlap, :] + (1.0 - alpha) * ext[:, sq:sq + overlap, :]
-        if is_normal_gl:
-            nlen = torch.sqrt((out * out).sum(dim=0, keepdim=True).clamp_min(1e-12))
-            return ((out / nlen) * 0.5 + 0.5).clamp(0.0, 1.0)
-        return out.clamp(0.0, 1.0)
-
     def _load_pil_sq(rel_name: str, sz: int, mode: str = "RGB", is_normal_gl: bool = False) -> np.ndarray:
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
         gray = (mode == "L")
-        t_f32 = _fix_tall_rect_eval(read_image_f32_chw(p, gray=gray), is_normal_gl=(is_normal_gl and not gray))
+        t_f32 = _fix_tall_rect_chw(
+            read_image_f32_chw(p, gray=gray),
+            border_clamp=border_clamp,
+            is_normal_gl=(is_normal_gl and not gray),
+        )
         _, sq, _ = t_f32.shape
         if sq != sz:
             t_f32 = F.interpolate(t_f32.unsqueeze(0), size=(sz, sz), mode="area" if sq > sz else "bilinear")[0]

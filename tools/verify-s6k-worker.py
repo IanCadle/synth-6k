@@ -21,6 +21,11 @@ except ImportError:
     Image = None
     ImageDraw = None
 
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+from s6k_png_utils import compute_tall_rect_overlap, read_png16_stdlib
+
 SRGB_LUT = (
     np.where(
         np.arange(256) / 255.0 <= 0.04045,
@@ -1043,39 +1048,50 @@ def compute_oklab_delta_e(a_u8, b_u8, mask=None):
 
 
 def _read_image_f32_hwc(path_str, gray=False):
-    """Read 8-bit, 16-bit (I;16/I/uint16), or float32 (F) image into float32 HWC in [0, 1] without uint16 saturation."""
-    with Image.open(path_str) as im:
-        mode = im.mode
-        if mode.startswith("I;16") or mode == "I":
-            raw = np.asarray(im, dtype=np.float32) * (1.0 / 65535.0)
-            arr = raw[:, :, None] if raw.ndim == 2 else raw
-        elif mode == "F":
-            raw = np.asarray(im, dtype=np.float32)
-            if raw.size > 0 and float(raw.max()) > 1.001:
-                raw = raw * (1.0 / 255.0)
-            arr = raw[:, :, None] if raw.ndim == 2 else raw
-        else:
-            if gray:
-                if mode == "L":
-                    arr = np.asarray(im, dtype=np.float32)[:, :, None] * (1.0 / 255.0)
-                elif mode == "LA":
-                    arr = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
-                elif mode in ("RGB", "RGBA"):
-                    rgb = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
-                    arr = (0.299 * rgb[:, :, 0:1] + 0.587 * rgb[:, :, 1:2] + 0.114 * rgb[:, :, 2:3])
-                else:
-                    arr = np.asarray(im.convert("L"), dtype=np.float32)[:, :, None] * (1.0 / 255.0)
+    """Read 8-bit, 16-bit (Gray/GA/RGB/RGBA PNG via lossless stdlib decoder or Pillow I;16/I),
+    or float32 (F) image into float32 HWC in [0, 1] without 8-bit truncation or uint16 saturation.
+    """
+    arr = None
+    try:
+        u16 = read_png16_stdlib(str(path_str))
+        if u16 is not None:
+            arr = u16.astype(np.float32) * (1.0 / 65535.0)
+    except Exception:
+        arr = None
+
+    if arr is None:
+        with Image.open(path_str) as im:
+            mode = im.mode
+            if mode.startswith("I;16") or mode == "I":
+                raw = np.asarray(im, dtype=np.float32) * (1.0 / 65535.0)
+                arr = raw[:, :, None] if raw.ndim == 2 else raw
+            elif mode == "F":
+                raw = np.asarray(im, dtype=np.float32)
+                if raw.size > 0 and float(raw.max()) > 1.001:
+                    raw = raw * (1.0 / 255.0)
+                arr = raw[:, :, None] if raw.ndim == 2 else raw
             else:
-                if mode in ("RGB", "RGBA"):
-                    arr = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
-                elif mode == "L":
-                    raw = np.asarray(im, dtype=np.float32) * (1.0 / 255.0)
-                    arr = np.repeat(raw[:, :, None], 3, axis=2)
-                elif mode == "LA":
-                    raw = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
-                    arr = np.repeat(raw, 3, axis=2)
+                if gray:
+                    if mode == "L":
+                        arr = np.asarray(im, dtype=np.float32)[:, :, None] * (1.0 / 255.0)
+                    elif mode == "LA":
+                        arr = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
+                    elif mode in ("RGB", "RGBA"):
+                        rgb = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
+                        arr = (0.299 * rgb[:, :, 0:1] + 0.587 * rgb[:, :, 1:2] + 0.114 * rgb[:, :, 2:3])
+                    else:
+                        arr = np.asarray(im.convert("L"), dtype=np.float32)[:, :, None] * (1.0 / 255.0)
                 else:
-                    arr = np.asarray(im.convert("RGB"), dtype=np.float32) * (1.0 / 255.0)
+                    if mode in ("RGB", "RGBA"):
+                        arr = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
+                    elif mode == "L":
+                        raw = np.asarray(im, dtype=np.float32) * (1.0 / 255.0)
+                        arr = np.repeat(raw[:, :, None], 3, axis=2)
+                    elif mode == "LA":
+                        raw = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
+                        arr = np.repeat(raw, 3, axis=2)
+                    else:
+                        arr = np.asarray(im.convert("RGB"), dtype=np.float32) * (1.0 / 255.0)
 
     if gray:
         if arr.shape[2] >= 3:
@@ -1093,18 +1109,19 @@ def _read_image_f32_hwc(path_str, gray=False):
 
 
 def _fix_tall_rect_f32_hwc(arr_f32, border_clamp=False, is_normal_gl=False, overlap=384):
-    """Exact NumPy twin of _fix_tall_rect_f32 in tools/s6k-train-ntc.py:400-421."""
+    """Exact NumPy twin of _fix_tall_rect_chw in tools/s6k-train-ntc.py with bounded overlap."""
     h, w, _ = arr_f32.shape
     sq = min(h, w)
-    if border_clamp or h < sq + overlap:
+    eff = 0 if border_clamp else compute_tall_rect_overlap(h, w, overlap)
+    if eff <= 0:
         return arr_f32[:sq, :sq, :].copy()
-    ext = arr_f32[:sq + overlap, :sq, :].astype(np.float32, copy=True)
+    ext = arr_f32[:sq + eff, :sq, :].astype(np.float32, copy=True)
     if is_normal_gl:
         ext = ext * 2.0 - 1.0
-    t = (np.arange(overlap, dtype=np.float32) + 0.5) / float(overlap)
-    alpha = (0.5 - 0.5 * np.cos(math.pi * t)).reshape(overlap, 1, 1)
+    t = (np.arange(eff, dtype=np.float32) + 0.5) / float(eff)
+    alpha = (0.5 - 0.5 * np.cos(math.pi * t)).reshape(eff, 1, 1)
     out = ext[:sq, :, :].copy()
-    out[:overlap, :, :] = alpha * ext[:overlap, :, :] + (1.0 - alpha) * ext[sq:sq + overlap, :, :]
+    out[:eff, :, :] = alpha * ext[:eff, :, :] + (1.0 - alpha) * ext[sq:sq + eff, :, :]
     if is_normal_gl:
         nlen = np.sqrt(np.maximum(np.sum(out * out, axis=2, keepdims=True), 1e-12))
         return np.clip((out / nlen) * 0.5 + 0.5, 0.0, 1.0).astype(np.float32)

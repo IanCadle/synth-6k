@@ -903,8 +903,8 @@ test('viewer/index.html v7.1.2 hardening (W6 concurrent failed drops rollback + 
     const bakeGates = new Map(); // title -> deferred[] (FIFO queue per title)
     const uiLog = [];
     const env = Function(`
-      return function makeW6Env({ bakeGates, uiLog }) {
-        const S6K_SDK_VERSION = '7.1.2';
+      return function makeW6Env({ bakeGates, uiLog, sdkVersion }) {
+        const S6K_SDK_VERSION = sdkVersion;
         let slotA = null;
         let slotB = null;
         let droppedS6k = null;
@@ -1014,7 +1014,7 @@ test('viewer/index.html v7.1.2 hardening (W6 concurrent failed drops rollback + 
           }),
         };
       };
-    `)()({ bakeGates, uiLog });
+    `)()({ bakeGates, uiLog, sdkVersion: S6K_SDK_VERSION });
 
     const queueGate = (title) => {
       const d = mkDeferred();

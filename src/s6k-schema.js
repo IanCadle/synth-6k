@@ -1,7 +1,7 @@
 // Synth-6K v2 Universal Material Schema (Single Source of Truth)
 // Shared across JS codec, Dawn/Browser WebGPU baker, Slang shaders, Python/Node extractor, and Godot/Unity adapters.
 
-export const S6K_SDK_VERSION = '7.1.2'; // Package / SDK release version (independent of S6K2 wire format 2.0)
+export const S6K_SDK_VERSION = '7.1.3'; // Package / SDK release version (independent of S6K2 wire format 2.0)
 
 export const S6K_MAGIC = 0x324B3653; // "S6K2" little-endian
 export const S6K_VERSION_MAJOR = 2;

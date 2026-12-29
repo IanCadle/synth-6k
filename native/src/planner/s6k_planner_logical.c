@@ -246,6 +246,9 @@ static s6k_status s6k_add_tex_res(
     r.external_slot   = (uint8_t)ext_slot;
     r.upload_source   = upload_src;
     if (ext_tgt) {
+        if (ext_tgt->layer == UINT32_MAX) {
+            return S6K_ERR_INVALID_ARG;
+        }
         if (ext_tgt->array_layers > 0u && ext_tgt->layer >= ext_tgt->array_layers) {
             return S6K_ERR_INVALID_ARG;
         }
@@ -3513,6 +3516,18 @@ fail:
     return st;
 }
 
+/* Exact IEEE-754 f64 remainder normalized to [0, uv_repeat) with +0.0f sign normalization
+ * (preserves exact remainder even at large magnitudes like 2^56 mod 3 == 1). */
+static float s6k_wrap_offset_f32(float v, float uv_repeat) {
+    double p = (double)uv_repeat;
+    double r = fmod((double)v, p);
+    if (r < 0.0) r += p;
+    if (r >= p || r < 0.0) r = 0.0;
+    float rf = (r == 0.0) ? 0.0f : (float)r;
+    if (rf >= uv_repeat || rf < 0.0f) rf = 0.0f;
+    return rf;
+}
+
 /* =========================================================================
  * Stage A Builder 7: s6k_plan_antirepeat (blend + flow)
  * ========================================================================= */
@@ -3525,7 +3540,7 @@ S6K_API s6k_status s6k_plan_antirepeat(
     *out_plan = NULL;
     if (!desc || desc->struct_size != (uint32_t)sizeof(s6k_antirepeat_desc)) return S6K_ERR_INVALID_ARG;
     if (desc->out_w < 64u || desc->out_h < 64u || desc->src_w == 0u || desc->src_h == 0u) return S6K_ERR_INVALID_ARG;
-    if (!isfinite(desc->scale) || !isfinite(desc->seed) ||
+    if (!isfinite(desc->scale) || (!desc->has_seed_u32 && !isfinite(desc->seed)) ||
         !isfinite(desc->tile_offset[0]) || !isfinite(desc->tile_offset[1]) ||
         !isfinite(desc->mean_alb[0]) || !isfinite(desc->mean_alb[1]) || !isfinite(desc->mean_alb[2]) ||
         !isfinite(desc->contrast_preserve) || !isfinite(desc->mean_rough) ||
@@ -3621,7 +3636,8 @@ S6K_API s6k_status s6k_plan_antirepeat(
     if (desc->seamless) {
         if (desc->rotate_mode <= S6K_AR_ROT_90) {
             double ur = floor((double)uv_repeat + 0.5);
-            if (!isfinite(ur) || ur < 1.0 || ur > S6K_AR_MAX_WRAP_PERIOD) {
+            if (ur < 1.0) ur = 1.0;
+            if (!isfinite(ur) || ur > S6K_AR_MAX_WRAP_PERIOD) {
                 st = S6K_ERR_INVALID_ARG;
                 goto fail;
             }
@@ -3660,19 +3676,12 @@ S6K_API s6k_status s6k_plan_antirepeat(
         }
     }
 
-    /* S2: f64 canonicalize tile_offset modulo uv_repeat when seamless (preserves non-seamless verbatim). */
+    /* S2 + F4b: Exact IEEE-754 fmod canonicalization modulo uv_repeat when seamless (preserves non-seamless verbatim). */
     float off_x = desc->tile_offset[0];
     float off_y = desc->tile_offset[1];
     if (desc->seamless && wrap_period > 0.0f) {
-        double p = (double)uv_repeat;
-        double rx = (double)off_x - floor((double)off_x / p) * p;
-        double ry = (double)off_y - floor((double)off_y / p) * p;
-        if (rx >= p || rx < 0.0) rx = 0.0;
-        if (ry >= p || ry < 0.0) ry = 0.0;
-        off_x = (rx == 0.0) ? 0.0f : (float)rx;
-        off_y = (ry == 0.0) ? 0.0f : (float)ry;
-        if (off_x >= uv_repeat || off_x < 0.0f) off_x = 0.0f;
-        if (off_y >= uv_repeat || off_y < 0.0f) off_y = 0.0f;
+        off_x = s6k_wrap_offset_f32(off_x, uv_repeat);
+        off_y = s6k_wrap_offset_f32(off_y, uv_repeat);
     }
 
     /* M13: raw uint32 seed bits in u[5] (asuint(u_live.p1.y) in shader). */

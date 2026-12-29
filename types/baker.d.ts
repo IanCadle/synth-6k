@@ -10,6 +10,8 @@ export type S6kPassthroughCallback = (ctx: {
   texture: GPUTexture;
   view: GPUTextureView;
   size: number;
+  width: number;
+  height: number;
   layer: number;
 }) => void | Promise<void>;
 
@@ -82,6 +84,7 @@ export interface S6kAntiRepeatOptions {
   rotateMode?: S6kAntiRepeatRotateMode;
   flowTex?: S6kFlowTextureInput;
   flowStrength?: number;
+  flowMaxTurn?: readonly [number, number] | null;
   normalRange?: number;
   linearAlbedoMips?: boolean;
   linearAlbedo?: boolean;
@@ -255,9 +258,21 @@ export interface S6kEncodeLayerOptions {
   wait?: boolean;
 }
 
+export interface S6kEncodeLayerResult {
+  bakeMs: number;
+  layer: number;
+  size: number;
+  width: number;
+  height: number;
+  mipCount: number;
+  format: GPUTextureFormat;
+}
+
 export interface S6kEncodeLayerPairOptions {
   dstTexB?: GPUTexture;
   size?: number | null;
+  width?: number | null;
+  height?: number | null;
   generateMips?: boolean;
   mipCount?: number | null;
   srcLayerA?: number;
@@ -280,6 +295,17 @@ export interface S6kEncodeLayerPairOptions {
   wrapA?: boolean;
   wrapB?: boolean;
   wait?: boolean;
+}
+
+export interface S6kEncodeLayerPairResult {
+  bakeMs: number;
+  layers: [number, number];
+  size: number;
+  width: number;
+  height: number;
+  mipCount: number;
+  format: GPUTextureFormat;
+  formatB: GPUTextureFormat;
 }
 
 export interface S6kPackAuxOptions {
@@ -435,6 +461,7 @@ export declare function resolveAntiRepeatParams(ar?: S6kAntiRepeatOptions | null
   scale: number;
   uvRepeat: number;
   wrapPeriod: number;
+  tileOffset: [number, number];
   seamless: boolean;
   useFlowKernel: boolean;
 };
@@ -455,8 +482,8 @@ export declare class Synth6kBaker {
   bakeMaterial(presetInput: S6kPresetInput, opts?: S6kBakeMaterialOptions): Promise<S6kBakedMaterial>;
   bakeGltfPbr(presetInput: S6kPresetInput, opts?: S6kBakeGelatinMaterialOptions): Promise<S6kGelatinMaterial>;
   packAuxChannel(presetInput: S6kPresetInput, dstAuxTex: GPUTexture, channelIdx?: S6kAuxChannel, opts?: S6kPackAuxOptions): Promise<S6kPackAuxResult>;
-  encodeRGBA8Layer(source: S6kPassthroughSource, dstTex: GPUTexture, dstLayer?: number, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; width?: number; height?: number; mipCount: number; format: GPUTextureFormat }>;
-  encodeRGBA8LayerPair(sourceA: S6kPassthroughSource, sourceB: S6kPassthroughSource, dstTex: GPUTexture, layerA: number, layerB: number, opts?: S6kEncodeLayerPairOptions): Promise<{ bakeMs: number; layers: [number, number]; size: number; mipCount: number; format: GPUTextureFormat }>;
+  encodeRGBA8Layer(source: S6kPassthroughSource, dstTex: GPUTexture, dstLayer?: number, opts?: S6kEncodeLayerOptions): Promise<S6kEncodeLayerResult>;
+  encodeRGBA8LayerPair(sourceA: S6kPassthroughSource, sourceB: S6kPassthroughSource, dstTex: GPUTexture, layerA: number, layerB: number, opts?: S6kEncodeLayerPairOptions): Promise<S6kEncodeLayerPairResult>;
   encodeAstc4x4Blocks(srcRgbaOrTex: Uint8Array | GPUTexture, width: number, height?: number, opts?: S6kAstcEncodeOptions): Promise<S6kAstcEncodeResult>;
   bakeVirtualApronTile(presetInput: S6kPresetInput, qx: number, qy: number, dstBc0: GPUTexture, dstBc1: GPUTexture, slotLayer: number, opts?: { virtualSize?: number; apron?: number; seedOffset?: number; bc5Normals?: boolean; outputProfile?: 'pbr-2tex' | 'detail-hybrid'; compression?: S6kCompressionMode; normalRange?: number; linearAlbedoMips?: boolean }): Promise<{ bakeMs: number; apronW: number; slotLayer: number }>;
   applyLivingPreview(src0Tex: GPUTexture, src1Tex: GPUTexture, size: number, opts?: { wetness?: number; patina?: number; wear?: number; roughBias?: number; coatKc?: readonly [number, number, number]; coatSc?: readonly [number, number, number]; coatDepth?: number }): Promise<{ tex0: GPUTexture; tex1: GPUTexture; readRGBA8(which: 0 | 1): Promise<Uint8Array>; destroy(): void }>;

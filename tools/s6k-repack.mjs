@@ -637,30 +637,64 @@ export function parseCliArgs(argv) {
   return opts;
 }
 
-function canonicalizePathIdentity(filePath) {
+const FOLD_PATH_CASE = process.platform === 'win32' || process.platform === 'darwin';
+const MAX_REPORTED_CONFLICTS = 50;
+const MAX_SUMMARY_CONFLICTS = 10;
+
+function toPathKey(p) {
+  return FOLD_PATH_CASE ? p.toLowerCase() : p;
+}
+
+function canonicalizePathIdentity(filePath, cache = null) {
   const abs = path.resolve(filePath);
+  const statCache = cache?.stat;
+  const realCache = cache?.realpath;
+  const cachedStat = (p) => {
+    if (statCache && statCache.has(p)) return statCache.get(p);
+    let st = null;
+    try {
+      if (existsSync(p)) st = statSync(p, { bigint: true });
+    } catch {
+      st = null;
+    }
+    if (statCache) statCache.set(p, st);
+    return st;
+  };
+  const cachedRealpath = (p) => {
+    if (realCache && realCache.has(p)) return realCache.get(p);
+    let rp = p;
+    try {
+      rp = realpathSync(p);
+    } catch {
+      rp = p;
+    }
+    if (realCache) realCache.set(p, rp);
+    return rp;
+  };
+
   const tail = [];
   let cur = abs;
-  while (!existsSync(cur)) {
+  let curStat = cachedStat(cur);
+  while (curStat === null) {
     const parent = path.dirname(cur);
     if (parent === cur) break;
     tail.push(path.basename(cur));
     cur = parent;
+    curStat = cachedStat(cur);
   }
-  const realBase = existsSync(cur) ? realpathSync(cur) : cur;
+  const realBase = curStat !== null ? cachedRealpath(cur) : cur;
   const canonical = tail.length > 0 ? path.join(realBase, ...tail.reverse()) : realBase;
-  const foldCase = process.platform === 'win32' || process.platform === 'darwin';
-  const pathKey = foldCase ? canonical.toLowerCase() : canonical;
+  const pathKey = toPathKey(canonical);
   let inodeKey = null;
-  if (existsSync(abs)) {
-    try {
-      const st = statSync(abs, { bigint: true });
-      if (st.ino !== 0n) inodeKey = `${st.dev}:${st.ino}`;
-    } catch {
-      inodeKey = null;
-    }
+  let existingIsDir = false;
+  let existingNonDirAncestor = null;
+  if (tail.length === 0 && curStat !== null) {
+    existingIsDir = curStat.isDirectory();
+    if (curStat.ino !== 0n) inodeKey = `${curStat.dev}:${curStat.ino}`;
+  } else if (tail.length > 0 && curStat !== null && !curStat.isDirectory()) {
+    existingNonDirAncestor = cur;
   }
-  return { abs, canonical, pathKey, inodeKey };
+  return { abs, canonical, pathKey, inodeKey, existingIsDir, existingNonDirAncestor };
 }
 
 function samePathIdentity(a, b) {
@@ -670,28 +704,57 @@ function samePathIdentity(a, b) {
 }
 
 /**
- * Validate a batch of `{ src, dst }` repack jobs upfront BEFORE any disk writes.
- * Rejects destination collisions (multiple inputs resolving to the same output path/inode)
+ * Validate a batch of `{ src, dst }` repack jobs upfront BEFORE any disk writes in O(n) time.
+ * Rejects destination collisions (multiple inputs resolving to the same output path/inode),
+ * path-type conflicts (file vs parent directory across jobs or existing disk entries),
  * and source-overwrite conflicts (any output aliasing another job's source, or its own source
  * when `--in-place` was not explicitly requested).
  */
 export function validateRepackJobPlan(jobs, { inPlace = false } = {}) {
+  const idCache = { stat: new Map(), realpath: new Map() };
   const entries = jobs.map((job, index) => ({
     index,
     src: job.src,
     dst: job.dst,
-    srcId: canonicalizePathIdentity(job.src),
-    dstId: canonicalizePathIdentity(job.dst),
+    srcId: canonicalizePathIdentity(job.src, idCache),
+    dstId: canonicalizePathIdentity(job.dst, idCache),
   }));
 
   const conflicts = [];
+  let totalConflicts = 0;
+  let hasSourceConflict = false;
+  let hasPathTypeConflict = false;
+  const pushConflict = (c) => {
+    totalConflicts++;
+    if (c.type === 'SOURCE_OVERWRITE_CONFLICT') hasSourceConflict = true;
+    else if (c.type === 'PATH_TYPE_CONFLICT') hasPathTypeConflict = true;
+    if (conflicts.length < MAX_REPORTED_CONFLICTS) conflicts.push(c);
+  };
+
+  // Pass 1: Destination collisions, disk path-type conflicts, required parent directory prefixes,
+  // and O(n) source lookup buckets (by canonical pathKey & existing inodeKey).
   const dstByPathKey = new Map();
   const dstByInodeKey = new Map();
+  const requiredParentDirs = new Map();
+  const srcByPathKey = new Map();
+  const srcByInodeKey = new Map();
+
   for (const e of entries) {
+    // Source buckets
+    let sp = srcByPathKey.get(e.srcId.pathKey);
+    if (!sp) { sp = []; srcByPathKey.set(e.srcId.pathKey, sp); }
+    sp.push(e);
+    if (e.srcId.inodeKey !== null) {
+      let si = srcByInodeKey.get(e.srcId.inodeKey);
+      if (!si) { si = []; srcByInodeKey.set(e.srcId.inodeKey, si); }
+      si.push(e);
+    }
+
+    // Destination collisions
     const prev = dstByPathKey.get(e.dstId.pathKey)
       ?? (e.dstId.inodeKey !== null ? dstByInodeKey.get(e.dstId.inodeKey) : undefined);
     if (prev !== undefined) {
-      conflicts.push({
+      pushConflict({
         type: 'OUTPUT_COLLISION',
         jobs: [prev.index, e.index],
         srcA: prev.src,
@@ -703,34 +766,94 @@ export function validateRepackJobPlan(jobs, { inPlace = false } = {}) {
       dstByPathKey.set(e.dstId.pathKey, e);
       if (e.dstId.inodeKey !== null) dstByInodeKey.set(e.dstId.inodeKey, e);
     }
-  }
 
-  for (const writer of entries) {
-    for (const reader of entries) {
-      if (!samePathIdentity(writer.dstId, reader.srcId)) continue;
-      if (writer.index === reader.index && inPlace) continue;
-      const reason = writer.index === reader.index
-        ? `Output "${writer.dst}" aliases input "${reader.src}" without --in-place`
-        : `Job #${writer.index + 1} ("${writer.src}" -> "${writer.dst}") would overwrite job #${reader.index + 1}'s input "${reader.src}"`;
-      conflicts.push({
-        type: 'SOURCE_OVERWRITE_CONFLICT',
-        writerJob: writer.index,
-        readerJob: reader.index,
-        src: writer.src,
-        dst: writer.dst,
-        clobberedSource: reader.src,
-        message: reason,
+    // Existing disk path-type conflicts
+    if (e.dstId.existingIsDir) {
+      pushConflict({
+        type: 'PATH_TYPE_CONFLICT',
+        job: e.index,
+        src: e.src,
+        dst: e.dst,
+        message: `Destination path-type conflict: "${e.dst}" is an existing directory`,
       });
+    } else if (e.dstId.existingNonDirAncestor !== null) {
+      pushConflict({
+        type: 'PATH_TYPE_CONFLICT',
+        job: e.index,
+        src: e.src,
+        dst: e.dst,
+        blockingAncestor: e.dstId.existingNonDirAncestor,
+        message: `Destination path-type conflict: "${e.dst}" requires parent directory "${e.dstId.existingNonDirAncestor}", which exists as a non-directory`,
+      });
+    }
+
+    // Record strict ancestor directories (stops early once an ancestor is already registered -> O(n + uniqueDirs))
+    let curDir = path.dirname(e.dstId.canonical);
+    while (true) {
+      const dk = toPathKey(curDir);
+      if (requiredParentDirs.has(dk)) break;
+      requiredParentDirs.set(dk, e);
+      const parent = path.dirname(curDir);
+      if (parent === curDir) break;
+      curDir = parent;
     }
   }
 
-  if (conflicts.length > 0) {
-    const code = conflicts.some((c) => c.type === 'SOURCE_OVERWRITE_CONFLICT')
+  // Pass 2: Batch file-vs-directory ancestor conflicts (catches BOTH file-then-dir and dir-then-file orders)
+  // and O(n) source-overwrite checks against matching source buckets only.
+  for (const writer of entries) {
+    const childJob = requiredParentDirs.get(writer.dstId.pathKey);
+    if (childJob !== undefined) {
+      pushConflict({
+        type: 'PATH_TYPE_CONFLICT',
+        fileJob: writer.index,
+        dirChildJob: childJob.index,
+        src: writer.src,
+        dst: writer.dst,
+        childDst: childJob.dst,
+        message: `Destination path-type conflict: job #${writer.index + 1} ("${writer.dst}") writes a file where job #${childJob.index + 1} ("${childJob.dst}") requires a parent directory`,
+      });
+    }
+
+    const byPath = srcByPathKey.get(writer.dstId.pathKey);
+    const byInode = writer.dstId.inodeKey !== null ? srcByInodeKey.get(writer.dstId.inodeKey) : undefined;
+    if (!byPath && !byInode) continue;
+    const seenReaders = new Set();
+    const checkBucket = (bucket) => {
+      if (!bucket) return;
+      for (const reader of bucket) {
+        if (seenReaders.has(reader.index)) continue;
+        seenReaders.add(reader.index);
+        if (writer.index === reader.index && inPlace) continue;
+        const reason = writer.index === reader.index
+          ? `Output "${writer.dst}" aliases input "${reader.src}" without --in-place`
+          : `Job #${writer.index + 1} ("${writer.src}" -> "${writer.dst}") would overwrite job #${reader.index + 1}'s input "${reader.src}"`;
+        pushConflict({
+          type: 'SOURCE_OVERWRITE_CONFLICT',
+          writerJob: writer.index,
+          readerJob: reader.index,
+          src: writer.src,
+          dst: writer.dst,
+          clobberedSource: reader.src,
+          message: reason,
+        });
+      }
+    };
+    checkBucket(byPath);
+    checkBucket(byInode);
+  }
+
+  if (totalConflicts > 0) {
+    const code = hasSourceConflict
       ? 'SOURCE_OVERWRITE_CONFLICT'
-      : 'OUTPUT_COLLISION';
-    const summary = conflicts.map((c) => c.message).join('; ');
-    const err = new S6kFormatError(`Refusing to repack (${conflicts.length} path conflict(s)): ${summary}`, code);
+      : (hasPathTypeConflict ? 'PATH_TYPE_CONFLICT' : 'OUTPUT_COLLISION');
+    const summaryParts = conflicts.slice(0, MAX_SUMMARY_CONFLICTS).map((c) => c.message);
+    if (totalConflicts > MAX_SUMMARY_CONFLICTS) {
+      summaryParts.push(`... (+${totalConflicts - MAX_SUMMARY_CONFLICTS} more)`);
+    }
+    const err = new S6kFormatError(`Refusing to repack (${totalConflicts} path conflict(s)): ${summaryParts.join('; ')}`, code);
     err.conflicts = conflicts;
+    err.totalConflicts = totalConflicts;
     throw err;
   }
 
@@ -977,6 +1100,7 @@ async function main() {
         code,
         error: err?.message ?? String(err),
         ...(err?.conflicts ? { conflicts: err.conflicts } : null),
+        ...(err?.totalConflicts !== undefined ? { totalConflicts: err.totalConflicts } : null),
         count: 0,
         results: [],
       }, null, 2));

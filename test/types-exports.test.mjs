@@ -154,3 +154,85 @@ test('D4: TypeScript strict typecheck passes on types/*.d.ts and consumer import
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('F4a: TypeScript consumer fixture validates rectangular encodeRGBA8LayerPair, shared result types, forwarding wrappers & flowMaxTurn (0 diagnostics)', () => {
+  const configPath = path.join(ROOT, 'types', 'tsconfig.json');
+  const readCfg = ts.readConfigFile(configPath, ts.sys.readFile);
+  assert.equal(readCfg.error, undefined, readCfg.error?.messageText?.toString());
+  const options = ts.parseJsonConfigFileContent(readCfg.config, ts.sys, path.dirname(configPath)).options;
+
+  const virtualFile = path.resolve(ROOT, 'probe-f4a-consumer.mts');
+  const source = [
+    "import type {",
+    "  Synth6kBaker,",
+    "  S6kAntiRepeatOptions,",
+    "  S6kEncodeLayerOptions,",
+    "  S6kEncodeLayerResult,",
+    "  S6kEncodeLayerPairOptions,",
+    "  S6kEncodeLayerPairResult,",
+    "  S6kPassthroughCallback,",
+    "} from './types/baker.js';",
+    "import type {",
+    "  GelatinSynth6kInstance,",
+    "  S6kAtlasArray,",
+    "  S6kEncodeLayerResult as IndexEncodeLayerResult,",
+    "  S6kEncodeLayerPairResult as IndexEncodeLayerPairResult,",
+    "} from './types/index.js';",
+    "import { resolveAntiRepeatParams } from './types/index.js';",
+    "",
+    "declare const b: Synth6kBaker;",
+    "declare const s6k: GelatinSynth6kInstance;",
+    "declare const atlas: S6kAtlasArray;",
+    "declare const a: GPUTexture;",
+    "declare const n: GPUTexture;",
+    "declare const p: Uint8Array;",
+    "",
+    "export async function verifyF4aConsumer(): Promise<void> {",
+    "  // Exact types712.mjs rectangular pair options & result checks",
+    "  const w: S6kEncodeLayerPairOptions = { width: 8 };",
+    "  const h: S6kEncodeLayerPairOptions = { height: 16 };",
+    "  const pairRes: S6kEncodeLayerPairResult = await b.encodeRGBA8LayerPair(p, p, a, 0, 0, { dstTexB: n, width: 8, height: 16 });",
+    "  const pw: number = pairRes.width;",
+    "  const ph: number = pairRes.height;",
+    "  const pfb: GPUTextureFormat = pairRes.formatB;",
+    "",
+    "  // Single-layer non-optional width/height + callback ctx.{width,height}",
+    "  const cb: S6kPassthroughCallback = ({ width, height }) => { void (width + height); };",
+    "  const layerOpts: S6kEncodeLayerOptions = { width: 8, height: 16 };",
+    "  const layerRes: S6kEncodeLayerResult = await b.encodeRGBA8Layer(cb, a, 0, layerOpts);",
+    "  const lw: number = layerRes.width;",
+    "  const lh: number = layerRes.height;",
+    "",
+    "  // All 5 forwarding wrappers in types/index.d.ts",
+    "  const r1: IndexEncodeLayerResult = await atlas.encodeLayer(0, p, layerOpts);",
+    "  const r2: IndexEncodeLayerPairResult = await atlas.encodeLayerPair(0, p, 1, p, { width: 8, height: 16 });",
+    "  const r3: IndexEncodeLayerResult = await s6k.encodeLayerToTexture(a, 0, p, layerOpts);",
+    "  const r4: IndexEncodeLayerResult = await s6k.encodeLayerToAtlas(p, 0, atlas, 0, layerOpts);",
+    "  const r5: IndexEncodeLayerPairResult = await s6k.encodeLayerPairToAtlas(p, 0, p, 0, atlas, 0, 1, { dstTexB: n, width: 8, height: 16 });",
+    "  const fw: number = r1.width + r2.width + r3.width + r4.width + r5.width;",
+    "  const fh: number = r1.height + r2.height + r3.height + r4.height + r5.height;",
+    "  const fbs: GPUTextureFormat[] = [r2.formatB, r5.formatB];",
+    "",
+    "  // S6kAtlasArray.isASTC / isCompressed, resolveAntiRepeatParams().tileOffset & S6kAntiRepeatOptions.flowMaxTurn",
+    "  const flags: boolean[] = [atlas.isASTC, atlas.isCompressed];",
+    "  const arOpts: S6kAntiRepeatOptions = { enabled: true, rotateMode: 'flow', flowTex: n, flowStrength: 0.5, flowMaxTurn: [12.5, 4.0] };",
+    "  const resolved = resolveAntiRepeatParams(arOpts);",
+    "  const [offX, offY]: [number, number] = resolved.tileOffset;",
+    "  void [w, h, pw, ph, pfb, lw, lh, fw, fh, fbs, flags, offX, offY];",
+    "}",
+  ].join('\n');
+
+  const host = ts.createCompilerHost(options);
+  const origGetSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, ...rest) => (
+    path.resolve(fileName) === virtualFile
+      ? ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022)
+      : origGetSourceFile(fileName, languageVersion, ...rest)
+  );
+  const program = ts.createProgram([virtualFile], options, host);
+  const diags = ts.getPreEmitDiagnostics(program).map((d) => {
+    const msg = ts.flattenDiagnosticMessageText(d.messageText, ' ');
+    return `TS${d.code}: ${msg}`;
+  });
+  assert.deepEqual(diags, [], `F4a consumer fixture TypeScript diagnostics:\n${diags.join('\n')}`);
+});

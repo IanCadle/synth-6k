@@ -25,6 +25,8 @@ export type {
   S6kDetailAlpha,
   S6kEncodeLayerOptions,
   S6kEncodeLayerPairOptions,
+  S6kEncodeLayerPairResult,
+  S6kEncodeLayerResult,
   S6kEnsureReadyOptions,
   S6kFlowTextureData,
   S6kFlowTextureInput,
@@ -200,6 +202,8 @@ import type {
   S6kDetailAlpha,
   S6kEncodeLayerOptions,
   S6kEncodeLayerPairOptions,
+  S6kEncodeLayerPairResult,
+  S6kEncodeLayerResult,
   S6kEnsureReadyOptions,
   S6kGelatinMaterial,
   S6kMemoryReport,
@@ -312,6 +316,8 @@ export interface S6kAtlasArray {
   createView(desc?: GPUTextureViewDescriptor): GPUTextureView;
   format: GPUTextureFormat;
   isBC: boolean;
+  isASTC: boolean;
+  isCompressed: boolean;
   size: number;
   layerCount: number;
   auxLayer: number | null;
@@ -320,8 +326,8 @@ export interface S6kAtlasArray {
   residentBytes: number;
   residentMiB: number;
   layers: S6kAtlasLayerReport[];
-  encodeLayer(layer: number, source: S6kPassthroughSource, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; mipCount: number; format: GPUTextureFormat }>;
-  encodeLayerPair(layerA: number, sourceA: S6kPassthroughSource, layerB: number, sourceB: S6kPassthroughSource, opts?: S6kEncodeLayerPairOptions): Promise<{ bakeMs: number; layers: [number, number]; size: number; mipCount: number; format: GPUTextureFormat }>;
+  encodeLayer(layer: number, source: S6kPassthroughSource, opts?: S6kEncodeLayerOptions): Promise<S6kEncodeLayerResult>;
+  encodeLayerPair(layerA: number, sourceA: S6kPassthroughSource, layerB: number, sourceB: S6kPassthroughSource, opts?: S6kEncodeLayerPairOptions): Promise<S6kEncodeLayerPairResult>;
   packAuxChannel(preset: S6kPresetInput, channelIdx: S6kAuxChannel, dstLayer?: number, opts?: S6kPackAuxOptions): Promise<S6kPackAuxResult>;
   copyLayer(srcLayer: number, dstLayer: number, opts?: { mipCount?: number | null; wait?: boolean }): Promise<void>;
   ledgerSnapshot: S6kLedgerSnapshot | null;
@@ -449,9 +455,9 @@ export interface GelatinSynth6kInstance {
   bakeGelatinMaterial(presetInput: S6kPresetInput, opts?: S6kBakeGelatinMaterialOptions): Promise<S6kGelatinMaterial>;
   bakeAtlasArray(slots?: readonly S6kAtlasSlot[], opts?: S6kBakeAtlasArrayOptions): Promise<S6kAtlasArray>;
   bakeDetailAtlas(slots?: readonly S6kDetailAtlasSlot[], opts?: S6kBakeDetailAtlasOptions): Promise<S6kDetailAtlas>;
-  encodeLayerToTexture(targetTexture: GPUTexture | { texture: GPUTexture }, layer: number, source: S6kPassthroughSource, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; mipCount: number; format: GPUTextureFormat }>;
-  encodeLayerToAtlas(srcTex: S6kPassthroughSource, srcLayer: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayer: number, opts?: S6kEncodeLayerOptions): Promise<{ bakeMs: number; layer: number; size: number; mipCount: number; format: GPUTextureFormat }>;
-  encodeLayerPairToAtlas(srcA: S6kPassthroughSource, srcLayerA: number, srcB: S6kPassthroughSource, srcLayerB: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayerA: number, dstLayerB: number, opts?: S6kEncodeLayerPairOptions): Promise<{ bakeMs: number; layers: [number, number]; size: number; mipCount: number; format: GPUTextureFormat }>;
+  encodeLayerToTexture(targetTexture: GPUTexture | { texture: GPUTexture }, layer: number, source: S6kPassthroughSource, opts?: S6kEncodeLayerOptions): Promise<S6kEncodeLayerResult>;
+  encodeLayerToAtlas(srcTex: S6kPassthroughSource, srcLayer: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayer: number, opts?: S6kEncodeLayerOptions): Promise<S6kEncodeLayerResult>;
+  encodeLayerPairToAtlas(srcA: S6kPassthroughSource, srcLayerA: number, srcB: S6kPassthroughSource, srcLayerB: number, dstAtlas: GPUTexture | S6kAtlasArray, dstLayerA: number, dstLayerB: number, opts?: S6kEncodeLayerPairOptions): Promise<S6kEncodeLayerPairResult>;
   encodeAstc4x4Blocks(srcRgbaOrTex: Uint8Array | GPUTexture, width: number, height?: number, opts?: S6kAstcEncodeOptions): Promise<S6kAstcEncodeResult>;
   applyAntiRepeat(src0Tex: GPUTexture, src1Tex: GPUTexture, opts?: S6kAntiRepeatOptions): Promise<{ tex0: GPUTexture; tex1: GPUTexture; width: number; height: number; rotateMode: S6kAntiRepeatRotateMode; normalRange: number; bakeMs: number; readRGBA8(which: 0 | 1): Promise<Uint8Array>; destroy(): void }>;
   applySurfaceEdit(tex0: GPUTexture, tex1: GPUTexture, edit?: S6kSurfaceEdit, opts?: { layer?: number; wait?: boolean; normalRange?: number; linearAlbedoMips?: boolean }): Promise<S6kSurfaceEditResult>;

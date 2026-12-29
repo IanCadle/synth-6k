@@ -1,6 +1,6 @@
 // TypeScript declarations for `synth-6k/schema`
 
-export declare const S6K_SDK_VERSION: '7.1.2';
+export declare const S6K_SDK_VERSION: '7.1.3';
 export declare const S6K_MAGIC: 0x324B3653;
 export declare const S6K_RAW_MAGIC: 0x57523653;
 export declare const S6K_VERSION_MAJOR: 2;
