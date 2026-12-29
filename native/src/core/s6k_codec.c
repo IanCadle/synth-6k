@@ -20,6 +20,7 @@
 #include "synth6k/synth6k.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -145,6 +146,7 @@ const char* s6k_status_name(s6k_status status) {
         case S6K_ERR_OUT_OF_DEVICE_MEMORY:            return "S6K_ERR_OUT_OF_DEVICE_MEMORY";
         case S6K_ERR_DEVICE_LOST:                     return "S6K_ERR_DEVICE_LOST";
         case S6K_ERR_API_FAILURE:                     return "S6K_ERR_API_FAILURE";
+        case S6K_ERR_ABI_MISMATCH:                    return "S6K_ERR_ABI_MISMATCH";
         case S6K_ERR_FORMAT_BAD_MAGIC:                return "S6K_ERR_FORMAT_BAD_MAGIC";
         case S6K_ERR_FORMAT_CRC_MISMATCH:             return "S6K_ERR_FORMAT_CRC_MISMATCH";
         case S6K_ERR_FORMAT_DUPLICATE_SECTION:        return "S6K_ERR_FORMAT_DUPLICATE_SECTION";
@@ -1830,8 +1832,27 @@ static s6k_status s6k_decode_ntcb(
             wctxs[w].count    = 0u;
             worker_load[w]    = 0u;
         }
-        /* Greedy longest-processing-time-first static assignment (G0 groups precede G1 groups) */
-        for (uint8_t idx = 0u; idx < 6u; ++idx) {
+        /* True greedy longest-processing-time-first static assignment:
+         * sort groups descending by dst_bytes (tie-break src_len, then canonical idx)
+         * so large G1 layers schedule ahead of smaller G0 layers. */
+        uint8_t order[6] = { 0u, 1u, 2u, 3u, 4u, 5u };
+        for (uint32_t si = 1u; si < 6u; ++si) {
+            uint8_t key = order[si];
+            uint32_t sj = si;
+            while (sj > 0u) {
+                uint8_t prev = order[sj - 1u];
+                int heavier = (tasks[key].dst_bytes > tasks[prev].dst_bytes)
+                    || (tasks[key].dst_bytes == tasks[prev].dst_bytes && tasks[key].src_len > tasks[prev].src_len);
+                if (!heavier) {
+                    break;
+                }
+                order[sj] = prev;
+                sj--;
+            }
+            order[sj] = key;
+        }
+        for (uint32_t oi = 0u; oi < 6u; ++oi) {
+            uint8_t idx = order[oi];
             uint32_t best_w = 0u;
             for (uint32_t w = 1u; w < num_workers; ++w) {
                 if (worker_load[w] < worker_load[best_w]) {
@@ -2422,12 +2443,47 @@ fail_cleanup:
     return rc;
 }
 
+uint32_t s6k_sdk_version_packed(void) {
+    return (S6K_SDK_VERSION_MAJOR << 16)
+         | (S6K_SDK_VERSION_MINOR << 8)
+         | S6K_SDK_VERSION_PATCH;
+}
+
+uint32_t s6k_preset_struct_size(void) {
+    return (uint32_t)sizeof(s6k_preset);
+}
+
+int s6k_abi_compatible(uint32_t header_abi_version, size_t header_preset_size) {
+    const size_t min_v70_size = offsetof(s6k_preset, allocator) + sizeof(((const s6k_preset*)0)->allocator);
+    return (header_abi_version == S6K_CORE_ABI_VERSION
+            && header_preset_size >= min_v70_size
+            && header_preset_size <= sizeof(s6k_preset)) ? 1 : 0;
+}
+
 s6k_status s6k_decode(
     const uint8_t*       data,
     size_t               size,
     const s6k_allocator* allocator,
     s6k_preset**         out_preset
 ) {
+    return s6k_decode_impl(data, size, allocator, 1u, out_preset);
+}
+
+s6k_status s6k_decode_checked(
+    const uint8_t*       data,
+    size_t               size,
+    const s6k_allocator* allocator,
+    uint32_t             header_abi_version,
+    size_t               header_preset_size,
+    s6k_preset**         out_preset
+) {
+    if (!out_preset) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    *out_preset = NULL;
+    if (!s6k_abi_compatible(header_abi_version, header_preset_size)) {
+        return S6K_ERR_ABI_MISMATCH;
+    }
     return s6k_decode_impl(data, size, allocator, 1u, out_preset);
 }
 

@@ -78,18 +78,25 @@ function toPosixRel(p) {
   return rel.startsWith('..') ? path.basename(p) : rel;
 }
 
-function getGitInfo() {
-  const safeGit = (args) => {
+export function getGitInfo() {
+  const safeGit = (args, fallback = 'unknown') => {
     try {
       return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     } catch {
-      return 'unknown';
+      return fallback;
     }
   };
+  const statusTracked = safeGit(['status', '--porcelain', '--untracked-files=no'], null);
+  const statusAll = safeGit(['status', '--porcelain'], null);
+  const untrackedCount = statusAll
+    ? statusAll.split(/\r?\n/).filter((l) => l.startsWith('?? ')).length
+    : 0;
   return {
     commit: safeGit(['rev-parse', 'HEAD']),
     shortCommit: safeGit(['rev-parse', '--short', 'HEAD']),
     branch: safeGit(['branch', '--show-current']),
+    dirty: statusTracked === null ? true : statusTracked.length > 0,
+    untrackedCount,
   };
 }
 
@@ -256,9 +263,9 @@ export function buildParityMatrix({ sizeOverride = null, compression = 'all', su
       //   `test_vk_full_parity.c` Suite 4b + `test_dx12_full_parity.cpp`.
       // - Emissive (`molten_lava`) runs in both uncompressed (strict <= 1 LSB) and BC7!
       for (const gm of [
-        // Real periodic chainlink fence exhibits ~0.109 Nyquist drift on BOTH WebGPU & native;
-        // enforce strict 1:1 native-vs-ref parity here (absolute <= 0.05 Castaño drift is gated in --self-test).
-        { id: 'v5_chainlink_fence', preset: 'presets/blueprint/chainlink_fence.s6k', alphaCutoff: 0.5, bcOnly: true, cutoutMode: 'parity-only' },
+        // C5 (v7.1.1): R2 quasi-random tie-break + BC7 deadband preserves chainlink_fence mip 0..6 coverage within <= 5 pp
+        // on BOTH WebGPU and native backends, promoting v5_chainlink_fence to full parity-and-fidelity!
+        { id: 'v5_chainlink_fence', preset: 'presets/blueprint/chainlink_fence.s6k', alphaCutoff: 0.5, bcOnly: true, cutoutMode: 'parity-and-fidelity' },
         { id: 'v5_molten_lava', preset: 'presets/blueprint/molten_lava.s6k' },
         { id: 'v5_brushed_steel', preset: 'presets/blueprint/brushed_steel.s6k', bcOnly: true },
       ]) {
@@ -398,7 +405,7 @@ function runNativeBakeCli(cliPath, backend, caseSpec, caseDir, { software = fals
 // =============================================================================
 // 3. CLI Argument Parsing & Main Orchestration
 // =============================================================================
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {
     backend: process.platform === 'win32' ? 'both' : 'vk',
     cli: null,
@@ -413,6 +420,7 @@ function parseArgs(argv) {
     out: null,
     list: false,
     dryRun: false,
+    requireClean: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -430,6 +438,7 @@ function parseArgs(argv) {
     else if (a === '--out' && i + 1 < argv.length) args.out = path.resolve(argv[++i]);
     else if (a === '--list') args.list = true;
     else if (a === '--dry-run') args.dryRun = true;
+    else if (a === '--require-clean') args.requireClean = true;
     else if (a === '--help' || a === '-h') {
       console.log(
         'Usage: node tools/verify-native-parity.mjs [options]\n'
@@ -444,6 +453,7 @@ function parseArgs(argv) {
         + '  --size <px>                   Override output texture resolution (e.g. 256 for fast software CI)\n'
         + '  --work-dir <dir>              Scratch dump dir (default: native/build/parity-dumps)\n'
         + '  --out <report.json>           Write structured evidence JSON report\n'
+        + '  --require-clean               Fail immediately if git working tree has uncommitted changes\n'
         + '  --list / --dry-run            List cases or verify presets & matrix without running GPU',
       );
       process.exit(0);
@@ -486,6 +496,9 @@ async function main() {
     : [args.backend];
 
   const git = getGitInfo();
+  if (args.requireClean && git.dirty) {
+    throw new Error('Refusing to run verify-native-parity with --require-clean on a dirty git working tree.');
+  }
 
   if (args.dryRun) {
     const dryReport = {
@@ -494,6 +507,7 @@ async function main() {
       timestamp: new Date().toISOString(),
       commit: git.commit,
       branch: git.branch,
+      dirty: git.dirty,
       platform: process.platform,
       arch: os.arch(),
       targetBackends,
@@ -670,6 +684,8 @@ async function main() {
             maxDriftM0To6: cmp.cutout.maxDriftM0To6,
             maxRefDriftM0To6: cmp.cutout.maxRefDriftM0To6 ?? null,
             maxNatVsRefDiffM0To6: cmp.cutout.maxNatVsRefDiffM0To6 ?? null,
+            absoluteCoverage: cmp.cutout.absoluteCoverage ?? null,
+            backendParity: cmp.cutout.backendParity ?? null,
             smallMipsScaleMeasured: cmp.cutout.gates?.smallMipsScaleMeasured ?? null,
             gates: cmp.cutout.gates,
           } : null,
@@ -728,6 +744,7 @@ async function main() {
     commit: git.commit,
     shortCommit: git.shortCommit,
     branch: git.branch,
+    dirty: git.dirty,
     platform: process.platform,
     arch: os.arch(),
     referenceAdapter: refAdapterInfo,

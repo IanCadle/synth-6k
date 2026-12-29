@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Synth6K VERSION 7.1.0 LANGUAGES C)
+project(Synth6K VERSION 7.1.1 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -123,7 +123,7 @@ if(S6K_BUILD_TESTS)
     target_link_libraries(test_codec PRIVATE Synth6K::core)
     s6k_apply_compile_options(test_codec)
 
-    add_test(NAME s6k_core_codec_parity COMMAND test_codec "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
+    add_test(NAME s6k_core_codec_parity COMMAND test_codec "${CMAKE_CURRENT_BINARY_DIR}/fixtures" --require-golden-v71 --golden-v71 "${CMAKE_CURRENT_SOURCE_DIR}/../test/fixtures/golden_v71.json")
 
     add_executable(test_planner
         tests/test_planner.c

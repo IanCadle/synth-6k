@@ -48,6 +48,7 @@ jobs:
         run: |
           node --test --test-name-pattern="^[12]\." test/synth6k.test.mjs test/gelatin-integration.test.mjs
           node --test --test-name-pattern="^[123]\." test/studio-camera.test.mjs
+          node --test --test-name-pattern="\(CPU\):" test/v711-hardening.test.mjs
 
       - name: Verify npm pack tarball size < 5 MB
         run: |

@@ -1110,18 +1110,84 @@ def _colorize_heatmap_5x(err_rgb_01):
     return np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)
 
 
+def _load_resolved_arm_u8(req, size):
+    """
+    Resolve packed ARM (R=AO, G=Roughness, B=Metallic) using exact trainer precedence
+    (tools/s6k-train-ntc.py):
+      - armPath is optional when both aoPath and roughnessPath are provided.
+      - Separate aoPath, roughnessPath, metallicPath override packed ARM channels.
+    Returns (arm_u8[H,W,3], resolved_sources_dict).
+    """
+    arm_path = req.get("armPath")
+    ao_path = req.get("aoPath")
+    rgh_path = req.get("roughnessPath")
+    met_path = req.get("metallicPath")
+
+    if arm_path:
+        arm = _load_full_sq_img(arm_path, size, "RGB").copy()
+    else:
+        if not ao_path or not rgh_path:
+            raise ValueError("Reference material requires either armPath or both aoPath and roughnessPath")
+        arm = np.zeros((size, size, 3), dtype=np.uint8)
+
+    if ao_path:
+        arm[..., 0] = _load_full_sq_img(ao_path, size, "L")
+    if rgh_path:
+        arm[..., 1] = _load_full_sq_img(rgh_path, size, "L")
+    if met_path:
+        arm[..., 2] = _load_full_sq_img(met_path, size, "L")
+
+    sources = {
+        "diff": req.get("diffPath"),
+        "normal": req.get("norPath"),
+        "arm": arm_path,
+        "ao": ao_path or (f"{arm_path}#R" if arm_path else None),
+        "roughness": rgh_path or (f"{arm_path}#G" if arm_path else None),
+        "metallic": met_path or (f"{arm_path}#B" if arm_path else None),
+        "opacity": req.get("opacityPath") if req.get("hasOpacity") else None,
+        "emissive": req.get("emissivePathGt"),
+        "anisotropy": (
+            f"{req['anisoPathGt']} ({req.get('anisoEncoding', 'gltf')})"
+            if req.get("anisoPathGt")
+            else ("derived" if req.get("anisoPathSyn") else None)
+        ),
+    }
+    return arm, sources
+
+
+def _encode_authored_anisotropy_double_angle_np(aniso_u8, encoding="gltf"):
+    """Exact NumPy twin of encode_authored_anisotropy_double_angle (tools/s6k-train-nca.py)."""
+    rgb = aniso_u8.astype(np.float32) / 255.0
+    if encoding == "double-angle":
+        ax = rgb[..., 0] * 2.0 - 1.0
+        ay = rgb[..., 1] * 2.0 - 1.0
+        mag = np.sqrt(np.maximum(ax * ax + ay * ay, 1e-12))
+        sc = np.where(mag > 1.0, 1.0 / mag, 1.0)
+        return np.clip(ax * sc, -1.0, 1.0), np.clip(ay * sc, -1.0, 1.0)
+    tx = rgb[..., 0] * 2.0 - 1.0
+    ty = rgb[..., 1] * 2.0 - 1.0
+    tlen = np.sqrt(np.maximum(tx * tx + ty * ty, 1e-12))
+    valid = tlen > 1e-4
+    c = np.where(valid, tx / tlen, 1.0)
+    s = np.where(valid, ty / tlen, 0.0)
+    strength = np.clip(rgb[..., 2], 0.0, 1.0) if rgb.shape[-1] >= 3 else np.ones_like(tx)
+    ax = np.clip(strength * (c * c - s * s), -1.0, 1.0)
+    ay = np.clip(strength * (2.0 * c * s), -1.0, 1.0)
+    return ax.astype(np.float32), ay.astype(np.float32)
+
+
 def handle_save_gt_rgba(req):
     """Writes exact full-square GT 1024^2 RGBA8 t0 & t1 binaries for Dawn hardware Source->BC7 ceiling test."""
     size = int(req["size"])
     d = _load_full_sq_img(req["diffPath"], size, "RGB")
     n = _load_full_sq_img(req["norPath"], size, "RGB")
-    a = _load_full_sq_img(req["armPath"], size, "RGB")
+    a, ref_sources = _load_resolved_arm_u8(req, size)
     t0 = np.concatenate([d, a[..., 1:2]], axis=-1)
     t1 = np.concatenate([n[..., 0:2], a[..., 0:1], np.full((size, size, 1), 128, dtype=np.uint8)], axis=-1)
     Path(req["outT0Path"]).parent.mkdir(parents=True, exist_ok=True)
     t0.tofile(req["outT0Path"])
     t1.tofile(req["outT1Path"])
-    return {"size": size}
+    return {"size": size, "resolvedReferenceMaps": ref_sources}
 
 
 def handle_check_parity(req):
@@ -1156,7 +1222,7 @@ def handle_audit_v6_1to1(req):
 
     d_gt = _load_full_sq_img(req["diffPath"], size, "RGB")
     n_gt = _load_full_sq_img(req["norPath"], size, "RGB")
-    a_gt = _load_full_sq_img(req["armPath"], size, "RGB")
+    a_gt, ref_sources = _load_resolved_arm_u8(req, size)
     t0_gt = np.concatenate([d_gt, a_gt[..., 1:2]], axis=-1)
     t1_gt = np.concatenate([n_gt[..., 0:2], a_gt[..., 0:1], np.full((size, size, 1), 128, dtype=np.uint8)], axis=-1)
 
@@ -1207,7 +1273,11 @@ def handle_audit_v6_1to1(req):
 
     ao_gt = a_gt[..., 0].astype(np.float32) / 255.0
     rgh_gt = np.clip(a_gt[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
-    met_gt = _derive_gt_metallic_np(d_gt, a_gt, mat_cat) if req.get("hasMetallic") else None
+    met_gt = (
+        _derive_gt_metallic_np(d_gt, a_gt, mat_cat, explicit_metallic=bool(req.get("metallicPath")))
+        if req.get("hasMetallic")
+        else None
+    )
 
     # Cutout mask for physically-grounded foreground metrics (never grade discarded air holes!)
     fg_mask = None
@@ -1326,7 +1396,11 @@ def handle_audit_v6_1to1(req):
             min_norm, collapse_px, collapse_blocks = 1.0, 0, 0
         ax_s = s_s * (ct_s * ct_s - st_s * st_s)
         ay_s = s_s * (2.0 * ct_s * st_s)
-        ax_gt, ay_gt = compute_gt_anisotropy_double_angle(t0_gt, t1_gt)
+        if req.get("anisoPathGt"):
+            an_gt_u8 = _load_full_sq_img(req["anisoPathGt"], size, "RGB")
+            ax_gt, ay_gt = _encode_authored_anisotropy_double_angle_np(an_gt_u8, req.get("anisoEncoding", "gltf"))
+        else:
+            ax_gt, ay_gt = compute_gt_anisotropy_double_angle(t0_gt, t1_gt)
         s_gt = np.clip(np.sqrt(ax_gt * ax_gt + ay_gt * ay_gt), 0.0, 1.0)
         u2x = ax_gt / np.maximum(s_gt, 1e-6)
         u2y = ay_gt / np.maximum(s_gt, 1e-6)
@@ -1458,6 +1532,7 @@ def handle_audit_v6_1to1(req):
         "maxOuterSeamDev": round(seams["maxOuterSeamDev"], 3),
         "maxMod4Beat": round(seams["maxMod4Beat"], 3),
         "v6Channels": v6_channels,
+        "resolvedReferenceMaps": ref_sources,
         "sourceBc7Ceiling": src_bc7,
     }
 
@@ -1493,9 +1568,15 @@ def _compute_ms_ssim_fast(a_u8, b_u8):
 _MR_GT_CACHE = {}
 
 
-def _get_mr_gt_cached(diff_path, nor_path, arm_path, opa_path, size, cutoff, want_baseline):
+def _get_mr_gt_cached(req, opa_path, size, cutoff, want_baseline):
     """Caches 4K/2K/1K GT arrays + 1K-upscaled baseline across tiers/formats of the same material (12x speedup!)."""
-    key = (diff_path, nor_path, arm_path, opa_path or "", int(size), round(float(cutoff), 4), bool(want_baseline))
+    diff_path = req["diffPath"]
+    nor_path = req["norPath"]
+    arm_path = req.get("armPath") or ""
+    ao_path = req.get("aoPath") or ""
+    rgh_path = req.get("roughnessPath") or ""
+    met_path = req.get("metallicPath") or ""
+    key = (diff_path, nor_path, arm_path, ao_path, rgh_path, met_path, opa_path or "", int(size), round(float(cutoff), 4), bool(want_baseline))
     if key in _MR_GT_CACHE:
         return _MR_GT_CACHE[key]
     # Keep cache bounded to current material only (<= 3 resolutions -> low RAM)
@@ -1505,7 +1586,7 @@ def _get_mr_gt_cached(diff_path, nor_path, arm_path, opa_path, size, cutoff, wan
 
     d_gt = _load_full_sq_img(diff_path, size, "RGB")
     n_gt = _load_full_sq_img(nor_path, size, "RGB")
-    a_gt = _load_full_sq_img(arm_path, size, "RGB")
+    a_gt, ref_sources = _load_resolved_arm_u8(req, size)
     fg_mask = None
     if opa_path:
         opa_gt = _load_full_sq_img(opa_path, size, "L").astype(np.float32) / 255.0
@@ -1524,7 +1605,7 @@ def _get_mr_gt_cached(diff_path, nor_path, arm_path, opa_path, size, cutoff, wan
     if size > 1024 and want_baseline:
         d_1k = _load_full_sq_img(diff_path, 1024, "RGB")
         n_1k = _load_full_sq_img(nor_path, 1024, "RGB")
-        a_1k = _load_full_sq_img(arm_path, 1024, "RGB")
+        a_1k, _ = _load_resolved_arm_u8(req, 1024)
         d_up_bilin = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
         d_up_bicub = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BICUBIC), dtype=np.uint8)
         n_up_bilin = np.asarray(Image.fromarray(n_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
@@ -1552,7 +1633,7 @@ def _get_mr_gt_cached(diff_path, nor_path, arm_path, opa_path, size, cutoff, wan
             "centreFineContrast": round(fc_1k, 3),
         }
 
-    val = (d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline)
+    val = (d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline, ref_sources)
     _MR_GT_CACHE[key] = val
     return val
 
@@ -1563,8 +1644,8 @@ def handle_audit_v6_multires(req):
     cutoff = float(req.get("alphaCutoff", 0.5))
     opa_path = req.get("opacityPath") if req.get("hasOpacity") else None
     want_base = bool(req.get("compare1kBaseline", True))
-    d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline = _get_mr_gt_cached(
-        req["diffPath"], req["norPath"], req["armPath"], opa_path, size, cutoff, want_base
+    d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline, ref_sources = _get_mr_gt_cached(
+        req, opa_path, size, cutoff, want_base
     )
 
     t0_syn = np.fromfile(req["synT0Path"], dtype=np.uint8).reshape(size, size, 4)
@@ -1612,6 +1693,7 @@ def handle_audit_v6_multires(req):
         "centreFineContrastGt": round(fc_gt, 3),
         "fineContrastRatio": round(fc_syn / max(fc_gt, 1e-6), 3),
         "bestShiftPx": list(best_shift),
+        "resolvedReferenceMaps": ref_sources,
     }
 
     if baseline is not None:

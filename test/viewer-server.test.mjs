@@ -30,6 +30,8 @@ import {
 import { decodeS6k } from '../src/s6k-codec.js';
 import { createDecodeWorkerPool, decodeS6kAsync } from '../src/s6k-worker-decode.js';
 import { GpuResourceLedger } from '../src/s6k-ledger.js';
+import { S6K_SDK_VERSION, S6K_VERSION_MAJOR, S6K_VERSION_MINOR } from '../src/s6k-schema.js';
+import { S6K_SDK_VERSION as GELATIN_SDK_VERSION } from '../src/gelatin-synth6k.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_DIR = path.join(ROOT, 'viewer');
@@ -418,10 +420,12 @@ test('viewer/index.html v7.1 Studio hardening (V01-V11): paint parity, split UV 
   assert.equal(tileMatches.length, 2, 'V02: Both Sphere and Cylinder must use isClampGeom for tile scale');
   assert.match(js, /bClampOverride\s*=\s*splitModeSel\.value\s*===\s*'source'\s*\?\s*Boolean\(slotA\.isClamp\)\s*:\s*null/, 'V02: rebuildBindGroup must match Side B sampler clamping to Side A in source mode');
 
-  // V03 & V04: GGX denominator floor (1e-15 + cancellation-free form) & orthonormal anisotropic tangent frame
+  // V03 & V04 & D2: GGX denominator floor (1e-15 + cancellation-free form), unified base width floor, & orthonormal anisotropic tangent frame
+  assert.match(js, /let\s+a\s*=\s*max\(rgh\s*\*\s*rgh,\s*6\.25e-4\);/, 'D2: both isotropic and anisotropic GGX must share the unified 6.25e-4 base width floor');
   assert.match(js, /let\s+ndh2\s*=\s*ndh\s*\*\s*ndh;\s*let\s+den\s*=\s*\(1\.0\s*-\s*ndh2\)\s*\+\s*ndh2\s*\*\s*a2;\s*D\s*=\s*a2\s*\/\s*max\(3\.14159265\s*\*\s*den\s*\*\s*den,\s*1e-15\);/, 'V03: isotropic GGX must use cancellation-free den and 1e-15 floor');
   assert.match(js, /let\s+Tproj\s*=\s*Traw\s*-\s*Nw\s*\*\s*dot\(Nw,\s*Traw\);/, 'V04: anisotropic GGX must project Traw orthogonal to Nw');
-  assert.match(js, /D\s*=\s*1\.0\s*\/\s*max\(3\.14159265\s*\*\s*at\s*\*\s*ab\s*\*\s*d_a\s*\*\s*d_a,\s*1e-12\);/, 'V04: anisotropic GGX denominator clamp must be 1e-12');
+  assert.match(js, /let\s+at\s*=\s*max\(a\s*\*\s*\(1\.0\s*\+\s*s\),\s*1e-5\);\s*let\s+ab\s*=\s*max\(a\s*\*\s*\(1\.0\s*-\s*s\),\s*1e-5\);/, 'D2: anisotropic widths must use 1e-5 guard (not 0.02 clamp) for zero-strength continuity');
+  assert.match(js, /D\s*=\s*1\.0\s*\/\s*max\(3\.14159265\s*\*\s*at\s*\*\s*ab\s*\*\s*d_a\s*\*\s*d_a,\s*1e-15\);/, 'V04/D2: anisotropic GGX denominator clamp must match isotropic 1e-15 floor');
 
   // V05: Dropped opacity merged into tex0.a + hasOpa flag, alphaCutoff unpacked from FrameU, emission floor removed
   assert.match(js, /uploadBitmapTex\(assigned\.albedo,\s*\{\s*opacityFile:\s*assigned\.opacity\s*\|\|\s*null,\s*detectAlpha:\s*true\s*\}\)/, 'V05: loadDroppedSourceImages must merge assigned.opacity into tex0.a and detect alpha');
@@ -479,14 +483,16 @@ test('viewer/index.html v7.1 Studio hardening (V01-V11): paint parity, split UV 
   assert.ok(idxMode10 > 0 && idxMode10 < idxSampleGrad, 'V08: mode == 10 early return must precede textureSampleGrad');
   assert.ok(idxIfUseB > 0 && idxIfUseB < idxSampleGrad, 'V08: if (useB) branch must guard textureSampleGrad so only active side is sampled');
 
-  // V09: Monotonic sourceDropGen & s6kDropGen captured BEFORE await + async race verification
-  assert.match(js, /async function loadDroppedSourceImages\(imgFiles\)\s*\{\s*const\s+gen\s*=\s*\+\+sourceDropGen;/, 'V09: loadDroppedSourceImages must capture ++sourceDropGen before any await');
-  assert.match(js, /if\s*\(gen\s*!==\s*sourceDropGen\)\s*\{\s*for\s*\(const\s+t\s+of\s+ownedTextures\)\s*t\.destroy\(\);\s*return;/, 'V09: stale loadDroppedSourceImages must destroy ownedTextures and abort');
+  // V09: Monotonic sourceDropGen & s6kDropGen captured synchronously BEFORE first await + async race verification
+  assert.match(js, /async function loadDroppedSourceImages\(imgFiles,\s*expectedGen\s*=\s*\+\+sourceDropGen\)\s*\{\s*const\s+gen\s*=\s*expectedGen;\s*if\s*\(gen\s*!==\s*sourceDropGen\)\s*return;/, 'V09: loadDroppedSourceImages must accept pre-reserved expectedGen and bail before allocating if stale');
+  assert.match(js, /finally\s*\{\s*if\s*\(!committed\)\s*\{\s*for\s*\(const\s+t\s+of\s+ownedTextures\)\s*t\.destroy\(\);\s*\}\s*\}/, 'V09: stale or failing loadDroppedSourceImages must destroy ownedTextures in finally');
   const dropFn = js.match(/async function handleDroppedFiles\(fileList\)\s*\{([\s\S]*?)\n      \}/);
   assert.ok(dropFn, 'V09: handleDroppedFiles must exist');
   assert.ok(
-    dropFn[1].indexOf('const s6kGen = ++s6kDropGen;') < dropFn[1].indexOf('await s6kFile.arrayBuffer()'),
-    'V09: handleDroppedFiles must capture ++s6kDropGen BEFORE awaiting arrayBuffer()',
+    dropFn[1].indexOf('const s6kGen = s6kFile ? ++s6kDropGen : null;') >= 0
+      && dropFn[1].indexOf('const imgGen = imgFiles.length > 0 ? ++sourceDropGen : null;') >= 0
+      && dropFn[1].indexOf('const imgGen = imgFiles.length > 0 ? ++sourceDropGen : null;') < dropFn[1].indexOf('await s6kFile.arrayBuffer()'),
+    'V09/D1: handleDroppedFiles must reserve BOTH s6kGen and imgGen synchronously BEFORE awaiting arrayBuffer()',
   );
   const clearFn = js.match(/document\.getElementById\('btnClearDrop'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{([\s\S]*?)\n      \}\);/);
   assert.ok(clearFn && clearFn[1].includes('sourceDropGen++') && clearFn[1].includes('s6kDropGen++'), 'V09: btnClearDrop must invalidate both sourceDropGen and s6kDropGen');
@@ -590,4 +596,278 @@ test('viewer/index.html v7.1 Studio hardening (V01-V11): paint parity, split UV 
       pool.terminate();
     }
   }
+});
+
+test('viewer/index.html v7.1.1 hardening (D1 V09 mixed drop+Clear, D2 zero-strength aniso continuity, D3 JS/Studio version & M03)', async () => {
+  const html = readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\s+type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  const js = scripts[0];
+
+  // --- D1 (V09): Execute the ACTUAL extracted loadDroppedSourceImages + handleDroppedFiles handlers ---
+  const loadSrcStart = js.indexOf('async function loadDroppedSourceImages(');
+  const dropWireStart = js.indexOf('// Wire Dropzone');
+  assert.ok(loadSrcStart > 0 && dropWireStart > loadSrcStart, 'D1: could not locate drop handlers in viewer/index.html');
+  const handlersSrc = js.slice(loadSrcStart, dropWireStart);
+
+  const mkDeferred = () => {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  function createDropHarness() {
+    let liveTextures = 0;
+    let createdTextures = 0;
+    let destroyedTextures = 0;
+    const bmpWaiters = new Map();
+    const env = Function(`
+      return function makeEnv({ bmpWaiters, onCreateTex, onDestroyTex }) {
+        let droppedS6k = null;
+        let droppedS6kSeq = 0;
+        let droppedSource = null;
+        let s6kDropGen = 0;
+        let sourceDropGen = 0;
+        let slotA = { title: 'TestSlotA' };
+        const splitModeSel = { value: 'off' };
+        const GPUTextureUsage = { TEXTURE_BINDING: 1, COPY_DST: 2, RENDER_ATTACHMENT: 4 };
+        const S6K_MICRO_DETAIL_DEFAULTS = { OFF: { mode: 0 } };
+        const device = {
+          createTexture({ size }) {
+            onCreateTex();
+            return {
+              width: size[0],
+              height: size[1],
+              _destroyed: false,
+              destroy() {
+                if (!this._destroyed) { this._destroyed = true; onDestroyTex(); }
+              },
+            };
+          },
+          queue: { copyExternalImageToTexture() {} },
+        };
+        const document = {
+          createElement() {
+            return {
+              width: 0, height: 0,
+              getContext() {
+                return {
+                  drawImage() {},
+                  getImageData: (_, __, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }),
+                  putImageData() {},
+                };
+              },
+            };
+          },
+        };
+        async function createImageBitmap(file) {
+          if (bmpWaiters.has(file.name)) await bmpWaiters.get(file.name).promise;
+          return { width: 8, height: 8, close() {} };
+        }
+        function classifyDroppedImage(name) {
+          if (/normal/i.test(name)) return { slot: 'normal', isDx: false };
+          return { slot: 'albedo' };
+        }
+        function fmtBytes(n) { return n + ' B'; }
+        function setStatus() {}
+        function syncDropStatusUi() {}
+        function syncSplitUi() {}
+        function rebuildBindGroup() {}
+        async function rebakeAll() {}
+        function disposeSlot(slot) {
+          if (slot?.ownedTextures) {
+            for (const t of slot.ownedTextures) t.destroy();
+          }
+        }
+        ${handlersSrc}
+        function clearDrop() {
+          sourceDropGen++;
+          s6kDropGen++;
+          const oldSource = droppedSource;
+          droppedS6k = null;
+          droppedSource = null;
+          disposeSlot(oldSource);
+        }
+        return {
+          handleDroppedFiles,
+          clearDrop,
+          state: () => ({
+            s6k: droppedS6k?.fileName ?? null,
+            source: droppedSource?.presetId ?? null,
+          }),
+        };
+      };
+    `)()({
+      bmpWaiters,
+      onCreateTex: () => { liveTextures++; createdTextures++; },
+      onDestroyTex: () => { liveTextures--; destroyedTextures++; },
+    });
+    return {
+      env,
+      bmpWaiters,
+      stats: () => ({ liveTextures, createdTextures, destroyedTextures }),
+    };
+  }
+
+  // Case 1A: Mixed drop (slow.s6k + old.png) -> Clear -> slow.s6k resolves => BOTH stay cleared, 0 textures allocated!
+  {
+    const { env, stats } = createDropHarness();
+    const slowBuf = mkDeferred();
+    const pSlow = env.handleDroppedFiles([
+      { name: 'slow.s6k', size: 16, arrayBuffer: () => slowBuf.promise },
+      { name: 'old.png', size: 32 },
+    ]);
+    env.clearDrop();
+    slowBuf.resolve(new ArrayBuffer(16));
+    await pSlow;
+    assert.deepEqual(env.state(), { s6k: null, source: null }, 'D1 Case 1A: stale mixed drop must not undo Clear');
+    assert.equal(stats().createdTextures, 0, 'D1 Case 1A: stale image drop must bail before allocating textures');
+    assert.equal(stats().liveTextures, 0, 'D1 Case 1A: 0 live textures after Clear');
+  }
+
+  // Case 1B: Mixed drop (slow.s6k + old.png) -> Clear -> new.png -> slow.s6k resolves => new.png stays active!
+  {
+    const { env, stats } = createDropHarness();
+    const slowBuf = mkDeferred();
+    const pSlow = env.handleDroppedFiles([
+      { name: 'slow.s6k', size: 16, arrayBuffer: () => slowBuf.promise },
+      { name: 'old.png', size: 32 },
+    ]);
+    env.clearDrop();
+    await env.handleDroppedFiles([{ name: 'new.png', size: 32 }]);
+    assert.equal(env.state().source, 'new.png');
+    slowBuf.resolve(new ArrayBuffer(16));
+    await pSlow;
+    assert.deepEqual(env.state(), { s6k: null, source: 'new.png' }, 'D1 Case 1B: stale mixed drop must not overwrite new.png');
+    assert.equal(stats().liveTextures, 1, 'D1 Case 1B: only new.png texture remains live');
+    env.clearDrop();
+    assert.equal(stats().liveTextures, 0, 'D1 Case 1B: 0 leaked textures after cleanup');
+  }
+
+  // Case 1C: Overlapping mixed drops resolving in reverse order + mid-upload image cancellation => 0 leaked textures!
+  {
+    const { env, bmpWaiters, stats } = createDropHarness();
+    const slow1S6k = mkDeferred();
+    const slow2Nrm = mkDeferred();
+    bmpWaiters.set('img2_normal.png', slow2Nrm);
+
+    const p1 = env.handleDroppedFiles([
+      { name: 'slow1.s6k', size: 16, arrayBuffer: () => slow1S6k.promise },
+      { name: 'img1.png', size: 32 },
+    ]);
+    const p2 = env.handleDroppedFiles([
+      { name: 'fast2.s6k', size: 16, arrayBuffer: () => Promise.resolve(new ArrayBuffer(16)) },
+      { name: 'img2.png', size: 32 },
+      { name: 'img2_normal.png', size: 32 },
+    ]);
+    // Supersede p2 mid-image-upload with a third image-only drop!
+    await new Promise((r) => setTimeout(r, 0));
+    await env.handleDroppedFiles([{ name: 'final3.png', size: 32 }]);
+    slow2Nrm.resolve();
+    slow1S6k.resolve(new ArrayBuffer(16));
+    await Promise.all([p1, p2]);
+    assert.deepEqual(env.state(), { s6k: 'fast2.s6k', source: 'final3.png' }, 'D1 Case 1C: newest ticket per channel must win');
+    assert.equal(stats().liveTextures, 1, 'D1 Case 1C: aborted mid-upload textures from img2 must be destroyed (0 leaks)');
+    env.clearDrop();
+    assert.equal(stats().liveTextures, 0, 'D1 Case 1C: 0 live textures after final clear');
+  }
+
+  // --- D2: Zero-strength anisotropy low-roughness continuity (exact WGSL GGX formula sweep) ---
+  {
+    const PI = 3.14159265;
+    const evalIsoD = (rgh, ndh) => {
+      const a = Math.max(rgh * rgh, 6.25e-4);
+      const a2 = a * a;
+      const ndh2 = ndh * ndh;
+      const den = (1.0 - ndh2) + ndh2 * a2;
+      return a2 / Math.max(PI * den * den, 1e-15);
+    };
+    const evalAnisoD = (rgh, s, ndh, toh, boh) => {
+      const a = Math.max(rgh * rgh, 6.25e-4);
+      const at = Math.max(a * (1.0 + s), 1e-5);
+      const ab = Math.max(a * (1.0 - s), 1e-5);
+      const vt = toh / at;
+      const vb = boh / ab;
+      const dA = vt * vt + vb * vb + ndh * ndh;
+      return 1.0 / Math.max(PI * at * ab * dA * dA, 1e-15);
+    };
+    const evalSpec = (D, rgh, ndl, ndv, vdh) => {
+      const k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
+      const G = (ndl / (ndl * (1.0 - k) + k + 1e-4)) * (ndv / (ndv * (1.0 - k) + k + 1e-4));
+      const F = 0.04 + 0.96 * Math.pow(1.0 - vdh, 5.0);
+      return Math.min((D * G * F) / Math.max(4.0 * ndl * ndv, 1e-3), 5.0);
+    };
+
+    // Exact review probe: r=0.05, c=0.999, dielectric F0=0.04 -> BOTH branches must give D ≈ 0.494764, spec ≈ 0.004955!
+    const c = 0.999;
+    const sinTheta = Math.sqrt(1.0 - c * c);
+    const dIso05 = evalIsoD(0.05, c);
+    const dAniso05 = evalAnisoD(0.05, 0.0, c, sinTheta, 0.0);
+    assert.ok(Math.abs(dIso05 - 0.494764) < 1e-4, `D2: expected D_iso(0.05, 0.999) ≈ 0.494764, got ${dIso05}`);
+    assert.ok(Math.abs(dAniso05 - dIso05) / dIso05 < 1e-9, `D2: zero-strength aniso D=${dAniso05} must equal iso D=${dIso05}`);
+    const specIso05 = evalSpec(dIso05, 0.05, c, c, 1.0);
+    const specAniso05 = evalSpec(dAniso05, 0.05, c, c, 1.0);
+    assert.ok(Math.abs(specAniso05 - specIso05) < 1e-9, `D2: specular mismatch at r=0.05: ${specAniso05} vs ${specIso05}`);
+
+    // Sweep r from 0.025 through 0.50 (crossing old sqrt(0.02) ≈ 0.1414 boundary): exact parity at s=0, smooth continuity at s=1/255
+    for (const rgh of [0.025, 0.035, 0.05, 0.075, 0.10, 0.1414, 0.20, 0.50]) {
+      for (const ndh of [0.999, 1.0]) {
+        const st = Math.sqrt(Math.max(0, 1.0 - ndh * ndh));
+        const dIso = evalIsoD(rgh, ndh);
+        const d0 = evalAnisoD(rgh, 0.0, ndh, st * 0.6, st * 0.8);
+        const dEps = evalAnisoD(rgh, 1.0 / 255.0, ndh, st * 0.6, st * 0.8);
+        assert.ok(Number.isFinite(d0) && d0 > 0, `D2: D_aniso(r=${rgh}, s=0) must be finite positive`);
+        assert.ok(Math.abs(d0 - dIso) / dIso < 1e-7, `D2: s=0 discontinuity at r=${rgh}, ndh=${ndh}: ${d0} vs ${dIso}`);
+        assert.ok(Math.abs(dEps - d0) / d0 < 0.02, `D2: s=1/255 jump at r=${rgh}, ndh=${ndh}: ${dEps} vs ${d0}`);
+      }
+    }
+  }
+
+  // --- D3: Studio version sourced from S6K_SDK_VERSION & M03 paint conventions forwarded ---
+  assert.match(js, /import\s*\{[^}]*\bS6K_SDK_VERSION\b[^}]*\}\s*from\s*'\.\.\/src\/gelatin-synth6k\.js';/, 'D3: Studio must import S6K_SDK_VERSION');
+  assert.match(js, /window\.__s6kStudioReady\s*=\s*\{\s*version:\s*S6K_SDK_VERSION,/, 'D3: window.__s6kStudioReady.version must come from S6K_SDK_VERSION');
+  assert.equal(html.includes("'6.6.1'"), false, 'D3: stale 6.6.1 version string must be removed from viewer/index.html');
+  assert.equal(html.includes('v6.6</'), false, 'D3: stale v6.6 badge must be removed from viewer/index.html');
+  assert.match(js, /normalRange:\s*targetSlot\.normalRange\s*\?\?\s*1\.0,/, 'D3/M03: enqueueSpotSegment must forward targetSlot.normalRange');
+  assert.match(js, /linearAlbedoMips:\s*Boolean\(targetSlot\.linearAlbedoMips\),/, 'D3/M03: enqueueSpotSegment must forward targetSlot.linearAlbedoMips');
+
+  const serveSrc = readFileSync(path.join(VIEWER_DIR, 'serve.mjs'), 'utf8');
+  assert.match(serveSrc, /S6K_SDK_VERSION/, 'D3: viewer/serve.mjs must import S6K_SDK_VERSION');
+});
+
+test('D3: 6-way single-source SDK version sync (package.json, package-lock.json, JS schema, Studio, CMake & synth6k.h)', () => {
+  const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const lock = JSON.parse(readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const expected = pkg.version;
+  assert.match(expected, /^\d+\.\d+\.\d+$/, `package.json version must be semver X.Y.Z, got "${expected}"`);
+  const [maj, min, pat] = expected.split('.').map(Number);
+
+  // 1-3: JS schema, root barrel, package-lock.json (root + packages[""]), bin & files
+  assert.equal(S6K_SDK_VERSION, expected, 'src/s6k-schema.js S6K_SDK_VERSION must equal package.json version');
+  assert.equal(GELATIN_SDK_VERSION, expected, 'src/gelatin-synth6k.js S6K_SDK_VERSION must equal package.json version');
+  assert.equal(S6K_VERSION_MAJOR, 2, 'S6K2 wire format major version must remain independent (2)');
+  assert.equal(S6K_VERSION_MINOR, 0, 'S6K2 wire format minor version must remain independent (0)');
+  assert.equal(lock.version, expected, 'package-lock.json root version must equal package.json version');
+  assert.equal(lock.packages?.['']?.version, expected, 'package-lock.json packages[""].version must equal package.json version');
+  assert.equal(pkg.bin?.['s6k-repack'], './tools/s6k-repack.mjs', 'package.json bin must register s6k-repack');
+  assert.ok(pkg.files.includes('tools/s6k-repack.mjs'), 'package.json files must include tools/s6k-repack.mjs');
+
+  // 4: Studio HTML static badge & title
+  const html = readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes(`<title>Synth-6K v${expected}`), `viewer/index.html title must match v${expected}`);
+  assert.ok(html.includes(`<span id="sdkVersionBadge">v${expected}</span>`), `viewer/index.html badge must match v${expected}`);
+
+  // 5: native/CMakeLists.txt project(Synth6K VERSION X.Y.Z ...)
+  const cmakeSrc = readFileSync(path.join(ROOT, 'native', 'CMakeLists.txt'), 'utf8');
+  const cmakeVer = cmakeSrc.match(/project\s*\(\s*Synth6K\s+VERSION\s+(\d+\.\d+\.\d+)/);
+  assert.ok(cmakeVer, 'native/CMakeLists.txt must declare project(Synth6K VERSION X.Y.Z)');
+  assert.equal(cmakeVer[1], expected, `native/CMakeLists.txt VERSION (${cmakeVer[1]}) must equal package.json (${expected})`);
+
+  // 6: native/include/synth6k/synth6k.h S6K_SDK_VERSION_{MAJOR,MINOR,PATCH}
+  const hdrSrc = readFileSync(path.join(ROOT, 'native', 'include', 'synth6k', 'synth6k.h'), 'utf8');
+  const hMaj = hdrSrc.match(/#define\s+S6K_SDK_VERSION_MAJOR\s+(\d+)u?/);
+  const hMin = hdrSrc.match(/#define\s+S6K_SDK_VERSION_MINOR\s+(\d+)u?/);
+  const hPat = hdrSrc.match(/#define\s+S6K_SDK_VERSION_PATCH\s+(\d+)u?/);
+  assert.ok(hMaj && hMin && hPat, 'native/include/synth6k/synth6k.h must define S6K_SDK_VERSION_{MAJOR,MINOR,PATCH}');
+  assert.equal(`${hMaj[1]}.${hMin[1]}.${hPat[1]}`, expected, `synth6k.h S6K_SDK_VERSION (${hMaj[1]}.${hMin[1]}.${hPat[1]}) must equal package.json (${expected})`);
 });

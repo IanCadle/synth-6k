@@ -15,11 +15,38 @@
   #include <synth6k/synth6k_dx12.h>
 #endif
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
 int main(void) {
-    /* 1. Synth6K::core */
+    /* 1. Synth6K::core (version, ABI safety, CRC32C, channel slots) */
+    const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
+                           | (S6K_SDK_VERSION_MINOR << 8)
+                           | S6K_SDK_VERSION_PATCH;
+    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070101u) {
+        fprintf(stderr, "[FAIL] SDK version mismatch: lib=0x%06X hdr=0x%06X\n",
+            s6k_sdk_version_packed(), hdr_ver);
+        return 1;
+    }
+    if (s6k_preset_struct_size() != (uint32_t)sizeof(s6k_preset) ||
+        !s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset)) ||
+        s6k_abi_compatible(S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset)) ||
+        s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 8u) ||
+        offsetof(s6k_preset, allocator) >= offsetof(s6k_preset, has_meso)) {
+        fprintf(stderr, "[FAIL] Core ABI contract check failed\n");
+        return 1;
+    }
+    {
+        s6k_preset* p = NULL;
+        const uint8_t dummy[4] = { 0u, 0u, 0u, 0u };
+        if (s6k_decode_checked(dummy, sizeof(dummy), NULL, S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset), &p)
+                != S6K_ERR_ABI_MISMATCH || p != NULL) {
+            fprintf(stderr, "[FAIL] s6k_decode_checked did not reject mismatched ABI\n");
+            return 1;
+        }
+    }
+
     const uint8_t check_vec[9] = { '1','2','3','4','5','6','7','8','9' };
     uint32_t crc = s6k_crc32c(check_vec, sizeof(check_vec));
     if (crc != 0xE3069283u) {

@@ -6,7 +6,7 @@
 //   3. build/shaders/glsl/*.glsl   (GLSL 450 #[compute] ready)
 //   4. build/shaders/hlsl/*.hlsl   (0 host #line paths via -line-directive-mode none)
 //   5. build/shaders/dxil/*.dxil   (compiled & signed via pinned dxc 1.9.0.5512 -> DirectX 12 SM 6.0)
-//   6. native/generated/s6k_shader_abi.h (independent SPIR-V & HLSL reflection for 29 Phase-1 kernels + 33 DX12 PSOs)
+//   6. native/generated/s6k_shader_abi.h (independent SPIR-V & HLSL reflection for 29 Phase-1 kernels + 35 DX12 PSOs)
 //
 // Environment variables:
 //   SLANGC_BIN     Path/name of slangc binary (default: "slangc", pinned 2026.24.2)
@@ -181,6 +181,8 @@ export const EXPECTED_SAMPLER_KERNELS = Object.freeze([
   'cs_ntc_init_fine',
   'cs_nca_upsample',
   'cs_nca_step',
+  'cs_antirepeat_blend',
+  'cs_antirepeat_flow',
 ]);
 
 export const MICRO_DETAIL_PUBLIC_SYMBOLS = Object.freeze([
@@ -863,8 +865,8 @@ export function buildShaderAbiHeader({
   if (kernelAbis.length !== 29) {
     throw new Error(`Expected 29 Phase-1 kernels, got ${kernelAbis.length}`);
   }
-  if (dx12PsoSpecs.length !== 33) {
-    throw new Error(`Expected 33 DX12 PSO specs (25 samplerless + 4x2 wrap/clamp), got ${dx12PsoSpecs.length}`);
+  if (dx12PsoSpecs.length !== 35) {
+    throw new Error(`Expected 35 DX12 PSO specs (23 samplerless + 6x2 wrap/clamp), got ${dx12PsoSpecs.length}`);
   }
 
   const lines = [];
@@ -1164,7 +1166,7 @@ export function compilePortableShaders({
     shaderAbiHeaderPath: SHADER_ABI_HEADER_REL,
     shaderAbiHeaderSha256: '',
     phase1NativeKernels: PHASE1_NATIVE_KERNELS.map((k) => k.entry),
-    dx12PsoCount: 33,
+    dx12PsoCount: 35,
     wgslLibraries: {},
     modules: [],
     productionComputeEntryPoints: 0,

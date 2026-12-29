@@ -109,7 +109,7 @@ export interface S6kNtcbSection {
   byteBreakdown: { mlpBytes: number; g0Bytes: number; g1Bytes: number; totalBytes: number };
 }
 
-export interface S6kNtcbEncodeInput {
+export interface S6kNtcbEncodeBase {
   W0: number;
   H0: number;
   W1: number;
@@ -147,12 +147,27 @@ export interface S6kNtcbEncodeInput {
   w0_q: Int8Array;
   w1_q: Int8Array;
   w2_q: Int8Array;
-  g0_q?: Uint8Array;
-  g1_q?: Uint8Array;
-  g0Rgba?: Uint8Array;
-  g1Rgba?: Uint8Array;
-  gridCodec?: 'rans' | 'raw' | 'lz4';
 }
+
+export type S6kNtcbFastG0Input =
+  | { g0_q: Uint8Array; g0Rgba?: never }
+  | { g0Rgba: Uint8Array; g0_q?: never };
+
+export type S6kNtcbFastG1Input =
+  | { g1_q: Uint8Array; g1Rgba?: never }
+  | { g1Rgba: Uint8Array; g1_q?: never };
+
+export type S6kNtcbEncodeInput =
+  | (S6kNtcbEncodeBase & {
+    gridCodec?: 'rans';
+    g0_q: Uint8Array;
+    g1_q: Uint8Array;
+    g0Rgba?: never;
+    g1Rgba?: never;
+  })
+  | (S6kNtcbEncodeBase & {
+    gridCodec: 'raw' | 'lz4';
+  } & S6kNtcbFastG0Input & S6kNtcbFastG1Input);
 
 export interface S6kMesoSection {
   mesoTileMm: number;
@@ -231,7 +246,10 @@ export declare function encodeNcapSection(ncap: S6kNcapEncodeInput): { bytes: Ui
 export declare function decodeNcapSection(slice: Uint8Array): S6kNcapSection;
 export declare function rans4EncodeRgbaGroup(planes4: ReadonlyArray<Uint8Array>, W: number, H: number, bits: number): Uint8Array;
 export declare function rans4DecodeRgbaGroup(slice: Uint8Array, W: number, H: number, bits: number, dstRgba: Uint8Array, dstByteOffset?: number): Uint8Array;
-export declare function encodeNtcbSection(ntcb: S6kNtcbEncodeInput): { bytes: Uint8Array; byteBreakdown: { mlpBytes: number; g0Bytes: number; g1Bytes: number; totalBytes: number } };
+export declare function encodeNtcbSection(ntcb: S6kNtcbEncodeInput): {
+  bytes: Uint8Array;
+  stats: { headerBytes: number; mlpBytes: number; g0Bytes: number; g1Bytes: number; totalBytes: number };
+};
 export declare function decodeNtcbSection(slice: Uint8Array): S6kNtcbSection;
 export declare function encodeS6k(opts: {
   slug?: string;

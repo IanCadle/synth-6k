@@ -192,12 +192,13 @@ static void run_test1_psos_and_formats(
     const s6k_preset* skin_preset,
     const char*       tag
 ) {
-    std::printf("[%s] Test 1: 33/33 DX12 PSOs, External Injection, TYPELESS/sRGB Rules\n", tag);
+    std::printf("[%s] Test 1: %u/%u DX12 PSOs, External Injection, TYPELESS/sRGB Rules\n",
+                tag, S6K_DX12_PSO_COUNT, S6K_DX12_PSO_COUNT);
 
     s6k_dx12_caps caps{};
     CHECK(s6k_dx12_context_get_caps(ctx, &caps) == S6K_OK, "%s: get_caps failed", tag);
-    CHECK(caps.pso_count == S6K_DX12_PSO_COUNT && caps.pso_count == 33u,
-          "%s: expected 33 PSOs, got %u", tag, caps.pso_count);
+    CHECK(caps.pso_count == S6K_DX12_PSO_COUNT,
+          "%s: expected %u PSOs, got %u", tag, S6K_DX12_PSO_COUNT, caps.pso_count);
     CHECK(caps.supports_bc == 1u, "%s: expected BC5/BC7 support", tag);
     CHECK(caps.supports_unorm16 == 1u, "%s: expected R16G16_UNORM support", tag);
     CHECK(caps.debug_layer_active == 1u, "%s: expected ID3D12Debug / InfoQueue active", tag);
@@ -205,7 +206,7 @@ static void run_test1_psos_and_formats(
                 caps.adapter_name, caps.is_warp, caps.supports_bc, caps.supports_unorm16,
                 caps.pso_count, caps.debug_layer_active);
 
-    // Verify external ID3D12Device* injection creates all 33/33 PSOs cleanly with ZERO Debug Layer errors
+    // Verify external ID3D12Device* injection creates all PSOs cleanly with ZERO Debug Layer errors
     {
         s6k_dx12_context_desc inj_desc{};
         inj_desc.struct_size = sizeof(inj_desc);
@@ -216,8 +217,8 @@ static void run_test1_psos_and_formats(
         if (inj_ctx) {
             s6k_dx12_caps icaps{};
             CHECK(s6k_dx12_context_get_caps(inj_ctx, &icaps) == S6K_OK, "%s: inj get_caps", tag);
-            CHECK(icaps.is_injected == 1u && icaps.pso_count == 33u,
-                  "%s: injected context expected 33 PSOs (got %u)", tag, icaps.pso_count);
+            CHECK(icaps.is_injected == 1u && icaps.pso_count == S6K_DX12_PSO_COUNT,
+                  "%s: injected context expected %u PSOs (got %u)", tag, S6K_DX12_PSO_COUNT, icaps.pso_count);
 
             // Injected context MUST reject standalone synchronous submit_bake!
             s6k_dx12_frame_scratch* inj_sc = nullptr;

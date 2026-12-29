@@ -102,7 +102,7 @@ typedef struct s6k_dx12_caps {
     uint32_t is_warp;                 /* 1 if running on Microsoft WARP software adapter */
     uint32_t is_injected;             /* 1 if caller supplied an external ID3D12Device* */
     uint32_t debug_layer_active;      /* 1 if ID3D12InfoQueue is active on the device */
-    uint32_t pso_count;               /* Always S6K_DX12_PSO_COUNT (33) on success */
+    uint32_t pso_count;               /* Always S6K_DX12_PSO_COUNT (35) on success */
     uint32_t srv_uav_descriptor_size; /* Device CBV_SRV_UAV descriptor increment size in bytes */
     char     adapter_name[128];       /* UTF-8 adapter description */
 } s6k_dx12_caps;

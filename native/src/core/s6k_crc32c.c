@@ -1,10 +1,23 @@
 /*
- * Synth-6K v7.0 Native SDK — Castagnoli CRC32C (native/src/core/s6k_crc32c.c)
- * Pure table-driven C11 implementation (poly 0x82F63B78, reflected).
+ * Synth-6K v7.1 Native SDK — Castagnoli CRC32C (native/src/core/s6k_crc32c.c)
+ * Runtime-dispatched x86_64 SSE4.2 hardware CRC32C (CPUID leaf 1 ECX bit 20)
+ * with portable table-driven C11 fallback (poly 0x82F63B78, reflected).
+ * No global -msse4.2 compiler flag required; strict C11 / ASan / UBSan / TSan safe.
  * Standard check vector: s6k_crc32c("123456789", 9) == 0xE3069283u.
  */
 
 #include "synth6k/synth6k.h"
+
+#include <string.h>
+
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_X64)
+  #define S6K_CRC32C_ARCH_MSVC_X64 1
+  #include <intrin.h>
+  #include <nmmintrin.h>
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+  #define S6K_CRC32C_ARCH_GNUC_X64 1
+  #include <cpuid.h>
+#endif
 
 static const uint32_t S6K_CRC32C_TABLE[256] = {
     0x00000000u, 0xF26B8303u, 0xE13B70F7u, 0x1350F3F4u, 0xC79A971Fu, 0x35F1141Cu, 0x26A1E7E8u, 0xD4CA64EBu,
@@ -41,13 +54,101 @@ static const uint32_t S6K_CRC32C_TABLE[256] = {
     0x79B737BAu, 0x8BDCB4B9u, 0x988C474Du, 0x6AE7C44Eu, 0xBE2DA0A5u, 0x4C4623A6u, 0x5F16D052u, 0xAD7D5351u
 };
 
-uint32_t s6k_crc32c(const uint8_t* data, size_t len) {
-    if (!data || len == 0) {
-        return 0u;
-    }
+static uint32_t s6k_crc32c_scalar(const uint8_t* data, size_t len) {
     uint32_t c = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; ++i) {
+    for (size_t i = 0u; i < len; ++i) {
         c = S6K_CRC32C_TABLE[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
     }
     return c ^ 0xFFFFFFFFu;
+}
+
+#if defined(S6K_CRC32C_ARCH_MSVC_X64)
+
+static volatile long s6k_crc32c_sse42_state = 0; /* 0 = unknown, 1 = disabled, 2 = enabled */
+
+static int s6k_crc32c_has_sse42(void) {
+    long state = _InterlockedOr(&s6k_crc32c_sse42_state, 0);
+    if (state != 0) {
+        return state == 2;
+    }
+    int info[4] = { 0, 0, 0, 0 };
+    __cpuid(info, 1);
+    long detected = ((info[2] & (1 << 20)) != 0) ? 2 : 1;
+    _InterlockedCompareExchange(&s6k_crc32c_sse42_state, detected, 0);
+    return detected == 2;
+}
+
+static uint32_t s6k_crc32c_sse42(const uint8_t* data, size_t len) {
+    uint64_t c64 = 0xFFFFFFFFull;
+    const uint8_t* p = data;
+    size_t rem = len;
+
+    while (rem >= 8u) {
+        uint64_t word = 0u;
+        memcpy(&word, p, sizeof(word));
+        c64 = _mm_crc32_u64(c64, word);
+        p += 8u;
+        rem -= 8u;
+    }
+    uint32_t c32 = (uint32_t)c64;
+    while (rem > 0u) {
+        c32 = _mm_crc32_u8(c32, *p);
+        p++;
+        rem--;
+    }
+    return c32 ^ 0xFFFFFFFFu;
+}
+
+#elif defined(S6K_CRC32C_ARCH_GNUC_X64)
+
+static int s6k_crc32c_sse42_state = 0; /* 0 = unknown, 1 = disabled, 2 = enabled */
+
+static int s6k_crc32c_has_sse42(void) {
+    int state = __atomic_load_n(&s6k_crc32c_sse42_state, __ATOMIC_RELAXED);
+    if (state != 0) {
+        return state == 2;
+    }
+    unsigned int eax = 0u, ebx = 0u, ecx = 0u, edx = 0u;
+    int detected = 1;
+    if (__get_cpuid(1u, &eax, &ebx, &ecx, &edx) && ((ecx & (1u << 20)) != 0u)) {
+        detected = 2;
+    }
+    __atomic_store_n(&s6k_crc32c_sse42_state, detected, __ATOMIC_RELAXED);
+    return detected == 2;
+}
+
+__attribute__((target("sse4.2")))
+static uint32_t s6k_crc32c_sse42(const uint8_t* data, size_t len) {
+    unsigned long long c64 = 0xFFFFFFFFull;
+    const uint8_t* p = data;
+    size_t rem = len;
+
+    while (rem >= 8u) {
+        uint64_t word = 0u;
+        memcpy(&word, p, sizeof(word));
+        c64 = __builtin_ia32_crc32di(c64, (unsigned long long)word);
+        p += 8u;
+        rem -= 8u;
+    }
+    uint32_t c32 = (uint32_t)c64;
+    while (rem > 0u) {
+        c32 = __builtin_ia32_crc32qi(c32, *p);
+        p++;
+        rem--;
+    }
+    return c32 ^ 0xFFFFFFFFu;
+}
+
+#endif
+
+uint32_t s6k_crc32c(const uint8_t* data, size_t len) {
+    if (!data || len == 0u) {
+        return 0u;
+    }
+#if defined(S6K_CRC32C_ARCH_MSVC_X64) || defined(S6K_CRC32C_ARCH_GNUC_X64)
+    if (s6k_crc32c_has_sse42()) {
+        return s6k_crc32c_sse42(data, len);
+    }
+#endif
+    return s6k_crc32c_scalar(data, len);
 }

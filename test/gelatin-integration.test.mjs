@@ -26,6 +26,7 @@ import {
   S6K_NTCB_FLAG,
   S6K_NTCB_LIMITS,
   S6K_PROFILE,
+  S6K_SDK_VERSION,
   W,
   createGelatinSynth6k,
   decodeNtcbSection,
@@ -286,7 +287,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
   }
 
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '7.1.0');
+  assert.equal(pkg.version, S6K_SDK_VERSION);
   assert.equal(pkg.types, './types/index.d.ts');
   assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json must declare a strict files whitelist');
   assert.equal(pkg.exports['.'].import, './src/gelatin-synth6k.js');
@@ -331,6 +332,7 @@ test('1. Browser-safety audit (ZERO node:* imports), package.json v6.1.0 exports
     'S6K_EMISSIVE_MODE',
     'S6K_NTCB_FLAG',
     'S6K_NTCB_LIMITS',
+    'S6K_SDK_VERSION',
     'BLUEPRINT_MAX_BYTES',
     'NTC_MAX_BYTES',
     'encodeNtcbSection',

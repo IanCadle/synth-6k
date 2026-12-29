@@ -270,6 +270,7 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
 
     float s_m = 1.0;
     float a_q = cutoff;
+    float packedTie = 0.0;
     if (totalN >= 16u && c0 > 1e-4 && c0 < 0.9999) {
         float target = c0 * float(totalN);
         float cum = 0.0;
@@ -283,6 +284,23 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
                 float binPos = (float(b) + 0.5) - frac;
                 a_q = clamp(binPos / 255.0, 1.0 / 255.0, 1.0);
                 s_m = clamp(cutoff / a_q, minSc, maxSc);
+                // When a single quantized alpha bin spans > 1.5 pp around target coverage OR > 4%
+                // of mip texels cluster inside the BC7 knife-edge zone around cutoff (e.g. periodic
+                // cutout meshes at coarse 16^2/8^2 mips, single-bucket OR split-bucket), encode
+                // exact 10-bit dyadic tie-break metadata into .w: float(b + 1) + qFrac (0.0 = off).
+                float bestDiscErr = min(abs(prevCum - target), abs(cum - target));
+                uint dangerCnt = 0u;
+                for (uint k = 1u; k <= 255u; k++) {
+                    float aK = clamp(float(k) * (1.0 / 255.0) * s_m, 0.0, 1.0);
+                    if (abs(aK - cutoff) < (6.5 / 255.0)) {
+                        dangerCnt += alphaHist[k].load();
+                    }
+                }
+                if ((cnt > 1u && bestDiscErr > 0.015 * float(totalN)) || (float(dangerCnt) > 0.04 * float(totalN))) {
+                    float qFrac = floor(clamp(frac, 0.0, 1023.0 / 1024.0) * 1024.0 + 0.5) * (1.0 / 1024.0);
+                    qFrac = min(qFrac, 1023.0 / 1024.0);
+                    packedTie = float(uint(b) + 1u) + qFrac;
+                }
                 found = true;
                 break;
             }
@@ -292,7 +310,7 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
             s_m = maxSc;
         }
     }
-    alphaScale[0] = float4(s_m, c0, a_q, 0.0);
+    alphaScale[0] = float4(s_m, c0, a_q, packedTie);
 }
 
 // -----------------------------------------------------------------------------
@@ -306,9 +324,33 @@ void cs_alpha_apply(uint3 gid : SV_DispatchThreadID) {
     if (gid.x >= w || gid.y >= h) return;
 
     uint alphaSlot = u_bcn.dims.z & 3u;
-    float s_m = alphaScale[0].x;
+    float4 sc = alphaScale[0];
+    float s_m = sc.x;
+    float packedTie = sc.w;
     float4 v = srcExt.Load(int3(int(gid.x), int(gid.y), 0));
-    float aScaled = clamp(pick_ch4(v, alphaSlot) * s_m, 0.0, 1.0);
+    float a = clamp(pick_ch4(v, alphaSlot), 0.0, 1.0);
+    float aScaled = clamp(a * s_m, 0.0, 1.0);
+
+    if (packedTie > 0.5) {
+        float cutoff = u_bcn.meta.x > 0.0 ? u_bcn.meta.x : 0.5;
+        float margin = 8.5 / 255.0;
+        float hiVal = min(cutoff + margin, 1.0);
+        float loVal = max(cutoff - margin, 0.0);
+        float bFloor = floor(packedTie);
+        uint bCut = uint(bFloor) - 1u;
+        float tieFrac = packedTie - bFloor;
+        uint bucket = min(uint(floor(a * 255.0 + 0.5)), 255u);
+        if (bucket > bCut) {
+            aScaled = max(aScaled, hiVal);
+        } else if (bucket < bCut) {
+            aScaled = min(aScaled, loVal);
+        } else {
+            // Deterministic global-coord R2 quasi-random rank (plastic constant 1/phi2, 1/phi2^2):
+            // zero aliasing on periodic POT meshes, camera-stable static mip, tile-order-independent.
+            float r2 = frac(0.5 + 0.7548776662 * float(gid.x) + 0.5698402910 * float(gid.y));
+            aScaled = (r2 < tieFrac) ? hiVal : loVal;
+        }
+    }
     dstExt.Store(gid.xy, set_ch4(v, alphaSlot, aScaled));
 }
 
@@ -382,7 +424,7 @@ void cs_encode_bcn_ext(uint3 gid : SV_DispatchThreadID) {
             aniso_sign_align_block(px0);
         }
         float4 w0 = tex0Mode5Alpha
-            ? (uniW ? float4(1.0, 1.0, 1.0, 2.0) : float4(1.0, 1.25, 0.85, 2.0))
+            ? (uniW ? float4(1.0, 1.0, 1.0, 4.0) : float4(1.0, 1.25, 0.85, 4.0))
             : (uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.0, 1.25, 0.85, 1.15));
         Bc7Cand c0 = encode_bc7_mode6(px0, w0);
         if (tex0Mode5Alpha) {

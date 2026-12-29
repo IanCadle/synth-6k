@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDawnDevice } from '../src/dawn-device.js';
 import { createGelatinSynth6k } from '../src/gelatin-synth6k.js';
 import { decodeS6k } from '../src/s6k-codec.js';
@@ -41,6 +41,62 @@ const V6_11_IDS = [
 const ZOOM_2K_IDS = [
   'ornate_mosaic', 'tartan_plaid', 'chainlink_fence', 'red_brick', 'veined_marble', 'brushed_steel', 'danger_sign',
 ];
+
+/**
+ * Resolve authored reference map paths with exact trainer precedence (tools/s6k-train-ntc.py):
+ *   - files.arm is optional when BOTH files.ao and files.roughness are present.
+ *   - Separate files.ao, files.roughness, files.metallic override packed ARM channels.
+ *   - Separate files.aniso overrides derived anisotropy (honoring encoding 'gltf' | 'double-angle').
+ */
+export function resolveMaterialReferencePaths(mat, resolveFilePath = (name) => name) {
+  const files = mat && typeof mat === 'object' && mat.files && typeof mat.files === 'object' ? mat.files : null;
+  if (!files || !files.diff?.name || !files.nor?.name) {
+    throw new Error(`Material '${mat?.id || 'unknown'}' requires files.diff and files.nor`);
+  }
+  const pick = (entry) => (entry && typeof entry.name === 'string' && entry.name.length > 0 ? resolveFilePath(entry.name) : null);
+  const diffPath = pick(files.diff);
+  const norPath = pick(files.nor);
+  const armPath = pick(files.arm);
+  const aoPath = pick(files.ao);
+  const roughnessPath = pick(files.roughness);
+  const metallicPath = pick(files.metallic);
+  const opaPath = pick(files.opacity);
+  const emiPath = pick(files.emit);
+  const anisoPathGt = pick(files.aniso);
+  const anisoEncoding = (files.aniso && typeof files.aniso.encoding === 'string' && files.aniso.encoding)
+    || (typeof mat.anisoEncoding === 'string' && mat.anisoEncoding)
+    || 'gltf';
+
+  if (!armPath && (!aoPath || !roughnessPath)) {
+    throw new Error(
+      `Material '${mat?.id || 'unknown'}' requires either files.arm or both files.ao and files.roughness`,
+    );
+  }
+
+  return {
+    diffPath,
+    norPath,
+    armPath,
+    aoPath,
+    roughnessPath,
+    metallicPath,
+    opaPath,
+    emiPath,
+    anisoPathGt,
+    anisoEncoding,
+    resolvedReferenceMaps: {
+      diff: diffPath,
+      normal: norPath,
+      arm: armPath,
+      ao: aoPath || (armPath ? `${armPath}#R` : null),
+      roughness: roughnessPath || (armPath ? `${armPath}#G` : null),
+      metallic: metallicPath || (armPath ? `${armPath}#B` : null),
+      opacity: opaPath,
+      emissive: emiPath,
+      anisotropy: anisoPathGt ? `${anisoPathGt} (${anisoEncoding})` : 'derived',
+    },
+  };
+}
 
 function createPyWorker() {
   const proc = spawn(PY_EXE, [path.join(__dirname, 'verify-s6k-worker.py')], {
@@ -292,6 +348,9 @@ async function main() {
         diffPath: paths.diffPath,
         norPath: paths.norPath,
         armPath: paths.armPath,
+        aoPath: paths.aoPath,
+        roughnessPath: paths.roughnessPath,
+        metallicPath: paths.metallicPath,
         opacityPath: paths.opaPath,
         synT0Path: tmpMrT0,
         synT1Path: tmpMrT1,
@@ -318,6 +377,9 @@ async function main() {
           diffPath: paths.diffPath,
           norPath: paths.norPath,
           armPath: paths.armPath,
+          aoPath: paths.aoPath,
+          roughnessPath: paths.roughnessPath,
+          metallicPath: paths.metallicPath,
           opacityPath: paths.opaPath,
           synT0Path: tmpMrT0,
           synT1Path: tmpMrT1,
@@ -341,16 +403,36 @@ async function main() {
 
   for (const id of ids) {
     const mat = matById[id];
-    const diffPath = resolveFilePath(mat.files.diff.name);
-    const norPath = resolveFilePath(mat.files.nor.name);
-    const armPath = resolveFilePath(mat.files.arm.name);
-    const opaPath = mat.files.opacity ? resolveFilePath(mat.files.opacity.name) : null;
-    const emiPath = mat.files.emit ? resolveFilePath(mat.files.emit.name) : null;
+    const refPaths = resolveMaterialReferencePaths(mat, resolveFilePath);
+    const {
+      diffPath,
+      norPath,
+      armPath,
+      aoPath,
+      roughnessPath,
+      metallicPath,
+      opaPath,
+      emiPath,
+      anisoPathGt,
+      anisoEncoding,
+      resolvedReferenceMaps,
+    } = refPaths;
 
     // Generate exact full-square GT & hardware Source->BC7 ceiling
     const gtT0Path = path.join(rawDir, `${id}_gt_t0.raw`);
     const gtT1Path = path.join(rawDir, `${id}_gt_t1.raw`);
-    await py.call({ op: 'save_gt_rgba', size, diffPath, norPath, armPath, outT0Path: gtT0Path, outT1Path: gtT1Path });
+    await py.call({
+      op: 'save_gt_rgba',
+      size,
+      diffPath,
+      norPath,
+      armPath,
+      aoPath,
+      roughnessPath,
+      metallicPath,
+      outT0Path: gtT0Path,
+      outT1Path: gtT1Path,
+    });
     const srcBc7T0Path = await encodeSourceBc7Ceiling(id, readFileSync(gtT0Path), readFileSync(gtT1Path));
 
     const matReport = {
@@ -360,6 +442,7 @@ async function main() {
       label: mat.label || id,
       borderMode: mat.borderMode || 'wrap',
       sourceBytes: mat.totalBytes || 0,
+      resolvedReferenceMaps,
       sourceBc7Ceiling: null,
       tiers: {},
     };
@@ -436,9 +519,16 @@ async function main() {
         tag: `${id}_${tier.key}`,
         size,
         category: mat.category || '',
-        diffPath, norPath, armPath,
+        diffPath,
+        norPath,
+        armPath,
+        aoPath,
+        roughnessPath,
+        metallicPath,
         opacityPath: opaPath,
         emissivePathGt: emiPath,
+        anisoPathGt,
+        anisoEncoding,
         synT0Path, synT1Path,
         baseColorPath, normalPath, ormPath,
         baseMipPaths,
@@ -477,7 +567,7 @@ async function main() {
         gltfMeta,
         ...audit,
         multiRes: (!skipMultires)
-          ? await runMultiResAudit(dec, bytes.byteLength, nMaps, mat, { diffPath, norPath, armPath, opaPath }, hasOpacity, gltfMeta.alphaCutoff ?? 0.5, isSynthTier)
+          ? await runMultiResAudit(dec, bytes.byteLength, nMaps, mat, refPaths, hasOpacity, gltfMeta.alphaCutoff ?? 0.5, isSynthTier)
           : null,
       };
       matReport.tiers[tier.key] = tierEntry;
@@ -661,7 +751,9 @@ async function main() {
   console.log(`Saved ${outJson}`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

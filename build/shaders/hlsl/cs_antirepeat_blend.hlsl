@@ -26,6 +26,8 @@ cbuffer u_live_0 : register(b0)
 }
 Texture2D<float4 > inTex0_0 : register(t0);
 
+SamplerState arWrapSampler_0 : register(s0);
+
 Texture2D<float4 > inTex1_0 : register(t1);
 
 RWTexture2D<float4 > outTex0_0 : register(u0);
@@ -249,7 +251,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     }
     uint srcW_0 = uint(max(u_live_0.p0_0.z, 1.0f));
     uint srcH_0 = uint(max(u_live_0.p0_0.w, 1.0f));
-    float _S16 = max(u_live_0.p1_0.x, 0.25f);
+    float _S16 = max(u_live_0.p1_0.x, 9.9999997473787516e-05f);
     uint seed_1 = asuint(u_live_0.p1_0.y);
     float2 tileOff_0 = u_live_0.p1_0.zw;
     float3 meanAlb_0 = u_live_0.p2_0.xyz;
@@ -447,9 +449,9 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
         c2_0 = 1.0f;
         s2a_0 = 0.0f;
     }
-    float4 a0_0 = ar_bilerp_tex_0(inTex0_0, uv0_0, srcW_0, srcH_0);
-    float4 a1_0 = ar_bilerp_tex_0(inTex0_0, uv1_0, srcW_0, srcH_0);
-    float4 a2_0 = ar_bilerp_tex_0(inTex0_0, uv2_0, srcW_0, srcH_0);
+    float4 a0_0 = inTex0_0.SampleLevel(arWrapSampler_0, uv0_0, 0.0f);
+    float4 a1_0 = inTex0_0.SampleLevel(arWrapSampler_0, uv1_0, 0.0f);
+    float4 a2_0 = inTex0_0.SampleLevel(arWrapSampler_0, uv2_0, 0.0f);
     float4 n0_0 = ar_bilerp_tex_0(inTex1_0, uv0_0, srcW_0, srcH_0);
     float4 n1_0 = ar_bilerp_tex_0(inTex1_0, uv1_0, srcW_0, srcH_0);
     float4 n2_0 = ar_bilerp_tex_0(inTex1_0, uv2_0, srcW_0, srcH_0);

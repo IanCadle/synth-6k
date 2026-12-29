@@ -525,10 +525,10 @@ typedef struct s6k_cutout_mip_chain_desc {
     uint32_t            size;        /* Full texture size, e.g. 2048 */
     uint32_t            core_w;      /* Tile core width, e.g. 1024 */
     uint32_t            alpha_slot;  /* Channel slot in ext texture (0..3) */
-    float               alpha_cutoff;
-    float               fallback_c0;
-    float               scale_min;   /* <= 0 -> 0.25f */
-    float               scale_max;   /* <= 0 -> 4.0f */
+    float               alpha_cutoff; /* <= 0 -> 0.5f; must be finite and < 1.0f */
+    float               fallback_c0;  /* <= 0 -> 0.5f; must be finite and <= 1.0f */
+    float               scale_min;    /* <= 0 -> 0.5f; must be finite and <= scale_max */
+    float               scale_max;    /* <= 0 -> 4.0f; must be finite and >= scale_min */
     s6k_external_target coarse_alb_target;
     s6k_external_target coarse_nrm_target;
     s6k_external_target coarse_ext_box_target;

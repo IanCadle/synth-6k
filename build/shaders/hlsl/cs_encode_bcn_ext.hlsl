@@ -1683,11 +1683,11 @@ void cs_encode_bcn_ext(uint3 gid_0 : SV_DispatchThreadID)
         {
             if(uniW_0)
             {
-                wN_0 = float4(1.0f, 1.0f, 1.0f, 2.0f);
+                wN_0 = float4(1.0f, 1.0f, 1.0f, 4.0f);
             }
             else
             {
-                wN_0 = float4(1.0f, 1.25f, 0.85000002384185791f, 2.0f);
+                wN_0 = float4(1.0f, 1.25f, 0.85000002384185791f, 4.0f);
             }
         }
         else

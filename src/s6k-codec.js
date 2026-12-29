@@ -2188,47 +2188,238 @@ function buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, mul0 = 1, mul1 = 1
   return u;
 }
 
+function validateNtcbInt8Tensor(arr, expectedLen, name) {
+  if (!(arr instanceof Int8Array) || arr.length !== expectedLen) {
+    throw new S6kFormatError(
+      `Invalid NTCB ${name}: expected Int8Array(${expectedLen}), got ${arr?.constructor?.name ?? typeof arr}(${arr?.length ?? 'n/a'})`,
+      'INVALID_NTCB_TENSOR',
+    );
+  }
+}
+
+function validateNtcbArrayLen(arr, expectedLen, name, exact = true) {
+  if (!arr || typeof arr !== 'object' || typeof arr.length !== 'number'
+    || (exact ? arr.length !== expectedLen : arr.length < expectedLen)) {
+    throw new S6kFormatError(
+      `Invalid NTCB ${name}: expected length ${exact ? '' : '>= '}${expectedLen}, got ${arr?.length ?? 'missing'}`,
+      'INVALID_NTCB_TENSOR',
+    );
+  }
+}
+
+function validateNtcbGridSource(gridName, planar, rgba, expectedLen, bits, gridCodec) {
+  const hasPlanar = planar !== undefined && planar !== null;
+  const hasRgba = rgba !== undefined && rgba !== null;
+  if (gridCodec === 'rans') {
+    if (hasPlanar && hasRgba) {
+      throw new S6kFormatError(
+        `Ambiguous NTCB ${gridName} input: both ${gridName}_q and ${gridName}Rgba supplied`,
+        'AMBIGUOUS_NTCB_GRID_INPUT',
+      );
+    }
+    if (!hasPlanar) {
+      throw new S6kFormatError(
+        `NTCB rANS32 encoding requires planar Uint8Array ${gridName}_q (${hasRgba ? `${gridName}Rgba is not accepted for gridCodec="rans"` : 'missing'})`,
+        'INVALID_NTCB_GRID_INPUT',
+      );
+    }
+    if (!(planar instanceof Uint8Array)) {
+      throw new S6kFormatError(
+        `Invalid NTCB ${gridName}_q: expected Uint8Array, got ${planar?.constructor?.name ?? typeof planar}`,
+        'INVALID_NTCB_GRID_INPUT',
+      );
+    }
+    if (planar.length !== expectedLen) {
+      throw new S6kFormatError(
+        `NTCB ${gridName}_q length ${planar.length} != expected ${expectedLen}`,
+        'NTCB_LENGTH_MISMATCH',
+      );
+    }
+    const maxSym = (1 << bits) - 1;
+    for (let i = 0; i < expectedLen; i++) {
+      if (planar[i] > maxSym) {
+        throw new S6kFormatError(
+          `NTCB ${gridName}_q[${i}]=${planar[i]} out of range [0, ${maxSym}] for ${bits}-bit grid`,
+          'NTCB_SYMBOL_OUT_OF_RANGE',
+        );
+      }
+    }
+    return { kind: 'planar', data: planar };
+  }
+
+  if (!hasPlanar && !hasRgba) {
+    throw new S6kFormatError(
+      `NTCB ${gridCodec} encoding requires either ${gridName}_q or ${gridName}Rgba`,
+      'INVALID_NTCB_GRID_INPUT',
+    );
+  }
+  if (hasPlanar && hasRgba) {
+    throw new S6kFormatError(
+      `Ambiguous NTCB ${gridName} input: ${gridName}_q and ${gridName}Rgba are mutually exclusive`,
+      'AMBIGUOUS_NTCB_GRID_INPUT',
+    );
+  }
+  if (hasPlanar) {
+    if (!(planar instanceof Uint8Array)) {
+      throw new S6kFormatError(
+        `Invalid NTCB ${gridName}_q: expected Uint8Array, got ${planar?.constructor?.name ?? typeof planar}`,
+        'INVALID_NTCB_GRID_INPUT',
+      );
+    }
+    if (planar.length !== expectedLen) {
+      throw new S6kFormatError(
+        `NTCB ${gridName}_q length ${planar.length} != expected ${expectedLen}`,
+        'NTCB_LENGTH_MISMATCH',
+      );
+    }
+    const maxSym = (1 << bits) - 1;
+    for (let i = 0; i < expectedLen; i++) {
+      if (planar[i] > maxSym) {
+        throw new S6kFormatError(
+          `NTCB ${gridName}_q[${i}]=${planar[i]} out of range [0, ${maxSym}] for ${bits}-bit grid`,
+          'NTCB_SYMBOL_OUT_OF_RANGE',
+        );
+      }
+    }
+    return { kind: 'planar', data: planar };
+  }
+  if (!(rgba instanceof Uint8Array)) {
+    throw new S6kFormatError(
+      `Invalid NTCB ${gridName}Rgba: expected Uint8Array, got ${rgba?.constructor?.name ?? typeof rgba}`,
+      'INVALID_NTCB_GRID_INPUT',
+    );
+  }
+  if (rgba.length !== expectedLen) {
+    throw new S6kFormatError(
+      `NTCB ${gridName}Rgba length ${rgba.length} != expected ${expectedLen}`,
+      'NTCB_LENGTH_MISMATCH',
+    );
+  }
+  return { kind: 'rgba', data: rgba };
+}
+
 export function encodeNtcbSection(ntcb) {
+  if (!ntcb || typeof ntcb !== 'object') {
+    throw new S6kFormatError('Invalid NTCB section input', 'INVALID_NTCB_CONFIG');
+  }
   const C0 = ntcb.C0 ?? S6K_NTCB_LIMITS.C0;
   const C1 = ntcb.C1 ?? S6K_NTCB_LIMITS.C1;
   const H_mlp = ntcb.H_mlp ?? S6K_NTCB_LIMITS.H_MLP;
   const numHidden = ntcb.numHidden ?? S6K_NTCB_LIMITS.NUM_HIDDEN;
-  const W0 = ntcb.W0 | 0;
-  const H0 = ntcb.H0 | 0;
-  const W1 = ntcb.W1 | 0;
-  const H1 = ntcb.H1 | 0;
-  const bits0 = ntcb.bits0 | 0;
-  const bits1 = ntcb.bits1 | 0;
+  const W0 = ntcb.W0;
+  const H0 = ntcb.H0;
+  const W1 = ntcb.W1;
+  const H1 = ntcb.H1;
+  const bits0 = ntcb.bits0;
+  const bits1 = ntcb.bits1;
 
-  if (C0 !== 16 || C1 !== 8 || H_mlp !== 64 || numHidden !== 2) {
-    throw new RangeError(`Unsupported NTCB MLP/channel config: C0=${C0}, C1=${C1}, H_mlp=${H_mlp}, numHidden=${numHidden}`);
+  if (typeof C0 !== 'number' || !Number.isSafeInteger(C0)
+    || typeof C1 !== 'number' || !Number.isSafeInteger(C1)
+    || typeof H_mlp !== 'number' || !Number.isSafeInteger(H_mlp)
+    || typeof numHidden !== 'number' || !Number.isSafeInteger(numHidden)
+    || C0 !== S6K_NTCB_LIMITS.C0 || C1 !== S6K_NTCB_LIMITS.C1
+    || H_mlp !== S6K_NTCB_LIMITS.H_MLP || numHidden !== S6K_NTCB_LIMITS.NUM_HIDDEN) {
+    throw new S6kFormatError(
+      `Unsupported NTCB MLP/channel config: C0=${C0}, C1=${C1}, H_mlp=${H_mlp}, numHidden=${numHidden}`,
+      'INVALID_NTCB_CONFIG',
+    );
   }
-  if (W0 < 16 || H0 < 16 || W1 < 16 || H1 < 16 || W0 > 2048 || H0 > 2048 || W1 > 2048 || H1 > 2048) {
-    throw new RangeError(`Invalid NTCB grid dims: G0=${W0}x${H0}, G1=${W1}x${H1}`);
+  if (typeof W0 !== 'number' || !Number.isSafeInteger(W0)
+    || typeof H0 !== 'number' || !Number.isSafeInteger(H0)
+    || typeof W1 !== 'number' || !Number.isSafeInteger(W1)
+    || typeof H1 !== 'number' || !Number.isSafeInteger(H1)
+    || W0 < S6K_NTCB_LIMITS.MIN_GRID_DIM || H0 < S6K_NTCB_LIMITS.MIN_GRID_DIM
+    || W1 < S6K_NTCB_LIMITS.MIN_GRID_DIM || H1 < S6K_NTCB_LIMITS.MIN_GRID_DIM
+    || W0 > S6K_NTCB_LIMITS.MAX_GRID_DIM || H0 > S6K_NTCB_LIMITS.MAX_GRID_DIM
+    || W1 > S6K_NTCB_LIMITS.MAX_GRID_DIM || H1 > S6K_NTCB_LIMITS.MAX_GRID_DIM) {
+    throw new S6kFormatError(`Invalid NTCB grid dims: G0=${W0}x${H0}, G1=${W1}x${H1}`, 'INVALID_NTCB_DIMS');
   }
-  if (bits0 < 2 || bits0 > 8 || bits1 < 2 || bits1 > 8) {
-    throw new RangeError(`Invalid NTCB bit depths: bits0=${bits0}, bits1=${bits1}`);
+  const expectedG0Len = 16 * W0 * H0;
+  const expectedG1Len = 8 * W1 * H1;
+  if (expectedG0Len + expectedG1Len > S6K_CODEC_LIMITS.MAX_NTCB_RGBA_BYTES) {
+    throw new S6kFormatError(
+      `NTCB unpacked grid allocation (${expectedG0Len + expectedG1Len} B) exceeds ${S6K_CODEC_LIMITS.MAX_NTCB_RGBA_BYTES} B limit`,
+      'INVALID_NTCB_DIMS',
+    );
+  }
+  if (typeof bits0 !== 'number' || !Number.isSafeInteger(bits0)
+    || typeof bits1 !== 'number' || !Number.isSafeInteger(bits1)
+    || bits0 < S6K_NTCB_LIMITS.MIN_BITS || bits0 > S6K_NTCB_LIMITS.MAX_BITS
+    || bits1 < S6K_NTCB_LIMITS.MIN_BITS || bits1 > S6K_NTCB_LIMITS.MAX_BITS) {
+    throw new S6kFormatError(`Invalid NTCB bit depths: bits0=${bits0}, bits1=${bits1}`, 'INVALID_NTCB_BITS');
   }
 
-  const slots = resolveChannelSlots(ntcb.channelMask ?? 0);
+  const rawFlags = ntcb.flags ?? 0;
+  const validNtcbFlags = S6K_NTCB_FLAG.BORDER_CLAMP
+    | S6K_NTCB_FLAG.HAS_FINE_NCA
+    | S6K_NTCB_FLAG.ALPHA_META
+    | S6K_NTCB_FLAG.EMISSIVE_HDR
+    | S6K_NTCB_FLAG.RAW_GRIDS
+    | S6K_NTCB_FLAG.LZ4_GRIDS;
+  if (typeof rawFlags !== 'number' || !Number.isSafeInteger(rawFlags) || rawFlags < 0 || (rawFlags & ~validNtcbFlags) !== 0) {
+    throw new S6kFormatError(`Invalid NTCB flags: ${rawFlags}`, 'INVALID_NTCB_FLAGS');
+  }
+
+  const maxResidual = ntcb.maxResidual ?? 0.0;
+  if (typeof maxResidual !== 'number' || !Number.isFinite(maxResidual)) {
+    throw new S6kFormatError(`Invalid NTCB non-finite maxResidual: ${maxResidual}`, 'NON_FINITE_FLOAT');
+  }
+  if (maxResidual < 0) {
+    throw new S6kFormatError(`Invalid NTCB negative maxResidual: ${maxResidual}`, 'INVALID_NTCB_CONFIG');
+  }
+
+  const slots = validateChannelMaskStrict(ntcb.channelMask ?? 0, 'NTCB');
   const K_ext = slots.extCount;
-  const borderClamp = Boolean(ntcb.borderClamp || ((ntcb.flags ?? 0) & S6K_NTCB_FLAG.BORDER_CLAMP));
-  const hasFineNca = Boolean(ntcb.hasFineNca || ((ntcb.flags ?? 0) & S6K_NTCB_FLAG.HAS_FINE_NCA));
-  const hasAlphaMeta = Boolean((slots.channelMask & S6K_CHANNEL_MASK.OPACITY) || ntcb.alphaCutoff !== undefined || ((ntcb.flags ?? 0) & S6K_NTCB_FLAG.ALPHA_META));
-  const hasEmissiveHdr = Boolean(slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE || ntcb.emissiveIntensity !== undefined || ((ntcb.flags ?? 0) & S6K_NTCB_FLAG.EMISSIVE_HDR));
+  const borderClamp = Boolean(ntcb.borderClamp || (rawFlags & S6K_NTCB_FLAG.BORDER_CLAMP));
+  const hasFineNca = Boolean(ntcb.hasFineNca || (rawFlags & S6K_NTCB_FLAG.HAS_FINE_NCA));
+  const hasAlphaMeta = Boolean((slots.channelMask & S6K_CHANNEL_MASK.OPACITY) || ntcb.alphaCutoff !== undefined || (rawFlags & S6K_NTCB_FLAG.ALPHA_META));
+  const hasEmissiveHdr = Boolean(slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE || ntcb.emissiveIntensity !== undefined || (rawFlags & S6K_NTCB_FLAG.EMISSIVE_HDR));
   const hasEmissiveRamp = Boolean(slots.channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP);
 
+  const fRaw = Boolean(rawFlags & S6K_NTCB_FLAG.RAW_GRIDS);
+  const fLz4 = Boolean(rawFlags & S6K_NTCB_FLAG.LZ4_GRIDS);
+  if (fRaw && fLz4) {
+    throw new S6kFormatError('NTCB RAW_GRIDS and LZ4_GRIDS flags are mutually exclusive', 'INVALID_NTCB_FLAGS');
+  }
   let gridCodec = ntcb.gridCodec ?? null;
   if (gridCodec === null) {
-    const fRaw = Boolean((ntcb.flags ?? 0) & S6K_NTCB_FLAG.RAW_GRIDS);
-    const fLz4 = Boolean((ntcb.flags ?? 0) & S6K_NTCB_FLAG.LZ4_GRIDS);
-    if (fRaw && fLz4) {
-      throw new S6kFormatError('NTCB RAW_GRIDS and LZ4_GRIDS flags are mutually exclusive', 'INVALID_NTCB_FLAGS');
-    }
     gridCodec = fRaw ? 'raw' : (fLz4 ? 'lz4' : 'rans');
   } else if (gridCodec !== 'rans' && gridCodec !== 'raw' && gridCodec !== 'lz4') {
     throw new S6kFormatError(`Unsupported NTCB gridCodec: ${gridCodec}`, 'INVALID_NTCB_FLAGS');
+  } else if ((fRaw && gridCodec !== 'raw') || (fLz4 && gridCodec !== 'lz4')) {
+    throw new S6kFormatError(
+      `Conflicting NTCB flags (0x${rawFlags.toString(16)}) and gridCodec="${gridCodec}"`,
+      'INVALID_NTCB_FLAGS',
+    );
   }
+
+  // Upfront MLP, metadata & scale/bias tensor validation BEFORE compression!
+  validateNtcbInt8Tensor(ntcb.w0_q, 64 * 56, 'w0_q');
+  validateNtcbInt8Tensor(ntcb.w1_q, 64 * 64, 'w1_q');
+  validateNtcbInt8Tensor(ntcb.w2_q, 16 * 64, 'w2_q');
+  validateNtcbArrayLen(ntcb.outMean, 8, 'outMean', true);
+  validateNtcbArrayLen(ntcb.outStd, 8, 'outStd', true);
+  validateNtcbArrayLen(ntcb.g0Min, 16, 'g0Min', true);
+  validateNtcbArrayLen(ntcb.g0Scale, 16, 'g0Scale', true);
+  validateNtcbArrayLen(ntcb.g1Min, 8, 'g1Min', true);
+  validateNtcbArrayLen(ntcb.g1Scale, 8, 'g1Scale', true);
+  validateNtcbArrayLen(ntcb.w0_s, 64, 'w0_s', true);
+  validateNtcbArrayLen(ntcb.b0, 64, 'b0', true);
+  validateNtcbArrayLen(ntcb.w1_s, 64, 'w1_s', true);
+  validateNtcbArrayLen(ntcb.b1, 64, 'b1', true);
+  validateNtcbArrayLen(ntcb.w2_s, 16, 'w2_s', true);
+  validateNtcbArrayLen(ntcb.b2, 16, 'b2', true);
+  if (K_ext > 0) {
+    if (ntcb.extMean !== undefined) validateNtcbArrayLen(ntcb.extMean, K_ext, 'extMean', false);
+    if (ntcb.extStd !== undefined) validateNtcbArrayLen(ntcb.extStd, K_ext, 'extStd', false);
+  }
+  if (hasEmissiveHdr && hasEmissiveRamp && ntcb.emissiveRamp !== undefined) {
+    validateNtcbArrayLen(ntcb.emissiveRamp, 9, 'emissiveRamp', true);
+  }
+
+  // Strict upfront grid source, exact length, and planar symbol range validation!
+  const g0Src = validateNtcbGridSource('g0', ntcb.g0_q, ntcb.g0Rgba, expectedG0Len, bits0, gridCodec);
+  const g1Src = validateNtcbGridSource('g1', ntcb.g1_q, ntcb.g1Rgba, expectedG1Len, bits1, gridCodec);
 
   const flags = (borderClamp ? S6K_NTCB_FLAG.BORDER_CLAMP : 0)
     | (hasFineNca ? S6K_NTCB_FLAG.HAS_FINE_NCA : 0)
@@ -2244,14 +2435,14 @@ export function encodeNtcbSection(ntcb) {
     { data: ntcb.w2_q, bits: 8, unsigned: false },
   ]);
 
-  const packInterleavedGroup = (srcPlanar, srcRgba, grp, W, H, bits) => {
+  const packInterleavedGroup = (gridSrc, grp, W, H, bits) => {
     const layerBytes = W * H * 4;
-    if (srcRgba) {
-      return srcRgba.subarray(grp * layerBytes, (grp + 1) * layerBytes);
+    if (gridSrc.kind === 'rgba') {
+      return gridSrc.data.subarray(grp * layerBytes, (grp + 1) * layerBytes);
     }
+    const srcPlanar = gridSrc.data;
     const planeLen = W * H;
     const mul = unorm8ExpandMul(bits);
-    const qMask = (1 << bits) - 1;
     const p0 = srcPlanar.subarray((grp * 4 + 0) * planeLen, (grp * 4 + 1) * planeLen);
     const p1 = srcPlanar.subarray((grp * 4 + 1) * planeLen, (grp * 4 + 2) * planeLen);
     const p2 = srcPlanar.subarray((grp * 4 + 2) * planeLen, (grp * 4 + 3) * planeLen);
@@ -2259,10 +2450,10 @@ export function encodeNtcbSection(ntcb) {
     const outRgba = new Uint8Array(layerBytes);
     for (let i = 0; i < planeLen; i++) {
       const o = i * 4;
-      outRgba[o + 0] = (p0[i] & qMask) * mul;
-      outRgba[o + 1] = (p1[i] & qMask) * mul;
-      outRgba[o + 2] = (p2[i] & qMask) * mul;
-      outRgba[o + 3] = (p3[i] & qMask) * mul;
+      outRgba[o + 0] = p0[i] * mul;
+      outRgba[o + 1] = p1[i] * mul;
+      outRgba[o + 2] = p2[i] * mul;
+      outRgba[o + 3] = p3[i] * mul;
     }
     return outRgba;
   };
@@ -2273,13 +2464,13 @@ export function encodeNtcbSection(ntcb) {
   const g0Groups = [];
   for (let grp = 0; grp < 4; grp++) {
     if (gridCodec === 'raw') {
-      g0Groups.push(packInterleavedGroup(ntcb.g0_q, ntcb.g0Rgba, grp, W0, H0, bits0));
+      g0Groups.push(packInterleavedGroup(g0Src, grp, W0, H0, bits0));
     } else if (gridCodec === 'lz4') {
-      g0Groups.push(lz4BlockEncode(packInterleavedGroup(ntcb.g0_q, ntcb.g0Rgba, grp, W0, H0, bits0)));
+      g0Groups.push(lz4BlockEncode(packInterleavedGroup(g0Src, grp, W0, H0, bits0)));
     } else {
       const planes = [0, 1, 2, 3].map((k) => {
         const c = grp * 4 + k;
-        return ntcb.g0_q.subarray(c * g0PlaneLen, (c + 1) * g0PlaneLen);
+        return g0Src.data.subarray(c * g0PlaneLen, (c + 1) * g0PlaneLen);
       });
       g0Groups.push(rans4EncodeRgbaGroup(planes, W0, H0, bits0));
     }
@@ -2287,13 +2478,13 @@ export function encodeNtcbSection(ntcb) {
   const g1Groups = [];
   for (let grp = 0; grp < 2; grp++) {
     if (gridCodec === 'raw') {
-      g1Groups.push(packInterleavedGroup(ntcb.g1_q, ntcb.g1Rgba, grp, W1, H1, bits1));
+      g1Groups.push(packInterleavedGroup(g1Src, grp, W1, H1, bits1));
     } else if (gridCodec === 'lz4') {
-      g1Groups.push(lz4BlockEncode(packInterleavedGroup(ntcb.g1_q, ntcb.g1Rgba, grp, W1, H1, bits1)));
+      g1Groups.push(lz4BlockEncode(packInterleavedGroup(g1Src, grp, W1, H1, bits1)));
     } else {
       const planes = [0, 1, 2, 3].map((k) => {
         const c = grp * 4 + k;
-        return ntcb.g1_q.subarray(c * g1PlaneLen, (c + 1) * g1PlaneLen);
+        return g1Src.data.subarray(c * g1PlaneLen, (c + 1) * g1PlaneLen);
       });
       g1Groups.push(rans4EncodeRgbaGroup(planes, W1, H1, bits1));
     }
@@ -2334,7 +2525,7 @@ export function encodeNtcbSection(ntcb) {
   let pos = 20;
   const writeF16Arr = (arr, n) => {
     for (let i = 0; i < n; i++) {
-      dv.setUint16(pos, f32ToF16(arr?.[i] ?? 0), true);
+      dv.setUint16(pos, f32ToF16(arr[i]), true);
       pos += 2;
     }
   };
@@ -2726,12 +2917,14 @@ export function encodeMesoSection(meso) {
     throw new S6kFormatError(`Invalid MESO mesoNormalRange: ${normalRangeRaw} (must be in (0, 1])`, 'INVALID_MESO_HEADER');
   }
 
-  const width = meso.width | 0;
-  const height = meso.height | 0;
-  if (!isPow2InRange(width, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)
+  const width = meso.width;
+  const height = meso.height;
+  if (typeof width !== 'number' || !Number.isSafeInteger(width)
+    || typeof height !== 'number' || !Number.isSafeInteger(height)
+    || !isPow2InRange(width, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)
     || !isPow2InRange(height, S6K_MESO_LIMITS.MIN_DIM, S6K_MESO_LIMITS.MAX_DIM)) {
     throw new S6kFormatError(
-      `Invalid MESO dimensions ${width}x${height}: must be power-of-two in ${S6K_MESO_LIMITS.MIN_DIM}..${S6K_MESO_LIMITS.MAX_DIM}`,
+      `Invalid MESO dimensions ${meso.width}x${meso.height}: must be safe power-of-two integers in ${S6K_MESO_LIMITS.MIN_DIM}..${S6K_MESO_LIMITS.MAX_DIM}`,
       'INVALID_MESO_DIMS',
     );
   }

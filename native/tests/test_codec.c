@@ -19,6 +19,7 @@
 #include "synth6k/synth6k.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -328,6 +329,21 @@ static void dump_preset_canonical_v2(const s6k_preset* p, bin_writer* w) {
 }
 
 /* =========================================================================
+ * Independent Bitwise Castagnoli CRC32C Reference (Zero Shared State)
+ * ========================================================================= */
+static uint32_t ref_crc32c_bitwise(const uint8_t* data, size_t len) {
+    if (!data || len == 0u) return 0u;
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0u; i < len; ++i) {
+        c ^= (uint32_t)data[i];
+        for (int b = 0; b < 8; ++b) {
+            c = (c & 1u) ? ((c >> 1) ^ 0x82F63B78u) : (c >> 1);
+        }
+    }
+    return c ^ 0xFFFFFFFFu;
+}
+
+/* =========================================================================
  * Unit Tests
  * ========================================================================= */
 static int test_crc32c_slots_and_api_guards(void) {
@@ -336,6 +352,110 @@ static int test_crc32c_slots_and_api_guards(void) {
     if (c != 0xE3069283u) {
         fprintf(stderr, "FAIL: s6k_crc32c('123456789') = 0x%08X != 0xE3069283\n", c);
         return 0;
+    }
+
+    /* A6: Exhaustive CRC32C hardware-vs-bitwise-scalar check across lengths 0..128,
+     * alignments 0..7, plus 1 MiB pseudo-random payload at aligned & unaligned offsets. */
+    {
+        uint8_t small_buf[144];
+        uint32_t rng = 0x9E3779B9u;
+        for (size_t i = 0u; i < sizeof(small_buf); ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            small_buf[i] = (uint8_t)(rng >> 24);
+        }
+        for (size_t align = 0u; align < 8u; ++align) {
+            for (size_t len = 0u; len <= 128u; ++len) {
+                uint32_t got = s6k_crc32c(small_buf + align, len);
+                uint32_t exp = ref_crc32c_bitwise(small_buf + align, len);
+                if (got != exp) {
+                    fprintf(stderr, "FAIL: A6 CRC32C mismatch align=%zu len=%zu got=0x%08X exp=0x%08X\n",
+                        align, len, got, exp);
+                    return 0;
+                }
+            }
+        }
+        const size_t big_len = 1048576u;
+        uint8_t* big_buf = (uint8_t*)malloc(big_len + 8u);
+        if (!big_buf) {
+            fprintf(stderr, "FAIL: OOM allocating 1 MiB CRC32C test buffer\n");
+            return 0;
+        }
+        for (size_t i = 0u; i < big_len + 8u; ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            big_buf[i] = (uint8_t)(rng >> 24);
+        }
+        const size_t big_aligns[4] = { 0u, 1u, 3u, 7u };
+        for (size_t ai = 0u; ai < 4u; ++ai) {
+            size_t a = big_aligns[ai];
+            uint32_t got = s6k_crc32c(big_buf + a, big_len);
+            uint32_t exp = ref_crc32c_bitwise(big_buf + a, big_len);
+            if (got != exp) {
+                fprintf(stderr, "FAIL: A6 1 MiB CRC32C mismatch align=%zu got=0x%08X exp=0x%08X\n",
+                    a, got, exp);
+                free(big_buf);
+                return 0;
+            }
+        }
+        free(big_buf);
+    }
+
+    /* A5: SDK Version macros, append-only v7.0.0 prefix ABI layout, and s6k_decode_checked() */
+    {
+        const uint32_t exp_ver = (7u << 16) | (1u << 8) | 1u;
+        const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
+                               | (S6K_SDK_VERSION_MINOR << 8)
+                               | S6K_SDK_VERSION_PATCH;
+        if (hdr_ver != exp_ver || s6k_sdk_version_packed() != exp_ver) {
+            fprintf(stderr, "FAIL: A5 SDK version mismatch hdr=0x%06X lib=0x%06X exp=0x%06X\n",
+                hdr_ver, s6k_sdk_version_packed(), exp_ver);
+            return 0;
+        }
+        if (s6k_preset_struct_size() != (uint32_t)sizeof(s6k_preset)) {
+            fprintf(stderr, "FAIL: A5 s6k_preset_struct_size()=%u != sizeof=%zu\n",
+                s6k_preset_struct_size(), sizeof(s6k_preset));
+            return 0;
+        }
+        const size_t off_fsc   = offsetof(s6k_preset, float_section_count);
+        const size_t off_ssc   = offsetof(s6k_preset, section_stat_count);
+        const size_t off_alloc = offsetof(s6k_preset, allocator);
+        const size_t off_hmeso = offsetof(s6k_preset, has_meso);
+        const size_t off_meso  = offsetof(s6k_preset, meso);
+        const size_t v70_end   = off_alloc + sizeof(s6k_allocator);
+        if (!(off_fsc < off_ssc && off_ssc < off_alloc && v70_end <= off_hmeso && off_hmeso < off_meso)) {
+            fprintf(stderr, "FAIL: A5 s6k_preset ABI layout violated (fsc=%zu ssc=%zu alloc=%zu hmeso=%zu meso=%zu)\n",
+                off_fsc, off_ssc, off_alloc, off_hmeso, off_meso);
+            return 0;
+        }
+        if (!s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset)) ||
+            !s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 1u) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end - 1u) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, 0u) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset))) {
+            fprintf(stderr, "FAIL: A5 s6k_abi_compatible() boundary check failed\n");
+            return 0;
+        }
+        if (strcmp(s6k_status_name(S6K_ERR_ABI_MISMATCH), "S6K_ERR_ABI_MISMATCH") != 0) {
+            fprintf(stderr, "FAIL: A5 s6k_status_name(S6K_ERR_ABI_MISMATCH) mismatch\n");
+            return 0;
+        }
+        s6k_preset* abip = (s6k_preset*)(uintptr_t)0x1;
+        if (s6k_decode_checked(check_vec, 9u, NULL, S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset), &abip)
+                != S6K_ERR_ABI_MISMATCH || abip != NULL) {
+            fprintf(stderr, "FAIL: A5 s6k_decode_checked bad ABI version did not reject cleanly\n");
+            return 0;
+        }
+        abip = (s6k_preset*)(uintptr_t)0x1;
+        if (s6k_decode_checked(check_vec, 9u, NULL, S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 16u, &abip)
+                != S6K_ERR_ABI_MISMATCH || abip != NULL) {
+            fprintf(stderr, "FAIL: A5 s6k_decode_checked oversized struct did not reject cleanly\n");
+            return 0;
+        }
+        if (s6k_decode_checked(check_vec, 9u, NULL, S6K_CORE_ABI_VERSION, sizeof(s6k_preset), NULL)
+                != S6K_ERR_INVALID_ARG) {
+            fprintf(stderr, "FAIL: A5 s6k_decode_checked NULL out_preset did not return INVALID_ARG\n");
+            return 0;
+        }
     }
 
     /* Exhaustive channelMask validation over 0..255 */
@@ -387,7 +507,7 @@ static int test_crc32c_slots_and_api_guards(void) {
         return 0;
     }
 
-    printf("[PASS] CRC32C (0xE3069283), 256 channelMask (%u valid), API guards & micro-detail overrides\n", valid_count);
+    printf("[PASS] CRC32C (0xE3069283 + 1,032 align/len + 1 MiB hw-vs-scalar), A5 ABI (7.1.1 tail MESO), 256 channelMask (%u valid) & guards\n", valid_count);
     return 1;
 }
 
@@ -713,12 +833,411 @@ fail:
     return 0;
 }
 
+/* =========================================================================
+ * E2: Cross-Language Golden Parity Vector Verifier (golden_v71.json)
+ * Zero-dependency JSON + Base64 loader verifying MESO RAW/LZ4 & NTCB
+ * rANS32/LZ4_GRIDS/RAW_GRIDS bit-exact parity via s6k_crc32c().
+ * ========================================================================= */
+static int g71_b64_val(unsigned char ch) {
+    if (ch >= 'A' && ch <= 'Z') return (int)(ch - 'A');
+    if (ch >= 'a' && ch <= 'z') return (int)(ch - 'a' + 26);
+    if (ch >= '0' && ch <= '9') return (int)(ch - '0' + 52);
+    if (ch == '+') return 62;
+    if (ch == '/') return 63;
+    return -1;
+}
+
+static uint8_t* g71_b64_decode(const char* src, size_t src_len, size_t* out_len) {
+    size_t cap = (src_len / 4u + 1u) * 3u;
+    uint8_t* dst = (uint8_t*)malloc(cap ? cap : 1u);
+    if (!dst) return NULL;
+    size_t len = 0u;
+    uint32_t acc = 0u;
+    int bits = 0;
+    for (size_t i = 0u; i < src_len; ++i) {
+        unsigned char ch = (unsigned char)src[i];
+        if (ch == '=' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') continue;
+        int v = g71_b64_val(ch);
+        if (v < 0) {
+            free(dst);
+            return NULL;
+        }
+        acc = (acc << 6) | (uint32_t)v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            dst[len++] = (uint8_t)((acc >> bits) & 0xFFu);
+        }
+    }
+    *out_len = len;
+    return dst;
+}
+
+static const char* g71_find_matching(const char* p, const char* end, char open_c, char close_c) {
+    int depth = 0;
+    int in_str = 0;
+    for (; p < end; ++p) {
+        if (in_str) {
+            if (*p == '\\' && p + 1 < end) { ++p; continue; }
+            if (*p == '"') in_str = 0;
+            continue;
+        }
+        if (*p == '"') { in_str = 1; continue; }
+        if (*p == open_c) depth++;
+        else if (*p == close_c) {
+            depth--;
+            if (depth == 0) return p;
+        }
+    }
+    return NULL;
+}
+
+static const char* g71_find_key_val(const char* start, const char* end, const char* key) {
+    size_t klen = strlen(key);
+    int depth = 0;
+    int in_str = 0;
+    for (const char* p = start; p < end; ++p) {
+        if (in_str) {
+            if (*p == '\\' && p + 1 < end) { ++p; continue; }
+            if (*p == '"') in_str = 0;
+            continue;
+        }
+        if (*p == '{' || *p == '[') { depth++; continue; }
+        if (*p == '}' || *p == ']') { depth--; continue; }
+        if (*p == '"') {
+            if (depth == 1 && (size_t)(end - p) > klen + 2u &&
+                memcmp(p + 1, key, klen) == 0 && p[1 + klen] == '"') {
+                const char* q = p + 2 + klen;
+                while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+                if (q < end && *q == ':') {
+                    ++q;
+                    while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+                    return q;
+                }
+            }
+            in_str = 1;
+        }
+    }
+    return NULL;
+}
+
+static int g71_get_str(const char* start, const char* end, const char* key, const char** out_s, size_t* out_len) {
+    const char* v = g71_find_key_val(start, end, key);
+    if (!v || *v != '"') return 0;
+    const char* s = v + 1;
+    const char* p = s;
+    while (p < end && *p != '"') {
+        if (*p == '\\' && p + 1 < end) p += 2;
+        else ++p;
+    }
+    if (p >= end) return 0;
+    *out_s = s;
+    *out_len = (size_t)(p - s);
+    return 1;
+}
+
+static int g71_get_f64(const char* start, const char* end, const char* key, double* out_v) {
+    const char* v = g71_find_key_val(start, end, key);
+    if (!v || v >= end) return 0;
+    char* eptr = NULL;
+    double d = strtod(v, &eptr);
+    if (!eptr || eptr == v) return 0;
+    *out_v = d;
+    return 1;
+}
+
+static int g71_get_hex32(const char* start, const char* end, const char* key, uint32_t* out_v) {
+    const char* s = NULL;
+    size_t slen = 0u;
+    if (!g71_get_str(start, end, key, &s, &slen) || slen == 0u || slen > 16u) return 0;
+    char buf[20];
+    memcpy(buf, s, slen);
+    buf[slen] = '\0';
+    char* eptr = NULL;
+    unsigned long val = strtoul(buf, &eptr, 16);
+    if (!eptr || *eptr != '\0') return 0;
+    *out_v = (uint32_t)val;
+    return 1;
+}
+
+static uint8_t* g71_read_file_all(const char* path, size_t* out_len) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long sz = ftell(f);
+    if (sz <= 0) { fclose(f); return NULL; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    uint8_t* buf = (uint8_t*)malloc((size_t)sz + 1u);
+    if (!buf) { fclose(f); return NULL; }
+    if (fread(buf, 1u, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); return NULL; }
+    buf[sz] = 0u;
+    fclose(f);
+    *out_len = (size_t)sz;
+    return buf;
+}
+
+static int test_golden_v71_vectors(const char* fixtures_dir, const char* explicit_path, int required) {
+    char cand[4][1024];
+    int n_cand = 0;
+    if (explicit_path && explicit_path[0]) {
+        snprintf(cand[n_cand++], sizeof(cand[0]), "%s", explicit_path);
+    } else {
+        snprintf(cand[n_cand++], sizeof(cand[0]), "%s/../../test/fixtures/golden_v71.json", fixtures_dir);
+        snprintf(cand[n_cand++], sizeof(cand[0]), "%s/../../../test/fixtures/golden_v71.json", fixtures_dir);
+        snprintf(cand[n_cand++], sizeof(cand[0]), "test/fixtures/golden_v71.json");
+    }
+
+    char found_path[1024] = { 0 };
+    uint8_t* json_raw = NULL;
+    size_t json_len = 0u;
+    for (int i = 0; i < n_cand; ++i) {
+        json_raw = g71_read_file_all(cand[i], &json_len);
+        if (json_raw) {
+            snprintf(found_path, sizeof(found_path), "%s", cand[i]);
+            break;
+        }
+    }
+    if (!json_raw) {
+        if (required) {
+            fprintf(stderr, "FAIL: Required golden_v71.json not found\n");
+            return 0;
+        }
+        printf("[SKIP] E2 golden_v71.json not present yet (pass --golden-v71 <path> once generated)\n");
+        return 1;
+    }
+
+    /* Derive repo root from found_path if relPath entries exist */
+    char repo_root[1024] = ".";
+    {
+        const char* marker = strstr(found_path, "test/fixtures/golden_v71.json");
+        if (!marker) marker = strstr(found_path, "test\\fixtures\\golden_v71.json");
+        if (marker && marker > found_path) {
+            size_t rlen = (size_t)(marker - found_path);
+            if (rlen > 0u && (found_path[rlen - 1u] == '/' || found_path[rlen - 1u] == '\\')) rlen--;
+            if (rlen > 0u && rlen < sizeof(repo_root)) {
+                memcpy(repo_root, found_path, rlen);
+                repo_root[rlen] = '\0';
+            }
+        }
+    }
+
+    const char* root = (const char*)json_raw;
+    const char* root_end = root + json_len;
+    while (root < root_end && *root != '{') ++root;
+    if (root >= root_end) {
+        fprintf(stderr, "FAIL: E2 invalid JSON root in %s\n", found_path);
+        free(json_raw);
+        return 0;
+    }
+
+    uint32_t meso_ok = 0u, ntcb_ok = 0u;
+    int ok = 1;
+
+    /* 1. Verify "meso": [ ... ] */
+    const char* meso_arr = g71_find_key_val(root, root_end, "meso");
+    if (meso_arr && *meso_arr == '[') {
+        const char* arr_end = g71_find_matching(meso_arr, root_end, '[', ']');
+        if (!arr_end) {
+            fprintf(stderr, "FAIL: E2 malformed meso array\n");
+            ok = 0;
+        } else {
+            const char* p = meso_arr + 1;
+            while (p < arr_end && ok) {
+                while (p < arr_end && *p != '{') ++p;
+                if (p >= arr_end) break;
+                const char* obj_end = g71_find_matching(p, arr_end, '{', '}');
+                if (!obj_end) { ok = 0; break; }
+
+                const char* name_s = NULL; size_t name_len = 0u;
+                (void)g71_get_str(p, obj_end + 1, "name", &name_s, &name_len);
+                char name_buf[128] = "meso";
+                if (name_s && name_len > 0u) {
+                    size_t cp = name_len < 127u ? name_len : 127u;
+                    memcpy(name_buf, name_s, cp);
+                    name_buf[cp] = '\0';
+                }
+
+                uint8_t* s6k_bytes = NULL;
+                size_t s6k_len = 0u;
+                const char* b64_s = NULL; size_t b64_len = 0u;
+                const char* rel_s = NULL; size_t rel_len = 0u;
+                if (g71_get_str(p, obj_end + 1, "s6kBase64", &b64_s, &b64_len)) {
+                    s6k_bytes = g71_b64_decode(b64_s, b64_len, &s6k_len);
+                } else if (g71_get_str(p, obj_end + 1, "relPath", &rel_s, &rel_len)) {
+                    char fpath[1024];
+                    char rbuf[512];
+                    size_t cp = rel_len < 511u ? rel_len : 511u;
+                    memcpy(rbuf, rel_s, cp); rbuf[cp] = '\0';
+                    snprintf(fpath, sizeof(fpath), "%s/%s", repo_root, rbuf);
+                    s6k_bytes = g71_read_file_all(fpath, &s6k_len);
+                }
+                double exp_w = 0.0, exp_h = 0.0, exp_tmm = 0.0, exp_nr = 0.0, exp_pc = 0.0;
+                uint32_t exp_crc = 0u;
+                if (!s6k_bytes || !g71_get_f64(p, obj_end + 1, "width", &exp_w) ||
+                    !g71_get_f64(p, obj_end + 1, "height", &exp_h) ||
+                    !g71_get_f64(p, obj_end + 1, "tileMm", &exp_tmm) ||
+                    !g71_get_f64(p, obj_end + 1, "normalRange", &exp_nr) ||
+                    !g71_get_f64(p, obj_end + 1, "payloadCodec", &exp_pc) ||
+                    !g71_get_hex32(p, obj_end + 1, "rgbaCrc32cHex", &exp_crc)) {
+                    fprintf(stderr, "FAIL: E2 meso[%s] missing required fields or bytes\n", name_buf);
+                    free(s6k_bytes);
+                    ok = 0;
+                    break;
+                }
+
+                s6k_preset* pr_ser = NULL;
+                s6k_preset* pr_par = NULL;
+                s6k_status st1 = S6K_DECODE_CHECKED(s6k_bytes, s6k_len, NULL, &pr_ser);
+                s6k_status st2 = s6k_decode_parallel(s6k_bytes, s6k_len, NULL, 4u, &pr_par);
+                free(s6k_bytes);
+                if (st1 != S6K_OK || st2 != S6K_OK || !pr_ser || !pr_par || !pr_ser->has_meso || !pr_par->has_meso) {
+                    fprintf(stderr, "FAIL: E2 meso[%s] decode failed (%s / %s)\n",
+                        name_buf, s6k_status_name(st1), s6k_status_name(st2));
+                    s6k_preset_free(pr_ser);
+                    s6k_preset_free(pr_par);
+                    ok = 0;
+                    break;
+                }
+                uint32_t got_crc = s6k_crc32c(pr_ser->meso.rgba, pr_ser->meso.rgba_bytes);
+                if (pr_ser->meso.width != (uint16_t)exp_w || pr_ser->meso.height != (uint16_t)exp_h ||
+                    pr_ser->meso.payload_codec != (uint32_t)exp_pc ||
+                    fabsf(pr_ser->meso.meso_tile_mm - (float)exp_tmm) > 1e-4f ||
+                    fabsf(pr_ser->meso.meso_normal_range - (float)exp_nr) > 1e-4f ||
+                    got_crc != exp_crc ||
+                    pr_ser->meso.rgba_bytes != pr_par->meso.rgba_bytes ||
+                    memcmp(pr_ser->meso.rgba, pr_par->meso.rgba, pr_ser->meso.rgba_bytes) != 0) {
+                    fprintf(stderr, "FAIL: E2 meso[%s] parity mismatch (crc=0x%08X exp=0x%08X)\n",
+                        name_buf, got_crc, exp_crc);
+                    s6k_preset_free(pr_ser);
+                    s6k_preset_free(pr_par);
+                    ok = 0;
+                    break;
+                }
+                s6k_preset_free(pr_ser);
+                s6k_preset_free(pr_par);
+                meso_ok++;
+                p = obj_end + 1;
+            }
+        }
+    }
+
+    /* 2. Verify "ntcbGridParity": [ ... ] */
+    const char* ntcb_arr = g71_find_key_val(root, root_end, "ntcbGridParity");
+    if (ok && ntcb_arr && *ntcb_arr == '[') {
+        const char* arr_end = g71_find_matching(ntcb_arr, root_end, '[', ']');
+        if (!arr_end) {
+            fprintf(stderr, "FAIL: E2 malformed ntcbGridParity array\n");
+            ok = 0;
+        } else {
+            const char* p = ntcb_arr + 1;
+            while (p < arr_end && ok) {
+                while (p < arr_end && *p != '{') ++p;
+                if (p >= arr_end) break;
+                const char* obj_end = g71_find_matching(p, arr_end, '{', '}');
+                if (!obj_end) { ok = 0; break; }
+
+                const char* name_s = NULL; size_t name_len = 0u;
+                (void)g71_get_str(p, obj_end + 1, "name", &name_s, &name_len);
+                char name_buf[128] = "ntcb";
+                if (name_s && name_len > 0u) {
+                    size_t cp = name_len < 127u ? name_len : 127u;
+                    memcpy(name_buf, name_s, cp);
+                    name_buf[cp] = '\0';
+                }
+
+                const char* keys[3] = { "ransBase64", "lz4Base64", "rawBase64" };
+                uint32_t exp_g0 = 0u, exp_g1 = 0u, exp_untc = 0u, exp_pbr = 0u;
+                if (!g71_get_hex32(p, obj_end + 1, "g0Crc32cHex", &exp_g0) ||
+                    !g71_get_hex32(p, obj_end + 1, "g1Crc32cHex", &exp_g1) ||
+                    !g71_get_hex32(p, obj_end + 1, "uNtcCrc32cHex", &exp_untc) ||
+                    !g71_get_hex32(p, obj_end + 1, "pbrCrc32cHex", &exp_pbr)) {
+                    fprintf(stderr, "FAIL: E2 ntcbGridParity[%s] missing CRC fields\n", name_buf);
+                    ok = 0;
+                    break;
+                }
+
+                s6k_preset* pr[3] = { NULL, NULL, NULL };
+                for (int k = 0; k < 3 && ok; ++k) {
+                    const char* b64_s = NULL; size_t b64_len = 0u;
+                    if (!g71_get_str(p, obj_end + 1, keys[k], &b64_s, &b64_len)) {
+                        fprintf(stderr, "FAIL: E2 ntcbGridParity[%s] missing %s\n", name_buf, keys[k]);
+                        ok = 0;
+                        break;
+                    }
+                    size_t blen = 0u;
+                    uint8_t* raw = g71_b64_decode(b64_s, b64_len, &blen);
+                    s6k_preset* pr_par = NULL;
+                    s6k_status st1 = raw ? S6K_DECODE_CHECKED(raw, blen, NULL, &pr[k]) : S6K_ERR_OUT_OF_HOST_MEMORY;
+                    s6k_status st2 = raw ? s6k_decode_parallel(raw, blen, NULL, 4u, &pr_par) : S6K_ERR_OUT_OF_HOST_MEMORY;
+                    free(raw);
+                    if (st1 != S6K_OK || st2 != S6K_OK || !pr[k] || !pr_par || !pr[k]->has_ntcb) {
+                        fprintf(stderr, "FAIL: E2 ntcbGridParity[%s].%s decode failed (%s / %s)\n",
+                            name_buf, keys[k], s6k_status_name(st1), s6k_status_name(st2));
+                        s6k_preset_free(pr_par);
+                        ok = 0;
+                        break;
+                    }
+                    uint32_t g0c   = s6k_crc32c(pr[k]->ntcb.g0_rgba, pr[k]->ntcb.g0_rgba_bytes);
+                    uint32_t g1c   = s6k_crc32c(pr[k]->ntcb.g1_rgba, pr[k]->ntcb.g1_rgba_bytes);
+                    uint32_t untcc = s6k_crc32c((const uint8_t*)pr[k]->ntcb.u_ntc_f32, (size_t)pr[k]->ntcb.u_ntc_count * 4u);
+                    uint32_t pbrc  = s6k_crc32c((const uint8_t*)pr[k]->ntcb.pbr_weights_f32, (size_t)pr[k]->ntcb.pbr_weights_count * 4u);
+                    if (g0c != exp_g0 || g1c != exp_g1 || untcc != exp_untc || pbrc != exp_pbr ||
+                        memcmp(pr[k]->ntcb.g0_rgba, pr_par->ntcb.g0_rgba, pr[k]->ntcb.g0_rgba_bytes) != 0 ||
+                        memcmp(pr[k]->ntcb.g1_rgba, pr_par->ntcb.g1_rgba, pr[k]->ntcb.g1_rgba_bytes) != 0) {
+                        fprintf(stderr, "FAIL: E2 ntcbGridParity[%s].%s CRC/parallel mismatch\n", name_buf, keys[k]);
+                        s6k_preset_free(pr_par);
+                        ok = 0;
+                        break;
+                    }
+                    s6k_preset_free(pr_par);
+                }
+                if (ok && (memcmp(pr[0]->ntcb.g0_rgba, pr[1]->ntcb.g0_rgba, pr[0]->ntcb.g0_rgba_bytes) != 0 ||
+                           memcmp(pr[0]->ntcb.g0_rgba, pr[2]->ntcb.g0_rgba, pr[0]->ntcb.g0_rgba_bytes) != 0 ||
+                           memcmp(pr[0]->ntcb.g1_rgba, pr[1]->ntcb.g1_rgba, pr[0]->ntcb.g1_rgba_bytes) != 0 ||
+                           memcmp(pr[0]->ntcb.g1_rgba, pr[2]->ntcb.g1_rgba, pr[0]->ntcb.g1_rgba_bytes) != 0 ||
+                           memcmp(pr[0]->ntcb.u_ntc_f32, pr[1]->ntcb.u_ntc_f32, (size_t)pr[0]->ntcb.u_ntc_count * 4u) != 0 ||
+                           memcmp(pr[0]->ntcb.u_ntc_f32, pr[2]->ntcb.u_ntc_f32, (size_t)pr[0]->ntcb.u_ntc_count * 4u) != 0)) {
+                    fprintf(stderr, "FAIL: E2 ntcbGridParity[%s] cross-codec memcmp != 0\n", name_buf);
+                    ok = 0;
+                }
+                for (int k = 0; k < 3; ++k) s6k_preset_free(pr[k]);
+                if (ok) ntcb_ok++;
+                p = obj_end + 1;
+            }
+        }
+    }
+
+    free(json_raw);
+    if (!ok) return 0;
+    if (meso_ok == 0u || ntcb_ok == 0u) {
+        fprintf(stderr, "FAIL: E2 golden_v71.json had empty meso (%u) or ntcbGridParity (%u)\n", meso_ok, ntcb_ok);
+        return 0;
+    }
+    printf("[PASS] E2 Cross-Language golden_v71.json (%s): %u MESO + %u NTCB rANS/LZ4/RAW bit-exact CRC32C parity\n",
+        found_path, meso_ok, ntcb_ok);
+    return 1;
+}
+
 int main(int argc, char** argv) {
-    const char* fixtures_dir = (argc >= 2) ? argv[1] : "fixtures";
+    const char* fixtures_dir = "fixtures";
+    const char* golden_v71_path = NULL;
+    int require_golden_v71 = 0;
+    int pos_arg = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--golden-v71") == 0 && i + 1 < argc) {
+            golden_v71_path = argv[++i];
+        } else if (strcmp(argv[i], "--require-golden-v71") == 0) {
+            require_golden_v71 = 1;
+        } else if (pos_arg == 0) {
+            fixtures_dir = argv[i];
+            pos_arg++;
+        }
+    }
     int ok = 1;
     ok &= test_crc32c_slots_and_api_guards();
     ok &= test_presets_corpus(fixtures_dir);
     ok &= test_fuzz_corpus(fixtures_dir);
+    ok &= test_golden_v71_vectors(fixtures_dir, golden_v71_path, require_golden_v71);
     if (!ok) {
         fprintf(stderr, "=== TEST_CODEC FAILED ===\n");
         return 1;

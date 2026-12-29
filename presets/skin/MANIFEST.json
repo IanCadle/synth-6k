@@ -58,11 +58,11 @@
       "id": "skin_fine_young",
       "label": "Fine Smooth Epidermal Micro-Relief",
       "file": "skin_fine_young.s6k",
-      "bytes": 828242,
-      "sha256": "1920486e589cf85551630112160606c6feaaf75e431f8479739eac3e0a8c3ba4",
+      "bytes": 893203,
+      "sha256": "4bcd95043c03e595c8d64e837d5b8f38b753306b7344ca776266675c3a83ffc1",
       "goldenDecodeVector": {
         "file": "skin_fine_young.golden64.json",
-        "sha256": "886ba67cfe28d7c73353f41e4cff1e1be028dd632912ae1b2978045118d65454",
+        "sha256": "39b867e5ee0ee25eca97ea5ac519b927d49a99e998e8bbe230de5e39e0e67a3a",
         "combinedSamplesSha256": "9e8108f4240b96581918ac177c7768d148e3fe16162654e92d546eb7b8362478"
       },
       "license": "MIT",
@@ -151,18 +151,24 @@
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
       },
-      "zone": "fine_young"
+      "zone": "fine_young",
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 100,
+      "mesoNormalRange": 0.18,
+      "mesoCodec": "lz4"
     },
     {
       "id": "skin_sebaceous_tzone",
       "zone": "sebaceous_tzone",
       "label": "Sebaceous T-Zone Micro-Relief (Larger Ostia & Lipid Collar)",
       "file": "skin_sebaceous_tzone.s6k",
-      "bytes": 828151,
-      "sha256": "6c9a424e30ed77d69e468da3a77be7a6a5c96151517e74a10caf5b2629e6dc8c",
+      "bytes": 893676,
+      "sha256": "2a3a06aba4a27eed3c087d0166c3f9b2663ca84bb919f914fdc21f5e515ed3c2",
       "goldenDecodeVector": {
         "file": "skin_sebaceous_tzone.golden64.json",
-        "sha256": "508e2e873ba8a5eb90c469c3bb643306572de45d94481f990a8e31234e6dbc07",
+        "sha256": "14a8f161f24ec278774e6c9c5e0817860ae59e5da66b9a97c6e6d5ede44e1b51",
         "combinedSamplesSha256": "239acaa491671eec107ca8fa01a1c78f023131def99498d29f620aa0ed500dfe"
       },
       "license": "MIT",
@@ -270,18 +276,24 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 90,
+      "mesoNormalRange": 0.22,
+      "mesoCodec": "lz4"
     },
     {
       "id": "skin_anisotropic_crease",
       "zone": "anisotropic_crease",
       "label": "Directional Anisotropic Crease Micro-Relief (Eyelid / Neck)",
       "file": "skin_anisotropic_crease.s6k",
-      "bytes": 851792,
-      "sha256": "b98cd22a311cd4af1d9929e0be44ecd26931c5cf5d2bd9d8e65037d793961764",
+      "bytes": 916409,
+      "sha256": "e0bd8482b522ff0b5e6548c418e427fb805d10a113d4a6fb541bfc8a5645fa35",
       "goldenDecodeVector": {
         "file": "skin_anisotropic_crease.golden64.json",
-        "sha256": "58eaf81ef18c93aa31d8ad8e1b5accc15c018aed947bfe9617160b704dd2bce4",
+        "sha256": "e0565342eb20985e410065bb58ed6beebfe9d845e87984d4b0af5942015256bd",
         "combinedSamplesSha256": "e2371ded9b84b367b61851219919ddb9107433cdeb7cd2d5796a241c753d22b5"
       },
       "license": "MIT",
@@ -376,18 +388,24 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 110,
+      "mesoNormalRange": 0.24,
+      "mesoCodec": "lz4"
     },
     {
       "id": "skin_vermilion_lip",
       "zone": "vermilion_lip",
       "label": "Vermilion Labial Micro-Relief (Vertical Sulci & Hydrated Sheen)",
       "file": "skin_vermilion_lip.s6k",
-      "bytes": 858655,
-      "sha256": "2ecfafd288c75b465231af953fd3c39d3075933a9b6e1f3c5515039a49e341d4",
+      "bytes": 923279,
+      "sha256": "d3eea635d8c4484276e8fabe859293998fed677276347aac2fe229cc81e05b5c",
       "goldenDecodeVector": {
         "file": "skin_vermilion_lip.golden64.json",
-        "sha256": "fc1f12246068e2062ed42502d026a0b161c0a60c306ca1eb3f02c95e84d62700",
+        "sha256": "7099ef575d179cbc88cb4cc88838426ddfa8edd2e775c37e2af20686c2e5244c",
         "combinedSamplesSha256": "2f014dc0f24c9893ba90f677daf79e9f5f6ceeac780abcd45ed02d3a80dfdaaa"
       },
       "license": "MIT",
@@ -482,18 +500,24 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 80,
+      "mesoNormalRange": 0.26,
+      "mesoCodec": "lz4"
     },
     {
       "id": "skin_palm_knuckle",
       "zone": "palm_knuckle",
       "label": "Dorsal Hand & Knuckle Micro-Relief (Polygonal Relief & Flexion Creases)",
       "file": "skin_palm_knuckle.s6k",
-      "bytes": 864880,
-      "sha256": "815fc2a7bbf9a3ab8277f61a1115ad50c7e6843abbafe56ddfd99867d05521f4",
+      "bytes": 930086,
+      "sha256": "ada451894da42f05480638accb2f534254ffd8e9edcc6c6478887745386eef88",
       "goldenDecodeVector": {
         "file": "skin_palm_knuckle.golden64.json",
-        "sha256": "4b20a23ca1b731191f70143ef76d17c5088ad5e6dceea7072f3b3e9151f4bbb1",
+        "sha256": "61b8c5e18dced5ef1b8219d3e45c2af3d4fb74899ed44ba8866ffdd13c466393",
         "combinedSamplesSha256": "c57b5a7bf04c1739a1d708501435f6d5eb738d691a87413289bbf5f9afc761e4"
       },
       "license": "MIT",
@@ -588,7 +612,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 120,
+      "mesoNormalRange": 0.28,
+      "mesoCodec": "lz4"
     }
   ]
 }
