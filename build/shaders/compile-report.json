@@ -5,78 +5,78 @@
   "pinnedDxcRelease": "1.9.0.5512",
   "wgslOnly": false,
   "sourceHashes": {
-    "s6k_astc.slang": "d1d3be886bdaea705b869a772bde501043ebe2173b6f55e9c5dc5fae5c85d463",
-    "s6k_bcn_common.slang": "53d8f4b121d846aa278a05f37ee80028a7e88f0e9af9597349da948e98f60635",
-    "s6k_common.slang": "fe62b515fbc4438d793c8e9b4a264bbcb07fe0bf8c7dac05475a8269cd9918f8",
+    "s6k_astc.slang": "5df398654c570f8fda60597ba14b0f4c699850d9f0cb1b59128859a67d2ebf37",
+    "s6k_bcn_common.slang": "590a70d11d53a02aa8cf908abfc4b09b4a05f186ca5a7e1ef6381bf47fae7f5c",
+    "s6k_common.slang": "84f1bddba30472a3d54759e31a82dd4f95a69afbd86e1308bb817cebb0f12dad",
     "s6k_detail_pack_norm.slang": "fd222d9a0f20c9e22f9a0b808e0c5306004559c1891d2955c86ce1bcbbc81310",
     "s6k_detail_pack_norm16.slang": "284005423c0b8e88b8efe1c6c796a5493c739557b6837388d7664651ce73653c",
     "s6k_detail_pack_scalar.slang": "efe372c7dce37eb9a7f30b09bf057b3a5fd215671c4801747ea33e7bb4defe2f",
     "s6k_dtcwt.slang": "98bde50aa2d11f6d98d412d624b9c8a7f9b06798a9f7dab82e26ec6f8fbcf002",
     "s6k_micro_detail_lib.slang": "4fd332c3a6a34915e32d51bae623b9ff480fc8c024ec9f8e8b1050f05b3e1488",
     "s6k_micro_detail.slang": "3a781f812fac3d614b08e9a4a89cccebc6d8d3ee4452539e16e173f6e86973c6",
-    "s6k_mip_bcn_ext.slang": "7f8ed59d6b9cb657f4d3391dc6bea6260a1d8f049214444397bd933091cb2aa1",
-    "s6k_mip_bcn.slang": "08f421395ed31d50363e93b24f4eb54739c7e875eaf86b8d80c1af3403756ed4",
-    "s6k_nca_pbr.slang": "a6e9fcde9673015940242bf4731223657cbc3e53239aa73b73aac9b043a6b85b",
-    "s6k_ntc_blueprint.slang": "471876a779ae13e91d2659bf375e72b4730af10fc4b6252e22f381274890ad9d",
+    "s6k_mip_bcn_ext.slang": "bfb489907b89b0ae2dfb7c964f23b8a1a2ff8787ca1e355c59a02dfda49f891d",
+    "s6k_mip_bcn.slang": "20c70e57c58ff901eba428b8dd9e9b125a0ba53db3dfab03f1a29f4b5be5996f",
+    "s6k_nca_pbr.slang": "39e86fc7e9304400e2cc7fa6c08f0dc91a2aead76efec6948d5bbeba0b281413",
+    "s6k_ntc_blueprint.slang": "9b2e871389a5e70821ec28af805934b19156f533dd61c1b015a36f14241fb8cc",
     "s6k_passthrough.slang": "299d1404838de33fc52e623e906150a8a8767bbdd37d596d3035feadfbf0958d",
     "s6k_rescale_normal_range.slang": "a96037ddbda4c7d255dc62f6316b8d9f60d0ba9631ee3c2af13a42c4a699e47f",
     "s6k_runtime_living.slang": "1fd1f9d2e777b98cbf2739cb1ebf859bc9428996c2e2db62ee0eff37a5e93800",
     "s6k_spot_edit_multi.slang": "cf826ed76dab15d5888a6644018946d20e6b202f3d04bb683dd02345d50f5c56",
     "s6k_spot_mip_subrect.slang": "1540c82e51e6a01ffd818471f7c181883476713e81f492113fb71d8abb390ed0",
-    "s6k_stage1_universal.slang": "b139c6c4a10c6f9554a8fd67bd644b26a2b466f9eb96880519e5b7ca0c2b94c6",
+    "s6k_stage1_universal.slang": "68f4cce9544ed02754b4be71bbd81bd6bde87e3e308db7af877f75651c984016",
     "s6k_stage2_cascade.slang": "8ddc3f9610130ec0fd1895cdb448b6f0553efe031e85bc4c13a9d49669a2fd24",
     "s6k_stage2_macro.slang": "e6d4cd24b1a928e71b63460233c9403047b5ff8dd3c0f8d14ec053debab971a3",
     "s6k_stage3_pde.slang": "de880a28598fdb085c6807c6e09e76abb6cf5c499fd092e0f0b6f7145e2b83ad",
     "s6k_stage4_ao.slang": "0f4caafc5b58ad818dd36860bbb522bb86059a411ad2c7dae6ad4c2abc91b54a",
-    "s6k_stage5_pack.slang": "98ed12ab34cf9e29d493bb9176163b1e6184719ac4708afe8aaa4bf069bd1f32"
+    "s6k_stage5_pack.slang": "cecd4e80ab8da68d63c7222d9f9fdb56b67fb13eb376bf92a00242b11f7d3296"
   },
   "wgslHashes": {
-    "s6k_astc.wgsl": "68fb2d27fda07c8779f953d37cfc74cf3347d293cde1afcbaa1b5a4fa8e64602",
+    "s6k_astc.wgsl": "34084b9237f2fca931acaadb8905f9cf250e1b9b4fe25aefe5268b376c76d624",
     "s6k_detail_pack_norm.wgsl": "aa4c74b5db8b09fae82b4e8723f7680217b701c757619dba246d26c6818f3a9c",
     "s6k_detail_pack_norm16.wgsl": "9cd404602776988f5c10f1ed184fff17466a51f6732e310eaf31456400a3159b",
     "s6k_detail_pack_scalar.wgsl": "dd35a2bb48256c0413ecebdb9020bd398be52ea96aecd2ebfd1dd30eab8d46e8",
     "s6k_dtcwt.wgsl": "9b64c5d655da284b378ec5a29bdc25818055bcd70bb99b513623100d7abb2382",
     "s6k_micro_detail.wgsl": "cfd35712ad354611fc7b041a2624c6ebdea2d02aa476f69dd8670840af5086be",
-    "s6k_mip_bcn_ext.wgsl": "b4b90fddce87ddd9e22c4500df1ef732e25326d58e8763508eadb3800bc89a7b",
-    "s6k_mip_bcn.wgsl": "71bfe2eb9f9a326617e5bdbb9009050f893a71314d4f8388cc07f3a9059acf1c",
-    "s6k_nca_pbr.wgsl": "eb8548d9caf243bcbf4569844aafe03e2e1cf03add4f0a9f1316524269f3524c",
-    "s6k_ntc_blueprint.wgsl": "0af43097668a854d012ce8fdc4d4f4ac4fefd9d7d358f434475672ca59c9e4a8",
+    "s6k_mip_bcn_ext.wgsl": "ab2623289c92f0dea2e8e4177c4d4b9bb8e1b75905486b5a68d3667fe9c1288a",
+    "s6k_mip_bcn.wgsl": "d40d90bc0bb2942ecd22bc5abd4fb53851bface21236e43a4c969b88f56ae605",
+    "s6k_nca_pbr.wgsl": "6cb7c3bc5268c236c5077f3ab59b3d6ee63a44094cf3ea81de38e712c6e054cf",
+    "s6k_ntc_blueprint.wgsl": "633739f969bd82a18aaed977b7d5263e6d18049f3627058c1f7229a7f867f7eb",
     "s6k_passthrough.wgsl": "bb0213e0daef8041d9171b48faed53b1a95b704dde6ceba9a98fe2e24e60ab0c",
     "s6k_rescale_normal_range.wgsl": "59bc3f002bd763e7e1b3c4a26de85e4514b73c24a17f0d11ca37f569faf3a0bb",
     "s6k_runtime_living.wgsl": "61115d808c23fb484f6b17e62c2d8d705b08c352a7bcde8d4fa962cf6dc9476b",
     "s6k_spot_edit_multi.wgsl": "811c8d89f6881c9ccd4a37ff36f00dea5d1793bf469f4e9838a6bf7118ef8f22",
     "s6k_spot_mip_subrect.wgsl": "63c9b274facc0787f0e55cd7465bcc106b59bea2b5e94840ce8da28d91ed1b01",
-    "s6k_stage1_universal.wgsl": "77f7e282bba725d6aca2bcca41c13a48c5e02a5b053f593eba828c0570e2a4e5",
+    "s6k_stage1_universal.wgsl": "3b35fd6cb87eac5f5b219676788fb0aaa0be9c92babb9e1c413bf85764235f47",
     "s6k_stage2_cascade.wgsl": "e383818de485d6d71c4038e0a8f88198694b54138fb154c35055e2a4bf8aad97",
-    "s6k_stage2_macro.wgsl": "1892d92223f6bbcbd86f56b83a3639218108cc14099a9b18dd151b41fa40bd89",
+    "s6k_stage2_macro.wgsl": "c03f27cff476d365f453482efc67356fb547231c4d0b844c109c1622d144de2c",
     "s6k_stage3_pde.wgsl": "8e9488c262f24d59783078767d04d578e499812708965cb5a859d60364f2c418",
     "s6k_stage4_ao.wgsl": "6e1623d75f9d96da9934fb9e62e3cf22c63ed1749b149bdab382e0d259286469",
-    "s6k_stage5_pack.wgsl": "4e60fdb747ba81c9fe35dfe8a96c93d7c8623b93d83c993eba1bc667e363d335"
+    "s6k_stage5_pack.wgsl": "9276c5c7fb05e7e98cebf046f879ea6c351762e72fc87f28e815e488ab2567c3"
   },
   "spirvHashes": {
-    "cs_add_coarse_field.spv": "4c286337316be0180472d178835aa726a3e96430264e938488096b68f6c5262c",
+    "cs_add_coarse_field.spv": "2d72f958d6f7181139c2e11969812a856acf759eae7a3c7a4afdf9ed4212052e",
     "cs_alpha_apply.spv": "95cb00793bf289f54d3b159757bfcb2640b4cbba22a21f66dec6836e92661a38",
     "cs_alpha_hist.spv": "aae9abc6336c3a9f529463059efb680dce8a4a366437211ab9e52ed977187a88",
     "cs_alpha_solve.spv": "78f3638f0ee0f636101f50978b098aa41b7349b24400151672291b9ac9b7ddbb",
     "cs_antirepeat_blend.spv": "cc8470a73d49b9e63795bf463a7bc7df0dc3510fee2b6719f33dd73f5c98652a",
     "cs_antirepeat_flow.spv": "2ea7868ad7a3425735b247c918dac4c6fce237defdb09df0f8d3905a2e57dcef",
     "cs_apply_living_preview.spv": "b7e11ab3a598ab79f46290d1ae104fb06fbdd35f0a494e36b0054070c5c12916",
-    "cs_apply_morphology.spv": "cb888f6bc0cedd811909c0b1b5a48fd0160bc4ebfc6325e501d3ef1cab92dcfe",
+    "cs_apply_morphology.spv": "5b97f69d65f4ccea355194348c4e9516136c8809bae88d2a7c2cf09892a8e1c7",
     "cs_box_height512.spv": "47a162a79ad71de83284392dab864c79c242e7e70a550cbcb0e8091e27a15219",
     "cs_detail_pack_normal_buf.spv": "929d4ee9d8b872e90b8d20840ece1bad0de7363f433c8459fcdbfd2938e67542",
     "cs_detail_pack_normal16_state.spv": "1225b849388b17c1578366c69e86a5ed4bf92d5f85e995a782a28832b0298c05",
     "cs_detail_pack_scalar_buf.spv": "0c9cae4f0a608a902e6613baa3ba67e56abe98cdccfba4ec0426bdc4783e85c0",
     "cs_diag_cavity.spv": "570679e3fa416110a334e1c38c6813d2ce123f7c71dc8f87e68b4017b882b404",
-    "cs_diag_grad_wrap.spv": "9a5a7a95d8e84c9870bc25148650ca345c53f717a583ad8763fdaed913fdee62",
+    "cs_diag_grad_wrap.spv": "e1406db1d8e2b632b7bc9aca49ffa5b88cb6e5776e4a1c147d11d8a15f8e207d",
     "cs_dtcwt_bfly_fwd.spv": "9065bed316eadd810a079e1a91418b637ce34d7e7bf999e20a0589d0aa3a902b",
     "cs_dtcwt_bfly_inv.spv": "65ca10c3fad1a60252c586e1654717e581fc585d0a054f80a99f1eeab42da52b",
     "cs_dwt_col_ana.spv": "a342e8edc95a04192156c0bfd1cce9c013112321d2d273af2ef6533726da9bd1",
     "cs_dwt_col_syn.spv": "52967c12e0c372e9c158bb0f57ff7b0334e502a397fcf1f573712a3232bf4b77",
     "cs_dwt_row_ana.spv": "17b39d226a7230ea872505eba110f3f57e2c719ce12cf10588ecc09df432681a",
     "cs_dwt_row_syn.spv": "f6558b36e8bab35969a850a0b76a27b05f99a321ec6191b0590a50519e82b199",
-    "cs_encode_astc_pair.spv": "1b9cd547474598e0c0a6fccb856d09ca33d96a7cee7b82b3e9e31cefc69fe9de",
-    "cs_encode_bcn_ext.spv": "f633caa77c62fc29844bc5e4b87a8ab5fc6eb7374b1ba5e92c9addd8d6093ddf",
-    "cs_encode_bcn_pair.spv": "41dcaf7590202f566e466a90cc1b73a4f6cac9a5c33f611a1d5b930aa8d7e3f4",
+    "cs_encode_astc_pair.spv": "8f2a56000dfd50718d67cc3d8b1164b0ca07fadd85afc50f776e7fbeecd29614",
+    "cs_encode_bcn_ext.spv": "bcd40f007c452e33cbc453246c3c2b81f2f1bf60546176c71fe1a99bd92f638c",
+    "cs_encode_bcn_pair.spv": "df87893f4279b178fa1019dc124df85cfffcae1de5d098934fcda1b790914eb4",
     "cs_horizon_ao.spv": "69b2ce51528559c168dd80ec4aaf7cfc0f12d33e7be255bf21a04537a51c9644",
     "cs_kahane_coarse.spv": "981eb950bfaa4138fc87ce61b7c211f44e514c149145ac21e4ddcfabd473fa2f",
     "cs_kahane_fine.spv": "299465b9e0eccb99f78227b983f10439b3268fcaeae141c7ef5c48b126aebe6e",
@@ -87,12 +87,12 @@
     "cs_nca_pack_aux.spv": "64fad4eced1d6ab36532311c7dd856cafb04c82e08569a339f3c24eb50e31309",
     "cs_nca_pack_ext.spv": "4f15c1a40f161d162d72b81dafcbd0f26481ba575340b7f21b0255774cc98f33",
     "cs_nca_pack_pbr.spv": "b36809dbb5b4405ac2c3e084187986d7caee507942902db7c1959869fd696b19",
-    "cs_nca_step.spv": "3d8d7fab74da25217045eb7201657ed7007d4e064ff0a2d0df49370125bd9711",
+    "cs_nca_step.spv": "f85c524a7bf82855009c313762be73e90851790efe84901e3be4f1f2b4adc6b6",
     "cs_nca_upsample.spv": "986a7bfd7f515969e5622ca0098c40c937c5e0db907f500477b05daf9829ea6c",
-    "cs_ntc_decode.spv": "79dd8d70ea9e3b263adb6fac5c07b876bc2b37ecf1a1ac40962cb0012059204b",
-    "cs_ntc_fuse_residual.spv": "d65b74c0b8a24210d0b76e68175e43dbdddd82f47b85d8c2c335d4a8a7044c5a",
+    "cs_ntc_decode.spv": "a34576f67d42fcfc63f065a09c0037b269531368d5f23c2204b5d023d2b98099",
+    "cs_ntc_fuse_residual.spv": "173eaa2576d79a08cd4476bd5b9c584a162c04366b98f8f4ce48f662d576ab62",
     "cs_ntc_init_fine.spv": "8e94535d7e092a122b65bb1a5ae829ad9150a9cd9bc1317d38901c9f03cc455b",
-    "cs_optics_ot_pack.spv": "e495994d873db64c6c09ba223179dccd8a580c968b7c3c4ca39f9016d8950888",
+    "cs_optics_ot_pack.spv": "7c5ec2e1dbea4ca8f3e26dde68c379af49d8a7caebf12874241f18ed2ee55ea9",
     "cs_pack_coarse_mac.spv": "55096d64bfc4bc2eddc483315a2b8fff6b200e359e72d201131dae65f2158473",
     "cs_pack_gltf_pbr.spv": "feae96d3c60bea1a63e50610cfe6a1164224273caa4ff6c375af7ea6f283b229",
     "cs_pack_micro.spv": "d8b2f97e20b1d4782e2473831201360da1773595b796214354205bf1f4d5be5e",
@@ -104,33 +104,33 @@
     "cs_spot_edit_multi.spv": "596d3d0944a54257b32e297615e7c15edb3e080d1e893ec055b8498c84003d58",
     "cs_spot_edit.spv": "c8217e4bb9d12b22b7aabb64247fa2b4fa6cc93042b79c80a91edcbcd406c0e0",
     "cs_spot_mip_subrect.spv": "cbfd5af26356165d2d1cd0428573194cb8f70470199c8c5527720ca9a4980ecd",
-    "cs_stage1_universal.spv": "167411f823da6ad9d96d05cdc4cb5f55368e877c7e94bbad928e143c535098db",
+    "cs_stage1_universal.spv": "430703c32a27d06f19ad97f9042f52d8b54d4471c03f862fb2b26b3c3fdbddf6",
     "fs_micro_detail_test.spv": "bc1c956000b93858343e0c761245274c55ace3fadf9d84e99708dec0a7cdc03d"
   },
   "hlslHashes": {
-    "cs_add_coarse_field.hlsl": "897dad4663a19c883f6a7f25120730f2c71f7ca76960be91a949419ddb8cafbc",
+    "cs_add_coarse_field.hlsl": "41c263ab0549cedaa653e6051aff0a92f524d1fa09703fe4b32b0da613cfa471",
     "cs_alpha_apply.hlsl": "ce6dcfc47afdab026f953cb14cdc82ccd3da58c4c28dd11ee68462c2b6fc26b5",
     "cs_alpha_hist.hlsl": "5485b1b5c111a40dbe4330707bca596d6f13d92128e455c1b1bd5dc5ee525d7b",
     "cs_alpha_solve.hlsl": "4a97dee426aac09d6aa35f09d44608ab0a8ba738bcedad3c153166a96d7bb7f0",
     "cs_antirepeat_blend.hlsl": "e83d4a8fe9c307ab70a6f3aec3d93ca27ebcdf78eaffb9b3ab77ce89783d5779",
     "cs_antirepeat_flow.hlsl": "bb5fb640949bdb7aebc683bc3e9bf85f23c9387dcdbe2f396f51f88607955362",
     "cs_apply_living_preview.hlsl": "4be072b8b2affc7ccee9709814d7e94aa28b14b1e72e713efb931d7be832133b",
-    "cs_apply_morphology.hlsl": "f40e939635e56008b50b139b765d3ee485c695e5a8c0ddb22e3442ba8e2999d4",
+    "cs_apply_morphology.hlsl": "349e232faad12013c994e532279b0ff77e612ef5f3b23cfdfaaced6b5e1afc6b",
     "cs_box_height512.hlsl": "28352be3e4d99230069090eb0bfadb349341ed37b46b0878f15119142c1befab",
     "cs_detail_pack_normal_buf.hlsl": "38e6b76ca438d091e96e8a16b547f72ce9364257265c334ca4becb6570c424f2",
     "cs_detail_pack_normal16_state.hlsl": "f7fc18a0c4a9be754da2f0177e99587a29868b32463a7e88de670f80365d522a",
     "cs_detail_pack_scalar_buf.hlsl": "3d78180cbc227f6245d5464998b14da7a539a9d136ba0e585c259114bae3b1ea",
     "cs_diag_cavity.hlsl": "d90e51d9deb1762b09c36055fe4f538a9ad41e52450103efeed4e82b41610a94",
-    "cs_diag_grad_wrap.hlsl": "0beea89cdb6666dce30460c7364d65b4a78fa6d3bf6da3b6fe558583b70e23fe",
+    "cs_diag_grad_wrap.hlsl": "0143334be9ab675fcb420733126014d45d196c0705f95b6310e6d74322b2a5dc",
     "cs_dtcwt_bfly_fwd.hlsl": "0c158ddcadfcd78a0cdca0d7dbcb1b9c23eea54b1ded07952a3c54b48f35ee08",
     "cs_dtcwt_bfly_inv.hlsl": "50305160be50574cc22363797c3dd2f151bc218c2db8884151dcb5382b8ab73d",
     "cs_dwt_col_ana.hlsl": "b379a2fb22d565939667b3ddfd6ac9811f9e672b49815eeae24d9331e0bbb555",
     "cs_dwt_col_syn.hlsl": "d78b24a52da84826d00eeb2602cc8f5caa0407cbabce3d532cca6f0eb62029bc",
     "cs_dwt_row_ana.hlsl": "5a1113e228cb9bbc0427ee28ef57036d6a068306e321df9523a7ff386d654d66",
     "cs_dwt_row_syn.hlsl": "692b392003a7b61887bd9d014744b1e9832c2ef292870cad42653f3fa11ac442",
-    "cs_encode_astc_pair.hlsl": "80699a026d834e543f07790ad350abede6c60d1383c66fb4f102fd48e72cab6b",
-    "cs_encode_bcn_ext.hlsl": "d417f1bb82de388b31ecada5f0320d8fc127c1ec7e808e579f52a17c4d631d1a",
-    "cs_encode_bcn_pair.hlsl": "fbfe55d2ae4c3a72bab10b1c469a8d92e80d1d0ac725041a5cc324637d4b1f4c",
+    "cs_encode_astc_pair.hlsl": "3cd466bb7c8c68e457be6a5854b77b7f0403b54ffb32a47f99deabd0241fba9c",
+    "cs_encode_bcn_ext.hlsl": "16dc095a8e20d178eba145258f75e2ef9fa2aee96415c302ed798735bb6aae15",
+    "cs_encode_bcn_pair.hlsl": "9b93708bf7e020e8049c5ca3a33fe9fefea2547036304d1037639bc19febb003",
     "cs_horizon_ao.hlsl": "d5f2652013989242d8382adafddd3691b18b5cab53c2ba896b63e3aae2e25ee7",
     "cs_kahane_coarse.hlsl": "9cabe7d07da09e1eb3e6b64a31c44c7216a48735bccc63f696abf3d88fbd3e0f",
     "cs_kahane_fine.hlsl": "5c1de40a4b9f3717e2ea5709dfc2597d721ef2402eb4c5ec63c196187ff2fe27",
@@ -141,12 +141,12 @@
     "cs_nca_pack_aux.hlsl": "ab4fbfe5ad25108d4f34eb38b7065180c440752f43c24812447c9e29563cf61a",
     "cs_nca_pack_ext.hlsl": "341968862bacfd6ca582cb3175d4cef48a78845fbab26a8cfe05c2ebf3293b2b",
     "cs_nca_pack_pbr.hlsl": "52890775c4d64773cc326003709906fa7e142c27160348204269e905d9c4f025",
-    "cs_nca_step.hlsl": "c54f8646ed97c80f305a90c05c554f0aa7a254ea5e0414f31188a051ea5f941d",
+    "cs_nca_step.hlsl": "dc9592c3b190e632b770cd5e64f6d4a602714ee7016d9a960648749affa2bf20",
     "cs_nca_upsample.hlsl": "66165fab984cac47996c9aa7117848634fb4a8719520735b7a5f71222f6564e0",
-    "cs_ntc_decode.hlsl": "e45f463c7f31a78342e30c34ce3fe826cdcd0af9adbc46fca8544dd0a0b84ebf",
-    "cs_ntc_fuse_residual.hlsl": "0bd1fe39495690c959a96dc3b5f5f3c307458c83ea33328c000c98793c30696f",
+    "cs_ntc_decode.hlsl": "5860843e6e642746eabea839162be5ad1f36ed7c1b276a67b1b5249eed49b4fa",
+    "cs_ntc_fuse_residual.hlsl": "7895307a7059de9414e982923f30b18cd73a6c2eff8a1c21a6a06788467c5c9c",
     "cs_ntc_init_fine.hlsl": "9e4d0d0b765f950d10dd48037bd7290e6a83b982fa483015054e2e54d3b4dbc2",
-    "cs_optics_ot_pack.hlsl": "e22a25f21518843a8e9a3e01afbc38cab57a845fc7389fb4f5f0d062a9f1d9ff",
+    "cs_optics_ot_pack.hlsl": "5e98bbc40b13be4f8753832c0d457835cb758896289c836ad86555ae037b16f7",
     "cs_pack_coarse_mac.hlsl": "7e97adf7224316607e82fdfc3a8c3ef1f20d7e578cb1052ee7531f8ab180fa58",
     "cs_pack_gltf_pbr.hlsl": "682f6551054c3874d862c428ed5a8a9c8078b5b27e250dd52bbc18ee6104bbea",
     "cs_pack_micro.hlsl": "1f38dc70bb92e089e2a669a269d76a6d1b6d976df2f6aff73a0649589c809742",
@@ -158,33 +158,33 @@
     "cs_spot_edit_multi.hlsl": "0cb7b62776fda45b7fa42bf3b35f797d16298ed57e4a37f98928666b5eeb02ea",
     "cs_spot_edit.hlsl": "357f7b5ba0026c64e5c985c1337bd561376f4aafc888a6cb4c338054a886b327",
     "cs_spot_mip_subrect.hlsl": "3f8812b335b7037fe08a0a10bd24a75c7542daf82082a14695ded1cc6b744730",
-    "cs_stage1_universal.hlsl": "d5267f5ecededa3101353352bbf1a7a3406b2a4b4d6178467f82e4a68dfd5c7b",
+    "cs_stage1_universal.hlsl": "f67577899674fe1e637ad8e56b711bae5015e704f170b41ae96242fcccc3eaac",
     "fs_micro_detail_test.hlsl": "94a25aeac366d737e2f6d2d276de2b27c2d5c36914dae19a73fb1902bf72c3e5"
   },
   "dxilHashes": {
-    "cs_add_coarse_field.dxil": "f5e91a3d060c646e1f979321b3886447869246724d54e73baced823b4c0eea42",
+    "cs_add_coarse_field.dxil": "7f82defdae01addf97f56a83147ce76bdffc19fb88bbb0f5efbdcc1cba01b262",
     "cs_alpha_apply.dxil": "46c3cdf304e4350bd6c042adfa0bfa025f8b4444fab844ed05c7d99461cfc7cd",
     "cs_alpha_hist.dxil": "dd2326fef346b5a0db1c9763f8c83b474df64abc22830ae81becdb2177226e9c",
     "cs_alpha_solve.dxil": "ad1309f642de851fb4b04c04408f9a01514111bc6cc39331e5918c09a47a57b2",
     "cs_antirepeat_blend.dxil": "d10beb4687bd503b0a0792ab7e8fbe076a51a86d860b2c43b7fca3fe95e97618",
     "cs_antirepeat_flow.dxil": "c2d6c5e3bfd51c784b73a7e7ce2f9dddeaab6576bc92283d69e647a3f0bf9f87",
     "cs_apply_living_preview.dxil": "ee99d72f1517079c8c8203dad36faf8b10d7ffc4ea54160481c8252ecb1b4b9c",
-    "cs_apply_morphology.dxil": "268e96eaa47902f45ce1e71a8c1d47f466f770e40655d73a915aa879018b64cc",
+    "cs_apply_morphology.dxil": "70d190410783225b0abe483aa17f07f2192cca6781fe8182e242836d2190aea7",
     "cs_box_height512.dxil": "088e2c43810d0e04c900e2eb1b600d03949ca784cbad4e0801d0bcdda765d116",
     "cs_detail_pack_normal_buf.dxil": "9fcbfffcbbd6ca3c6c6e7ff1c2917dda3525a5c15e735ee0803c6d6675b7eb66",
     "cs_detail_pack_normal16_state.dxil": "1f6a0a1248cd33bd049a7879c5f1e03e430beedfcf251c334f3578bd539ea3ac",
     "cs_detail_pack_scalar_buf.dxil": "ab8ec84847f8db43f4c763eab73e7d2702f33aea7c14f06f95ee5c95af587365",
     "cs_diag_cavity.dxil": "572efec580c6dce74b5911b79e93b544db19fb38ca1a28bf605ee31f37fd1474",
-    "cs_diag_grad_wrap.dxil": "62a81c4e0130f12204ddda03f70094d3396d0d8d8f12cb22933acfa6b3a9922e",
+    "cs_diag_grad_wrap.dxil": "f5ec374a3c36ab3b66cb7c1ddd4729b81a714c28958ee41a8f970c9e091e291a",
     "cs_dtcwt_bfly_fwd.dxil": "a86776cc4fd65521748c9fe6efb7a28b0eee3804ab4566aab14e247c9c7b4e06",
     "cs_dtcwt_bfly_inv.dxil": "e796aa08a0949f7c0785ff5e62fc5766e9dfa682e29bbd0a01c5dc0a01fddef0",
     "cs_dwt_col_ana.dxil": "0751fdb116e1c1ed0bf113baaad22f095a885be4eab0095f3c0ee62822e5585b",
     "cs_dwt_col_syn.dxil": "6c900810e027515eb428a1fbc96952323242f8d1ad03aa5f29d613717a64568b",
     "cs_dwt_row_ana.dxil": "32eb8ad15658cbdb0930a7570680cca49b32c09d0b49a1a2569833a23ef5591c",
     "cs_dwt_row_syn.dxil": "496b093cea4b79d53c409ac66889a2776dc04af587716f3ae5290bcb7b8acb72",
-    "cs_encode_astc_pair.dxil": "eee2a1a3bd7dbf03a974a35f940b7004d7821f68ff5700d49e1fe2e506eec3f6",
-    "cs_encode_bcn_ext.dxil": "4ae8f5e7e65d208abe6de89bad9bcf87c9b61cc455df3f6271de6feae4242c40",
-    "cs_encode_bcn_pair.dxil": "2a1b2fcd04ba2abac1716544ba6663bc08f5207f1c3bde5101ddc2add706d1db",
+    "cs_encode_astc_pair.dxil": "bc321d356747e7ccbd3b2c71391f4383ff6f5501242e5d654cd6b15f52c78269",
+    "cs_encode_bcn_ext.dxil": "2df411447b27a06ddd9698295fd7dcc4a56436162d3cb575c52bb600a258aae7",
+    "cs_encode_bcn_pair.dxil": "84d474c8e6ff1f32632541adad7c86a6c0043aa30d705a24bd84fb1df283073e",
     "cs_horizon_ao.dxil": "c1d7aca46e9613b10eaafabc2546cf7352b5c3b99c7716c427df0b049c68a6a0",
     "cs_kahane_coarse.dxil": "d48ad17b80ae2aac16ec591a848822f885d87c2d2dc94f020da96ad0d5bf0803",
     "cs_kahane_fine.dxil": "4c33c66f55de577a7da0c34fc216fd782825f48abfd8b29b06ba62673fb31f94",
@@ -195,12 +195,12 @@
     "cs_nca_pack_aux.dxil": "f72f74fe9ba6596a1cd9529094640dc6d8b1b78784b874755649e2ac6adf9264",
     "cs_nca_pack_ext.dxil": "196d2c349a4314edf9cfb42fdea16203798a4121c214d7fd8c978cc32c69875a",
     "cs_nca_pack_pbr.dxil": "2b308053d9dfe5c4b94c61d9f4252bca091c66bcc2ad5223cca0815c7320c451",
-    "cs_nca_step.dxil": "9ed3e72b3040d87b5ef9c1a102988bef70128e4dd794222103ff913026c0b30a",
+    "cs_nca_step.dxil": "b38fd0b63ae256c4e22084409d06542ef5cc4b9f763fb446fad586979cc20ca1",
     "cs_nca_upsample.dxil": "22da52b1fa40cef7ad4feb50cb205337744fb260e8f4a6cec14b37cb93f74f1f",
-    "cs_ntc_decode.dxil": "9e068ef2fdbcadf582a0e21fc155537652fa1700f4814d9fec9babed49dc6d28",
-    "cs_ntc_fuse_residual.dxil": "724aa05ea9a6224d7ee18510f889f46e88a1ab692b50a536308fab2f22462568",
+    "cs_ntc_decode.dxil": "69640ebcc67911fa03cb0da27411a706fd756212f0a09081ad368c83ce26f6aa",
+    "cs_ntc_fuse_residual.dxil": "b9ffaae5e47a6560b993cc552f5064cb747a6590cc8a3312911b8d7943c58a43",
     "cs_ntc_init_fine.dxil": "d77cb26e5a068c718111526bae4bbf94c100d571d6b1ec0e52c545b1c22b2831",
-    "cs_optics_ot_pack.dxil": "7213859f6c437ccf645ffd350a70cd43980fb05e50d4040a87e91f5b34a4068d",
+    "cs_optics_ot_pack.dxil": "fcb148148a9f29e233027c295194986ad3dada735449a867a213fe0521b470f2",
     "cs_pack_coarse_mac.dxil": "1a067f853fc0783f0f797239ce2315075dde5d60fc829f23f755c13059a3ec1d",
     "cs_pack_gltf_pbr.dxil": "c63e3e7f8e7fbb22f71dee5d8654ab59d4dbfef72c642d01ebb2016e1602e1e3",
     "cs_pack_micro.dxil": "a55cb72d9f25940259009d44859e919814b597b7baabce02ff1a716ed7134047",
@@ -212,12 +212,12 @@
     "cs_spot_edit_multi.dxil": "f9d40d0b0ec58fb3f5d83501e4fc81600051621732967ad28e1058283ca48e91",
     "cs_spot_edit.dxil": "dec17de2b7b054333a30a655cc9e2c53e426b095f45b761d1da9dc365b6663ba",
     "cs_spot_mip_subrect.dxil": "21602f5a2bdd7f4ff067062bf2a92fe7abfb4b193288a43071f9b4586b4d75df",
-    "cs_stage1_universal.dxil": "709142ef08055557204bec02eba1849ef5162e2f41c179850dbb2760d6ee0ee0",
+    "cs_stage1_universal.dxil": "0126463f2c5a605af8c6f2accf688c0eb229b65809d1eece5f4f41327ba1a3d8",
     "fs_micro_detail_test.dxil": "88eb8a2756812de866b9f6d07092b6062376242d196e12d2755d7d307f024d01"
   },
-  "compiledWgslJsSha256": "5849f47dba50f191fd2d9ec71b1e8681500c3b1ff77fb86709f3d730b5b8e52f",
+  "compiledWgslJsSha256": "d85af5e0d038fa6784d567b4173287d81001169ed25fe26162865ab2dcc33c0e",
   "shaderAbiHeaderPath": "native/generated/s6k_shader_abi.h",
-  "shaderAbiHeaderSha256": "979857d949feacea25b3e1851d10aa077b79ad3561d0bcba7fa8bb1fbb9242b8",
+  "shaderAbiHeaderSha256": "56c36e54f5961d55dfb97b3da140949c885d8be5a12f676971ec46fb72d5cd10",
   "phase1NativeKernels": [
     "cs_ntc_decode",
     "cs_ntc_init_fine",
@@ -322,19 +322,19 @@
     {
       "file": "s6k_stage1_universal.slang",
       "key": "STAGE1",
-      "wgslBytes": 51680,
+      "wgslBytes": 52009,
       "entries": [
         {
           "entry": "cs_stage1_universal",
-          "spvBytes": 155976,
-          "hlslBytes": 42586,
-          "dxilBytes": 31092
+          "spvBytes": 156620,
+          "hlslBytes": 42900,
+          "dxilBytes": 31172
         },
         {
           "entry": "cs_diag_grad_wrap",
-          "spvBytes": 678956,
-          "hlslBytes": 43616,
-          "dxilBytes": 88940
+          "spvBytes": 681532,
+          "hlslBytes": 43930,
+          "dxilBytes": 89292
         },
         {
           "entry": "cs_diag_cavity",
@@ -366,7 +366,7 @@
     {
       "file": "s6k_stage2_macro.slang",
       "key": "STAGE2_MACRO",
-      "wgslBytes": 18524,
+      "wgslBytes": 18629,
       "entries": [
         {
           "entry": "cs_pack_coarse_mac",
@@ -376,9 +376,9 @@
         },
         {
           "entry": "cs_add_coarse_field",
-          "spvBytes": 10860,
-          "hlslBytes": 6374,
-          "dxilBytes": 7368
+          "spvBytes": 11124,
+          "hlslBytes": 6472,
+          "dxilBytes": 7388
         },
         {
           "entry": "cs_pack_micro",
@@ -388,9 +388,9 @@
         },
         {
           "entry": "cs_apply_morphology",
-          "spvBytes": 16136,
-          "hlslBytes": 9304,
-          "dxilBytes": 8724
+          "spvBytes": 16400,
+          "hlslBytes": 9403,
+          "dxilBytes": 8764
         },
         {
           "entry": "cs_box_height512",
@@ -441,20 +441,20 @@
     {
       "file": "s6k_stage5_pack.slang",
       "key": "STAGE5_PACK",
-      "wgslBytes": 24547,
+      "wgslBytes": 24748,
       "entries": [
         {
           "entry": "cs_optics_ot_pack",
-          "spvBytes": 37820,
-          "hlslBytes": 22081,
-          "dxilBytes": 16528
+          "spvBytes": 37732,
+          "hlslBytes": 22204,
+          "dxilBytes": 16884
         }
       ]
     },
     {
       "file": "s6k_mip_bcn.slang",
       "key": "MIP_BCN",
-      "wgslBytes": 72725,
+      "wgslBytes": 84075,
       "entries": [
         {
           "entry": "cs_mip_joint",
@@ -464,16 +464,16 @@
         },
         {
           "entry": "cs_encode_bcn_pair",
-          "spvBytes": 635328,
-          "hlslBytes": 54084,
-          "dxilBytes": 87156
+          "spvBytes": 608588,
+          "hlslBytes": 63809,
+          "dxilBytes": 83884
         }
       ]
     },
     {
       "file": "s6k_mip_bcn_ext.slang",
       "key": "MIP_BCN_EXT",
-      "wgslBytes": 88250,
+      "wgslBytes": 100845,
       "entries": [
         {
           "entry": "cs_mip_joint_ext",
@@ -501,9 +501,9 @@
         },
         {
           "entry": "cs_encode_bcn_ext",
-          "spvBytes": 244908,
-          "hlslBytes": 47046,
-          "dxilBytes": 37788
+          "spvBytes": 261060,
+          "hlslBytes": 57965,
+          "dxilBytes": 40100
         }
       ]
     },
@@ -541,20 +541,20 @@
     {
       "file": "s6k_astc.slang",
       "key": "ASTC",
-      "wgslBytes": 48238,
+      "wgslBytes": 50369,
       "entries": [
         {
           "entry": "cs_encode_astc_pair",
-          "spvBytes": 763800,
-          "hlslBytes": 41896,
-          "dxilBytes": 143892
+          "spvBytes": 785176,
+          "hlslBytes": 43689,
+          "dxilBytes": 110468
         }
       ]
     },
     {
       "file": "s6k_nca_pbr.slang",
       "key": "NCA_PBR",
-      "wgslBytes": 34270,
+      "wgslBytes": 34425,
       "entries": [
         {
           "entry": "cs_nca_upsample",
@@ -564,9 +564,9 @@
         },
         {
           "entry": "cs_nca_step",
-          "spvBytes": 14008,
-          "hlslBytes": 5611,
-          "dxilBytes": 9464
+          "spvBytes": 14184,
+          "hlslBytes": 5748,
+          "dxilBytes": 9532
         },
         {
           "entry": "cs_nca_pack_pbr",
@@ -597,13 +597,13 @@
     {
       "file": "s6k_ntc_blueprint.slang",
       "key": "NTC_BLUEPRINT",
-      "wgslBytes": 22346,
+      "wgslBytes": 23635,
       "entries": [
         {
           "entry": "cs_ntc_decode",
-          "spvBytes": 64660,
-          "hlslBytes": 9783,
-          "dxilBytes": 28460
+          "spvBytes": 71952,
+          "hlslBytes": 10676,
+          "dxilBytes": 32964
         },
         {
           "entry": "cs_ntc_init_fine",
@@ -613,9 +613,9 @@
         },
         {
           "entry": "cs_ntc_fuse_residual",
-          "spvBytes": 15672,
-          "hlslBytes": 6719,
-          "dxilBytes": 8340
+          "spvBytes": 15912,
+          "hlslBytes": 6915,
+          "dxilBytes": 8356
         }
       ]
     },

@@ -15,7 +15,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GenesisSynth6kBridge } from '../adapters/project-genesis/genesis-s6k-bridge.js';
 import { createDawnDevice } from '../src/dawn-device.js';
 import { Synth6kBaker } from '../src/s6k-baker.js';
 import { decodeS6k, encodeS6k, rans4DecodeRgbaGroup, rans4EncodeRgbaGroup } from '../src/s6k-codec.js';
@@ -903,13 +902,6 @@ test('3. Live Dawn WebGPU v6.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
     const maxCacheMiB = (supportsBC || supportsASTC) ? 85.0 : 340.0;
     assert.ok(st.totalResidentMiB <= maxCacheMiB, `32-mat virtual cache exceeded ${maxCacheMiB} MiB: ${st.totalResidentMiB}`);
     vcache.dispose();
-
-    // Project Genesis bridge smoke check
-    const bridge = new GenesisSynth6kBridge(device, { enableVirtualCache: false });
-    await bridge.init();
-    const loaded = await bridge.loadPresetBytes('red_brick', brickBin, { size: 512, format: 'bc7' });
-    assert.equal(loaded.decoded.slug, 'red_brick');
-    bridge.dispose();
 
     baker.dispose();
     const snap = ledger.snapshot();

@@ -101,22 +101,31 @@ float3 lekner_dorf_wet_0(float3 R_dry_0, float W_in_0, float R_ext_0, float r_i_
 
 float cbrt_safe_0(float x_0)
 {
-    return pow(max(x_0, 0.0f), 0.3333333432674408f);
+    float _S9;
+    if(x_0 > 0.0f)
+    {
+        _S9 = pow(x_0, 0.3333333432674408f);
+    }
+    else
+    {
+        _S9 = 0.0f;
+    }
+    return _S9;
 }
 
 float3 linear_to_oklab_0(float3 rgb_in_0)
 {
     float3 rgb_0 = clamp(rgb_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
-    float _S9 = rgb_0.x;
-    float _S10 = rgb_0.y;
-    float _S11 = rgb_0.z;
-    float l_0 = cbrt_safe_0(0.41222146153450012f * _S9 + 0.53633254766464233f * _S10 + 0.051445994526147842f * _S11);
-    float m_0 = cbrt_safe_0(0.21190349757671356f * _S9 + 0.68069952726364136f * _S10 + 0.10739696025848389f * _S11);
-    float s_0 = cbrt_safe_0(0.088302463293075562f * _S9 + 0.28171885013580322f * _S10 + 0.6299787163734436f * _S11);
+    float _S10 = rgb_0.x;
+    float _S11 = rgb_0.y;
+    float _S12 = rgb_0.z;
+    float l_0 = cbrt_safe_0(0.41222146153450012f * _S10 + 0.53633254766464233f * _S11 + 0.051445994526147842f * _S12);
+    float m_0 = cbrt_safe_0(0.21190349757671356f * _S10 + 0.68069952726364136f * _S11 + 0.10739696025848389f * _S12);
+    float s_0 = cbrt_safe_0(0.088302463293075562f * _S10 + 0.28171885013580322f * _S11 + 0.6299787163734436f * _S12);
     return float3(0.21045425534248352f * l_0 + 0.79361778497695923f * m_0 - 0.0040720468387007713f * s_0, 1.9779984951019287f * l_0 - 2.4285922050476074f * m_0 + 0.45059370994567871f * s_0, 0.025904037058353424f * l_0 + 0.7827717661857605f * m_0 - 0.80867576599121094f * s_0);
 }
 
-void mat7_mul_core_0(uint base_0, float  x_1[7L], out float  y_0[7L])
+void mat7_mul_core_0(uint base_0, inout float  x_1[7L], out float  y_0[7L])
 {
     uint r_1 = 0U;
     for(;;)
@@ -128,7 +137,7 @@ void mat7_mul_core_0(uint base_0, float  x_1[7L], out float  y_0[7L])
         {
             break;
         }
-        uint _S12 = base_0 + r_1 * 7U;
+        uint _S13 = base_0 + r_1 * 7U;
         uint c_0 = 0U;
         float acc_0 = 0.0f;
         for(;;)
@@ -140,7 +149,7 @@ void mat7_mul_core_0(uint base_0, float  x_1[7L], out float  y_0[7L])
             {
                 break;
             }
-            float acc_1 = acc_0 + p_f32_0(_S12 + c_0) * x_1[c_0];
+            float acc_1 = acc_0 + p_f32_0(_S13 + c_0) * x_1[c_0];
             c_0 = c_0 + 1U;
             acc_0 = acc_1;
         }
@@ -150,7 +159,7 @@ void mat7_mul_core_0(uint base_0, float  x_1[7L], out float  y_0[7L])
     return;
 }
 
-void mat7_mulT_core_0(uint base_1, float  x_2[7L], out float  y_1[7L])
+void mat7_mulT_core_0(uint base_1, inout float  x_2[7L], out float  y_1[7L])
 {
     uint r_2 = 0U;
     for(;;)
@@ -192,12 +201,12 @@ float gauss_cdf_f32_0(float z_in_0)
 float eval_ot_knot48_0(uint base_2, float u01_0)
 {
     float t_0 = clamp(u01_0, 0.0f, 1.0f) * 47.0f;
-    uint _S13 = min(uint(floor(t_0)), 46U);
-    uint _S14 = base_2 + _S13;
-    return lerp(p_f32_0(_S14), p_f32_0(_S14 + 1U), t_0 - float(_S13));
+    uint _S14 = min(uint(floor(t_0)), 46U);
+    uint _S15 = base_2 + _S14;
+    return lerp(p_f32_0(_S15), p_f32_0(_S15 + 1U), t_0 - float(_S14));
 }
 
-void mat7_mulT_ultra_0(uint base_3, float  x_3[7L], out float  y_2[7L])
+void mat7_mulT_ultra_0(uint base_3, inout float  x_3[7L], out float  y_2[7L])
 {
     uint r_3 = 0U;
     for(;;)
@@ -233,12 +242,12 @@ void mat7_mulT_ultra_0(uint base_3, float  x_3[7L], out float  y_2[7L])
 float eval_ot_knot64_ultra_0(uint base_4, float u01_1)
 {
     float t_1 = clamp(u01_1, 0.0f, 1.0f) * 63.0f;
-    uint _S15 = min(uint(floor(t_1)), 62U);
-    uint _S16 = base_4 + _S15;
-    return lerp(u_ultraOt3_0.Load(_S16), u_ultraOt3_0.Load(_S16 + 1U), t_1 - float(_S15));
+    uint _S16 = min(uint(floor(t_1)), 62U);
+    uint _S17 = base_4 + _S16;
+    return lerp(u_ultraOt3_0.Load(_S17), u_ultraOt3_0.Load(_S17 + 1U), t_1 - float(_S16));
 }
 
-void mat7_mul_ultra_0(uint base_5, float  x_4[7L], out float  y_3[7L])
+void mat7_mul_ultra_0(uint base_5, inout float  x_4[7L], out float  y_3[7L])
 {
     uint r_4 = 0U;
     for(;;)
@@ -250,7 +259,7 @@ void mat7_mul_ultra_0(uint base_5, float  x_4[7L], out float  y_3[7L])
         {
             break;
         }
-        uint _S17 = base_5 + r_4 * 7U;
+        uint _S18 = base_5 + r_4 * 7U;
         uint c_3 = 0U;
         float acc_6 = 0.0f;
         for(;;)
@@ -262,7 +271,7 @@ void mat7_mul_ultra_0(uint base_5, float  x_4[7L], out float  y_3[7L])
             {
                 break;
             }
-            float acc_7 = acc_6 + u_ultraOt3_0.Load(_S17 + c_3) * x_4[c_3];
+            float acc_7 = acc_6 + u_ultraOt3_0.Load(_S18 + c_3) * x_4[c_3];
             c_3 = c_3 + 1U;
             acc_6 = acc_7;
         }
@@ -274,12 +283,12 @@ void mat7_mul_ultra_0(uint base_5, float  x_4[7L], out float  y_3[7L])
 
 float3 oklab_to_linear_0(float3 lab_0)
 {
-    float _S18 = lab_0.x;
-    float _S19 = lab_0.y;
-    float _S20 = lab_0.z;
-    float l_1 = _S18 + 0.39633777737617493f * _S19 + 0.21580375730991364f * _S20;
-    float m_1 = _S18 - 0.10556134581565857f * _S19 - 0.063854172825813293f * _S20;
-    float s_1 = _S18 - 0.089484177529811859f * _S19 - 1.2914855480194092f * _S20;
+    float _S19 = lab_0.x;
+    float _S20 = lab_0.y;
+    float _S21 = lab_0.z;
+    float l_1 = _S19 + 0.39633777737617493f * _S20 + 0.21580375730991364f * _S21;
+    float m_1 = _S19 - 0.10556134581565857f * _S20 - 0.063854172825813293f * _S21;
+    float s_1 = _S19 - 0.089484177529811859f * _S20 - 1.2914855480194092f * _S21;
     float l_2 = l_1 * l_1 * l_1;
     float m_2 = m_1 * m_1 * m_1;
     float s_2 = s_1 * s_1 * s_1;
@@ -289,16 +298,16 @@ float3 oklab_to_linear_0(float3 lab_0)
 float2 clamp_normal_disk_0(float2 nxy_in_0, float lim_0)
 {
     float l_3 = length(nxy_in_0);
-    float2 _S21;
+    float2 _S22;
     if(l_3 > lim_0)
     {
-        _S21 = nxy_in_0 * (lim_0 / max(l_3, 1.00000001168609742e-07f));
+        _S22 = nxy_in_0 * (lim_0 / max(l_3, 1.00000001168609742e-07f));
     }
     else
     {
-        _S21 = nxy_in_0;
+        _S22 = nxy_in_0;
     }
-    return _S21;
+    return _S22;
 }
 
 struct PrePackPbr_0
@@ -328,8 +337,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     }
     uint tx_0 = srcStart_0 + gid_xy_0.x;
     uint ty_0 = srcStart_0 + gid_xy_0.y;
-    uint _S22 = ty_0 * tileW_0;
-    uint idx_1 = _S22 + tx_0;
+    uint _S23 = ty_0 * tileW_0;
+    uint idx_1 = _S23 + tx_0;
     float hc_0 = tileH_0.Load(idx_1);
     float2 ar0_0 = unpack2f16_0(tileAlbR0_0.Load(idx_1));
     float2 ar1_0 = unpack2f16_0(tileAlbR1_0.Load(idx_1));
@@ -337,8 +346,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     uint xm_0;
     if(wrap_0)
     {
-        uint _S23 = (tx_0 + tileW_0 - 1U) % tileW_0;
-        xm_0 = _S23;
+        uint _S24 = (tx_0 + tileW_0 - 1U) % tileW_0;
+        xm_0 = _S24;
     }
     else
     {
@@ -347,8 +356,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     uint xp_0;
     if(wrap_0)
     {
-        uint _S24 = (tx_0 + 1U) % tileW_0;
-        xp_0 = _S24;
+        uint _S25 = (tx_0 + 1U) % tileW_0;
+        xp_0 = _S25;
     }
     else
     {
@@ -357,8 +366,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     uint ym_0;
     if(wrap_0)
     {
-        uint _S25 = (ty_0 + tileW_0 - 1U) % tileW_0;
-        ym_0 = _S25;
+        uint _S26 = (ty_0 + tileW_0 - 1U) % tileW_0;
+        ym_0 = _S26;
     }
     else
     {
@@ -367,27 +376,27 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     uint yp_0;
     if(wrap_0)
     {
-        uint _S26 = (ty_0 + 1U) % tileW_0;
-        yp_0 = _S26;
+        uint _S27 = (ty_0 + 1U) % tileW_0;
+        yp_0 = _S27;
     }
     else
     {
         yp_0 = ty_0 + 1U;
     }
-    uint _S27 = ym_0 * tileW_0;
-    uint _S28 = yp_0 * tileW_0;
-    float _S29 = max(p_f32_0(5U), 0.004999999888241291f);
-    float _S30 = 3.0f * tileH_0.Load(_S27 + xp_0);
+    uint _S28 = ym_0 * tileW_0;
+    uint _S29 = yp_0 * tileW_0;
+    float _S30 = max(p_f32_0(5U), 0.004999999888241291f);
     float _S31 = 3.0f * tileH_0.Load(_S28 + xp_0);
-    float _S32 = 3.0f * tileH_0.Load(_S27 + xm_0);
+    float _S32 = 3.0f * tileH_0.Load(_S29 + xp_0);
     float _S33 = 3.0f * tileH_0.Load(_S28 + xm_0);
+    float _S34 = 3.0f * tileH_0.Load(_S29 + xm_0);
     float nz_floor_0 = clamp(p_f32_0(1226U), 0.2800000011920929f, 0.94999998807907104f);
-    float3 n_vec_0 = normalize(float3(- ((_S30 + 10.0f * tileH_0.Load(_S22 + xp_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S22 + xm_0) + _S33)) * 0.03125f * _S29), (_S33 + 10.0f * tileH_0.Load(_S28 + tx_0) + _S31 - (_S32 + 10.0f * tileH_0.Load(_S27 + tx_0) + _S30)) * 0.03125f * _S29, max(1.0f, nz_floor_0)));
-    float _S34 = max(p_f32_0(1229U), 0.004999999888241291f);
-    float _S35 = 1.0f / (2.0f * _S34 * _S34);
-    float2 _S36 = float2(0.0f, 0.0f);
+    float3 n_vec_0 = normalize(float3(- ((_S31 + 10.0f * tileH_0.Load(_S23 + xp_0) + _S32 - (_S33 + 10.0f * tileH_0.Load(_S23 + xm_0) + _S34)) * 0.03125f * _S30), (_S34 + 10.0f * tileH_0.Load(_S29 + tx_0) + _S32 - (_S33 + 10.0f * tileH_0.Load(_S28 + tx_0) + _S31)) * 0.03125f * _S30, max(1.0f, nz_floor_0)));
+    float _S35 = max(p_f32_0(1229U), 0.004999999888241291f);
+    float _S36 = 1.0f / (2.0f * _S35 * _S35);
+    float2 _S37 = float2(0.0f, 0.0f);
     int oy_0 = -1L;
-    float2 v_num_0 = _S36;
+    float2 v_num_0 = _S37;
     float v_den_0 = 0.0f;
     for(;;)
     {
@@ -400,8 +409,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
         }
         if(wrap_0)
         {
-            uint _S37 = (ty_0 + tileW_0 + uint(oy_0)) % tileW_0;
-            xm_0 = _S37;
+            uint _S38 = (ty_0 + tileW_0 + uint(oy_0)) % tileW_0;
+            xm_0 = _S38;
         }
         else
         {
@@ -419,8 +428,8 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
             }
             if(wrap_0)
             {
-                uint _S38 = (tx_0 + tileW_0 + uint(ox_0)) % tileW_0;
-                sx_0 = _S38;
+                uint _S39 = (tx_0 + tileW_0 + uint(ox_0)) % tileW_0;
+                sx_0 = _S39;
             }
             else
             {
@@ -428,7 +437,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
             }
             uint sIdx_0 = xm_0 * tileW_0 + sx_0;
             float dh_0 = tileH_0.Load(sIdx_0) - hc_0;
-            float w_b_0 = exp(- (dh_0 * dh_0) * _S35);
+            float w_b_0 = exp(- (dh_0 * dh_0) * _S36);
             float2 v_num_1 = v_num_0 + w_b_0 * unpack2f16_0(tileAoVar_0.Load(sIdx_0));
             float v_den_1 = v_den_0 + w_b_0;
             ox_0 = ox_0 + 1L;
@@ -443,33 +452,33 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     uint cm_0 = cW_0 - 1U;
     int gx_0 = pmod_i32_0(u_pk_0.origin_0.x + int(tx_0), fullSzI_0);
     int gy_0 = pmod_i32_0(u_pk_0.origin_0.y + int(ty_0), fullSzI_0);
-    float _S39 = float(cW_0);
-    float fx_0 = (float(gx_0) + 0.5f) / fullSz_0 * _S39 - 0.5f;
-    float fy_0 = (float(gy_0) + 0.5f) / fullSz_0 * _S39 - 0.5f;
-    float _S40 = floor(fx_0);
-    int _S41 = int(cW_0);
-    int _S42 = pmod_i32_0(int(_S40), _S41);
-    uint cx0_0 = uint(_S42);
-    float _S43 = floor(fy_0);
-    int _S44 = pmod_i32_0(int(_S43), _S41);
-    uint cy0_0 = uint(_S44);
+    float _S40 = float(cW_0);
+    float fx_0 = (float(gx_0) + 0.5f) / fullSz_0 * _S40 - 0.5f;
+    float fy_0 = (float(gy_0) + 0.5f) / fullSz_0 * _S40 - 0.5f;
+    float _S41 = floor(fx_0);
+    int _S42 = int(cW_0);
+    int _S43 = pmod_i32_0(int(_S41), _S42);
+    uint cx0_0 = uint(_S43);
+    float _S44 = floor(fy_0);
+    int _S45 = pmod_i32_0(int(_S44), _S42);
+    uint cy0_0 = uint(_S45);
     uint cx1_0 = (cx0_0 + 1U) & cm_0;
-    uint _S45 = cy0_0 * cW_0;
-    uint2 s00_0 = coarseWeath_0.Load(_S45 + cx0_0);
-    uint2 s10_0 = coarseWeath_0.Load(_S45 + cx1_0);
-    uint _S46 = ((cy0_0 + 1U) & cm_0) * cW_0;
-    uint2 s01_0 = coarseWeath_0.Load(_S46 + cx0_0);
-    uint2 s11_0 = coarseWeath_0.Load(_S46 + cx1_0);
-    float2 _S47 = (float2)(fx_0 - _S40);
-    float2 _S48 = (float2)(fy_0 - _S43);
-    float2 wc_0 = lerp(lerp(unpack2f16_0(s00_0.x), unpack2f16_0(s10_0.x), _S47), lerp(unpack2f16_0(s01_0.x), unpack2f16_0(s11_0.x), _S47), _S48);
-    float3 _S49 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S50 = float3(1.0f, 1.0f, 1.0f);
-    float coat_d_0 = max(p_f32_0(1214U), 0.0f) * clamp(0.44999998807907104f * wc_0.y + 0.55000001192092896f * lerp(lerp(unpack2f16_0(s00_0.y), unpack2f16_0(s10_0.y), _S47), lerp(unpack2f16_0(s01_0.y), unpack2f16_0(s11_0.y), _S47), _S48).x, 0.0f, 1.0f);
+    uint _S46 = cy0_0 * cW_0;
+    uint2 s00_0 = coarseWeath_0.Load(_S46 + cx0_0);
+    uint2 s10_0 = coarseWeath_0.Load(_S46 + cx1_0);
+    uint _S47 = ((cy0_0 + 1U) & cm_0) * cW_0;
+    uint2 s01_0 = coarseWeath_0.Load(_S47 + cx0_0);
+    uint2 s11_0 = coarseWeath_0.Load(_S47 + cx1_0);
+    float2 _S48 = (float2)(fx_0 - _S41);
+    float2 _S49 = (float2)(fy_0 - _S44);
+    float2 wc_0 = lerp(lerp(unpack2f16_0(s00_0.x), unpack2f16_0(s10_0.x), _S48), lerp(unpack2f16_0(s01_0.x), unpack2f16_0(s11_0.x), _S48), _S49);
+    float3 _S50 = float3(0.0f, 0.0f, 0.0f);
+    float3 _S51 = float3(1.0f, 1.0f, 1.0f);
+    float coat_d_0 = max(p_f32_0(1214U), 0.0f) * clamp(0.44999998807907104f * wc_0.y + 0.55000001192092896f * lerp(lerp(unpack2f16_0(s00_0.y), unpack2f16_0(s10_0.y), _S48), lerp(unpack2f16_0(s01_0.y), unpack2f16_0(s11_0.y), _S48), _S49).x, 0.0f, 1.0f);
     float W_loc_0 = clamp(p_f32_0(8U) * (0.64999997615814209f + 0.34999999403953552f * wc_0.x + 0.25f * ext_0.y), 0.0f, 1.0f);
-    float3 rho_phys_1 = lekner_dorf_wet_0(km_coating_0(clamp(float3(ar0_0.x, ar0_0.y, ar1_0.x), _S49, _S50), float3(p_f32_0(1208U), p_f32_0(1209U), p_f32_0(1210U)), float3(p_f32_0(1211U), p_f32_0(1212U), p_f32_0(1213U)), coat_d_0), W_loc_0, p_f32_0(1216U), p_f32_0(1217U), float3(p_f32_0(1218U), p_f32_0(1219U), p_f32_0(1220U)), p_f32_0(9U));
-    float _S51 = ar1_0.y;
-    float r0_base_0 = clamp(_S51 + coat_d_0 * (p_f32_0(1215U) - _S51), 0.045000001788139343f, 0.98000001907348633f);
+    float3 rho_phys_1 = lekner_dorf_wet_0(km_coating_0(clamp(float3(ar0_0.x, ar0_0.y, ar1_0.x), _S50, _S51), float3(p_f32_0(1208U), p_f32_0(1209U), p_f32_0(1210U)), float3(p_f32_0(1211U), p_f32_0(1212U), p_f32_0(1213U)), coat_d_0), W_loc_0, p_f32_0(1216U), p_f32_0(1217U), float3(p_f32_0(1218U), p_f32_0(1219U), p_f32_0(1220U)), p_f32_0(9U));
+    float _S52 = ar1_0.y;
+    float r0_base_0 = clamp(_S52 + coat_d_0 * (p_f32_0(1215U) - _S52), 0.045000001788139343f, 0.98000001907348633f);
     float alpha0_0 = r0_base_0 * r0_base_0;
     float rough_1 = clamp(sqrt(sqrt(clamp(alpha0_0 * alpha0_0 + 2.0f * max(p_f32_0(1224U), 0.0f) * max(ao_bilat_0.y, 0.0f), 4.10062511946307495e-06f, 0.96059608459472656f))), 0.045000001788139343f, 0.98000001907348633f);
     float men_lvl_0 = clamp(p_f32_0(1221U), 0.05000000074505806f, 1.0f);
@@ -492,7 +501,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     float men_w_0 = v_den_0 * p_f32_0(1223U);
     float rough_2 = lerp(rough_1, clamp(p_f32_0(1222U), 0.059999998658895493f, 0.30000001192092896f), men_w_0);
     float3 n_vec_1 = normalize(lerp(n_vec_0, float3(0.0f, 0.0f, 1.0f), (float3)men_w_0));
-    float _S52 = min(clamp(p_f32_0(1453U), 0.25f, 0.95999997854232788f), 0.95999997854232788f);
+    float _S53 = min(clamp(p_f32_0(1453U), 0.25f, 0.95999997854232788f), 0.95999997854232788f);
     float rough_3;
     float V_sky_2;
     float3 n_vec_2;
@@ -500,7 +509,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     if((p_f32_0(12U)) > 0.5f)
     {
         float3 lab0_0 = linear_to_oklab_0(rho_phys_1);
-        float  _S53[7L] = { lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_2, V_sky_1 };
+        float  _S54[7L] = { lab0_0.x, lab0_0.y, lab0_0.z, n_vec_1.x, n_vec_1.y, rough_2, V_sky_1 };
         float  xc_0[7L];
         sx_0 = 0U;
         for(;;)
@@ -512,7 +521,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
             {
                 break;
             }
-            xc_0[sx_0] = _S53[sx_0] - p_f32_0(1232U + sx_0);
+            xc_0[sx_0] = _S54[sx_0] - p_f32_0(1232U + sx_0);
             sx_0 = sx_0 + 1U;
         }
         float  z_1[7L];
@@ -605,15 +614,15 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
             xo_0[sx_0] = p_f32_0(1239U + sx_0) + cal_0[sx_0];
             sx_0 = sx_0 + 1U;
         }
-        float _S54 = min(p_f32_0(1452U), 0.40000000596046448f);
-        float3 _S55 = oklab_to_linear_0(float3(clamp(xo_0[int(0)], max(p_f32_0(1444U), 0.0f), min(p_f32_0(1451U), 1.0f)), clamp(xo_0[1L], max(p_f32_0(1445U), -0.40000000596046448f), _S54), clamp(xo_0[2L], max(p_f32_0(1446U), -0.40000000596046448f), _S54)));
-        float2 nxy_ot_0 = clamp_normal_disk_0(float2(xo_0[3L], xo_0[4L]), _S52);
-        float _S56 = clamp(xo_0[5L], max(p_f32_0(1449U), 0.045000001788139343f), min(p_f32_0(1454U), 0.98000001907348633f));
-        float _S57 = clamp(xo_0[6L], max(p_f32_0(1450U), 0.0f), min(p_f32_0(1455U), 1.0f));
+        float _S55 = min(p_f32_0(1452U), 0.40000000596046448f);
+        float3 _S56 = oklab_to_linear_0(float3(clamp(xo_0[int(0)], max(p_f32_0(1444U), 0.0f), min(p_f32_0(1451U), 1.0f)), clamp(xo_0[1L], max(p_f32_0(1445U), -0.40000000596046448f), _S55), clamp(xo_0[2L], max(p_f32_0(1446U), -0.40000000596046448f), _S55)));
+        float2 nxy_ot_0 = clamp_normal_disk_0(float2(xo_0[3L], xo_0[4L]), _S53);
+        float _S57 = clamp(xo_0[5L], max(p_f32_0(1449U), 0.045000001788139343f), min(p_f32_0(1454U), 0.98000001907348633f));
+        float _S58 = clamp(xo_0[6L], max(p_f32_0(1450U), 0.0f), min(p_f32_0(1455U), 1.0f));
         n_vec_2 = normalize(float3(nxy_ot_0.x, nxy_ot_0.y, sqrt(max(1.0f - dot(nxy_ot_0, nxy_ot_0), nz_floor_0 * nz_floor_0))));
-        rho_phys_2 = _S55;
-        rough_3 = _S56;
-        V_sky_2 = _S57;
+        rho_phys_2 = _S56;
+        rough_3 = _S57;
+        V_sky_2 = _S58;
     }
     else
     {
@@ -625,7 +634,7 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
     float2 nxy_safe_0 = clamp_normal_disk_0(n_vec_2.xy, 0.95999997854232788f);
     float h_pack_1 = clamp(p_f32_0(1227U) + hc_0 / max(max(p_f32_0(2151U), 0.05000000074505806f) * fullSz_0, 1.0f) * max(p_f32_0(1228U), 0.05000000074505806f), 0.0f, 1.0f);
     PrePackPbr_0 res_0;
-    res_0.rho_phys_0 = clamp(rho_phys_2, _S49, _S50);
+    res_0.rho_phys_0 = clamp(rho_phys_2, _S50, _S51);
     res_0.rough_0 = rough_3;
     res_0.nxy_0 = nxy_safe_0;
     res_0.V_sky_0 = V_sky_2;
@@ -635,9 +644,9 @@ PrePackPbr_0 eval_prepack_texel_0(uint2 gid_xy_0)
 
 float4 pack_multibounce_cavity_0(float3 rho_in_0, float v_in_0, float beta_in_0)
 {
-    float3 _S58 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S59 = float3(1.0f, 1.0f, 1.0f);
-    float3 rho_0 = clamp(rho_in_0, _S58, _S59);
+    float3 _S59 = float3(0.0f, 0.0f, 0.0f);
+    float3 _S60 = float3(1.0f, 1.0f, 1.0f);
+    float3 rho_0 = clamp(rho_in_0, _S59, _S60);
     float V_0 = clamp(v_in_0, 0.0f, 1.0f);
     float beta_0 = clamp(beta_in_0, 0.0f, 0.98000001907348633f);
     if(V_0 == 0.0f)
@@ -645,8 +654,8 @@ float4 pack_multibounce_cavity_0(float3 rho_in_0, float v_in_0, float beta_in_0)
         return float4(rho_0, 0.0f);
     }
     float occ_0 = (1.0f - V_0) * beta_0;
-    float _S60 = max(1.0f - max(rho_0.x, max(rho_0.y, rho_0.z)) * occ_0, V_0);
-    return float4(clamp(rho_0 * (_S60 / max(_S59 - rho_0 * occ_0, float3(V_0, V_0, V_0))), _S58, rho_0), clamp(V_0 / _S60, V_0, 1.0f));
+    float _S61 = max(1.0f - max(rho_0.x, max(rho_0.y, rho_0.z)) * occ_0, V_0);
+    return float4(clamp(rho_0 * (_S61 / max(_S60 - rho_0 * occ_0, float3(V_0, V_0, V_0))), _S59, rho_0), clamp(V_0 / _S61, V_0, 1.0f));
 }
 
 float3 linear_to_srgb_0(float3 c_in_0)
@@ -654,50 +663,50 @@ float3 linear_to_srgb_0(float3 c_in_0)
     float3 c_4 = clamp(c_in_0, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
     float3 hi_0 = 1.0549999475479126f * pow(max(c_4, float3(1.00000001168609742e-07f, 1.00000001168609742e-07f, 1.00000001168609742e-07f)), float3(0.4166666567325592f, 0.4166666567325592f, 0.4166666567325592f)) - 0.054999999701976776f;
     float3 lo_0 = c_4 * 12.920000076293945f;
-    float _S61;
+    float _S62;
     if((c_4.x) <= 0.0031308000907301903f)
     {
-        _S61 = lo_0.x;
+        _S62 = lo_0.x;
     }
     else
     {
-        _S61 = hi_0.x;
-    }
-    float _S62;
-    if((c_4.y) <= 0.0031308000907301903f)
-    {
-        _S62 = lo_0.y;
-    }
-    else
-    {
-        _S62 = hi_0.y;
+        _S62 = hi_0.x;
     }
     float _S63;
-    if((c_4.z) <= 0.0031308000907301903f)
+    if((c_4.y) <= 0.0031308000907301903f)
     {
-        _S63 = lo_0.z;
+        _S63 = lo_0.y;
     }
     else
     {
-        _S63 = hi_0.z;
+        _S63 = hi_0.y;
     }
-    return float3(_S61, _S62, _S63);
+    float _S64;
+    if((c_4.z) <= 0.0031308000907301903f)
+    {
+        _S64 = lo_0.z;
+    }
+    else
+    {
+        _S64 = hi_0.z;
+    }
+    return float3(_S62, _S63, _S64);
 }
 
 [numthreads(8, 8, 1)]
 void cs_optics_ot_pack(uint3 gid_0 : SV_DispatchThreadID)
 {
     uint outW_0 = u_pk_0.params_0.x;
-    bool _S64;
+    bool _S65;
     if((gid_0.x) >= outW_0)
     {
-        _S64 = true;
+        _S65 = true;
     }
     else
     {
-        _S64 = (gid_0.y) >= outW_0;
+        _S65 = (gid_0.y) >= outW_0;
     }
-    if(_S64)
+    if(_S65)
     {
         return;
     }

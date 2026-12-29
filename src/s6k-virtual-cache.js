@@ -5,7 +5,7 @@
 //   - 4-px true halo apron enables seamless 8x anisotropic filtering across virtual quadrant borders!
 //   - 64-byte atomic GPU feedback buffer + frame-budgeted async LRU (max 1 quadrant/frame)
 
-import { QUAD_CORE, VIRTUAL_APRON } from './s6k-schema.js';
+import { QUAD_CORE, VIRTUAL_APRON, isArrayBuffer, isFloat32Array, isUint8Array } from './s6k-schema.js';
 import { S6kBakeError, textureMipChainBytes, validateBakeSize } from './s6k-baker.js';
 import { decodeS6kAsync } from './s6k-worker-decode.js';
 
@@ -253,13 +253,13 @@ export class S6kVirtualTileCache {
   async _predecodePreset(presetInput) {
     // W14: Decode raw binary .s6k containers ONCE per registration so coarse bake and all
     // 16 virtual quadrants share the decoded object (and hit Synth6kBaker._ntcGridCache!).
-    const isRawBinary = (presetInput instanceof Uint8Array)
-      || (presetInput instanceof ArrayBuffer)
-      || (ArrayBuffer.isView(presetInput) && !(presetInput instanceof Float32Array));
+    const isRawBinary = isUint8Array(presetInput)
+      || isArrayBuffer(presetInput)
+      || (ArrayBuffer.isView(presetInput) && !isFloat32Array(presetInput));
     if (!isRawBinary) return presetInput;
-    const u8 = presetInput instanceof Uint8Array
+    const u8 = isUint8Array(presetInput)
       ? presetInput
-      : (presetInput instanceof ArrayBuffer
+      : (isArrayBuffer(presetInput)
         ? new Uint8Array(presetInput)
         : new Uint8Array(presetInput.buffer, presetInput.byteOffset, presetInput.byteLength));
     // Only pre-decode valid S6K2 binary containers; pass synthetic/mock buffers through untouched.

@@ -52,12 +52,48 @@ void put_bits(inout uint4 w, inout uint pos, uint val, uint nbits) {
     pos += nbits;
 }
 
-static const float W4_F[16] = {
-    0.0, 4.0, 9.0, 13.0, 17.0, 21.0, 26.0, 30.0,
-    34.0, 38.0, 43.0, 47.0, 51.0, 55.0, 60.0, 64.0
-};
-static const float W3_F[8] = { 0.0, 9.0, 18.0, 27.0, 37.0, 46.0, 55.0, 64.0 };
-static const float W2_F[4] = { 0.0, 21.0, 43.0, 64.0 };
+float bcn_w4(uint q) {
+    switch (q) {
+        case 0u:  return 0.0;
+        case 1u:  return 4.0;
+        case 2u:  return 9.0;
+        case 3u:  return 13.0;
+        case 4u:  return 17.0;
+        case 5u:  return 21.0;
+        case 6u:  return 26.0;
+        case 7u:  return 30.0;
+        case 8u:  return 34.0;
+        case 9u:  return 38.0;
+        case 10u: return 43.0;
+        case 11u: return 47.0;
+        case 12u: return 51.0;
+        case 13u: return 55.0;
+        case 14u: return 60.0;
+        default:  return 64.0;
+    }
+}
+
+float bcn_w3(uint q) {
+    switch (q) {
+        case 0u: return 0.0;
+        case 1u: return 9.0;
+        case 2u: return 18.0;
+        case 3u: return 27.0;
+        case 4u: return 37.0;
+        case 5u: return 46.0;
+        case 6u: return 55.0;
+        default: return 64.0;
+    }
+}
+
+float bcn_w2(uint q) {
+    switch (q) {
+        case 0u: return 0.0;
+        case 1u: return 21.0;
+        case 2u: return 43.0;
+        default: return 64.0;
+    }
+}
 
 struct Bc7Cand {
     uint4 bits;
@@ -65,7 +101,7 @@ struct Bc7Cand {
 };
 
 // BC7 Mode 6 Encoder (4D PCA + 1-Step LS Endpoint Refinement + 4 P-Bit Search)
-Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
+Bc7Cand encode_bc7_mode6(inout float4 px[16], float4 chW) {
     float4 mu = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         mu += px[i];
@@ -115,7 +151,7 @@ Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
         for (uint i = 0u; i < 16u; i++) {
             float u = clamp(dot((px[i] - ep0) * chW, dSpan) / dLen2, 0.0, 1.0);
             uint q = uint(round(u * 15.0));
-            float w = W4_F[q] * (1.0 / 64.0);
+            float w = bcn_w4(q) * (1.0 / 64.0);
             float omw = 1.0 - w;
             a00 += omw * omw;
             a01 += omw * w;
@@ -158,7 +194,7 @@ Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
             uint qLo = q > 0u ? q - 1u : 0u;
             uint qHi = q < 15u ? q + 1u : 15u;
             for (uint qc = qLo; qc <= qHi; qc++) {
-                float w = W4_F[qc];
+                float w = bcn_w4(qc);
                 float4 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
                 float4 diff = (px[i] - rec) * chW;
                 float err = dot(diff, diff);
@@ -206,7 +242,7 @@ Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
 }
 
 // BC7 Mode 5 Encoder (Channel Rotation + Independent 8-Bit Alpha Plane)
-Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
+Bc7Cand encode_bc7_mode5(inout float4 px[16], uint rot, float4 chW) {
     float3 rgb[16];
     float alp[16];
     float3 wRgb;
@@ -275,7 +311,7 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
         for (uint i = 0u; i < 16u; i++) {
             float u = clamp(dot((rgb[i] - ep0) * wRgb, dSpan) / dLen2, 0.0, 1.0);
             uint q = uint(round(u * 3.0));
-            float w = W2_F[q] * (1.0 / 64.0);
+            float w = bcn_w2(q) * (1.0 / 64.0);
             float omw = 1.0 - w;
             a00 += omw * omw;
             a01 += omw * w;
@@ -301,7 +337,7 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
         float invASpan = 1.0 / aSpan;
         for (uint i = 0u; i < 16u; i++) {
             uint q = uint(round(clamp((alp[i] - ea0) * invASpan, 0.0, 1.0) * 3.0));
-            float w = W2_F[q] * (1.0 / 64.0);
+            float w = bcn_w2(q) * (1.0 / 64.0);
             float omw = 1.0 - w;
             a00 += omw * omw;
             a01 += omw * w;
@@ -334,7 +370,7 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
         uint bestC = 0u;
         float eBestC = 1e30;
         for (uint qc = 0u; qc < 4u; qc++) {
-            float w = W2_F[qc];
+            float w = bcn_w2(qc);
             float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
             float3 diff = (rgb[i] - rec) * wRgb;
             float err = dot(diff, diff);
@@ -346,7 +382,7 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
         uint bestA = 0u;
         float eBestA = 1e30;
         for (uint qa = 0u; qa < 4u; qa++) {
-            float w = W2_F[qa];
+            float w = bcn_w2(qa);
             float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
             float diff = (alp[i] - rec) * wAlp;
             float err = diff * diff;
@@ -388,10 +424,13 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
     return res;
 }
 
-// BC7 Mode 4 Encoder (Channel Rotation + Asymmetric 2-Bit & 3-Bit Independent Index Planes!)
-// Ideal for high-relief NormalXY + AO + Height blocks: separates Nx and Ny onto independent
-// index planes while giving the higher-variance plane 8 interpolation levels (3-bit indices)!
-Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
+// Shared Per-Rotation BC7 Mode 5 + Mode 4 (idxMode=0 & idxMode=1) Encoder (Kit 2 Sec 8D, 100% Bit-Exact!)
+// Computes channel split, 3-iter PCA, 2-bit RGB LS, and 2-bit Alpha LS ONCE per rotation; keeps PCA endpoints
+// (ep0_pca, ep1_pca, aMin, aMax) strictly immutable for Mode 4's 3-bit LS refinements. Zero struct-wrapped arrays.
+void encode_bc7_rot_m5_m4_all(
+    inout float4 px[16], uint rot, float4 chW,
+    out Bc7Cand outM5, out Bc7Cand outM4a, out Bc7Cand outM4b
+) {
     float3 rgb[16];
     float alp[16];
     float3 wRgb;
@@ -447,26 +486,25 @@ Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
         tMax = max(tMax, t);
     }
     float3 invW = float3(1.0, 1.0, 1.0) / max(wRgb, float3(1e-4, 1e-4, 1e-4));
-    float3 ep0 = clamp(mu + dir * tMin * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
-    float3 ep1 = clamp(mu + dir * tMax * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+    // Strictly immutable pre-refinement PCA endpoints for BOTH 2-bit and 3-bit LS refinements!
+    float3 ep0_pca = clamp(mu + dir * tMin * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+    float3 ep1_pca = clamp(mu + dir * tMax * invW, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
 
-    bool rgb3Bit = (idxMode != 0u);
-    uint nC = rgb3Bit ? 8u : 4u;
-    uint nA = rgb3Bit ? 4u : 8u;
-    float maxCf = rgb3Bit ? 7.0 : 3.0;
-    float maxAf = rgb3Bit ? 3.0 : 7.0;
-
-    // 1-step LS endpoint refinement for RGB
-    float3 dSpan = (ep1 - ep0) * wRgb;
+    float3 dSpan = (ep1_pca - ep0_pca) * wRgb;
     float dLen2 = dot(dSpan, dSpan);
+    float aSpan = aMax - aMin;
+
+    // Shared 1-step 2-bit RGB LS (used by Mode 5 AND Mode 4 idxMode=0)
+    float3 ep0_2 = ep0_pca;
+    float3 ep1_2 = ep1_pca;
     if (dLen2 > 1e-4) {
         float a00 = 0.0, a01 = 0.0, a11 = 0.0;
         float3 b0 = float3(0.0, 0.0, 0.0);
         float3 b1 = float3(0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
-            float u = clamp(dot((rgb[i] - ep0) * wRgb, dSpan) / dLen2, 0.0, 1.0);
-            uint q = uint(round(u * maxCf));
-            float w = (rgb3Bit ? W3_F[q] : W2_F[q]) * (1.0 / 64.0);
+            float u = clamp(dot((rgb[i] - ep0_pca) * wRgb, dSpan) / dLen2, 0.0, 1.0);
+            uint q = uint(round(u * 3.0));
+            float w = bcn_w2(q) * (1.0 / 64.0);
             float omw = 1.0 - w;
             a00 += omw * omw;
             a01 += omw * w;
@@ -477,22 +515,21 @@ Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
         float det = a00 * a11 - a01 * a01;
         if (det > 1e-4) {
             float invD = 1.0 / det;
-            ep0 = clamp((a11 * b0 - a01 * b1) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
-            ep1 = clamp((a00 * b1 - a01 * b0) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+            ep0_2 = clamp((a11 * b0 - a01 * b1) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+            ep1_2 = clamp((a00 * b1 - a01 * b0) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
         }
     }
 
-    // 1-step LS endpoint refinement for Alpha
-    float ea0 = aMin;
-    float ea1 = aMax;
-    float aSpan = ea1 - ea0;
+    // Shared 1-step 2-bit Alpha LS (used by Mode 5 AND Mode 4 idxMode=1)
+    float ea0_2 = aMin;
+    float ea1_2 = aMax;
     if (aSpan > 1e-3) {
         float a00 = 0.0, a01 = 0.0, a11 = 0.0;
         float b0 = 0.0, b1 = 0.0;
         float invASpan = 1.0 / aSpan;
         for (uint i = 0u; i < 16u; i++) {
-            uint q = uint(round(clamp((alp[i] - ea0) * invASpan, 0.0, 1.0) * maxAf));
-            float w = (rgb3Bit ? W2_F[q] : W3_F[q]) * (1.0 / 64.0);
+            uint q = uint(round(clamp((alp[i] - aMin) * invASpan, 0.0, 1.0) * 3.0));
+            float w = bcn_w2(q) * (1.0 / 64.0);
             float omw = 1.0 - w;
             a00 += omw * omw;
             a01 += omw * w;
@@ -503,99 +540,283 @@ Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
         float det = a00 * a11 - a01 * a01;
         if (det > 1e-4) {
             float invD = 1.0 / det;
-            ea0 = clamp((a11 * b0 - a01 * b1) * invD, 0.0, 255.0);
-            ea1 = clamp((a00 * b1 - a01 * b0) * invD, 0.0, 255.0);
+            ea0_2 = clamp((a11 * b0 - a01 * b1) * invD, 0.0, 255.0);
+            ea1_2 = clamp((a00 * b1 - a01 * b0) * invD, 0.0, 255.0);
         }
     }
-
-    // Mode 4 endpoints: 5-bit RGB (bit-replicated to 8-bit) and 6-bit Alpha (bit-replicated to 8-bit)
-    uint3 q0 = uint3(clamp(floor(ep0 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
-    uint3 q1 = uint3(clamp(floor(ep1 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
-    float3 f0 = float3((q0 << 3u) | (q0 >> 2u));
-    float3 f1 = float3((q1 << 3u) | (q1 >> 2u));
-
-    uint qa0 = uint(clamp(floor(ea0 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
-    uint qa1 = uint(clamp(floor(ea1 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
-    float fa0 = float((qa0 << 2u) | (qa0 >> 4u));
-    float fa1 = float((qa1 << 2u) | (qa1 >> 4u));
 
     uint idxC[16];
     uint idxA[16];
-    float totErr = 0.0;
-    for (uint i = 0u; i < 16u; i++) {
-        uint bestC = 0u;
-        float eBestC = 1e30;
-        for (uint qc = 0u; qc < nC; qc++) {
-            float w = rgb3Bit ? W3_F[qc] : W2_F[qc];
-            float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
-            float3 diff = (rgb[i] - rec) * wRgb;
-            float err = dot(diff, diff);
-            if (err < eBestC) { eBestC = err; bestC = qc; }
+
+    // ---- Candidate 1: BC7 Mode 5 (7-bit RGB + 8-bit Alpha, 2-bit + 2-bit) ----
+    {
+        uint3 q0 = uint3(clamp(floor(ep0_2 * (127.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(127.0, 127.0, 127.0)));
+        uint3 q1 = uint3(clamp(floor(ep1_2 * (127.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(127.0, 127.0, 127.0)));
+        float3 f0 = float3((q0 << 1u) | (q0 >> 6u));
+        float3 f1 = float3((q1 << 1u) | (q1 >> 6u));
+
+        uint qa0 = uint(clamp(round(ea0_2), 0.0, 255.0));
+        uint qa1 = uint(clamp(round(ea1_2), 0.0, 255.0));
+        float fa0 = float(qa0);
+        float fa1 = float(qa1);
+
+        float totErr = 0.0;
+        for (uint i = 0u; i < 16u; i++) {
+            uint bestC = 0u;
+            float eBestC = 1e30;
+            for (uint qc = 0u; qc < 4u; qc++) {
+                float w = bcn_w2(qc);
+                float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
+                float3 diff = (rgb[i] - rec) * wRgb;
+                float err = dot(diff, diff);
+                if (err < eBestC) { eBestC = err; bestC = qc; }
+            }
+            idxC[i] = bestC;
+            totErr += eBestC;
+
+            uint bestA = 0u;
+            float eBestA = 1e30;
+            for (uint qa = 0u; qa < 4u; qa++) {
+                float w = bcn_w2(qa);
+                float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
+                float diff = (alp[i] - rec) * wAlp;
+                float err = diff * diff;
+                if (err < eBestA) { eBestA = err; bestA = qa; }
+            }
+            idxA[i] = bestA;
+            totErr += eBestA;
         }
-        idxC[i] = bestC;
-        totErr += eBestC;
 
-        uint bestA = 0u;
-        float eBestA = 1e30;
-        for (uint qa = 0u; qa < nA; qa++) {
-            float w = rgb3Bit ? W2_F[qa] : W3_F[qa];
-            float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
-            float diff = (alp[i] - rec) * wAlp;
-            float err = diff * diff;
-            if (err < eBestA) { eBestA = err; bestA = qa; }
+        if (idxC[0] >= 2u) {
+            uint3 tmp = q0; q0 = q1; q1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxC[i] = 3u - idxC[i];
         }
-        idxA[i] = bestA;
-        totErr += eBestA;
+        if (idxA[0] >= 2u) {
+            uint tmp = qa0; qa0 = qa1; qa1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxA[i] = 3u - idxA[i];
+        }
+
+        uint4 outBits = uint4(0u, 0u, 0u, 0u);
+        uint pos = 0u;
+        put_bits(outBits, pos, 0x20u, 6u);
+        put_bits(outBits, pos, rot, 2u);
+        put_bits(outBits, pos, q0.x, 7u);
+        put_bits(outBits, pos, q1.x, 7u);
+        put_bits(outBits, pos, q0.y, 7u);
+        put_bits(outBits, pos, q1.y, 7u);
+        put_bits(outBits, pos, q0.z, 7u);
+        put_bits(outBits, pos, q1.z, 7u);
+        put_bits(outBits, pos, qa0, 8u);
+        put_bits(outBits, pos, qa1, 8u);
+        put_bits(outBits, pos, idxC[0], 1u);
+        for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxC[i], 2u);
+        put_bits(outBits, pos, idxA[0], 1u);
+        for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxA[i], 2u);
+
+        outM5.bits = outBits;
+        outM5.err = totErr;
     }
 
-    uint anchorC = nC >> 1u;
-    uint maskC = nC - 1u;
-    if (idxC[0] >= anchorC) {
-        uint3 tmp = q0; q0 = q1; q1 = tmp;
-        for (uint i = 0u; i < 16u; i++) idxC[i] = maskC - idxC[i];
-    }
-    uint anchorA = nA >> 1u;
-    uint maskA = nA - 1u;
-    if (idxA[0] >= anchorA) {
-        uint tmp = qa0; qa0 = qa1; qa1 = tmp;
-        for (uint i = 0u; i < 16u; i++) idxA[i] = maskA - idxA[i];
-    }
+    // ---- Candidate 2: BC7 Mode 4 idxMode=0 (2-bit RGB from shared ep0_2/ep1_2 + 3-bit Alpha LS from aMin/aMax) ----
+    {
+        float ea0_3 = aMin;
+        float ea1_3 = aMax;
+        if (aSpan > 1e-3) {
+            float a00 = 0.0, a01 = 0.0, a11 = 0.0;
+            float b0 = 0.0, b1 = 0.0;
+            float invASpan = 1.0 / aSpan;
+            for (uint i = 0u; i < 16u; i++) {
+                uint q = uint(round(clamp((alp[i] - aMin) * invASpan, 0.0, 1.0) * 7.0));
+                float w = bcn_w3(q) * (1.0 / 64.0);
+                float omw = 1.0 - w;
+                a00 += omw * omw;
+                a01 += omw * w;
+                a11 += w * w;
+                b0 += omw * alp[i];
+                b1 += w * alp[i];
+            }
+            float det = a00 * a11 - a01 * a01;
+            if (det > 1e-4) {
+                float invD = 1.0 / det;
+                ea0_3 = clamp((a11 * b0 - a01 * b1) * invD, 0.0, 255.0);
+                ea1_3 = clamp((a00 * b1 - a01 * b0) * invD, 0.0, 255.0);
+            }
+        }
 
-    uint4 outBits = uint4(0u, 0u, 0u, 0u);
-    uint pos = 0u;
-    put_bits(outBits, pos, 0x10u, 5u);
-    put_bits(outBits, pos, rot, 2u);
-    put_bits(outBits, pos, idxMode & 1u, 1u);
-    put_bits(outBits, pos, q0.x, 5u);
-    put_bits(outBits, pos, q1.x, 5u);
-    put_bits(outBits, pos, q0.y, 5u);
-    put_bits(outBits, pos, q1.y, 5u);
-    put_bits(outBits, pos, q0.z, 5u);
-    put_bits(outBits, pos, q1.z, 5u);
-    put_bits(outBits, pos, qa0, 6u);
-    put_bits(outBits, pos, qa1, 6u);
+        uint3 q0 = uint3(clamp(floor(ep0_2 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
+        uint3 q1 = uint3(clamp(floor(ep1_2 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
+        float3 f0 = float3((q0 << 3u) | (q0 >> 2u));
+        float3 f1 = float3((q1 << 3u) | (q1 >> 2u));
 
-    // BC7 Mode 4 ALWAYS stores the 2-bit index plane first (31 bits), followed by the 3-bit index plane (47 bits)
-    if (!rgb3Bit) {
+        uint qa0 = uint(clamp(floor(ea0_3 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
+        uint qa1 = uint(clamp(floor(ea1_3 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
+        float fa0 = float((qa0 << 2u) | (qa0 >> 4u));
+        float fa1 = float((qa1 << 2u) | (qa1 >> 4u));
+
+        float totErr = 0.0;
+        for (uint i = 0u; i < 16u; i++) {
+            uint bestC = 0u;
+            float eBestC = 1e30;
+            for (uint qc = 0u; qc < 4u; qc++) {
+                float w = bcn_w2(qc);
+                float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
+                float3 diff = (rgb[i] - rec) * wRgb;
+                float err = dot(diff, diff);
+                if (err < eBestC) { eBestC = err; bestC = qc; }
+            }
+            idxC[i] = bestC;
+            totErr += eBestC;
+
+            uint bestA = 0u;
+            float eBestA = 1e30;
+            for (uint qa = 0u; qa < 8u; qa++) {
+                float w = bcn_w3(qa);
+                float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
+                float diff = (alp[i] - rec) * wAlp;
+                float err = diff * diff;
+                if (err < eBestA) { eBestA = err; bestA = qa; }
+            }
+            idxA[i] = bestA;
+            totErr += eBestA;
+        }
+
+        if (idxC[0] >= 2u) {
+            uint3 tmp = q0; q0 = q1; q1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxC[i] = 3u - idxC[i];
+        }
+        if (idxA[0] >= 4u) {
+            uint tmp = qa0; qa0 = qa1; qa1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxA[i] = 7u - idxA[i];
+        }
+
+        uint4 outBits = uint4(0u, 0u, 0u, 0u);
+        uint pos = 0u;
+        put_bits(outBits, pos, 0x10u, 5u);
+        put_bits(outBits, pos, rot, 2u);
+        put_bits(outBits, pos, 0u, 1u);
+        put_bits(outBits, pos, q0.x, 5u);
+        put_bits(outBits, pos, q1.x, 5u);
+        put_bits(outBits, pos, q0.y, 5u);
+        put_bits(outBits, pos, q1.y, 5u);
+        put_bits(outBits, pos, q0.z, 5u);
+        put_bits(outBits, pos, q1.z, 5u);
+        put_bits(outBits, pos, qa0, 6u);
+        put_bits(outBits, pos, qa1, 6u);
         put_bits(outBits, pos, idxC[0], 1u);
         for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxC[i], 2u);
         put_bits(outBits, pos, idxA[0], 2u);
         for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxA[i], 3u);
-    } else {
+
+        outM4a.bits = outBits;
+        outM4a.err = totErr;
+    }
+
+    // ---- Candidate 3: BC7 Mode 4 idxMode=1 (3-bit RGB LS from immutable ep0_pca/ep1_pca + shared 2-bit Alpha ea0_2/ea1_2) ----
+    {
+        float3 ep0_3 = ep0_pca;
+        float3 ep1_3 = ep1_pca;
+        if (dLen2 > 1e-4) {
+            float a00 = 0.0, a01 = 0.0, a11 = 0.0;
+            float3 b0 = float3(0.0, 0.0, 0.0);
+            float3 b1 = float3(0.0, 0.0, 0.0);
+            for (uint i = 0u; i < 16u; i++) {
+                float u = clamp(dot((rgb[i] - ep0_pca) * wRgb, dSpan) / dLen2, 0.0, 1.0);
+                uint q = uint(round(u * 7.0));
+                float w = bcn_w3(q) * (1.0 / 64.0);
+                float omw = 1.0 - w;
+                a00 += omw * omw;
+                a01 += omw * w;
+                a11 += w * w;
+                b0 += omw * rgb[i];
+                b1 += w * rgb[i];
+            }
+            float det = a00 * a11 - a01 * a01;
+            if (det > 1e-4) {
+                float invD = 1.0 / det;
+                ep0_3 = clamp((a11 * b0 - a01 * b1) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+                ep1_3 = clamp((a00 * b1 - a01 * b0) * invD, float3(0.0, 0.0, 0.0), float3(255.0, 255.0, 255.0));
+            }
+        }
+
+        uint3 q0 = uint3(clamp(floor(ep0_3 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
+        uint3 q1 = uint3(clamp(floor(ep1_3 * (31.0 / 255.0) + 0.5), float3(0.0, 0.0, 0.0), float3(31.0, 31.0, 31.0)));
+        float3 f0 = float3((q0 << 3u) | (q0 >> 2u));
+        float3 f1 = float3((q1 << 3u) | (q1 >> 2u));
+
+        uint qa0 = uint(clamp(floor(ea0_2 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
+        uint qa1 = uint(clamp(floor(ea1_2 * (63.0 / 255.0) + 0.5), 0.0, 63.0));
+        float fa0 = float((qa0 << 2u) | (qa0 >> 4u));
+        float fa1 = float((qa1 << 2u) | (qa1 >> 4u));
+
+        float totErr = 0.0;
+        for (uint i = 0u; i < 16u; i++) {
+            uint bestC = 0u;
+            float eBestC = 1e30;
+            for (uint qc = 0u; qc < 8u; qc++) {
+                float w = bcn_w3(qc);
+                float3 rec = floor(((64.0 - w) * f0 + w * f1 + 32.0) * (1.0 / 64.0));
+                float3 diff = (rgb[i] - rec) * wRgb;
+                float err = dot(diff, diff);
+                if (err < eBestC) { eBestC = err; bestC = qc; }
+            }
+            idxC[i] = bestC;
+            totErr += eBestC;
+
+            uint bestA = 0u;
+            float eBestA = 1e30;
+            for (uint qa = 0u; qa < 4u; qa++) {
+                float w = bcn_w2(qa);
+                float rec = floor(((64.0 - w) * fa0 + w * fa1 + 32.0) * (1.0 / 64.0));
+                float diff = (alp[i] - rec) * wAlp;
+                float err = diff * diff;
+                if (err < eBestA) { eBestA = err; bestA = qa; }
+            }
+            idxA[i] = bestA;
+            totErr += eBestA;
+        }
+
+        if (idxC[0] >= 4u) {
+            uint3 tmp = q0; q0 = q1; q1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxC[i] = 7u - idxC[i];
+        }
+        if (idxA[0] >= 2u) {
+            uint tmp = qa0; qa0 = qa1; qa1 = tmp;
+            for (uint i = 0u; i < 16u; i++) idxA[i] = 3u - idxA[i];
+        }
+
+        uint4 outBits = uint4(0u, 0u, 0u, 0u);
+        uint pos = 0u;
+        put_bits(outBits, pos, 0x10u, 5u);
+        put_bits(outBits, pos, rot, 2u);
+        put_bits(outBits, pos, 1u, 1u);
+        put_bits(outBits, pos, q0.x, 5u);
+        put_bits(outBits, pos, q1.x, 5u);
+        put_bits(outBits, pos, q0.y, 5u);
+        put_bits(outBits, pos, q1.y, 5u);
+        put_bits(outBits, pos, q0.z, 5u);
+        put_bits(outBits, pos, q1.z, 5u);
+        put_bits(outBits, pos, qa0, 6u);
+        put_bits(outBits, pos, qa1, 6u);
         put_bits(outBits, pos, idxA[0], 1u);
         for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxA[i], 2u);
         put_bits(outBits, pos, idxC[0], 2u);
         for (uint i = 1u; i < 16u; i++) put_bits(outBits, pos, idxC[i], 3u);
-    }
 
-    Bc7Cand res;
-    res.bits = outBits;
-    res.err = totErr;
-    return res;
+        outM4b.bits = outBits;
+        outM4b.err = totErr;
+    }
+}
+
+void encode_bc7_rot_m5_m4(inout float4 px[16], uint rot, float4 chW, inout Bc7Cand best) {
+    Bc7Cand m5, m4a, m4b;
+    encode_bc7_rot_m5_m4_all(px, rot, chW, m5, m4a, m4b);
+    if (m5.err < best.err) best = m5;
+    if (m4a.err < best.err) best = m4a;
+    if (m4b.err < best.err) best = m4b;
 }
 
 // BC4 Single-Channel 64-Bit Block Encoder (also composes BC5!)
-uint2 encode_bc4_channel(float vals[16]) {
+uint2 encode_bc4_channel(inout float vals[16]) {
     float vMin = 255.0;
     float vMax = 0.0;
     for (uint i = 0u; i < 16u; i++) {

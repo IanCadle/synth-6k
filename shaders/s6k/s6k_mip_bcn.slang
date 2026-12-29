@@ -205,15 +205,15 @@ void cs_encode_bcn_pair(uint3 gid : SV_DispatchThreadID) {
             if ((flags & 1u) != 0u) {
                 // Mode 5 rot=1 isolates R (Roughness) onto its independent 8-bit alpha plane so
                 // non-monotone roughness collars never fail rank-1 correlation; also test rot=2 (AO), rot=0 (Luma), and Mode 4 rot=1.
-                Bc7Cand m5r1 = encode_bc7_mode5(px1, 1u, wS);
+                // Exact evaluation order preserved via shared rot=1 setup: m5(1) -> m5(2) -> m5(0) -> m4(1,0) -> m4(1,1)!
+                Bc7Cand m5r1, m4a, m4b;
+                encode_bc7_rot_m5_m4_all(px1, 1u, wS, m5r1, m4a, m4b);
                 if (m5r1.err < best1.err) best1 = m5r1;
                 Bc7Cand m5r2 = encode_bc7_mode5(px1, 2u, wS);
                 if (m5r2.err < best1.err) best1 = m5r2;
                 Bc7Cand m5r0 = encode_bc7_mode5(px1, 0u, wS);
                 if (m5r0.err < best1.err) best1 = m5r0;
-                Bc7Cand m4a = encode_bc7_mode4(px1, 1u, 0u, wS);
                 if (m4a.err < best1.err) best1 = m4a;
-                Bc7Cand m4b = encode_bc7_mode4(px1, 1u, 1u, wS);
                 if (m4b.err < best1.err) best1 = m4b;
             }
             bcOut1[outIdx] = best1.bits;
@@ -232,12 +232,7 @@ void cs_encode_bcn_pair(uint3 gid : SV_DispatchThreadID) {
             Bc7Cand best1 = encode_bc7_mode6(px1, wC);
             if ((flags & 1u) != 0u) {
                 for (uint rot = 1u; rot <= 2u; rot++) {
-                    Bc7Cand m5 = encode_bc7_mode5(px1, rot, wC);
-                    if (m5.err < best1.err) best1 = m5;
-                    Bc7Cand m4a = encode_bc7_mode4(px1, rot, 0u, wC);
-                    if (m4a.err < best1.err) best1 = m4a;
-                    Bc7Cand m4b = encode_bc7_mode4(px1, rot, 1u, wC);
-                    if (m4b.err < best1.err) best1 = m4b;
+                    encode_bc7_rot_m5_m4(px1, rot, wC, best1);
                 }
                 Bc7Cand m5r0 = encode_bc7_mode5(px1, 0u, wC);
                 if (m5r0.err < best1.err) best1 = m5r0;
@@ -268,14 +263,14 @@ void cs_encode_bcn_pair(uint3 gid : SV_DispatchThreadID) {
                     : (normalW ? float4(2.8, 2.8, 0.75, 0.90) : float4(1.45, 1.45, 1.0, 0.85));
                 Bc7Cand best1 = encode_bc7_mode6(px1, wN);
                 if ((flags & 1u) != 0u) {
-                    for (uint rot = 1u; rot <= 2u; rot++) {
-                        Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
-                        if (m5.err < best1.err) best1 = m5;
-                        if (normalW) {
-                            Bc7Cand m4a = encode_bc7_mode4(px1, rot, 0u, wN);
-                            if (m4a.err < best1.err) best1 = m4a;
-                            Bc7Cand m4b = encode_bc7_mode4(px1, rot, 1u, wN);
-                            if (m4b.err < best1.err) best1 = m4b;
+                    if (normalW) {
+                        for (uint rot = 1u; rot <= 2u; rot++) {
+                            encode_bc7_rot_m5_m4(px1, rot, wN, best1);
+                        }
+                    } else {
+                        for (uint rot = 1u; rot <= 2u; rot++) {
+                            Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
+                            if (m5.err < best1.err) best1 = m5;
                         }
                     }
                 }

@@ -40,7 +40,7 @@ extern "C" {
 
 #define S6K_SDK_VERSION_MAJOR 7u
 #define S6K_SDK_VERSION_MINOR 1u
-#define S6K_SDK_VERSION_PATCH 3u
+#define S6K_SDK_VERSION_PATCH 4u
 
 /** Core struct/ABI contract version (bumped only on breaking binary layout changes). */
 #define S6K_CORE_ABI_VERSION  1u
@@ -184,6 +184,7 @@ typedef enum s6k_status {
     S6K_ERR_DEVICE_LOST               = 7,
     S6K_ERR_API_FAILURE               = 8,
     S6K_ERR_ABI_MISMATCH              = 9,
+    S6K_ERR_TIMEOUT                   = 10,
 
     /* Format / Codec Validation Errors (100.., 1-to-1 with JS S6kFormatError.code) */
     S6K_ERR_FORMAT_BAD_MAGIC               = 100,

@@ -86,13 +86,32 @@ typedef enum s6k_dx12_antirepeat_rotate {
  * Context, Capabilities, and 4-Bucket VRAM Ledger
  * ========================================================================= */
 typedef struct s6k_dx12_context_desc {
-    uint32_t             struct_size;          /* Must equal sizeof(s6k_dx12_context_desc) */
+    uint32_t             struct_size;          /* Must equal sizeof(s6k_dx12_context_desc) or S6K_DX12_CONTEXT_DESC_SIZE_V70 */
     ID3D12Device*        device;               /* NULL => standalone device creation; non-NULL => injected mode */
     uint32_t             enable_debug_layer;   /* Standalone: enable ID3D12Debug before device creation */
     uint32_t             gpu_based_validation; /* Standalone: enable GPU-based validation (optional, slower) */
     uint32_t             prefer_warp;          /* Standalone: select Microsoft WARP via EnumWarpAdapter */
     const s6k_allocator* allocator;            /* Optional host allocator (NULL => default) */
+    /* v7.1.4 additive tail (omitted when struct_size == S6K_DX12_CONTEXT_DESC_SIZE_V70) */
+    uint32_t             enable_dred;          /* Standalone: force-enable DRED auto-breadcrumbs & page-fault data */
+    const char*          adapter_selector;     /* Optional adapter selector: index, VVVV:DDDD, or case-insensitive substring (NULL => S6K_ADAPTER env or default) */
 } s6k_dx12_context_desc;
+
+/** v7.0-v7.1.3 prefix byte size accepted by s6k_dx12_context_create() for binary compatibility. */
+#define S6K_DX12_CONTEXT_DESC_SIZE_V70 ((uint32_t)offsetof(s6k_dx12_context_desc, enable_dred))
+
+typedef struct s6k_dx12_adapter_identity {
+    uint32_t struct_size;        /* Filled with sizeof(s6k_dx12_adapter_identity) */
+    uint32_t vendor_id;          /* DXGI_ADAPTER_DESC1::VendorId */
+    uint32_t device_id;          /* DXGI_ADAPTER_DESC1::DeviceId */
+    uint32_t subsys_id;          /* DXGI_ADAPTER_DESC1::SubSysId */
+    uint32_t revision;           /* DXGI_ADAPTER_DESC1::Revision */
+    uint32_t luid_low;           /* DXGI_ADAPTER_DESC1::AdapterLuid.LowPart */
+    int32_t  luid_high;          /* DXGI_ADAPTER_DESC1::AdapterLuid.HighPart */
+    uint32_t dred_enabled;       /* 1 if DRED auto-breadcrumbs & page-fault reporting enabled before device creation */
+    uint32_t gbv_enabled;        /* 1 if GPU-based validation was enabled before device creation */
+    char     driver_version[64]; /* Real UMD version "A.B.C.D" via CheckInterfaceSupport, else "WARP"/"WDDM" */
+} s6k_dx12_adapter_identity;
 
 typedef struct s6k_dx12_caps {
     uint32_t struct_size;             /* Filled with sizeof(s6k_dx12_caps) */
@@ -415,6 +434,22 @@ S6K_API s6k_status s6k_dx12_context_get_caps(
     s6k_dx12_caps*          out_caps
 );
 
+S6K_API s6k_status s6k_dx12_context_get_adapter_identity(
+    const s6k_dx12_context*    ctx,
+    s6k_dx12_adapter_identity* out_identity
+);
+
+/**
+ * Retrieve the durable last device-removal / DRED / wait-timeout diagnostic string
+ * captured on ctx (captured BEFORE ID3D12Device release on device loss).
+ */
+S6K_API s6k_status s6k_dx12_context_get_last_fault_info(
+    const s6k_dx12_context* ctx,
+    char*                   out_buf,
+    size_t                  out_buf_cap,
+    uint32_t*               out_removed_hr
+);
+
 S6K_API ID3D12Device* s6k_dx12_context_get_device(const s6k_dx12_context* ctx);
 
 /** Returns 1 if the standalone DX12 device has reported removal / device loss, else 0. */
@@ -422,7 +457,11 @@ S6K_API uint32_t s6k_dx12_context_is_device_lost(const s6k_dx12_context* ctx);
 
 /**
  * Wait on a DX12 fence with strict device-removal verification before AND after waiting.
- * Returns S6K_ERR_DEVICE_LOST if GetCompletedValue() == UINT64_MAX or GetDeviceRemovedReason() fails.
+ * Returns:
+ *   - S6K_OK on completion
+ *   - S6K_ERR_DEVICE_LOST if GetCompletedValue() == UINT64_MAX or GetDeviceRemovedReason() fails
+ *   - S6K_ERR_TIMEOUT if WaitForSingleObject returned WAIT_TIMEOUT and device is not removed
+ *   - S6K_ERR_API_FAILURE on WAIT_FAILED or unexpected wait failure
  */
 S6K_API s6k_status s6k_dx12_wait_fence(
     ID3D12Device* device,

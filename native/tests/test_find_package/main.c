@@ -24,9 +24,13 @@ int main(void) {
     const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
                            | (S6K_SDK_VERSION_MINOR << 8)
                            | S6K_SDK_VERSION_PATCH;
-    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070103u) {
+    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070104u) {
         fprintf(stderr, "[FAIL] SDK version mismatch: lib=0x%06X hdr=0x%06X\n",
             s6k_sdk_version_packed(), hdr_ver);
+        return 1;
+    }
+    if (strcmp(s6k_status_name(S6K_ERR_TIMEOUT), "S6K_ERR_TIMEOUT") != 0) {
+        fprintf(stderr, "[FAIL] s6k_status_name(S6K_ERR_TIMEOUT) mismatch\n");
         return 1;
     }
     {
@@ -106,6 +110,10 @@ int main(void) {
         fprintf(stderr, "[FAIL] s6k_vk_format_from_plan mismatch\n");
         return 1;
     }
+#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
+    _Static_assert(S6K_VK_STANDALONE_DESC_SIZE_V70 == 16u, "s6k_vk_standalone_desc v7.0 prefix must remain 16 B on 64-bit");
+    _Static_assert(sizeof(s6k_vk_standalone_desc) == 32u, "s6k_vk_standalone_desc v7.1.4 size must be 32 B on 64-bit");
+#endif
     has_vk = 1;
 #endif
 
@@ -123,6 +131,9 @@ int main(void) {
         _Static_assert(sizeof(s6k_dx12_antirepeat_desc) == 92u, "s6k_dx12_antirepeat_desc must be 92 B");
         _Static_assert(offsetof(s6k_dx12_antirepeat_desc, value_mask) == 88u, "value_mask must sit at offset 88");
 #if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
+        _Static_assert(S6K_DX12_CONTEXT_DESC_SIZE_V70 == 40u, "s6k_dx12_context_desc v7.0 prefix must remain 40 B on 64-bit");
+        _Static_assert(sizeof(s6k_dx12_context_desc) == 56u, "s6k_dx12_context_desc v7.1.4 size must be 56 B on 64-bit");
+        _Static_assert(sizeof(s6k_dx12_adapter_identity) == 100u, "s6k_dx12_adapter_identity must be 100 B");
         _Static_assert(sizeof(s6k_dx12_detail_atlas_slot) == 160u, "s6k_dx12_detail_atlas_slot must remain 160 B");
         _Static_assert(offsetof(s6k_dx12_detail_atlas_slot, flow_tex) == 120u, "flow_tex must remain at offset 120");
         _Static_assert(sizeof(s6k_dx12_material_info) == 176u, "s6k_dx12_material_info must remain 176 B");

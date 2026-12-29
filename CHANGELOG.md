@@ -2,6 +2,40 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [7.1.4] - 2026-12-29
+
+### Added
+- **Multi-Device Real-Hardware WebGPU & ASTC 4×4 Verification Harness (`viewer/probe.html`, `tools/browserstack/run-matrix.mjs`, `test/browserstack-probe.test.mjs`, `evidence/browserstack-v714.json`):**
+  - Added a self-contained, mobile-safe (`256²`) 11-check WebGPU hardware probe (`adapterAndCaps`, off-main-thread ESM `workerDecode`, full 21-module `pipelineCompile`, `uncompressedBakeAndMeso`, real hardware-sampled `BC7`/`BC5` and `ASTC 4×4`, `cutoutS1`, `antiRepeatF1Roll`, `antiRepeatF2ExternalFlow`, `atomicPairF3` incl. mixed uncompressed+`BC5`/`ASTC`, live `<canvas>` + Studio micro-detail WGSL `canvasRender`, and `0 B` `cleanDisposal`).
+  - Added a zero-dependency BrowserStack Automate & local CDP runner (`--local`, `--local-inject`, `--inject-branch`, `--url`, `--dry-run`) pushing a gzipped 13-module topological ESM `Blob` graph + `Blob` Worker to `https://example.com/` (CA-trusted HTTPS, zero CSP), guaranteeing `DELETE /session/:id` teardown in `finally` and credential/Basic-Auth redaction across all outputs.
+  - Verified **7/7 real-hardware targets (11/11 checks PASS, `0` validation/uncaptured errors, `0 B` post-dispose VRAM, real ESM Web Worker decode)** across **5 GPU families** (Apple M-series Metal, Apple A18 Pro iOS, Qualcomm Adreno 8xx, ARM Mali Valhall, NVIDIA RTX 3060 Ampere) and **3 browser engines** (Safari 26.4/27.0 WebKit, Firefox 162 Gecko/Naga, Chrome 152/159 Blink/Dawn), including **6/6 real hardware ASTC 4×4** targets (`evidence/browserstack-v714.json`).
+- **Native SDK Timeout, Diagnostics, Adapter Identity & Parallel CLI Decode (`native/include/synth6k/{synth6k,synth6k_dx12,synth6k_vk}.h`, `s6k_dx12_context.cpp`, `s6k_vk_loader.c`, `s6k_bake_native.c`, `native/README.md`):**
+  - Added `S6K_ERR_TIMEOUT = 10` (distinguishing wait timeouts from `WAIT_FAILED` and `GetDeviceRemovedReason` device loss), `s6k_dx12_context_get_adapter_identity()` (real UMD driver version, `vendor_id`, `device_id`, `luid`), opt-in DX12 DRED + `VK_EXT_device_fault` (`--validate`/`--dred`, `--gbv`, `--vk-sync-val`, zero Release overhead when disabled) with `s6k_{dx12,vk}_context_get_last_fault_info()`, dual-`struct_size` ABI compatibility on `s6k_dx12_context_desc` (`40 B`/`56 B`) & `s6k_vk_standalone_desc` (`16 B`/`32 B`), `--adapter <idx|VVVV:DDDD|substr>` / `S6K_ADAPTER` selection, and `--threads <N>` (default `2`) `s6k_decode_parallel` with separate `decodeMs` vs. `bakeMs` reporting.
+- **Pure-CPU Portability & 4K Hardening Regression Suites (`test/wgsl-portability.test.mjs`, `test/v714-runtime-hardening.test.mjs`):**
+  - Added static baseline WGSL 1.0 portability guards across all 21 compiled WGSL modules plus `node:vm` cross-realm TypedArray, Khronos ASTC Table C.2.7 header, `tilePaceEvery`, deferred scratch, uniform ring rollover, striped `readTextureMipF32`, and strict parity-report regression tests.
+
+### Fixed
+- **Khronos ASTC 4×4 Table C.2.7 Row-1 Block-Mode Bit-Swap (Caught on Real Apple Silicon Safari Hardware — `shaders/s6k/s6k_astc.slang`, `tools/compare-native-vs-webgpu.mjs`, `test/astc-worker-living.test.mjs`, `native/tests/test_{dx12,vk}_full_parity.*`, 52-Artifact Rebuild):**
+  - Initial `macos-safari` hardware canary caught `5.04 dB` magenta Khronos error blocks on non-void-extent ASTC blocks: `s6k_astc.slang` had swapped `block_mode` `bits[3:2]` and `bits[1:0]` (emitting illegal `12×4` Row 6 headers `0x248`, `0x05C`, `0x448` instead of valid `4×4` Row 1 headers `0x242`, `0x053`, `0x442`).
+  - Fixed all 4 block modes in `shaders/s6k/s6k_astc.slang` (`0x248u -> 0x242u`, `0x05Cu -> 0x053u`, `0x448u -> 0x442u`), added `out float4 resSq` accumulation in `astc_encode_rgb_4b_192` so opaque `detail-hybrid` NormalXY selects optimal dual-plane `ccs ∈ {0, 1}` instead of constant `ccs = 3`, and updated both JS reference decoders and native DX12/VK parity checks to enforce Table C.2.7 Row 1 and explicitly reject legacy `12×4` `0x248`/`0x05C`/`0x448` headers.
+  - Hardware-verified across all 6 real ASTC devices (`Apple M-series`, `Apple A18 Pro`, `Qualcomm Adreno 8xx`, `ARM Mali Valhall`): **`35.18–35.19 dB`** brick PSNR, **`41.35–41.36 dB`** skin scalar PSNR, and **`1.0342°–1.0428°`** skin ASTC normal error.
+- **Firefox 162 Cross-Realm TypedArray/ArrayBuffer `instanceof` Failure (Caught on Real macOS Firefox Hardware — `src/s6k-schema.js`, `types/schema.d.ts`, `src/{s6k-baker,gelatin-synth6k,s6k-codec,s6k-micro-detail,s6k-virtual-cache,s6k-worker-decode,s6k-decode-worker-entry}.js`):**
+  - Exported fast-path + cross-realm type guards (`isArrayBuffer`, `isUint8Array`, `isInt8Array`, `isFloat32Array`) and replaced all 35 `instanceof` checks across the browser-safe runtime so structured-cloned Worker payloads work identically in Firefox 162 (`11/11 PASS` on Apple Silicon Metal / Naga).
+- **Cross-Browser Baseline WGSL 1.0 Strictness & Zero-Loss 4K Shader/Planner Optimizations (`shaders/s6k/*.slang`, `src/s6k-baker.js`, `native/src/planner/s6k_planner_logical.c`, 52-Artifact Rebuild via `slangc 2026.24.2` + `dxc 1.9.0.5512 -O2`, `0` ABI/PSO Changes):**
+  - Eliminated all runtime-indexed `const`/by-value arrays and sub-object pointer arguments across all 21 WGSL modules (0 Naga/WebKit compile errors), added `x > 0` `cbrt_safe` guard, cut DXIL `alloca`s (`128 -> 4` `cs_encode_astc_pair`, `104 -> 74` `cs_encode_bcn_pair`, `40 -> 34` `cs_encode_bcn_ext`, `0` NTC/NCA), and compacted `cs_nca_step` bias loads (`14,184 B` SPV / `9,532 B` DXIL).
+  - Implemented lockstep `FUSE_FLAG_PBR2TEX_ONLY` (`bit3 = 8u`) and ping-pong `fuseTarget` scratch reuse across `src/s6k-baker.js` and `s6k_planner_logical.c` (`0` `NTC_STATE_OUT` allocations at 4K Mode-Q, `-42.29 MiB` scratch).
+  - Verified on RTX 3060 (D3D12 driver `32.0.16.1088`, `4096²` `pbr-2tex` BC7 13 mips, `device-ready` installed `LZ4` via `s6k_decode_parallel(2)`): **`18.3–19.1 ms` decode + `359–375 ms` GPU bake = `377–394 ms` total**, peak VRAM **`300.5 MB` (`-47.4 MiB`)**, and **`E = 0` differing bytes across 104 subresources (`178,957,184 B`)** vs. frozen `v7.1.3` oracle.
+- **4K Dawn WebGPU Stability & Parity Verifier Hardening (`src/s6k-baker.js`, `tools/verify-native-parity.mjs`, `types/baker.d.ts`):**
+  - Added wait-only `tilePaceEvery` pacing (default `4` on `quadCount >= 4` when `wait === true`), stage breadcrumbs on `S6kDeviceLostError`, deferred scratch retirement, `1536 KiB` `_uRingBuf` rollover (`0` stale cached bind groups), striped `16 MiB` `readTextureMipF32`, and `--strict` / `--expected-vendor` non-masking parity report checks (`20/20` consecutive Dawn 4K tiled BC7 bakes with `0` `DeviceLost` and `0 B` leaks).
+- **Studio Cross-Browser Portability, Async Worker Load Fallback & GitHub Pages All-8-Tier Staging (`viewer/index.html`, `src/s6k-worker-decode.js`, `.github/workflows/pages.yml`):**
+  - Clamped `pow` bases in Studio `srgb_to_lin` and Fresnel (`clamp(dot(V, H), 1e-3, 1.0)` + `pow(max(1.0 - vdh, 0.0), 5.0)`), added no-preference `requestAdapter()` fallback, defensive `adapter.info` capture, canvas context & `maxTextureDimension2D` clamps, and `?tier=&mat=&size=&fmt=` URL overrides.
+  - Kept the first worker handshake buffer non-detached when `fallbackMainThread: true` so async module-worker load errors cleanly fall back to main-thread `decodeS6k()` without breaking runtime crash rejection.
+  - Added missing `skin` and `textiles` tiers to `.github/workflows/pages.yml` so all 8 tiers in `viewer/presets-manifest.json` stage cleanly on GitHub Pages.
+  - Synchronized `7.1.4` across all 6 release metadata files (`package.json`, `package-lock.json`, `src/s6k-schema.js` + `types/schema.d.ts`, `viewer/index.html`, `native/CMakeLists.txt`, `native/include/synth6k/synth6k.h`).
+
+### Removed
+- Removed deprecated legacy downstream `adapters/` bridge directory and its test shim (`test/synth6k.test.mjs`, `package.json`), keeping Synth-6K 100% engine-agnostic.
+
 ## [7.1.3] - 2026-12-29
 
 ### Added

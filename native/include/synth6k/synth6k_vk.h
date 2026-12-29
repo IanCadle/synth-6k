@@ -35,13 +35,21 @@ typedef struct s6k_vk_enabled_features {
 } s6k_vk_enabled_features;
 
 typedef struct s6k_vk_standalone_desc {
-    uint32_t             struct_size;             /* Must equal sizeof(s6k_vk_standalone_desc) */
+    uint32_t             struct_size;             /* Must equal sizeof(s6k_vk_standalone_desc) or S6K_VK_STANDALONE_DESC_SIZE_V70 */
     uint8_t              enable_validation;       /* Request VK_LAYER_KHRONOS_validation + debug_utils */
     uint8_t              prefer_software_adapter; /* Prefer CPU adapter (Lavapipe / SwiftShader) */
     uint8_t              require_bc;              /* Fail if adapter lacks textureCompressionBC */
     uint8_t              require_astc;            /* Fail if adapter lacks textureCompressionASTC_LDR */
     const s6k_allocator* allocator;               /* Optional custom host allocator (NULL = malloc/free) */
+    /* v7.1.4 additive tail (omitted when struct_size == S6K_VK_STANDALONE_DESC_SIZE_V70) */
+    const char*          adapter_selector;        /* Optional selector: index, VVVV:DDDD, or case-insensitive substring (NULL => S6K_ADAPTER env) */
+    uint8_t              enable_sync_validation;  /* Request VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT when validation is active */
+    uint8_t              enable_device_fault;     /* Request VK_EXT_device_fault (also auto-enabled when enable_validation != 0; off by default in Release for max throughput) */
+    uint8_t              _v714_pad[6];
 } s6k_vk_standalone_desc;
+
+/** v7.0-v7.1.3 prefix byte size accepted by s6k_vk_context_create_standalone() for binary compatibility. */
+#define S6K_VK_STANDALONE_DESC_SIZE_V70 ((uint32_t)offsetof(s6k_vk_standalone_desc, adapter_selector))
 
 typedef struct s6k_vk_external_desc {
     uint32_t                  struct_size;            /* Must equal sizeof(s6k_vk_external_desc) */
@@ -219,6 +227,12 @@ S6K_API s6k_status s6k_vk_context_get_memory_report(
 
 S6K_API uint32_t s6k_vk_context_get_validation_errors(const s6k_vk_context* ctx);
 S6K_API uint8_t  s6k_vk_context_is_device_lost(const s6k_vk_context* ctx);
+S6K_API uint8_t  s6k_vk_context_is_device_fault_enabled(const s6k_vk_context* ctx);
+S6K_API s6k_status s6k_vk_context_get_last_fault_info(
+    const s6k_vk_context* ctx,
+    char*                 out_buf,
+    size_t                out_buf_cap
+);
 S6K_API uint32_t s6k_vk_context_get_pso_count(const s6k_vk_context* ctx);
 S6K_API VkDevice s6k_vk_context_get_device(const s6k_vk_context* ctx);
 S6K_API VkQueue  s6k_vk_context_get_standalone_queue(const s6k_vk_context* ctx);

@@ -177,6 +177,7 @@ export interface S6kBakeMaterialOptions {
   targetLayer?: number | null;
   targetLayer0?: number | null;
   targetLayer1?: number | null;
+  tilePaceEvery?: number | null;
   wait?: boolean;
   auxPack?: S6kBakeAuxPackTarget | null;
 }
@@ -347,6 +348,7 @@ export interface S6kBakeGelatinMaterialOptions {
   normalRange?: number;
   linearAlbedoMips?: boolean;
   label?: string | null;
+  tilePaceEvery?: number | null;
   wait?: boolean;
 }
 
@@ -415,7 +417,8 @@ export interface S6kGelatinMaterial {
 export declare class S6kBakeError extends Error {
   code: string;
   gpuErrors?: string[];
-  constructor(message: string, opts?: { code?: string; gpuErrors?: string[] | null; cause?: unknown });
+  stage?: string;
+  constructor(message: string, opts?: { code?: string; gpuErrors?: string[] | null; cause?: unknown; stage?: string | null });
 }
 
 export declare class S6kSizeError extends S6kBakeError {
@@ -428,7 +431,7 @@ export declare class S6kSizeError extends S6kBakeError {
 export declare class S6kDeviceLostError extends S6kBakeError {
   reason: string;
   lostMessage: string;
-  constructor(info?: { reason?: string; message?: string } | null);
+  constructor(info?: { reason?: string; message?: string } | null, opts?: { stage?: string | null });
 }
 
 export declare function validateBakeSize(

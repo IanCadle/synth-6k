@@ -3,15 +3,16 @@
 // - Zero external dependencies, zero static Node imports, zero CommonJS, zero Node process globals.
 
 import { decodeS6k } from './s6k-codec.js';
+import { isArrayBuffer } from './s6k-schema.js';
 
 function collectTransferables(value, outSet = new Set()) {
   if (!value || typeof value !== 'object') return outSet;
-  if (value instanceof ArrayBuffer) {
+  if (isArrayBuffer(value)) {
     outSet.add(value);
     return outSet;
   }
   if (ArrayBuffer.isView(value)) {
-    if (value.buffer instanceof ArrayBuffer) outSet.add(value.buffer);
+    if (isArrayBuffer(value.buffer)) outSet.add(value.buffer);
     return outSet;
   }
   if (Array.isArray(value)) {

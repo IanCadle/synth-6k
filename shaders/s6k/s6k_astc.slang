@@ -25,16 +25,48 @@ struct AstcCfg {
 [[vk::binding(5, 0)]] RWStructuredBuffer<uint4> astcOut0;
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint4> astcOut1;
 
-static const float ASTC_W4[16] = {
-    0.0, 4.0, 8.0, 12.0, 17.0, 21.0, 25.0, 29.0,
-    35.0, 39.0, 43.0, 47.0, 52.0, 56.0, 60.0, 64.0
-};
-static const float ASTC_W3[8] = {
-    0.0, 9.0, 18.0, 27.0, 37.0, 46.0, 55.0, 64.0
-};
-static const float ASTC_W2[4] = {
-    0.0, 21.0, 43.0, 64.0
-};
+float astc_w4(uint q) {
+    switch (q) {
+        case 0u:  return 0.0;
+        case 1u:  return 4.0;
+        case 2u:  return 8.0;
+        case 3u:  return 12.0;
+        case 4u:  return 17.0;
+        case 5u:  return 21.0;
+        case 6u:  return 25.0;
+        case 7u:  return 29.0;
+        case 8u:  return 35.0;
+        case 9u:  return 39.0;
+        case 10u: return 43.0;
+        case 11u: return 47.0;
+        case 12u: return 52.0;
+        case 13u: return 56.0;
+        case 14u: return 60.0;
+        default:  return 64.0;
+    }
+}
+
+float astc_w3(uint q) {
+    switch (q) {
+        case 0u: return 0.0;
+        case 1u: return 9.0;
+        case 2u: return 18.0;
+        case 3u: return 27.0;
+        case 4u: return 37.0;
+        case 5u: return 46.0;
+        case 6u: return 55.0;
+        default: return 64.0;
+    }
+}
+
+float astc_w2(uint q) {
+    switch (q) {
+        case 0u: return 0.0;
+        case 1u: return 21.0;
+        case 2u: return 43.0;
+        default: return 64.0;
+    }
+}
 
 struct AstcCand {
     uint4 bits;
@@ -204,7 +236,7 @@ void astc_pack_bise8(
 }
 
 // 4D PCA + 1-step least-squares endpoint solver for ASTC 4x4
-void astc_pca_endpoints4(float4 px[16], float4 chW, out float4 ep0, out float4 ep1) {
+void astc_pca_endpoints4(inout float4 px[16], float4 chW, out float4 ep0, out float4 ep1) {
     float4 mu = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         mu += px[i];
@@ -256,7 +288,7 @@ void astc_pca_endpoints4(float4 px[16], float4 chW, out float4 ep0, out float4 e
         for (uint i = 0u; i < 16u; i++) {
             float t = clamp(dot((px[i] - ep0) * chW, dSpan) * invL, 0.0, 1.0);
             uint qi = uint(clamp(round(t * 15.0), 0.0, 15.0));
-            float w1 = ASTC_W4[qi] * (1.0 / 64.0);
+            float w1 = astc_w4(qi) * (1.0 / 64.0);
             float w0 = 1.0 - w1;
             a00 += w0 * w0; a01 += w0 * w1; a11 += w1 * w1;
             b0 += px[i] * w0; b1 += px[i] * w1;
@@ -271,7 +303,7 @@ void astc_pca_endpoints4(float4 px[16], float4 chW, out float4 ep0, out float4 e
 }
 
 // Mode 0: Void-Extent LDR Constant Block (lossless exact 8-bit RGBA!)
-AstcCand astc_encode_void_extent(float4 px[16], float4 chW) {
+AstcCand astc_encode_void_extent(inout float4 px[16], float4 chW) {
     float4 avg = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) avg += px[i];
     avg *= 0.0625;
@@ -292,7 +324,8 @@ AstcCand astc_encode_void_extent(float4 px[16], float4 chW) {
 }
 
 // Mode 1: Single-Plane 4x4 4-bit weights (0..15) + CEM=8 RGB Direct range-192 (A=255)
-AstcCand astc_encode_rgb_4b_192(float4 px[16], float4 ep0, float4 ep1, float4 chW) {
+// Also outputs per-channel weighted squared residual error `resSq` so opaque dual-plane blocks (e.g. detailHybrid NormalXY) select optimal CCS!
+AstcCand astc_encode_rgb_4b_192(inout float4 px[16], float4 ep0, float4 ep1, float4 chW, out float4 resSq) {
     uint3 qr0 = astc_quant192(ep0.x), qr1 = astc_quant192(ep1.x);
     uint3 qg0 = astc_quant192(ep0.y), qg1 = astc_quant192(ep1.y);
     uint3 qb0 = astc_quant192(ep0.z), qb1 = astc_quant192(ep1.z);
@@ -311,33 +344,33 @@ AstcCand astc_encode_rgb_4b_192(float4 px[16], float4 ep0, float4 ep1, float4 ch
     float invL = dLen2 > 1e-6 ? (1.0 / dLen2) : 0.0;
 
     uint ws0 = 0u, ws1 = 0u;
-    float err = 0.0;
+    resSq = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         float t = clamp(dot((px[i].xyz - c0) * chW.xyz, dSpan) * invL, 0.0, 1.0);
         uint q = uint(clamp(round(t * 15.0), 0.0, 15.0));
-        float w = ASTC_W4[q];
+        float w = astc_w4(q);
         float3 rec3 = floor((c0 * (64.0 - w) + c1 * w + 32.0) * (1.0 / 64.0));
         float4 diff = (px[i] - float4(rec3, 255.0)) * chW;
-        err += dot(diff, diff);
+        resSq += diff * diff;
         if (i < 8u) ws0 |= (q << (i * 4u));
         else ws1 |= (q << ((i - 8u) * 4u));
     }
 
-    // Header: block_mode = 0x248 (4x4, D=0, H=1, R=4 -> 4-bit weights), part=0 (2b), CEM=8 (4b)
-    uint4 blk = uint4(0x248u | (8u << 13u), 0u, 0u, 0u);
+    // Header: Khronos Table C.2.7 Row 1 block_mode = 0x242 (4x4: B=0, A=2, D=0, H=1, R=4 -> 4-bit weights; bits[3:2]=00, bits[1:0]=R2 R1=10), part=0 (2b), CEM=8 (4b)
+    uint4 blk = uint4(0x242u | (8u << 13u), 0u, 0u, 0u);
     astc_pack_bise6_192(blk, qr0.x, qr0.y, qr1.x, qr1.y, qg0.x, qg0.y, qg1.x, qg1.y, qb0.x, qb0.y, qb1.x, qb1.y);
     blk.w |= reversebits(ws0);
     blk.z |= reversebits(ws1);
 
     AstcCand outC;
     outC.bits = blk;
-    outC.err = err;
+    outC.err = resSq.x + resSq.y + resSq.z + resSq.w;
     return outC;
 }
 
 // Mode 2: Single-Plane 4x4 3-bit weights (0..7) + CEM=12 RGBA Direct range-192
 // Also outputs per-channel weighted squared residual error `resSq` so dual-plane selects optimal CCS in {0..3}!
-AstcCand astc_encode_rgba_3b_192(float4 px[16], float4 ep0, float4 ep1, float4 chW, out float4 resSq) {
+AstcCand astc_encode_rgba_3b_192(inout float4 px[16], float4 ep0, float4 ep1, float4 chW, out float4 resSq) {
     uint3 qr0 = astc_quant192(ep0.x), qr1 = astc_quant192(ep1.x);
     uint3 qg0 = astc_quant192(ep0.y), qg1 = astc_quant192(ep1.y);
     uint3 qb0 = astc_quant192(ep0.z), qb1 = astc_quant192(ep1.z);
@@ -361,7 +394,7 @@ AstcCand astc_encode_rgba_3b_192(float4 px[16], float4 ep0, float4 ep1, float4 c
     for (uint i = 0u; i < 16u; i++) {
         float t = clamp(dot((px[i] - c0) * chW, dSpan) * invL, 0.0, 1.0);
         uint q = uint(clamp(round(t * 7.0), 0.0, 7.0));
-        float w = ASTC_W3[q];
+        float w = astc_w3(q);
         float4 rec = floor((c0 * (64.0 - w) + c1 * w + 32.0) * (1.0 / 64.0));
         float4 diff = (px[i] - rec) * chW;
         resSq += diff * diff;
@@ -374,8 +407,8 @@ AstcCand astc_encode_rgba_3b_192(float4 px[16], float4 ep0, float4 ep1, float4 c
         }
     }
 
-    // Header: block_mode = 0x05C (4x4, D=0, H=0, R=7 -> 3-bit weights), part=0 (2b), CEM=12 (4b)
-    uint4 blk = uint4(0x05Cu | (12u << 13u), 0u, 0u, 0u);
+    // Header: Khronos Table C.2.7 Row 1 block_mode = 0x053 (4x4: B=0, A=2, D=0, H=0, R=7 -> 3-bit weights; bits[3:2]=00, bits[1:0]=R2 R1=11), part=0 (2b), CEM=12 (4b)
+    uint4 blk = uint4(0x053u | (12u << 13u), 0u, 0u, 0u);
     astc_pack_bise8(blk, 6u,
         qr0.x, qr0.y, qr1.x, qr1.y, qg0.x, qg0.y, qg1.x, qg1.y,
         qb0.x, qb0.y, qb1.x, qb1.y, qa0.x, qa0.y, qa1.x, qa1.y);
@@ -389,7 +422,7 @@ AstcCand astc_encode_rgba_3b_192(float4 px[16], float4 ep0, float4 ep1, float4 c
 }
 
 // Mode 3: Single-Plane 4x4 4-bit weights (0..15) + CEM=12 RGBA Direct range-48
-AstcCand astc_encode_rgba_4b_48(float4 px[16], float4 ep0, float4 ep1, float4 chW) {
+AstcCand astc_encode_rgba_4b_48(inout float4 px[16], float4 ep0, float4 ep1, float4 chW) {
     uint3 qr0 = astc_quant48(ep0.x), qr1 = astc_quant48(ep1.x);
     uint3 qg0 = astc_quant48(ep0.y), qg1 = astc_quant48(ep1.y);
     uint3 qb0 = astc_quant48(ep0.z), qb1 = astc_quant48(ep1.z);
@@ -413,7 +446,7 @@ AstcCand astc_encode_rgba_4b_48(float4 px[16], float4 ep0, float4 ep1, float4 ch
     for (uint i = 0u; i < 16u; i++) {
         float t = clamp(dot((px[i] - c0) * chW, dSpan) * invL, 0.0, 1.0);
         uint q = uint(clamp(round(t * 15.0), 0.0, 15.0));
-        float w = ASTC_W4[q];
+        float w = astc_w4(q);
         float4 rec = floor((c0 * (64.0 - w) + c1 * w + 32.0) * (1.0 / 64.0));
         float4 diff = (px[i] - rec) * chW;
         err += dot(diff, diff);
@@ -421,7 +454,8 @@ AstcCand astc_encode_rgba_4b_48(float4 px[16], float4 ep0, float4 ep1, float4 ch
         else ws1 |= (q << ((i - 8u) * 4u));
     }
 
-    uint4 blk = uint4(0x248u | (12u << 13u), 0u, 0u, 0u);
+    // Header: Khronos Table C.2.7 Row 1 block_mode = 0x242 (4x4: B=0, A=2, D=0, H=1, R=4 -> 4-bit weights), part=0 (2b), CEM=12 (4b)
+    uint4 blk = uint4(0x242u | (12u << 13u), 0u, 0u, 0u);
     astc_pack_bise8(blk, 4u,
         qr0.x, qr0.y, qr1.x, qr1.y, qg0.x, qg0.y, qg1.x, qg1.y,
         qb0.x, qb0.y, qb1.x, qb1.y, qa0.x, qa0.y, qa1.x, qa1.y);
@@ -449,7 +483,7 @@ float4 astc_set_ch(float4 v, uint ch, float val) {
 }
 
 // Mode 4: Dual-Plane 4x4 2-bit weights (0..3) + CCS in {0..3} + CEM=12 RGBA Direct range-48
-AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
+AstcCand astc_encode_dual_2b_48(inout float4 px[16], uint ccs, float4 chW) {
     // Separate plane-1 scalar channel (ccs) from plane-0 3 channels
     float sMin = 255.0, sMax = 0.0;
     float4 p0W = astc_set_ch(chW, ccs, 0.0);
@@ -507,7 +541,7 @@ AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
         for (uint i = 0u; i < 16u; i++) {
             float t = clamp(dot((px[i] - ep0) * p0W, dRef) * invR, 0.0, 1.0);
             uint qi = uint(clamp(round(t * 3.0), 0.0, 3.0));
-            float w1 = ASTC_W2[qi] * (1.0 / 64.0);
+            float w1 = astc_w2(qi) * (1.0 / 64.0);
             float w0 = 1.0 - w1;
             a00 += w0 * w0; a01 += w0 * w1; a11 += w1 * w1;
             b0 += px[i] * w0; b1 += px[i] * w1;
@@ -551,14 +585,14 @@ AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
     for (uint i = 0u; i < 16u; i++) {
         float t0 = clamp(dot((px[i] - c0) * p0W, dSpan0) * invL0, 0.0, 1.0);
         uint q0 = uint(clamp(round(t0 * 3.0), 0.0, 3.0));
-        float w0 = ASTC_W2[q0];
+        float w0 = astc_w2(q0);
         float4 rec0 = floor((c0 * (64.0 - w0) + c1 * w0 + 32.0) * (1.0 / 64.0));
         float4 diff0 = (px[i] - rec0) * p0W;
 
         float sv = astc_pick_ch(px[i], ccs);
         float t1 = clamp((sv - s0) * invS, 0.0, 1.0);
         uint q1 = uint(clamp(round(t1 * 3.0), 0.0, 3.0));
-        float w1 = ASTC_W2[q1];
+        float w1 = astc_w2(q1);
         float recS = floor((s0 * (64.0 - w1) + s1 * w1 + 32.0) * (1.0 / 64.0));
         float ds = (sv - recS) * sW;
 
@@ -568,8 +602,8 @@ AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
         else ws1 |= (pair4 << ((i - 8u) * 4u));
     }
 
-    // Header: block_mode = 0x448 (4x4, D=1, H=0, R=4 -> 2-bit dual-plane), part=0 (2b), CEM=12 (4b), CCS at bits 62..63!
-    uint4 blk = uint4(0x448u | (12u << 13u), (ccs & 3u) << 30u, 0u, 0u);
+    // Header: Khronos Table C.2.7 Row 1 block_mode = 0x442 (4x4: B=0, A=2, D=1, H=0, R=4 -> 2-bit dual-plane; bits[3:2]=00, bits[1:0]=10), part=0 (2b), CEM=12 (4b), CCS at bits 62..63!
+    uint4 blk = uint4(0x442u | (12u << 13u), (ccs & 3u) << 30u, 0u, 0u);
     astc_pack_bise8(blk, 4u,
         qr0.x, qr0.y, qr1.x, qr1.y, qg0.x, qg0.y, qg1.x, qg1.y,
         qb0.x, qb0.y, qb1.x, qb1.y, qa0.x, qa0.y, qa1.x, qa1.y);
@@ -594,7 +628,7 @@ void astc_sign_align_aniso_block(inout float4 px[16]) {
     }
 }
 
-uint4 astc_encode_block(float4 px[16], float4 chW, bool tryDualA, bool tryDualB) {
+uint4 astc_encode_block(inout float4 px[16], float4 chW, bool tryDualA, bool tryDualB) {
     AstcCand best = astc_encode_void_extent(px, chW);
     if (best.err <= 1e-4) return best.bits;
 
@@ -609,7 +643,7 @@ uint4 astc_encode_block(float4 px[16], float4 chW, bool tryDualA, bool tryDualB)
     float4 resSq = float4(0.0, 0.0, 0.0, 0.0);
 
     if (minA >= 254.5 && maxA >= 254.5) {
-        AstcCand c1 = astc_encode_rgb_4b_192(px, ep0, ep1, chW);
+        AstcCand c1 = astc_encode_rgb_4b_192(px, ep0, ep1, chW, resSq);
         if (c1.err < best.err) best = c1;
     } else {
         AstcCand c2 = astc_encode_rgba_3b_192(px, ep0, ep1, chW, resSq);
@@ -657,34 +691,35 @@ void cs_encode_astc_pair(uint3 gid : SV_DispatchThreadID) {
     bool detailCompact = (flags & 1024u) != 0u;
     bool detailAlphaAo = (flags & 2048u) != 0u;
 
+    // Reuse single root local 256 B block buffer across Tex0 -> Tex1 (halves mobile stack footprint!)
+    float4 px[16];
+
     if (!skipTex0) {
-        float4 px0[16];
         if (detailHybrid) {
             for (uint dy = 0u; dy < 4u; dy++) {
                 for (uint dx = 0u; dx < 4u; dx++) {
                     int2 p = min(base + int2(int(dx), int(dy)), maxC);
                     float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
-                    px0[dy * 4u + dx] = round(float4(n.x, n.y, 1.0, 1.0) * 255.0);
+                    px[dy * 4u + dx] = round(float4(n.x, n.y, 1.0, 1.0) * 255.0);
                 }
             }
             float4 wN0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.4, 2.4, 0.5, 0.5);
-            astcOut0[outIdx] = astc_encode_block(px0, wN0, true, true);
+            astcOut0[outIdx] = astc_encode_block(px, wN0, true, true);
         } else {
             for (uint dy = 0u; dy < 4u; dy++) {
                 for (uint dx = 0u; dx < 4u; dx++) {
                     int2 p = min(base + int2(int(dx), int(dy)), maxC);
-                    px0[dy * 4u + dx] = round(clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                    px[dy * 4u + dx] = round(clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
                 }
             }
-            if ((flags & 128u) != 0u) astc_sign_align_aniso_block(px0);
+            if ((flags & 128u) != 0u) astc_sign_align_aniso_block(px);
             bool tex0DualA = (flags & 32u) != 0u || !uniW;
             float4 w0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : ((flags & 32u) != 0u ? float4(1.0, 1.25, 0.85, 2.2) : float4(1.0, 1.25, 0.85, 1.15));
-            astcOut0[outIdx] = astc_encode_block(px0, w0, tex0DualA, false);
+            astcOut0[outIdx] = astc_encode_block(px, w0, tex0DualA, false);
         }
     }
 
     if (!skipTex1) {
-        float4 px1[16];
         if (detailHybrid) {
             for (uint dy = 0u; dy < 4u; dy++) {
                 for (uint dx = 0u; dx < 4u; dx++) {
@@ -692,11 +727,11 @@ void cs_encode_astc_pair(uint3 gid : SV_DispatchThreadID) {
                     float4 a = clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
                     float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
                     float microLuma = dot(a.rgb, float3(0.299, 0.587, 0.114));
-                    px1[dy * 4u + dx] = round(float4(a.a, n.b, n.a, microLuma) * 255.0);
+                    px[dy * 4u + dx] = round(float4(a.a, n.b, n.a, microLuma) * 255.0);
                 }
             }
             float4 wS = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.2, 1.15, 1.15, 0.90);
-            astcOut1[outIdx] = astc_encode_block(px1, wS, true, true);
+            astcOut1[outIdx] = astc_encode_block(px, wS, true, true);
         } else if (detailCompact) {
             for (uint dy = 0u; dy < 4u; dy++) {
                 for (uint dx = 0u; dx < 4u; dx++) {
@@ -704,22 +739,22 @@ void cs_encode_astc_pair(uint3 gid : SV_DispatchThreadID) {
                     float4 a = clamp(src0.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
                     float4 n = clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0));
                     float alphaCh = detailAlphaAo ? n.b : n.a;
-                    px1[dy * 4u + dx] = round(float4(n.x, n.y, a.a, alphaCh) * 255.0);
+                    px[dy * 4u + dx] = round(float4(n.x, n.y, a.a, alphaCh) * 255.0);
                 }
             }
             float4 wC = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(2.4, 2.4, 1.4, 0.90);
-            astcOut1[outIdx] = astc_encode_block(px1, wC, true, true);
+            astcOut1[outIdx] = astc_encode_block(px, wC, true, true);
         } else {
             for (uint dy = 0u; dy < 4u; dy++) {
                 for (uint dx = 0u; dx < 4u; dx++) {
                     int2 p = min(base + int2(int(dx), int(dy)), maxC);
-                    px1[dy * 4u + dx] = round(clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
+                    px[dy * 4u + dx] = round(clamp(src1.Load(int3(p, 0)), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)) * 255.0);
                 }
             }
-            if ((flags & 64u) != 0u) astc_sign_align_aniso_block(px1);
+            if ((flags & 64u) != 0u) astc_sign_align_aniso_block(px);
             bool dual1 = (flags & 1u) != 0u;
             float4 w1 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.45, 1.45, 1.0, 0.85);
-            astcOut1[outIdx] = astc_encode_block(px1, w1, dual1, dual1);
+            astcOut1[outIdx] = astc_encode_block(px, w1, dual1, dual1);
         }
     }
 }

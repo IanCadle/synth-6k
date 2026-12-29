@@ -213,11 +213,16 @@ void cs_nca_step(uint3 gid : SV_DispatchThreadID) {
     float4 d2 = float4(0.0, 0.0, 0.0, 0.0);
     float4 d3 = float4(0.0, 0.0, 0.0, 0.0);
 
+    // Compact single-loop cached-4 bias load (8C1): 4x fewer bias loads with ~14 KB SPIR-V (0 I-cache bloat!)
+    float4 bias4 = float4(0.0, 0.0, 0.0, 0.0);
     for (uint h = 0u; h < H; h++) {
-        uint h4 = h >> 2u;
-        float4 bias4 = u_weights[eBase4 + h4] + u_weights[tBase4 + h4] * stepFrac;
+        uint lane = h & 3u;
+        if (lane == 0u) {
+            uint h4 = h >> 2u;
+            bias4 = u_weights[eBase4 + h4] + u_weights[tBase4 + h4] * stepFrac;
+        }
         uint row1 = w1Base4 + h * 16u;
-        float acc = pick_f4(bias4, h & 3u)
+        float acc = pick_f4(bias4, lane)
             + dot(u_weights[row1 +  0u], p0)  + dot(u_weights[row1 +  1u], p1)
             + dot(u_weights[row1 +  2u], p2)  + dot(u_weights[row1 +  3u], p3)
             + dot(u_weights[row1 +  4u], p4)  + dot(u_weights[row1 +  5u], p5)

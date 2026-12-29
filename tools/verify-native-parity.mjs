@@ -338,29 +338,160 @@ export function locateNativeCli(explicitCli, backend) {
   return null;
 }
 
-function normalizeNativeCliReport(raw) {
-  if (!raw || typeof raw !== 'object') return {};
-  const adapterName = raw.adapter?.name ?? raw.adapterName ?? raw.deviceName ?? 'unknown';
-  const driverInfo = raw.adapter?.driver ?? raw.driver ?? raw.driverInfo ?? 'unknown';
-  const enabledFeatures = raw.enabledFeatures ?? raw.features ?? raw.caps ?? {};
-  const validationErrors = Number(
-    raw.validationErrors ?? raw.validationErrorCount ?? raw.debugErrorCount ?? 0,
-  );
-  const postDisposeLiveBytes = Number(
-    raw.vram?.postDisposeLiveBytes ?? raw.postDisposeLiveBytes ?? 0,
-  );
-  const bakeMs = Number(raw.bakeMs ?? raw.timingMs ?? 0);
-  const supportsBC = Boolean(
-    enabledFeatures.supportsBC ?? enabledFeatures.supports_bc ?? enabledFeatures.textureCompressionBC ?? true,
-  );
+export function normalizeNativeCliReport(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      adapterName: 'unknown',
+      driverInfo: 'unknown',
+      enabledFeatures: {},
+      validationErrors: null,
+      postDisposeLiveBytes: null,
+      corruptionErrors: null,
+      isSoftware: null,
+      validationEnabled: null,
+      bakeMs: null,
+      decodeMs: null,
+      supportsBC: null,
+      missingFields: [
+        'report',
+        'adapter.name',
+        'adapter.isSoftware',
+        'adapter.validationEnabled',
+        'validationErrors',
+        'vram.postDisposeLiveBytes',
+        'vram.corruptionErrors',
+      ],
+    };
+  }
+  const missingFields = [];
+  const rawAdapterName = raw.adapter?.name ?? raw.adapterName ?? raw.deviceName ?? null;
+  const adapterName = (typeof rawAdapterName === 'string' && rawAdapterName.trim().length > 0)
+    ? rawAdapterName.trim()
+    : 'unknown';
+  if (adapterName === 'unknown') missingFields.push('adapter.name');
+
+  const rawDriver = raw.adapter?.driver ?? raw.adapter?.driverVersion ?? raw.driver ?? raw.driverInfo ?? null;
+  const driverInfo = (typeof rawDriver === 'string' && rawDriver.trim().length > 0)
+    ? rawDriver.trim()
+    : 'unknown';
+  const enabledFeatures = raw.enabledFeatures ?? raw.features ?? raw.adapter?.features ?? raw.caps ?? {};
+
+  const rawValErrs = raw.validationErrors ?? raw.validationErrorCount ?? raw.debugErrorCount;
+  const validationErrors = (typeof rawValErrs === 'number' && Number.isFinite(rawValErrs)) ? rawValErrs : null;
+  if (validationErrors === null) missingFields.push('validationErrors');
+
+  const rawLiveBytes = raw.vram?.postDisposeLiveBytes ?? raw.postDisposeLiveBytes;
+  const postDisposeLiveBytes = (typeof rawLiveBytes === 'number' && Number.isFinite(rawLiveBytes)) ? rawLiveBytes : null;
+  if (postDisposeLiveBytes === null) missingFields.push('vram.postDisposeLiveBytes');
+
+  const rawCorrupt = raw.vram?.corruptionErrors ?? raw.corruptionErrors;
+  const corruptionErrors = (typeof rawCorrupt === 'number' && Number.isFinite(rawCorrupt)) ? rawCorrupt : null;
+  if (corruptionErrors === null) missingFields.push('vram.corruptionErrors');
+
+  const rawIsSw = raw.adapter?.isSoftware ?? raw.isSoftware;
+  const isSoftware = typeof rawIsSw === 'boolean' ? rawIsSw : null;
+  if (isSoftware === null) missingFields.push('adapter.isSoftware');
+
+  const rawValEn = raw.adapter?.validationEnabled ?? raw.validationEnabled;
+  const validationEnabled = typeof rawValEn === 'boolean' ? rawValEn : null;
+  if (validationEnabled === null) missingFields.push('adapter.validationEnabled');
+
+  const rawBakeMs = raw.bakeMs ?? raw.timingMs;
+  const bakeMs = (typeof rawBakeMs === 'number' && Number.isFinite(rawBakeMs)) ? rawBakeMs : null;
+
+  const rawDecodeMs = raw.decodeMs;
+  const decodeMs = (typeof rawDecodeMs === 'number' && Number.isFinite(rawDecodeMs)) ? rawDecodeMs : null;
+
+  const rawSupportsBC = enabledFeatures.supportsBC
+    ?? raw.adapter?.features?.supportsBC
+    ?? enabledFeatures.supports_bc
+    ?? enabledFeatures.textureCompressionBC;
+  const supportsBC = typeof rawSupportsBC === 'boolean' ? rawSupportsBC : null;
+
   return {
     adapterName,
     driverInfo,
     enabledFeatures,
     validationErrors,
     postDisposeLiveBytes,
+    corruptionErrors,
+    isSoftware,
+    validationEnabled,
     bakeMs,
+    decodeMs,
     supportsBC,
+    missingFields,
+  };
+}
+
+export function evaluateParityGates({
+  args = {},
+  refAdapterInfo = null,
+  backendReports = [],
+  totalExecuted = 0,
+  totalFailed = 0,
+  totalSkipped = 0,
+  totalValidationErrors = 0,
+} = {}) {
+  const gateFailures = [];
+  const strict = Boolean(args.strict);
+  const noSkips = Boolean(args.noSkips || strict);
+  const requireHw = Boolean(args.requireHw || strict);
+  const requireValidation = Boolean(args.requireValidation || strict);
+  const expectedVendor = typeof args.expectedVendor === 'string' && args.expectedVendor.trim().length > 0
+    ? args.expectedVendor.trim().toLowerCase()
+    : null;
+
+  if (totalExecuted <= 0) gateFailures.push('No parity cases were executed (totalExecuted=0)');
+  if (totalFailed > 0) gateFailures.push(`${totalFailed} parity case(s) failed`);
+  if (totalValidationErrors > 0) gateFailures.push(`${totalValidationErrors} GPU validation error(s) recorded`);
+  if (noSkips && totalSkipped > 0) gateFailures.push(`--no-skips/--strict rejected ${totalSkipped} skipped case(s)`);
+
+  if (requireHw) {
+    if (args.software) gateFailures.push('--require-hw/--strict cannot be combined with --software');
+    if (refAdapterInfo?.isSoftwareFallback === true) {
+      gateFailures.push('Reference WebGPU Dawn adapter is a software fallback (--require-hw/--strict)');
+    }
+  }
+  if (requireValidation && args.validate === false) {
+    gateFailures.push('--require-validation/--strict cannot be combined with --no-validate');
+  }
+
+  if (expectedVendor && refAdapterInfo) {
+    const refStr = `${refAdapterInfo.vendor || ''} ${refAdapterInfo.device || ''} ${refAdapterInfo.description || ''}`.toLowerCase();
+    if (!refStr.includes(expectedVendor)) {
+      gateFailures.push(`Reference Dawn adapter "${refStr.trim()}" did not match --expected-vendor "${args.expectedVendor}"`);
+    }
+  }
+
+  for (const b of (backendReports || [])) {
+    if (requireHw && (b.isSoftware === true || (strict && b.executedCount > 0 && b.isSoftware !== false))) {
+      gateFailures.push(`Native backend "${b.backend}" did not confirm a hardware adapter (isSoftware=${String(b.isSoftware)})`);
+    }
+    if (requireValidation && b.executedCount > 0 && b.validationEnabled !== true) {
+      gateFailures.push(`Native backend "${b.backend}" did not confirm validation enabled (validationEnabled=${String(b.validationEnabled)})`);
+    }
+    if (expectedVendor && b.executedCount > 0) {
+      const natStr = String(b.adapter || '').toLowerCase();
+      if (!natStr.includes(expectedVendor)) {
+        gateFailures.push(`Native backend "${b.backend}" adapter "${b.adapter}" did not match --expected-vendor "${args.expectedVendor}"`);
+      }
+    }
+    if (strict) {
+      for (const c of (b.cases || [])) {
+        if (Array.isArray(c.missingReportFields) && c.missingReportFields.length > 0) {
+          gateFailures.push(`[${b.backend}] ${c.id}: missing native-report.json fields (${c.missingReportFields.join(', ')})`);
+        }
+        if (c.corruptionErrors !== undefined && c.corruptionErrors !== null && c.corruptionErrors > 0) {
+          gateFailures.push(`[${b.backend}] ${c.id}: corruptionErrors=${c.corruptionErrors}`);
+        }
+      }
+    }
+  }
+
+  return {
+    allPassed: gateFailures.length === 0,
+    gateFailures,
   };
 }
 
@@ -435,6 +566,11 @@ export function parseArgs(argv) {
     list: false,
     dryRun: false,
     requireClean: false,
+    strict: false,
+    noSkips: false,
+    requireHw: false,
+    requireValidation: false,
+    expectedVendor: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -453,6 +589,15 @@ export function parseArgs(argv) {
     else if (a === '--list') args.list = true;
     else if (a === '--dry-run') args.dryRun = true;
     else if (a === '--require-clean') args.requireClean = true;
+    else if (a === '--strict') {
+      args.strict = true;
+      args.noSkips = true;
+      args.requireHw = true;
+      args.requireValidation = true;
+    } else if (a === '--no-skips') args.noSkips = true;
+    else if (a === '--require-hw') args.requireHw = true;
+    else if (a === '--require-validation') args.requireValidation = true;
+    else if (a === '--expected-vendor' && i + 1 < argv.length) args.expectedVendor = argv[++i];
     else if (a === '--help' || a === '-h') {
       console.log(
         'Usage: node tools/verify-native-parity.mjs [options]\n'
@@ -468,6 +613,11 @@ export function parseArgs(argv) {
         + '  --work-dir <dir>              Scratch dump dir (default: native/build/parity-dumps)\n'
         + '  --out <report.json>           Write structured evidence JSON report\n'
         + '  --require-clean               Fail immediately if git working tree has uncommitted changes\n'
+        + '  --strict                      Implies --no-skips --require-hw --require-validation and strict raw native-report.json validation\n'
+        + '  --no-skips                    Fail if any parity case is skipped\n'
+        + '  --require-hw                  Fail if Dawn or any native backend falls back to a software adapter\n'
+        + '  --require-validation          Fail if validation/debug layers are not confirmed enabled\n'
+        + '  --expected-vendor <name>      Require Dawn and native adapter names/vendors to match substring (case-insensitive)\n'
         + '  --list / --dry-run            List cases or verify presets & matrix without running GPU',
       );
       process.exit(0);
@@ -536,6 +686,13 @@ async function main() {
     return;
   }
 
+  if ((args.requireHw || args.strict) && args.software) {
+    throw new Error('Refusing to run verify-native-parity with --require-hw/--strict combined with --software.');
+  }
+  if ((args.requireValidation || args.strict) && !args.validate) {
+    throw new Error('Refusing to run verify-native-parity with --require-validation/--strict combined with --no-validate.');
+  }
+
   const { adapter, device, supportsBC, supportsASTC, isSoftwareFallback } = await createDawnDevice();
   const readHelper = await createDawnReadbackHelper(device);
   const refAdapterInfo = {
@@ -580,6 +737,8 @@ async function main() {
         compareMode: resolvedMode,
         adapter: 'unknown',
         driver: 'unknown',
+        isSoftware: null,
+        validationEnabled: null,
         enabledFeatures: {},
         validationErrorCount: 0,
         executedCount: 0,
@@ -612,6 +771,16 @@ async function main() {
           bReport.adapter = meta.adapterName;
           bReport.driver = meta.driverInfo;
           bReport.enabledFeatures = meta.enabledFeatures;
+        }
+        if (bReport.isSoftware === null && meta.isSoftware !== null) {
+          bReport.isSoftware = meta.isSoftware;
+        } else if (meta.isSoftware === true) {
+          bReport.isSoftware = true;
+        }
+        if (bReport.validationEnabled === null && meta.validationEnabled !== null) {
+          bReport.validationEnabled = meta.validationEnabled;
+        } else if (meta.validationEnabled === false) {
+          bReport.validationEnabled = false;
         }
 
         if (run.exitCode !== 0 || !run.dumpPath) {
@@ -660,9 +829,18 @@ async function main() {
           strictInventory: true,
         });
 
-        const valErrs = meta.validationErrors;
-        const vramOk = meta.postDisposeLiveBytes === 0;
-        const casePassed = cmp.allPassed && valErrs === 0 && vramOk;
+        const valErrs = meta.validationErrors ?? 0;
+        const corruptErrs = meta.corruptionErrors ?? 0;
+        const reportComplete = meta.missingFields.length === 0;
+        const valOk = args.strict
+          ? (meta.validationErrors === 0 && meta.corruptionErrors === 0)
+          : (valErrs === 0 && corruptErrs === 0);
+        const vramOk = args.strict
+          ? (meta.postDisposeLiveBytes === 0)
+          : ((meta.postDisposeLiveBytes ?? 0) === 0);
+        const hwOk = !(args.requireHw || args.strict) || meta.isSoftware === false;
+        const valEnOk = !(args.requireValidation || args.strict) || meta.validationEnabled === true;
+        const casePassed = cmp.allPassed && valOk && vramOk && hwOk && valEnOk && (!args.strict || reportComplete);
 
         bReport.executedCount++;
         totalExecuted++;
@@ -684,8 +862,11 @@ async function main() {
           status: casePassed ? 'PASS' : 'FAIL',
           mode: resolvedMode,
           bakeMs: meta.bakeMs,
+          ...(meta.decodeMs !== null ? { decodeMs: meta.decodeMs } : null),
           postDisposeLiveBytes: meta.postDisposeLiveBytes,
-          validationErrorCount: valErrs,
+          validationErrorCount: meta.validationErrors,
+          corruptionErrors: meta.corruptionErrors,
+          ...(meta.missingFields.length > 0 ? { missingReportFields: meta.missingFields } : null),
           inventory: cmp.inventory ? {
             passed: cmp.inventory.passed,
             expectedSlots: cmp.inventory.expectedSlots,
@@ -745,7 +926,7 @@ async function main() {
         });
 
         console.log(
-          `[${casePassed ? 'PASS' : 'FAIL'}] [${backend}] ${c.id} | mode=${resolvedMode} | bake=${meta.bakeMs.toFixed(1)}ms | valErr=${valErrs} | leak=${meta.postDisposeLiveBytes}B`,
+          `[${casePassed ? 'PASS' : 'FAIL'}] [${backend}] ${c.id} | mode=${resolvedMode} | bake=${meta.bakeMs !== null ? meta.bakeMs.toFixed(1) : 'n/a'}ms | valErr=${meta.validationErrors ?? 'missing'} | leak=${meta.postDisposeLiveBytes ?? 'missing'}B`,
         );
       }
 
@@ -756,7 +937,16 @@ async function main() {
     device.destroy();
   }
 
-  const allPassed = totalExecuted > 0 && totalFailed === 0 && totalValidationErrors === 0;
+  const gateEval = evaluateParityGates({
+    args,
+    refAdapterInfo,
+    backendReports,
+    totalExecuted,
+    totalFailed,
+    totalSkipped,
+    totalValidationErrors,
+  });
+  const allPassed = gateEval.allPassed;
   const finalReport = {
     schemaVersion: REPORT_SCHEMA_VERSION,
     timestamp: new Date().toISOString(),
@@ -767,6 +957,14 @@ async function main() {
     untrackedCount: git.untrackedCount,
     platform: process.platform,
     arch: os.arch(),
+    gates: {
+      strict: args.strict,
+      noSkips: args.noSkips,
+      requireHw: args.requireHw,
+      requireValidation: args.requireValidation,
+      expectedVendor: args.expectedVendor,
+      failures: gateEval.gateFailures,
+    },
     referenceAdapter: refAdapterInfo,
     fixtures,
     backends: backendReports,
@@ -785,6 +983,11 @@ async function main() {
   console.log(
     `\n[verify-native-parity] ${allPassed ? 'PASS' : 'FAIL'} | executed=${totalExecuted} passed=${totalPassed} failed=${totalFailed} skipped=${totalSkipped} validationErrors=${totalValidationErrors}`,
   );
+  if (gateEval.gateFailures.length > 0) {
+    for (const f of gateEval.gateFailures) {
+      console.error(`  [GATE FAIL] ${f}`);
+    }
+  }
   if (!allPassed) process.exitCode = 1;
 }
 

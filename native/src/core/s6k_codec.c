@@ -147,6 +147,7 @@ const char* s6k_status_name(s6k_status status) {
         case S6K_ERR_DEVICE_LOST:                     return "S6K_ERR_DEVICE_LOST";
         case S6K_ERR_API_FAILURE:                     return "S6K_ERR_API_FAILURE";
         case S6K_ERR_ABI_MISMATCH:                    return "S6K_ERR_ABI_MISMATCH";
+        case S6K_ERR_TIMEOUT:                         return "S6K_ERR_TIMEOUT";
         case S6K_ERR_FORMAT_BAD_MAGIC:                return "S6K_ERR_FORMAT_BAD_MAGIC";
         case S6K_ERR_FORMAT_CRC_MISMATCH:             return "S6K_ERR_FORMAT_CRC_MISMATCH";
         case S6K_ERR_FORMAT_DUPLICATE_SECTION:        return "S6K_ERR_FORMAT_DUPLICATE_SECTION";

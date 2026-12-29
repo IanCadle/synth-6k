@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v7.1.3 — WebGPU Neural PBR Material Studio</title>
+  <title>Synth-6K v7.1.4 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
       --bg: #090c12;
@@ -463,7 +463,7 @@
   <aside id="sidebar">
     <div class="brand-bar">
       <div class="brand-top">
-        <h1>SYNTH-6K <span id="sdkVersionBadge">v7.1.3</span></h1>
+        <h1>SYNTH-6K <span id="sdkVersionBadge">v7.1.4</span></h1>
         <div class="cap-pills" id="capPills">
           <span class="cap-pill" id="capGpu">WebGPU</span>
           <span class="cap-pill" id="capBc7">BC7</span>
@@ -867,7 +867,8 @@ struct VSOut {
 }
 
 fn srgb_to_lin(c: vec3f) -> vec3f {
-  return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+  let x = clamp(c, vec3f(0.0), vec3f(1.0));
+  return select(pow(max((x + 0.055) / 1.055, vec3f(0.0)), vec3f(2.4)), x / 12.92, x <= vec3f(0.04045));
 }
 fn lin_to_srgb(c: vec3f) -> vec3f {
   let x = clamp(c, vec3f(0.0), vec3f(1.0));
@@ -995,7 +996,7 @@ fn shade_pbr(
   let ndl = max(dot(Nw, L), 0.0);
   let ndv = max(dot(Nw, V), 1e-3);
   let ndh = max(dot(Nw, H), 0.0);
-  let vdh = max(dot(V, H), 1e-3);
+  let vdh = clamp(dot(V, H), 1e-3, 1.0);
   let F0 = mix(vec3f(0.04), alb, metal);
   let a = max(rgh * rgh, 6.25e-4);
 
@@ -1028,7 +1029,7 @@ fn shade_pbr(
 
   let k = ((rgh + 1.0) * (rgh + 1.0)) * 0.125;
   let G = (ndl / (ndl * (1.0 - k) + k + 1e-4)) * (ndv / (ndv * (1.0 - k) + k + 1e-4));
-  let F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+  let F = F0 + (1.0 - F0) * pow(max(1.0 - vdh, 0.0), 5.0);
   let spec = min((D * G * F) / max(4.0 * ndl * ndv, 1e-3), vec3f(5.0));
   let kD = (1.0 - F) * (1.0 - metal);
 
@@ -1349,14 +1350,25 @@ fn shade_pbr(
       const capWorker = document.getElementById('capWorker');
 
       if (!navigator.gpu) {
-        setStatus('WebGPU not supported in this browser (use Chrome / Edge 113+)', 'err');
+        setStatus('WebGPU not supported in this browser (use Chrome / Edge 113+, Safari 26+, or Firefox WebGPU)', 'err');
         return;
       }
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) adapter = await navigator.gpu.requestAdapter();
       if (!adapter) {
         setStatus('No WebGPU GPU adapter available', 'err');
         return;
       }
+      let adapterInfo = null;
+      try {
+        adapterInfo = adapter.info ?? (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
+      } catch { /* optional adapter info */ }
+      window.__s6kStudioAdapterInfo = adapterInfo ? {
+        vendor: adapterInfo.vendor || '',
+        architecture: adapterInfo.architecture || '',
+        device: adapterInfo.device || '',
+        description: adapterInfo.description || '',
+      } : null;
       const requiredFeatures = [];
       if (adapter.features.has('texture-compression-bc')) requiredFeatures.push('texture-compression-bc');
       if (adapter.features.has('texture-compression-astc')) requiredFeatures.push('texture-compression-astc');
@@ -1370,6 +1382,10 @@ fn shade_pbr(
       });
 
       const ctx = canvas.getContext('webgpu');
+      if (!ctx) {
+        setStatus('WebGPU canvas context unavailable in this browser', 'err');
+        return;
+      }
       const prefFmt = navigator.gpu.getPreferredCanvasFormat();
       ctx.configure({ device, format: prefFmt, alphaMode: 'opaque' });
 
@@ -1412,9 +1428,22 @@ fn shade_pbr(
           presetLookup.set(`${tid}/${p.id}`, p);
         }
       }
+      const maxTexDim = device.limits?.maxTextureDimension2D ?? 8192;
       const default4kSize = (device.limits?.maxTextureDimension2D ?? 4096) >= 4096 ? 4096 : 2048;
       tierSel.value = presetsByTier['ntc-4k'] ? 'ntc-4k' : (presetsByTier['ntc'] ? 'ntc' : manifest.tierOrder[0]);
       sizeSel.value = tierSel.value === 'ntc-4k' ? String(default4kSize) : '1024';
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryTier = urlParams.get('tier');
+      const queryMat = urlParams.get('mat');
+      const querySize = urlParams.get('size');
+      const queryFmt = urlParams.get('fmt');
+      if (queryTier && presetsByTier[queryTier]) {
+        tierSel.value = queryTier;
+      }
+      if (queryFmt && ['auto', 'bc7', 'astc', 'rgba8'].includes(queryFmt.toLowerCase())) {
+        fmtSel.value = queryFmt.toLowerCase();
+      }
 
       // Build WebGPU render pipeline & static dummy textures (16× anisotropic filtering for crisp grazing angles)
       const mod = device.createShaderModule({ code: RENDER_WGSL });
@@ -2791,7 +2820,10 @@ fn shade_pbr(
 
       // Initial boot: populate default hero material & arm on-demand renderer BEFORE first bake
       // so an initial preset download error never leaves Studio permanently blank!
-      populateMaterials('ornate_mosaic');
+      populateMaterials(queryMat || 'ornate_mosaic');
+      if (querySize && ['512', '1024', '2048', '4096'].includes(querySize) && Number(querySize) <= maxTexDim) {
+        sizeSel.value = querySize;
+      }
       loadPlannerDataset('v60').catch((err) => {
         document.getElementById('plannerNote').textContent = `Planner unavailable: ${err.message}`;
       });
@@ -2822,8 +2854,8 @@ fn shade_pbr(
         }
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-        const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        const w = Math.max(1, Math.min(maxTexDim, Math.floor(canvas.clientWidth * dpr)));
+        const h = Math.max(1, Math.min(maxTexDim, Math.floor(canvas.clientHeight * dpr)));
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;

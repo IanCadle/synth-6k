@@ -55,15 +55,20 @@ typedef struct s6k_vk_fn {
     PFN_vkEnumeratePhysicalDevices             EnumeratePhysicalDevices;
     PFN_vkGetPhysicalDeviceProperties          GetPhysicalDeviceProperties;
     PFN_vkGetPhysicalDeviceFeatures            GetPhysicalDeviceFeatures;
+    PFN_vkGetPhysicalDeviceFeatures2           GetPhysicalDeviceFeatures2;
     PFN_vkGetPhysicalDeviceMemoryProperties    GetPhysicalDeviceMemoryProperties;
     PFN_vkGetPhysicalDeviceQueueFamilyProperties GetPhysicalDeviceQueueFamilyProperties;
     PFN_vkGetPhysicalDeviceFormatProperties    GetPhysicalDeviceFormatProperties;
+    PFN_vkEnumerateDeviceExtensionProperties   EnumerateDeviceExtensionProperties;
     PFN_vkCreateDevice                         CreateDevice;
     PFN_vkCreateDebugUtilsMessengerEXT         CreateDebugUtilsMessengerEXT;
     PFN_vkDestroyDebugUtilsMessengerEXT        DestroyDebugUtilsMessengerEXT;
 
     /* Device */
     PFN_vkDestroyDevice                        DestroyDevice;
+#if defined(VK_EXT_DEVICE_FAULT_EXTENSION_NAME)
+    PFN_vkGetDeviceFaultInfoEXT                GetDeviceFaultInfoEXT;
+#endif
     PFN_vkGetDeviceQueue                       GetDeviceQueue;
     PFN_vkQueueSubmit                          QueueSubmit;
     PFN_vkQueueWaitIdle                        QueueWaitIdle;
@@ -215,6 +220,9 @@ struct s6k_vk_context {
     /* Atomic diagnostics */
     s6k_atomic_u32                 validation_error_count;
     s6k_atomic_u32                 device_lost;
+    uint8_t                        device_fault_enabled;
+    uint8_t                        sync_validation_enabled;
+    char                           last_fault_info[2048];
 };
 
 /* =========================================================================

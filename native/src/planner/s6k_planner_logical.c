@@ -953,6 +953,7 @@ static s6k_status s6k_emit_ntc_tile_state(
     int                     use_quads,
     uint32_t                seed,
     float                   detail_strength,
+    int                     pbr2tex_only,
     uint32_t*               out_state_id,
     int32_t*                out_src_off_x,
     int32_t*                out_src_off_y
@@ -1048,8 +1049,14 @@ static s6k_status s6k_emit_ntc_tile_state(
         if (st != S6K_OK) return st;
         st = s6k_find_or_add_nca_state_pair(b, span0, &pa0, &pb0);
         if (st != S6K_OK) return st;
-        st = s6k_find_or_add_ntc_state(b, 1, span0, &res_half);
-        if (st != S6K_OK) return st;
+        if (span0 != span1) {
+            /* Kit 2 Sec 8B: reuse opposite ping-pong texture (disjoint from base_half & nca_half) */
+            res_half = ((steps0 & 1u) != 0u) ? pa0 : pb0;
+        } else {
+            /* Trap R-1 fallback: span0 == span1 shares ping-pong pool with full-scale octave */
+            st = s6k_find_or_add_ntc_state(b, 1, span0, &res_half);
+            if (st != S6K_OK) return st;
+        }
 
         uint32_t wg0 = s6k_ceil_div_u32(span0, 8u);
 
@@ -1112,8 +1119,8 @@ static s6k_status s6k_emit_ntc_tile_state(
     if (st != S6K_OK) return st;
     st = s6k_find_or_add_nca_state_pair(b, span1, &pa1, &pb1);
     if (st != S6K_OK) return st;
-    st = s6k_find_or_add_ntc_state(b, 1, span1, &out_full);
-    if (st != S6K_OK) return st;
+    /* Kit 2 Sec 8B: reuse opposite ping-pong texture as full-scale fuse target */
+    out_full = ((steps1 & 1u) != 0u) ? pa1 : pb1;
 
     uint32_t wg1 = s6k_ceil_div_u32(span1, 8u);
     uint32_t lv1 = has_two_octaves ? 1u : 0u;
@@ -1154,12 +1161,13 @@ static s6k_status s6k_emit_ntc_tile_state(
     uint32_t nca_full = 0u;
     st = s6k_emit_nca_steps_only(b, fine, ntc_res->fine_weights_id, pa1, pb1, span1, lv1, steps1, seed, smp_local, &nca_full);
     if (st != S6K_OK) return st;
-    /* 8. cs_ntc_fuse_residual (r=2 if 2 octaves else 1) */
+    /* 8. cs_ntc_fuse_residual (r=2 if 2 octaves else 1; bit3 = FUSE_FLAG_PBR2TEX_ONLY when terminal pbr-2tex only) */
     {
+        uint32_t full_fuse_flags = fuse_clamp_bits | (pbr2tex_only ? 8u : 0u);
         s6k_plan_op_t op;
         s6k_init_dispatch_op(&op, S6K_KERNEL_NTC_FUSE_RESIDUAL, S6K_SAMPLER_NONE, wg1, wg1, 1u, 64u);
         s6k_fill_ntc_uniform(op.u.dispatch.uniform_u32,
-            span1, span1, has_two_octaves ? 2u : 1u, fuse_clamp_bits,
+            span1, span1, has_two_octaves ? 2u : 1u, full_fuse_flags,
             size, size, 0u, 0u,
             detail_strength, max_res, 0.0f, 0.0f,
             0, 0, 0, 0);
@@ -2045,7 +2053,7 @@ S6K_API s6k_status s6k_plan_bake_material(
                     int32_t sox = 0, soy = 0;
                     st = s6k_emit_ntc_tile_state(&b, preset, &ntc_res, size, core_w,
                         (int32_t)(qx * core_w), (int32_t)(qy * core_w), use_quads, seed, detail_strength,
-                        &tile_st, &sox, &soy);
+                        1, &tile_st, &sox, &soy);
                     if (st != S6K_OK) goto fail;
                     st = s6k_emit_nca_pack_pbr(&b, 0u, 1u, ntc_res.pbr_hdr_id, tile_st,
                         out0_id, layer0, out1_id, layer1, core_w,
@@ -2112,7 +2120,7 @@ S6K_API s6k_status s6k_plan_bake_material(
                 if (is_ntc) {
                     st = s6k_emit_ntc_tile_state(&b, preset, &ntc_res, size, core_w,
                         (int32_t)(qx * core_w), (int32_t)(qy * core_w), use_quads, seed, detail_strength,
-                        &tile_state_id, &tile_sox, &tile_soy);
+                        (!is_detail) ? 1 : 0, &tile_state_id, &tile_sox, &tile_soy);
                     if (st != S6K_OK) goto fail;
                     st = s6k_emit_nca_pack_pbr(&b, 0u, 1u, ntc_res.pbr_hdr_id, tile_state_id,
                         work0_id, 0u, work1_id, 0u, core_w, tile_sox, tile_soy, 0, 0, normal_range);
@@ -2833,7 +2841,7 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
                 int32_t sox = 0, soy = 0;
                 st = s6k_emit_ntc_tile_state(&b, preset, &ntc_res, size, core_w,
                     (int32_t)(qx * core_w), (int32_t)(qy * core_w), use_quads, seed, detail_strength,
-                    &tile_st, &sox, &soy);
+                    (!need_ext_lin && !want_emissive) ? 1 : 0, &tile_st, &sox, &soy);
                 if (st != S6K_OK) goto fail;
                 st = s6k_emit_nca_pack_pbr(&b, 0u, 1u, ntc_res.pbr_hdr_id, tile_st,
                     raw_alb, 0u, raw_nrm, 0u, core_w, sox, soy, 0, 0, normal_range);
@@ -3241,7 +3249,7 @@ S6K_API s6k_status s6k_plan_pack_aux(
                 int32_t sox = 0, soy = 0;
                 st = s6k_emit_ntc_tile_state(&b, preset, &ntc_res, size, core_w,
                     (int32_t)(qx * core_w), (int32_t)(qy * core_w), use_quads, seed, 1.0f,
-                    &tile_st, &sox, &soy);
+                    0, &tile_st, &sox, &soy);
                 if (st != S6K_OK) goto fail;
                 st = s6k_emit_nca_pack_aux(&b, 0u, 1u, ntc_res.pbr_hdr_id, tile_st,
                     prev_id, desc->src_prev_aux.layer, out_id, dst_layer, core_w,

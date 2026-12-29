@@ -1,0 +1,1440 @@
+{
+  "schemaVersion": "1.0.0",
+  "sdkVersion": "7.1.4",
+  "generatedUtc": "2026-12-29T13:14:39.637Z",
+  "summary": {
+    "verifiedHardwareTargets": 7,
+    "allVerifiedHardwarePassed": true,
+    "realHardwareAstcTargets": 6,
+    "realHardwareBcTargets": 6,
+    "gpuVendorsVerified": [
+      "apple (M-series Metal)",
+      "apple (A18 Pro iOS)",
+      "qualcomm (Adreno 8xx)",
+      "arm (Mali Valhall)",
+      "nvidia (RTX 3060 Ampere)"
+    ],
+    "browserEnginesVerified": [
+      "WebKit (Safari 26.4 macOS, Safari 27.0 iOS)",
+      "Gecko/Naga (Firefox 162 macOS)",
+      "Blink/Dawn (Chrome 159 macOS/Win11, Chrome 152 Android)"
+    ],
+    "defectsFoundAndFixedDuringMatrix": [
+      "Khronos ASTC 4x4 Table C.2.7 Row-1 block_mode bit-swap (0x248/0x05C/0x448 -> 0x242/0x053/0x442): caught on initial macos-safari canary (5.04 dB magenta error -> 35.18-35.19 dB across all 6 ASTC hardware targets).",
+      "Firefox 162 cross-realm TypedArray/ArrayBuffer instanceof failure on Worker-decoded presets: caught on initial macos-firefox run, fixed across 35 sites in src/ via isFloat32Array/isUint8Array/isInt8Array/isArrayBuffer -> 11/11 PASS."
+    ],
+    "excludedVmNote": {
+      "targetId": "win11-firefox",
+      "reason": "navigator.gpu.requestAdapter() returned null",
+      "wallMs": 11332
+    }
+  },
+  "runs": [
+    {
+      "targetId": "macos-safari",
+      "label": "macOS Tahoe + Safari (Apple Silicon Metal, BC + ASTC)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 11331,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:09:30.254Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "apple",
+          "architecture": "apple",
+          "device": "apple",
+          "description": "apple",
+          "isFallbackAdapter": false,
+          "features": [
+            "bgra8unorm-storage",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "float16-renderable",
+            "float32-blendable",
+            "float32-filterable",
+            "float32-renderable",
+            "indirect-first-instance",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-etc2",
+            "texture-formats-tier1",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "bgra8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "bgra8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 27,
+            "skinMs": 42,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 145
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 4314,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.752,
+            "brickTex0Hash": "3cecefd9",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000034,
+            "skinMipDriftM0M4": 0.000119,
+            "ms": 371
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.6,
+              "skinScalarPsnrDb": 42.46,
+              "skinBc5NormalMeanDeg": 0.4952,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.18,
+              "brickNormalMeanDeg": 6.4907,
+              "skinScalarPsnrDb": 41.36,
+              "skinAstcNormalMeanDeg": 1.0422,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 50
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3717,
+            "maxDriftPp": 0.3342,
+            "mips0To5": [
+              0.3717,
+              0.3716,
+              0.3716,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 14
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 198
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 7
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 5
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "bgra8unorm",
+            "meanLuma": 76.019,
+            "stdLuma": 30.919,
+            "error": null,
+            "ms": 128
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 5357,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "macos-firefox",
+      "label": "macOS Tahoe + Firefox (Apple Silicon Metal, Naga WGSL)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 20545,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:13:59.446Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "",
+          "architecture": "",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "features": [
+            "bgra8unorm-storage",
+            "clip-distances",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "dual-source-blending",
+            "float32-blendable",
+            "float32-filterable",
+            "indirect-first-instance",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-etc2",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "bgra8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "bgra8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 26,
+            "skinMs": 43,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 334
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 4312,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.752,
+            "brickTex0Hash": "bcaccaa0",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000034,
+            "skinMipDriftM0M4": 0.000119,
+            "ms": 1083
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.6,
+              "skinScalarPsnrDb": 42.46,
+              "skinBc5NormalMeanDeg": 0.4952,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.18,
+              "brickNormalMeanDeg": 6.4907,
+              "skinScalarPsnrDb": 41.36,
+              "skinAstcNormalMeanDeg": 1.0421,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 2414
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3717,
+            "maxDriftPp": 0.3342,
+            "mips0To5": [
+              0.3717,
+              0.3716,
+              0.3716,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 687
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 1431
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 401
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 1100
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "bgra8unorm",
+            "meanLuma": 76.019,
+            "stdLuma": 30.919,
+            "error": null,
+            "ms": 306
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 12276,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "macos-chrome",
+      "label": "macOS Tahoe + Chrome (Apple Silicon Metal, Dawn)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 8796,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:13:55.605Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "apple",
+          "architecture": "metal-3",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "features": [
+            "atomic-vec2u-min-max",
+            "bgra8unorm-storage",
+            "clip-distances",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "dual-source-blending",
+            "float32-blendable",
+            "float32-filterable",
+            "indirect-first-instance",
+            "primitive-index",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "subgroup-size-control",
+            "subgroups",
+            "texture-component-swizzle",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-etc2",
+            "texture-compression-unaligned",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "bgra8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "bgra8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 29.7,
+            "skinMs": 48.1,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 150.5
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 2551.7,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.752,
+            "brickTex0Hash": "bcaccaa0",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000034,
+            "skinMipDriftM0M4": 0.000119,
+            "ms": 327.2
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.6,
+              "skinScalarPsnrDb": 42.46,
+              "skinBc5NormalMeanDeg": 0.4952,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.18,
+              "brickNormalMeanDeg": 6.4907,
+              "skinScalarPsnrDb": 41.36,
+              "skinAstcNormalMeanDeg": 1.0421,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 93.7
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3717,
+            "maxDriftPp": 0.3342,
+            "mips0To5": [
+              0.3717,
+              0.3716,
+              0.3716,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 11.2
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 286.1
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 7.9
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 6.3
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "bgra8unorm",
+            "meanLuma": 76.019,
+            "stdLuma": 30.919,
+            "error": null,
+            "ms": 286
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 3917.1,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "ios-safari",
+      "label": "iPhone 16 Pro Max + iOS Safari (Apple A18 Pro, HW ASTC)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 32213,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:10:13.598Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "apple",
+          "architecture": "apple",
+          "device": "apple",
+          "description": "apple",
+          "isFallbackAdapter": false,
+          "features": [
+            "bgra8unorm-storage",
+            "clip-distances",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "float16-renderable",
+            "float32-blendable",
+            "float32-filterable",
+            "float32-renderable",
+            "indirect-first-instance",
+            "primitive-index",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-etc2",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "bgra8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "bgra8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 42,
+            "skinMs": 44,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 163
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 12706,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.781,
+            "brickTex0Hash": "32791f1b",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000034,
+            "skinMipDriftM0M4": 0.000135,
+            "ms": 1314
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.59,
+              "skinScalarPsnrDb": 42.45,
+              "skinBc5NormalMeanDeg": 0.4953,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.18,
+              "brickNormalMeanDeg": 6.4974,
+              "skinScalarPsnrDb": 41.36,
+              "skinAstcNormalMeanDeg": 1.0428,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 63
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3717,
+            "maxDriftPp": 0.3296,
+            "mips0To5": [
+              0.3717,
+              0.3717,
+              0.3718,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 15
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 609
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 16
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 8
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "bgra8unorm",
+            "meanLuma": 76.018,
+            "stdLuma": 30.942,
+            "error": null,
+            "ms": 361
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 15753,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "android-adreno",
+      "label": "Samsung Galaxy S25 Ultra + Android Chrome (Qualcomm Adreno, HW ASTC)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 15419,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:10:05.219Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "qualcomm",
+          "architecture": "adreno-8xx",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "features": [
+            "bgra8unorm-storage",
+            "clip-distances",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "dual-source-blending",
+            "float32-blendable",
+            "float32-filterable",
+            "indirect-first-instance",
+            "primitive-index",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "subgroup-size-control",
+            "subgroups",
+            "texture-component-swizzle",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-etc2",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "rgba8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "rgba8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 49.3,
+            "skinMs": 54.5,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 216.8
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 3175.3,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.739,
+            "brickTex0Hash": "7353fee0",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000039,
+            "skinMipDriftM0M4": 0.000114,
+            "ms": 82.4
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.6,
+              "skinScalarPsnrDb": 42.46,
+              "skinBc5NormalMeanDeg": 0.4827,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.19,
+              "brickNormalMeanDeg": 6.4791,
+              "skinScalarPsnrDb": 41.36,
+              "skinAstcNormalMeanDeg": 1.0342,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 134.7
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3716,
+            "maxDriftPp": 0.3433,
+            "mips0To5": [
+              0.3716,
+              0.3716,
+              0.3716,
+              0.3711,
+              0.3711,
+              0.375
+            ],
+            "ms": 33.1
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 184.8
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 12.4
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 28.4
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "rgba8unorm",
+            "meanLuma": 75.991,
+            "stdLuma": 30.908,
+            "error": null,
+            "ms": 131.3
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 4053.6,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "android-mali",
+      "label": "Google Pixel 9 Pro XL + Android Chrome (ARM Mali, HW ASTC)",
+      "mode": "inject-branch",
+      "sessionDeleted": true,
+      "wallMs": 17137,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T13:10:08.274Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "arm",
+          "architecture": "valhall",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "features": [
+            "bgra8unorm-storage",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "dual-source-blending",
+            "float32-filterable",
+            "indirect-first-instance",
+            "primitive-index",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "subgroup-size-control",
+            "subgroups",
+            "texture-component-swizzle",
+            "texture-compression-astc",
+            "texture-compression-astc-sliced-3d",
+            "texture-compression-etc2",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
+            "timestamp-query"
+          ],
+          "supportsBC": false,
+          "supportsASTC": true,
+          "preferredCanvasFormat": "rgba8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": false,
+            "supportsASTC": true,
+            "preferredCanvasFormat": "rgba8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 59,
+            "skinMs": 78.1,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 271.4
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 2974.4,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.781,
+            "brickTex0Hash": "4b9e77ab",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000034,
+            "skinMipDriftM0M4": 0.000135,
+            "ms": 373.6
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": null,
+            "astc": {
+              "passed": true,
+              "hardwareSampled": true,
+              "brickFormat": "astc-4x4-unorm",
+              "skinNormalFormat": "astc-4x4-unorm",
+              "skinScalarFormat": "astc-4x4-unorm",
+              "brickPsnrDb": 35.18,
+              "brickNormalMeanDeg": 6.4987,
+              "skinScalarPsnrDb": 41.35,
+              "skinAstcNormalMeanDeg": 1.0352,
+              "mip1x1Rgb": [
+                134,
+                102,
+                79
+              ]
+            },
+            "astcComputeFallback": null,
+            "ms": 225.3
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3717,
+            "maxDriftPp": 0.3296,
+            "mips0To5": [
+              0.3717,
+              0.3717,
+              0.3718,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 84.1
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 296
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 79.9
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "astc-4x4-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 74
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "rgba8unorm",
+            "meanLuma": 76.017,
+            "stdLuma": 30.942,
+            "error": null,
+            "ms": 223.3
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 4647.1,
+        "allPassed": true
+      }
+    },
+    {
+      "targetId": "win11-local-chrome",
+      "label": "Windows 11 + Local Headless Chrome 159 (NVIDIA RTX 3060 Ampere, D3D12/Dawn)",
+      "mode": "local-inject",
+      "wallMs": 35719,
+      "passed": true,
+      "sessionError": null,
+      "result": {
+        "schemaVersion": "1.0.0",
+        "sdkVersion": "7.1.4",
+        "timestamp": "2026-12-29T12:58:27.603Z",
+        "envMeta": {
+          "mode": "inject-branch",
+          "host": "https://example.com"
+        },
+        "browser": {
+          "isSecureContext": true,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+          "hasNavigatorGpu": true,
+          "hasWorker": true
+        },
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "ampere",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "features": [
+            "atomic-vec2u-min-max",
+            "bgra8unorm-storage",
+            "chromium-experimental-multi-draw-indirect",
+            "chromium-experimental-sampling-resource-table",
+            "chromium-experimental-timestamp-query-inside-passes",
+            "clip-distances",
+            "core-features-and-limits",
+            "depth-clip-control",
+            "depth32float-stencil8",
+            "dual-source-blending",
+            "float32-blendable",
+            "float32-filterable",
+            "indirect-first-instance",
+            "primitive-index",
+            "rg11b10ufloat-renderable",
+            "shader-f16",
+            "subgroup-size-control",
+            "subgroups",
+            "texture-component-swizzle",
+            "texture-compression-bc",
+            "texture-compression-bc-sliced-3d",
+            "texture-compression-unaligned",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
+            "timestamp-query"
+          ],
+          "supportsBC": true,
+          "supportsASTC": false,
+          "preferredCanvasFormat": "bgra8unorm",
+          "limits": {
+            "maxTextureDimension2D": 8192,
+            "maxStorageBuffersPerShaderStage": 8,
+            "maxStorageTexturesPerShaderStage": 4,
+            "maxBufferSize": 268435456,
+            "maxStorageBufferBindingSize": 134217728,
+            "maxComputeInvocationsPerWorkgroup": 256,
+            "minUniformBufferOffsetAlignment": 256
+          }
+        },
+        "checks": {
+          "adapterAndCaps": {
+            "passed": true,
+            "supportsBC": true,
+            "supportsASTC": false,
+            "preferredCanvasFormat": "bgra8unorm"
+          },
+          "workerDecode": {
+            "passed": true,
+            "mode": "browser-worker",
+            "usedWorker": true,
+            "brickMs": 34.8,
+            "skinMs": 56.1,
+            "brickExact": true,
+            "skinExact": true,
+            "totalMs": 175.1
+          },
+          "pipelineCompile": {
+            "passed": true,
+            "compileMs": 27382.3,
+            "error": null
+          },
+          "uncompressedBakeAndMeso": {
+            "passed": true,
+            "size": 256,
+            "brickStdLuma": 28.751,
+            "brickTex0Hash": "8ecfc464",
+            "hasMeso": true,
+            "mesoTileMm": 100,
+            "skinNeutralDriftM0": 0.000166,
+            "skinMipDriftM0M4": 0.00014,
+            "ms": 2452.2
+          },
+          "hardwareCompressedSampling": {
+            "passed": true,
+            "bc": {
+              "passed": true,
+              "brickFormat": "bc7-rgba-unorm",
+              "skinNormalFormat": "bc5-rg-unorm",
+              "skinScalarFormat": "bc7-rgba-unorm",
+              "brickPsnrDb": 35.6,
+              "skinScalarPsnrDb": 42.44,
+              "skinBc5NormalMeanDeg": 0.4879,
+              "mip1x1Rgb": [
+                134,
+                102,
+                80
+              ]
+            },
+            "astc": null,
+            "astcComputeFallback": {
+              "passed": true,
+              "hardwareSampled": false,
+              "blocks": 4096,
+              "bytes": 65536,
+              "encodeMs": 5.8
+            },
+            "ms": 89.9
+          },
+          "cutoutS1": {
+            "passed": true,
+            "cutoff": 0.5,
+            "cov0": 0.3716,
+            "maxDriftPp": 0.3357,
+            "mips0To5": [
+              0.3716,
+              0.3716,
+              0.3716,
+              0.3721,
+              0.3711,
+              0.375
+            ],
+            "ms": 31.6
+          },
+          "antiRepeatF1Roll": {
+            "passed": true,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 995.1
+          },
+          "antiRepeatF2ExternalFlow": {
+            "passed": true,
+            "span": 4,
+            "diffAbove2": 0,
+            "maxDiff": 0,
+            "ms": 19.5
+          },
+          "atomicPairF3": {
+            "passed": true,
+            "badLayerRejected": true,
+            "noDstRejected": true,
+            "dupRejected": true,
+            "mixedFormatTested": "bc5-rg-unorm",
+            "mixedRejected": true,
+            "mixedPreservedA": true,
+            "mixedAliasOk": true,
+            "aAfterAliasRg": [
+              47,
+              62
+            ],
+            "bAfterAliasRg": [
+              128,
+              191
+            ],
+            "ms": 35.9
+          },
+          "canvasRender": {
+            "passed": true,
+            "canvasPresented": true,
+            "preferredCanvasFormat": "bgra8unorm",
+            "meanLuma": 75.902,
+            "stdLuma": 30.913,
+            "error": null,
+            "ms": 2603.3
+          },
+          "cleanDisposal": {
+            "passed": true,
+            "postDisposeLiveBytes": 0,
+            "postDisposeActiveHandles": 0,
+            "uncapturedErrorCount": 0,
+            "validationErrorCount": 0
+          }
+        },
+        "uncapturedErrors": [],
+        "validationErrors": [],
+        "postDisposeLiveBytes": 0,
+        "postDisposeActiveHandles": 0,
+        "totalMs": 34950,
+        "allPassed": true
+      }
+    }
+  ]
+}

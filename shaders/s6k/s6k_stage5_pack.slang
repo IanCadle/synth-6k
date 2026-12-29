@@ -41,7 +41,7 @@ float eval_ot_knot64_ultra(uint base, float u01) {
     return lerp(u_ultraOt3[base + i0], u_ultraOt3[base + i0 + 1u], f);
 }
 
-void mat7_mul_core(uint base, float x[7], out float y[7]) {
+void mat7_mul_core(uint base, inout float x[7], out float y[7]) {
     for (uint r = 0u; r < 7u; r++) {
         float acc = 0.0;
         uint row = base + r * 7u;
@@ -50,7 +50,7 @@ void mat7_mul_core(uint base, float x[7], out float y[7]) {
     }
 }
 
-void mat7_mulT_core(uint base, float x[7], out float y[7]) {
+void mat7_mulT_core(uint base, inout float x[7], out float y[7]) {
     for (uint r = 0u; r < 7u; r++) {
         float acc = 0.0;
         for (uint c = 0u; c < 7u; c++) acc += p_f32(base + c * 7u + r) * x[c];
@@ -58,7 +58,7 @@ void mat7_mulT_core(uint base, float x[7], out float y[7]) {
     }
 }
 
-void mat7_mul_ultra(uint base, float x[7], out float y[7]) {
+void mat7_mul_ultra(uint base, inout float x[7], out float y[7]) {
     for (uint r = 0u; r < 7u; r++) {
         float acc = 0.0;
         uint row = base + r * 7u;
@@ -67,7 +67,7 @@ void mat7_mul_ultra(uint base, float x[7], out float y[7]) {
     }
 }
 
-void mat7_mulT_ultra(uint base, float x[7], out float y[7]) {
+void mat7_mulT_ultra(uint base, inout float x[7], out float y[7]) {
     for (uint r = 0u; r < 7u; r++) {
         float acc = 0.0;
         for (uint c = 0u; c < 7u; c++) acc += u_ultraOt3[base + c * 7u + r] * x[c];

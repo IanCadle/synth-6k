@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synth-6K WebGPU Multi-Device Hardware Probe</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #0b0f17;
+      color: #e6edf3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+    h1 { font-size: 15px; margin: 0 0 10px; color: #38d9a9; }
+    #status { margin-bottom: 10px; color: #ffd43b; }
+    #wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+    canvas { width: 128px; height: 128px; border: 1px solid #253147; background: #000; }
+    pre {
+      flex: 1;
+      min-width: 300px;
+      margin: 0;
+      padding: 12px;
+      background: #111827;
+      border: 1px solid #253147;
+      border-radius: 6px;
+      overflow: auto;
+      max-height: 75vh;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <h1>Synth-6K Multi-Device WebGPU Hardware Probe</h1>
+  <div id="status">Initializing WebGPU probe...</div>
+  <div id="wrap">
+    <canvas id="probeCanvas" width="128" height="128"></canvas>
+    <pre id="out">Running...</pre>
+  </div>
+
+  <script type="module" id="s6k-probe-module">
+import * as s6kMod from '../src/gelatin-synth6k.js';
+import * as bakerMod from '../src/s6k-baker.js';
+import * as codecMod from '../src/s6k-codec.js';
+import * as workerMod from '../src/s6k-worker-decode.js';
+import * as schemaMod from '../src/s6k-schema.js';
+import * as ledgerMod from '../src/s6k-ledger.js';
+import * as microMod from '../src/s6k-micro-detail.js';
+
+// __S6K_PROBE_CORE_START__
+function computePsnrRgb(a, b) {
+  let mse = 0;
+  const nPx = Math.min(a.length, b.length) >> 2;
+  if (nPx === 0) return 0;
+  for (let i = 0; i < nPx * 4; i += 4) {
+    const dr = a[i] - b[i];
+    const dg = a[i + 1] - b[i + 1];
+    const db = a[i + 2] - b[i + 2];
+    mse += (dr * dr + dg * dg + db * db) / 3;
+  }
+  mse /= nPx;
+  if (mse <= 1e-12) return 99.0;
+  return 10 * Math.log10((255 * 255) / mse);
+}
+
+function computePsnrRgba(a, b) {
+  let mse = 0;
+  const n = Math.min(a.length, b.length);
+  if (n === 0) return 0;
+  for (let i = 0; i < n; i++) {
+    const d = a[i] - b[i];
+    mse += d * d;
+  }
+  mse /= n;
+  if (mse <= 1e-12) return 99.0;
+  return 10 * Math.log10((255 * 255) / mse);
+}
+
+function computeNormalMeanDeg(aRgba, bRgba, normalRange = 1.0) {
+  const nPx = Math.min(aRgba.length, bRgba.length) >> 2;
+  if (nPx === 0) return 180;
+  const decodeN = (u8r, u8g) => {
+    let x = ((u8r / 255) * 2 - 1) * normalRange;
+    let y = ((u8g / 255) * 2 - 1) * normalRange;
+    const r = Math.hypot(x, y);
+    if (r > 1) { x /= r; y /= r; }
+    const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+    return [x, y, z];
+  };
+  let sumDeg = 0;
+  for (let i = 0; i < nPx * 4; i += 4) {
+    const n1 = decodeN(aRgba[i], aRgba[i + 1]);
+    const n2 = decodeN(bRgba[i], bRgba[i + 1]);
+    const dot = Math.max(-1, Math.min(1, n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]));
+    const cx = n1[1] * n2[2] - n1[2] * n2[1];
+    const cy = n1[2] * n2[0] - n1[0] * n2[2];
+    const cz = n1[0] * n2[1] - n1[1] * n2[0];
+    sumDeg += Math.atan2(Math.hypot(cx, cy, cz), dot) * (180 / Math.PI);
+  }
+  return sumDeg / nPx;
+}
+
+function arrayStatsRgba(bytes) {
+  const nPx = bytes.length >> 2;
+  if (nPx === 0) return { meanLuma: 0, stdLuma: 0, meanA: 0 };
+  let sum = 0;
+  let sumSq = 0;
+  let sumA = 0;
+  for (let i = 0; i < nPx * 4; i += 4) {
+    const y = 0.2126 * bytes[i] + 0.7152 * bytes[i + 1] + 0.0722 * bytes[i + 2];
+    sum += y;
+    sumSq += y * y;
+    sumA += bytes[i + 3];
+  }
+  const mean = sum / nPx;
+  const variance = Math.max(0, sumSq / nPx - mean * mean);
+  return {
+    meanLuma: +mean.toFixed(3),
+    stdLuma: +Math.sqrt(variance).toFixed(3),
+    meanA: +(sumA / (nPx * 255)).toFixed(6),
+  };
+}
+
+function hashBytesFnv1a(bytes) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < bytes.length; i++) {
+    h = Math.imul(h ^ bytes[i], 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function viewBytes(typedArr) {
+  if (!typedArr || !typedArr.buffer) return null;
+  return new Uint8Array(typedArr.buffer, typedArr.byteOffset || 0, typedArr.byteLength);
+}
+
+function makePeriodicColorRgba(w, h) {
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w;
+      const i = (y * w + x) * 4;
+      out[i] = Math.round(128 + 90 * Math.sin(2 * Math.PI * u) * Math.cos(2 * Math.PI * v));
+      out[i + 1] = Math.round(128 + 85 * Math.cos(2 * Math.PI * (u + v)));
+      out[i + 2] = Math.round(128 + 90 * Math.sin(2 * Math.PI * (2 * u - v)));
+      out[i + 3] = 160;
+    }
+  }
+  return out;
+}
+
+function makeFlatNormalRgba(w, h) {
+  const out = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h * 4; i += 4) {
+    out[i] = 128;
+    out[i + 1] = 128;
+    out[i + 2] = 255;
+    out[i + 3] = 128;
+  }
+  return out;
+}
+
+function makeWindingFlowRg(fw, turns, phase = 0.07) {
+  const out = new Uint8Array(fw * 2);
+  for (let x = 0; x < fw; x++) {
+    const u = (x + 0.5) / fw;
+    const ang = 2 * Math.PI * (turns * u + phase);
+    out[x * 2] = Math.max(0, Math.min(255, Math.round((Math.cos(ang) * 0.5 + 0.5) * 255)));
+    out[x * 2 + 1] = Math.max(0, Math.min(255, Math.round((Math.sin(ang) * 0.5 + 0.5) * 255)));
+  }
+  return out;
+}
+
+function makeNarrowTurnFlowRg(fw, span) {
+  const out = new Uint8Array(fw * 2);
+  for (let x = 0; x < fw; x++) {
+    const u = (x + 0.5) / fw;
+    const z = Math.max(0, Math.min(1, ((u - 0.55) * fw) / span));
+    const t = z * z * (3 - 2 * z);
+    const ang = 2 * Math.PI * t;
+    out[x * 2] = Math.max(0, Math.min(255, Math.round((Math.cos(ang) * 0.5 + 0.5) * 255)));
+    out[x * 2 + 1] = Math.max(0, Math.min(255, Math.round((Math.sin(ang) * 0.5 + 0.5) * 255)));
+  }
+  return out;
+}
+
+function expandRgToRgba(rg) {
+  const out = new Uint8Array((rg.length >> 1) * 4);
+  for (let i = 0, j = 0; i < rg.length; i += 2, j += 4) {
+    out[j] = rg[i];
+    out[j + 1] = rg[i + 1];
+    out[j + 2] = 0;
+    out[j + 3] = 255;
+  }
+  return out;
+}
+
+function rollRgba(src, w, h, dx, dy) {
+  const out = new Uint8Array(src.length);
+  for (let y = 0; y < h; y++) {
+    const sy = ((y - dy) % h + h) % h;
+    for (let x = 0; x < w; x++) {
+      const sx = ((x - dx) % w + w) % w;
+      const di = (y * w + x) * 4;
+      const si = (sy * w + sx) * 4;
+      out[di] = src[si];
+      out[di + 1] = src[si + 1];
+      out[di + 2] = src[si + 2];
+      out[di + 3] = src[si + 3];
+    }
+  }
+  return out;
+}
+
+function diffAboveThreshold(a, b, thr = 2) {
+  let count = 0;
+  let maxDiff = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const d = Math.abs(a[i] - b[i]);
+    if (d > maxDiff) maxDiff = d;
+    if (d > thr) count++;
+  }
+  return { count, maxDiff };
+}
+
+function fillConstRgba(w, h, r, g, b, a) {
+  const buf = new Uint8Array(w * h * 4);
+  for (let i = 0; i < buf.length; i += 4) {
+    buf[i] = r;
+    buf[i + 1] = g;
+    buf[i + 2] = b;
+    buf[i + 3] = a;
+  }
+  return buf;
+}
+
+export async function runSynth6kProbe({
+  s6kMod,
+  codecMod,
+  workerMod,
+  schemaMod,
+  ledgerMod,
+  microMod,
+  presets,
+  workerUrl = null,
+  canvas = null,
+  envMeta = {},
+}) {
+  const tStart = performance.now();
+  const report = {
+    schemaVersion: '1.0.0',
+    sdkVersion: schemaMod.S6K_SDK_VERSION,
+    timestamp: new Date().toISOString(),
+    envMeta,
+    browser: {
+      isSecureContext: Boolean(globalThis.isSecureContext),
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+      hasNavigatorGpu: Boolean(typeof navigator !== 'undefined' && navigator.gpu),
+      hasWorker: typeof Worker === 'function',
+    },
+    adapter: null,
+    checks: {},
+    uncapturedErrors: [],
+    validationErrors: [],
+    postDisposeLiveBytes: null,
+    postDisposeActiveHandles: null,
+    totalMs: 0,
+    allPassed: false,
+  };
+
+  const recordCheck = (name, passed, details = {}) => {
+    report.checks[name] = { passed: Boolean(passed), ...details };
+  };
+
+  let device = null;
+  let s6k = null;
+  let ledger = null;
+  let currentCheck = 'init';
+  const cleanupTextures = [];
+  const cleanupBuffers = [];
+  const cleanupDisposables = [];
+
+  try {
+    // -------------------------------------------------------------------------
+    // Check 1: Adapter, Features, Limits & Preferred Canvas Format
+    // -------------------------------------------------------------------------
+    currentCheck = 'adapterAndCaps';
+    if (typeof navigator === 'undefined' || !navigator.gpu) {
+      recordCheck('adapterAndCaps', false, { error: 'navigator.gpu unavailable (WebGPU unsupported or insecure context)' });
+      report.totalMs = +(performance.now() - tStart).toFixed(1);
+      return report;
+    }
+
+    let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) {
+      recordCheck('adapterAndCaps', false, { error: 'navigator.gpu.requestAdapter() returned null' });
+      report.totalMs = +(performance.now() - tStart).toFixed(1);
+      return report;
+    }
+
+    let infoObj = null;
+    try {
+      infoObj = adapter.info ?? (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
+    } catch { /* ignore */ }
+
+    const features = [...adapter.features].sort();
+    const requiredFeatures = [];
+    for (const f of ['texture-compression-bc', 'texture-compression-astc']) {
+      if (adapter.features.has(f)) requiredFeatures.push(f);
+    }
+    try {
+      device = await adapter.requestDevice({ requiredFeatures });
+    } catch {
+      device = await adapter.requestDevice();
+    }
+    device.addEventListener('uncapturederror', (e) => {
+      report.uncapturedErrors.push(String(e?.error?.message || e?.error || 'unknown uncaptured error'));
+    });
+
+    const lim = device.limits || {};
+    const prefFmt = navigator.gpu.getPreferredCanvasFormat();
+    report.adapter = {
+      vendor: infoObj?.vendor || '',
+      architecture: infoObj?.architecture || '',
+      device: infoObj?.device || '',
+      description: infoObj?.description || '',
+      isFallbackAdapter: Boolean(infoObj?.isFallbackAdapter ?? adapter.isFallbackAdapter),
+      features,
+      supportsBC: device.features.has('texture-compression-bc'),
+      supportsASTC: device.features.has('texture-compression-astc'),
+      preferredCanvasFormat: prefFmt,
+      limits: {
+        maxTextureDimension2D: lim.maxTextureDimension2D,
+        maxStorageBuffersPerShaderStage: lim.maxStorageBuffersPerShaderStage,
+        maxStorageTexturesPerShaderStage: lim.maxStorageTexturesPerShaderStage,
+        maxBufferSize: lim.maxBufferSize,
+        maxStorageBufferBindingSize: lim.maxStorageBufferBindingSize,
+        maxComputeInvocationsPerWorkgroup: lim.maxComputeInvocationsPerWorkgroup,
+        minUniformBufferOffsetAlignment: lim.minUniformBufferOffsetAlignment,
+      },
+    };
+    recordCheck('adapterAndCaps', true, {
+      supportsBC: report.adapter.supportsBC,
+      supportsASTC: report.adapter.supportsASTC,
+      preferredCanvasFormat: prefFmt,
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 2: Off-Main-Thread ESM Web Worker Decode Parity
+    // -------------------------------------------------------------------------
+    currentCheck = 'workerDecode';
+    const tW = performance.now();
+    const pool = workerMod.createDecodeWorkerPool({
+      maxWorkers: 1,
+      workerUrl: workerUrl || null,
+      fallbackMainThread: true,
+    });
+    let decBrick = null;
+    let decSkin = null;
+    let decFence = null;
+    try {
+      const refBrick = codecMod.decodeS6k(presets.redBrick);
+      const refSkin = codecMod.decodeS6k(presets.skinFine);
+      decFence = codecMod.decodeS6k(presets.chainlinkFence);
+      const tB0 = performance.now();
+      decBrick = await workerMod.decodeS6kAsync(presets.redBrick, { pool, fallbackMainThread: true });
+      const brickMs = +(performance.now() - tB0).toFixed(2);
+      const tS0 = performance.now();
+      decSkin = await workerMod.decodeS6kAsync(presets.skinFine, { pool, fallbackMainThread: true });
+      const skinMs = +(performance.now() - tS0).toFixed(2);
+      const brickCoreBytes = viewBytes(decBrick?.coreF32);
+      const refBrickCoreBytes = viewBytes(refBrick?.coreF32);
+      const brickG0 = decBrick?.sections?.NTCB?.g0Rgba;
+      const refBrickG0 = refBrick?.sections?.NTCB?.g0Rgba;
+      const brickNcapBytes = viewBytes(decBrick?.sections?.NCAP?.gpuWeightsF32);
+      const refBrickNcapBytes = viewBytes(refBrick?.sections?.NCAP?.gpuWeightsF32);
+      const brickExact = Boolean(
+        decBrick.slug === refBrick.slug
+        && brickCoreBytes && refBrickCoreBytes && brickCoreBytes.byteLength > 0
+        && brickCoreBytes.byteLength === refBrickCoreBytes.byteLength
+        && hashBytesFnv1a(brickCoreBytes) === hashBytesFnv1a(refBrickCoreBytes)
+        && brickG0 && refBrickG0 && brickG0.byteLength > 0
+        && brickG0.byteLength === refBrickG0.byteLength
+        && hashBytesFnv1a(brickG0) === hashBytesFnv1a(refBrickG0)
+        && brickNcapBytes && refBrickNcapBytes && brickNcapBytes.byteLength > 0
+        && brickNcapBytes.byteLength === refBrickNcapBytes.byteLength
+        && hashBytesFnv1a(brickNcapBytes) === hashBytesFnv1a(refBrickNcapBytes),
+      );
+      const skinG0 = decSkin?.sections?.NTCB?.g0Rgba;
+      const refSkinG0 = refSkin?.sections?.NTCB?.g0Rgba;
+      const skinG1 = decSkin?.sections?.NTCB?.g1Rgba;
+      const refSkinG1 = refSkin?.sections?.NTCB?.g1Rgba;
+      const skinMeso = decSkin?.sections?.MESO?.rgba;
+      const refSkinMeso = refSkin?.sections?.MESO?.rgba;
+      const skinExact = Boolean(
+        decSkin.slug === refSkin.slug
+        && skinG0 && refSkinG0 && skinG0.byteLength > 0
+        && skinG0.byteLength === refSkinG0.byteLength
+        && hashBytesFnv1a(skinG0) === hashBytesFnv1a(refSkinG0)
+        && skinG1 && refSkinG1 && skinG1.byteLength > 0
+        && skinG1.byteLength === refSkinG1.byteLength
+        && hashBytesFnv1a(skinG1) === hashBytesFnv1a(refSkinG1)
+        && skinMeso && refSkinMeso && skinMeso.byteLength > 0
+        && skinMeso.byteLength === refSkinMeso.byteLength
+        && hashBytesFnv1a(skinMeso) === hashBytesFnv1a(refSkinMeso),
+      );
+      const poolStats = pool.stats();
+      recordCheck('workerDecode', brickExact && skinExact, {
+        mode: poolStats.mode,
+        usedWorker: poolStats.mode === 'browser-worker',
+        brickMs,
+        skinMs,
+        brickExact,
+        skinExact,
+        totalMs: +(performance.now() - tW).toFixed(1),
+      });
+    } finally {
+      pool.terminate();
+    }
+
+    // -------------------------------------------------------------------------
+    // Check 3: Full Compute Pipeline Compilation (incl. ASTC WGSL on all GPUs)
+    // -------------------------------------------------------------------------
+    currentCheck = 'pipelineCompile';
+    ledger = new ledgerMod.GpuResourceLedger(device);
+    s6k = s6kMod.createGelatinSynth6k(device, { ledger, label: 's6k-hw-probe' });
+    const baker = s6k.baker;
+
+    const tComp = performance.now();
+    device.pushErrorScope('validation');
+    await s6k.ensureReady({ nca: true, v6Ntc: true, v5Ext: true, living: true, astc: true });
+    const compErr = await device.popErrorScope();
+    if (compErr) report.validationErrors.push(`pipelineCompile: ${compErr.message}`);
+    recordCheck('pipelineCompile', !compErr, {
+      compileMs: +(performance.now() - tComp).toFixed(1),
+      error: compErr?.message || null,
+    });
+
+    // Helper: sample any 2D texture (BC7, BC5, ASTC 4x4, RG8, RGBA8) via real hardware TMU into RGBA8 readback!
+    const sampleMod = device.createShaderModule({
+      label: 'probe-sample-hw',
+      code: /* wgsl */ `
+        @group(0) @binding(0) var srcTex: texture_2d<f32>;
+        @group(0) @binding(1) var srcSamp: sampler;
+        @group(0) @binding(2) var dstTex: texture_storage_2d<rgba8unorm, write>;
+        @compute @workgroup_size(8, 8)
+        fn cs_sample(@builtin(global_invocation_id) gid: vec3<u32>) {
+          let dims = textureDimensions(dstTex);
+          if (gid.x >= dims.x || gid.y >= dims.y) { return; }
+          let uv = (vec2<f32>(f32(gid.x), f32(gid.y)) + vec2<f32>(0.5, 0.5)) / vec2<f32>(f32(dims.x), f32(dims.y));
+          let c = textureSampleLevel(srcTex, srcSamp, uv, 0.0);
+          textureStore(dstTex, vec2<i32>(i32(gid.x), i32(gid.y)), c);
+        }
+      `,
+    });
+    const samplePipe = await device.createComputePipelineAsync({
+      layout: 'auto',
+      compute: { module: sampleMod, entryPoint: 'cs_sample' },
+    });
+    const sampleNearest = device.createSampler({
+      magFilter: 'nearest',
+      minFilter: 'nearest',
+      addressModeU: 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
+    });
+
+    async function hwSampleMipToRgba8(tex, mip, w, h) {
+      const dst = ledger.createTexture({
+        label: `probe-sample-dst-${w}x${h}`,
+        size: [w, h, 1],
+        mipLevelCount: 1,
+        format: 'rgba8unorm',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC,
+      }, 'probe-tmp');
+      try {
+        const bg = device.createBindGroup({
+          layout: samplePipe.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: tex.createView({ dimension: '2d', baseMipLevel: mip, mipLevelCount: 1, baseArrayLayer: 0, arrayLayerCount: 1 }) },
+            { binding: 1, resource: sampleNearest },
+            { binding: 2, resource: dst.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) },
+          ],
+        });
+        const enc = device.createCommandEncoder();
+        const pass = enc.beginComputePass();
+        pass.setPipeline(samplePipe);
+        pass.setBindGroup(0, bg);
+        pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8), 1);
+        pass.end();
+        device.queue.submit([enc.finish()]);
+        await device.queue.onSubmittedWorkDone();
+        return await baker.readTextureMipRGBA8(dst, 0, w, 0, h);
+      } finally {
+        dst.destroy();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Check 4: Uncompressed 256^2 Bake (Blueprint + MIT Skin detail-hybrid + MESO)
+    // -------------------------------------------------------------------------
+    currentCheck = 'uncompressedBakeAndMeso';
+    const PROBE_SIZE = 256;
+    const tUnc = performance.now();
+    const brickRef = await s6k.bakeMaterial(decBrick, { size: PROBE_SIZE, format: 'rgba8', generateMips: true });
+    cleanupDisposables.push(brickRef);
+    const brickRefTex0M0 = await baker.readTextureMipRGBA8(brickRef.tex0, 0, PROBE_SIZE);
+    const brickRefTex1M0 = await baker.readTextureMipRGBA8(brickRef.tex1, 0, PROBE_SIZE);
+    const brickStats = arrayStatsRgba(brickRefTex0M0);
+
+    const skinRef = await s6k.bakeMaterial(decSkin, {
+      size: PROBE_SIZE,
+      outputProfile: 'detail-hybrid',
+      compression: 'uncompressed',
+      normalRange: 0.45,
+      linearAlbedoMips: true,
+      generateMips: true,
+    });
+    cleanupDisposables.push(skinRef);
+    const skinRefNormM0 = await hwSampleMipToRgba8(skinRef.normalTex, 0, PROBE_SIZE, PROBE_SIZE);
+    const skinRefScalM0 = await baker.readTextureMipRGBA8(skinRef.scalarTex, 0, PROBE_SIZE);
+    const skinRefScalM4 = await baker.readTextureMipRGBA8(skinRef.scalarTex, 4, 16);
+    const skinMeanAM0 = arrayStatsRgba(skinRefScalM0).meanA;
+    const skinMeanAM4 = arrayStatsRgba(skinRefScalM4).meanA;
+    const skinNeutralM0 = Math.abs(skinMeanAM0 - 0.5);
+    const skinMipDriftM0M4 = Math.abs(skinMeanAM4 - skinMeanAM0);
+    const hasMeso = Boolean(skinRef.mesoTex && skinRef.mesoTex.width === 128 && skinRef.mesoTex.height === 128);
+    const uncOk = brickStats.stdLuma > 2.0 && hasMeso && skinNeutralM0 < 0.03 && skinMipDriftM0M4 < 0.015;
+    recordCheck('uncompressedBakeAndMeso', uncOk, {
+      size: PROBE_SIZE,
+      brickStdLuma: brickStats.stdLuma,
+      brickTex0Hash: hashBytesFnv1a(brickRefTex0M0),
+      hasMeso,
+      mesoTileMm: skinRef.mesoTileMm ?? null,
+      skinNeutralDriftM0: +skinNeutralM0.toFixed(6),
+      skinMipDriftM0M4: +skinMipDriftM0M4.toFixed(6),
+      ms: +(performance.now() - tUnc).toFixed(1),
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 5: Real Hardware Compressed Sampling (BC7/BC5 AND/OR ASTC 4x4!)
+    // -------------------------------------------------------------------------
+    currentCheck = 'hardwareCompressedSampling';
+    const tCompSamp = performance.now();
+    const compResults = { bc: null, astc: null, astcComputeFallback: null };
+    let compPassed = true;
+
+    if (report.adapter.supportsBC) {
+      const brickBc = await s6k.bakeMaterial(decBrick, { size: PROBE_SIZE, format: 'bc7', generateMips: true });
+      const skinBc = await s6k.bakeMaterial(decSkin, {
+        size: PROBE_SIZE,
+        outputProfile: 'detail-hybrid',
+        compression: 'bc',
+        normalRange: 0.45,
+        linearAlbedoMips: true,
+        generateMips: true,
+      });
+      try {
+        const bcAlbM0 = await hwSampleMipToRgba8(brickBc.tex0, 0, PROBE_SIZE, PROBE_SIZE);
+        const bcAlbM8 = await hwSampleMipToRgba8(brickBc.tex0, 8, 1, 1);
+        const bcSkinNormM0 = await hwSampleMipToRgba8(skinBc.normalTex, 0, PROBE_SIZE, PROBE_SIZE);
+        const bcSkinScalM0 = await hwSampleMipToRgba8(skinBc.scalarTex, 0, PROBE_SIZE, PROBE_SIZE);
+        const brickPsnr = computePsnrRgb(bcAlbM0, brickRefTex0M0);
+        const skinScalPsnr = computePsnrRgba(bcSkinScalM0, skinRefScalM0);
+        const skinNormDeg = computeNormalMeanDeg(bcSkinNormM0, skinRefNormM0, 0.45);
+        const ok = brickBc.format0 === 'bc7-rgba-unorm'
+          && skinBc.formatNormal === 'bc5-rg-unorm'
+          && skinBc.formatScalar === 'bc7-rgba-unorm'
+          && brickPsnr >= 32.0
+          && skinScalPsnr >= 32.0
+          && skinNormDeg <= 1.0
+          && (bcAlbM8[0] + bcAlbM8[1] + bcAlbM8[2]) > 0;
+        compResults.bc = {
+          passed: ok,
+          brickFormat: brickBc.format0,
+          skinNormalFormat: skinBc.formatNormal,
+          skinScalarFormat: skinBc.formatScalar,
+          brickPsnrDb: +brickPsnr.toFixed(2),
+          skinScalarPsnrDb: +skinScalPsnr.toFixed(2),
+          skinBc5NormalMeanDeg: +skinNormDeg.toFixed(4),
+          mip1x1Rgb: [bcAlbM8[0], bcAlbM8[1], bcAlbM8[2]],
+        };
+        if (!ok) compPassed = false;
+      } finally {
+        brickBc.destroy();
+        skinBc.destroy();
+      }
+    }
+
+    if (report.adapter.supportsASTC) {
+      const brickAstc = await s6k.bakeMaterial(decBrick, { size: PROBE_SIZE, format: 'astc', generateMips: true });
+      const skinAstc = await s6k.bakeMaterial(decSkin, {
+        size: PROBE_SIZE,
+        outputProfile: 'detail-hybrid',
+        compression: 'astc',
+        normalRange: 0.45,
+        linearAlbedoMips: true,
+        generateMips: true,
+      });
+      try {
+        const astcAlbM0 = await hwSampleMipToRgba8(brickAstc.tex0, 0, PROBE_SIZE, PROBE_SIZE);
+        const astcAlbM4 = await hwSampleMipToRgba8(brickAstc.tex0, 4, 16, 16);
+        const astcAlbM8 = await hwSampleMipToRgba8(brickAstc.tex0, 8, 1, 1);
+        const astcNrmM0 = await hwSampleMipToRgba8(brickAstc.tex1, 0, PROBE_SIZE, PROBE_SIZE);
+        const astcSkinNormM0 = await hwSampleMipToRgba8(skinAstc.normalTex, 0, PROBE_SIZE, PROBE_SIZE);
+        const astcSkinScalM0 = await hwSampleMipToRgba8(skinAstc.scalarTex, 0, PROBE_SIZE, PROBE_SIZE);
+        const brickPsnr = computePsnrRgb(astcAlbM0, brickRefTex0M0);
+        const brickNormDeg = computeNormalMeanDeg(astcNrmM0, brickRefTex1M0, 1.0);
+        const skinScalPsnr = computePsnrRgba(astcSkinScalM0, skinRefScalM0);
+        const skinNormDeg = computeNormalMeanDeg(astcSkinNormM0, skinRefNormM0, 0.45);
+        const ok = brickAstc.format0 === 'astc-4x4-unorm'
+          && skinAstc.formatNormal === 'astc-4x4-unorm'
+          && skinAstc.formatScalar === 'astc-4x4-unorm'
+          && brickPsnr >= 30.0
+          && skinScalPsnr >= 30.0
+          && skinNormDeg <= 1.5
+          && arrayStatsRgba(astcAlbM4).meanLuma > 1.0
+          && (astcAlbM8[0] + astcAlbM8[1] + astcAlbM8[2]) > 0;
+        compResults.astc = {
+          passed: ok,
+          hardwareSampled: true,
+          brickFormat: brickAstc.format0,
+          skinNormalFormat: skinAstc.formatNormal,
+          skinScalarFormat: skinAstc.formatScalar,
+          brickPsnrDb: +brickPsnr.toFixed(2),
+          brickNormalMeanDeg: +brickNormDeg.toFixed(4),
+          skinScalarPsnrDb: +skinScalPsnr.toFixed(2),
+          skinAstcNormalMeanDeg: +skinNormDeg.toFixed(4),
+          mip1x1Rgb: [astcAlbM8[0], astcAlbM8[1], astcAlbM8[2]],
+        };
+        if (!ok) compPassed = false;
+      } finally {
+        brickAstc.destroy();
+        skinAstc.destroy();
+      }
+    } else {
+      const astcRes = await s6k.encodeAstc4x4Blocks(brickRef.tex0, PROBE_SIZE, PROBE_SIZE);
+      let nonZero = 0;
+      for (let i = 0; i < astcRes.blocks.length; i++) {
+        if (astcRes.blocks[i] !== 0) { nonZero++; break; }
+      }
+      const expectedAstcBytes = (PROBE_SIZE >> 2) * (PROBE_SIZE >> 2) * 16;
+      const ok = astcRes.blocks.byteLength === expectedAstcBytes && nonZero > 0;
+      compResults.astcComputeFallback = {
+        passed: ok,
+        hardwareSampled: false,
+        blocks: astcRes.blocksX * astcRes.blocksY,
+        bytes: astcRes.blocks.byteLength,
+        encodeMs: astcRes.encodeMs,
+      };
+      if (!ok) compPassed = false;
+    }
+
+    recordCheck('hardwareCompressedSampling', compPassed, {
+      ...compResults,
+      ms: +(performance.now() - tCompSamp).toFixed(1),
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 6: S1 Exact-Quota Cutout Pipeline (chainlink_fence 256^2 mips 0..5)
+    // -------------------------------------------------------------------------
+    currentCheck = 'cutoutS1';
+    const tCut = performance.now();
+    const fenceMat = await s6k.bakeGelatinMaterial(decFence, { size: 256, format: 'rgba8', generateMips: true, includeHeight: false });
+    try {
+      const cutoff = fenceMat.alphaCutoff ?? 0.5;
+      const covs = [];
+      for (let m = 0; m <= 5; m++) {
+        const mw = 256 >> m;
+        const rgba = await baker.readTextureMipRGBA8(fenceMat.baseColorTexture, m, mw);
+        let passCnt = 0;
+        const tot = mw * mw;
+        for (let i = 3; i < rgba.length; i += 4) {
+          if ((rgba[i] / 255) >= cutoff) passCnt++;
+        }
+        covs.push(passCnt / tot);
+      }
+      const c0 = covs[0];
+      let maxDriftPp = 0;
+      for (let m = 1; m < covs.length; m++) {
+        const d = Math.abs(covs[m] - c0) * 100;
+        if (d > maxDriftPp) maxDriftPp = d;
+      }
+      const cutOk = c0 > 0.1 && c0 < 0.9 && maxDriftPp <= 5.0;
+      recordCheck('cutoutS1', cutOk, {
+        cutoff,
+        cov0: +c0.toFixed(4),
+        maxDriftPp: +maxDriftPp.toFixed(4),
+        mips0To5: covs.map((v) => +v.toFixed(4)),
+        ms: +(performance.now() - tCut).toFixed(1),
+      });
+    } finally {
+      fenceMat.dispose();
+    }
+
+    // -------------------------------------------------------------------------
+    // Check 7: F1 Vertical + Horizontal Half-Period Rolled Flow (128^2, k=1,3, s=0.5)
+    // -------------------------------------------------------------------------
+    currentCheck = 'antiRepeatF1Roll';
+    const tF1 = performance.now();
+    const f1W = 128;
+    const f1ColTex = ledger.createTexture({
+      label: 'probe-f1-col',
+      size: [f1W, f1W, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }, 'probe-tmp');
+    const f1NrmTex = ledger.createTexture({
+      label: 'probe-f1-nrm',
+      size: [f1W, f1W, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }, 'probe-tmp');
+    cleanupTextures.push(f1ColTex, f1NrmTex);
+    device.queue.writeTexture({ texture: f1ColTex }, makePeriodicColorRgba(f1W, f1W), { bytesPerRow: f1W * 4, rowsPerImage: f1W }, [f1W, f1W, 1]);
+    device.queue.writeTexture({ texture: f1NrmTex }, makeFlatNormalRgba(f1W, f1W), { bytesPerRow: f1W * 4, rowsPerImage: f1W }, [f1W, f1W, 1]);
+
+    let f1MaxDiff = 0;
+    let f1DiffAbove2 = 0;
+    for (const turns of [1, 3]) {
+      const flowRg = makeWindingFlowRg(128, turns, 0.07);
+      const baseRes = await s6k.applyAntiRepeat(f1ColTex, f1NrmTex, {
+        outW: f1W, outH: f1W, scale: 4, uvRepeat: 1, seamless: true, linearAlbedo: true,
+        rotateMode: 'flow', flowStrength: 0.5, contrastPreserve: 0,
+        flowTex: { data: flowRg, width: 128, height: 1, channels: 2 },
+        tileOffset: [0, 0],
+      });
+      const yShiftRes = await s6k.applyAntiRepeat(f1ColTex, f1NrmTex, {
+        outW: f1W, outH: f1W, scale: 4, uvRepeat: 1, seamless: true, linearAlbedo: true,
+        rotateMode: 'flow', flowStrength: 0.5, contrastPreserve: 0,
+        flowTex: { data: flowRg, width: 128, height: 1, channels: 2 },
+        tileOffset: [0, 0.5],
+      });
+      const xShiftRes = await s6k.applyAntiRepeat(f1ColTex, f1NrmTex, {
+        outW: f1W, outH: f1W, scale: 4, uvRepeat: 1, seamless: true, linearAlbedo: true,
+        rotateMode: 'flow', flowStrength: 0.5, contrastPreserve: 0,
+        flowTex: { data: flowRg, width: 128, height: 1, channels: 2 },
+        tileOffset: [0.5, 0],
+      });
+      try {
+        const bPx = await baseRes.readRGBA8(0);
+        const yPx = await yShiftRes.readRGBA8(0);
+        const xPx = await xShiftRes.readRGBA8(0);
+        const dy = diffAboveThreshold(yPx, rollRgba(bPx, f1W, f1W, 0, -(f1W >> 1)), 2);
+        const dx = diffAboveThreshold(xPx, rollRgba(bPx, f1W, f1W, -(f1W >> 1), 0), 2);
+        f1DiffAbove2 += dy.count + dx.count;
+        f1MaxDiff = Math.max(f1MaxDiff, dy.maxDiff, dx.maxDiff);
+      } finally {
+        baseRes.destroy();
+        yShiftRes.destroy();
+        xShiftRes.destroy();
+      }
+    }
+    recordCheck('antiRepeatF1Roll', f1DiffAbove2 === 0, {
+      diffAbove2: f1DiffAbove2,
+      maxDiff: f1MaxDiff,
+      ms: +(performance.now() - tF1).toFixed(1),
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 8: F2 Typed-Array vs External GPUTexture Narrow-Turn Parity (span=4)
+    // -------------------------------------------------------------------------
+    currentCheck = 'antiRepeatF2ExternalFlow';
+    const tF2 = performance.now();
+    const flowNarrowRg = makeNarrowTurnFlowRg(1024, 4);
+    const extFlowTex = ledger.createTexture({
+      label: 'probe-f2-ext-flow',
+      size: [1024, 1, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }, 'probe-tmp');
+    cleanupTextures.push(extFlowTex);
+    device.queue.writeTexture({ texture: extFlowTex }, expandRgToRgba(flowNarrowRg), { bytesPerRow: 1024 * 4, rowsPerImage: 1 }, [1024, 1, 1]);
+
+    const f2Typed = await s6k.applyAntiRepeat(f1ColTex, f1NrmTex, {
+      outW: 256, outH: 64, scale: 4, uvRepeat: 1, seamless: true, linearAlbedo: true,
+      rotateMode: 'flow', flowStrength: 0.5, contrastPreserve: 0,
+      flowTex: { data: flowNarrowRg, width: 1024, height: 1, channels: 2 },
+    });
+    const f2Ext = await s6k.applyAntiRepeat(f1ColTex, f1NrmTex, {
+      outW: 256, outH: 64, scale: 4, uvRepeat: 1, seamless: true, linearAlbedo: true,
+      rotateMode: 'flow', flowStrength: 0.5, contrastPreserve: 0,
+      flowTex: extFlowTex,
+    });
+    try {
+      const pTyped = await f2Typed.readRGBA8(0);
+      const pExt = await f2Ext.readRGBA8(0);
+      const d = diffAboveThreshold(pTyped, pExt, 2);
+      recordCheck('antiRepeatF2ExternalFlow', d.count === 0, {
+        span: 4,
+        diffAbove2: d.count,
+        maxDiff: d.maxDiff,
+        ms: +(performance.now() - tF2).toFixed(1),
+      });
+    } finally {
+      f2Typed.destroy();
+      f2Ext.destroy();
+    }
+
+    // -------------------------------------------------------------------------
+    // Check 9: F3 Atomic Mixed-Format & Aliasing encodeRGBA8LayerPair
+    // -------------------------------------------------------------------------
+    currentCheck = 'atomicPairF3';
+    const tF3 = performance.now();
+    const f3A = ledger.createTexture({
+      label: 'probe-f3-A',
+      size: [8, 8, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    }, 'probe-tmp');
+    const f3B = ledger.createTexture({
+      label: 'probe-f3-B',
+      size: [8, 8, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    }, 'probe-tmp');
+    const f3NoDst = ledger.createTexture({
+      label: 'probe-f3-no-dst',
+      size: [8, 8, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING,
+    }, 'probe-tmp');
+    cleanupTextures.push(f3A, f3B, f3NoDst);
+
+    const initA = fillConstRgba(8, 8, 128, 191, 64, 255);
+    const initB = fillConstRgba(8, 8, 19, 41, 77, 255);
+    const newA = fillConstRgba(8, 8, 47, 62, 99, 255);
+    device.queue.writeTexture({ texture: f3A }, initA, { bytesPerRow: 32, rowsPerImage: 8 }, [8, 8, 1]);
+    device.queue.writeTexture({ texture: f3B }, initB, { bytesPerRow: 32, rowsPerImage: 8 }, [8, 8, 1]);
+
+    let badLayerRejected = false;
+    try {
+      await baker.encodeRGBA8LayerPair(newA, f3A, f3A, 0, 0, { dstTexB: f3B, srcLayerB: 1, generateMips: false });
+    } catch { badLayerRejected = true; }
+    const aAfterBadLayer = await baker.readTextureMipRGBA8(f3A, 0, 8);
+
+    let noDstRejected = false;
+    try {
+      await baker.encodeRGBA8LayerPair(newA, f3A, f3A, 0, 0, { dstTexB: f3NoDst, generateMips: false });
+    } catch { noDstRejected = true; }
+    const aAfterNoDst = await baker.readTextureMipRGBA8(f3A, 0, 8);
+
+    let dupRejected = false;
+    try {
+      await baker.encodeRGBA8LayerPair(newA, initB, f3A, 0, 0, { dstTexB: f3A, generateMips: false });
+    } catch (err) { dupRejected = err?.code === 'OVERLAPPING_TARGET' || /overlap|duplicate/i.test(String(err?.message)); }
+    const aAfterDup = await baker.readTextureMipRGBA8(f3A, 0, 8);
+
+    await baker.encodeRGBA8LayerPair(newA, f3A, f3A, 0, 0, { dstTexB: f3B, generateMips: false });
+    const aAfterAlias = await baker.readTextureMipRGBA8(f3A, 0, 8);
+    const bAfterAlias = await baker.readTextureMipRGBA8(f3B, 0, 8);
+
+    // Also test mixed uncompressed + compressed (BC5 or ASTC) atomic rejection AND alias snapshot
+    let mixedRejected = true;
+    let mixedPreservedA = true;
+    let mixedAliasOk = true;
+    const compFmtB = report.adapter.supportsBC
+      ? 'bc5-rg-unorm'
+      : (report.adapter.supportsASTC ? 'astc-4x4-unorm' : null);
+    if (compFmtB) {
+      device.queue.writeTexture({ texture: f3A }, initA, { bytesPerRow: 32, rowsPerImage: 8 }, [8, 8, 1]);
+      const f3CompB = ledger.createTexture({
+        label: `probe-f3-comp-${compFmtB}`,
+        size: [8, 8, 1],
+        mipLevelCount: 1,
+        format: compFmtB,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      }, 'probe-tmp');
+      cleanupTextures.push(f3CompB);
+      mixedRejected = false;
+      try {
+        await baker.encodeRGBA8LayerPair(newA, f3A, f3A, 0, 0, { dstTexB: f3CompB, srcLayerB: 1, generateMips: false });
+      } catch { mixedRejected = true; }
+      const aAfterMixedBad = await baker.readTextureMipRGBA8(f3A, 0, 8);
+      mixedPreservedA = aAfterMixedBad[0] === 128 && aAfterMixedBad[1] === 191;
+
+      await baker.encodeRGBA8LayerPair(newA, f3A, f3A, 0, 0, {
+        dstTexB: f3CompB,
+        bcModeB: 'normal',
+        generateMips: false,
+      });
+      const aAfterMixedAlias = await baker.readTextureMipRGBA8(f3A, 0, 8);
+      const bAfterMixedAlias = await hwSampleMipToRgba8(f3CompB, 0, 8, 8);
+      mixedAliasOk = aAfterMixedAlias[0] === 47 && aAfterMixedAlias[1] === 62
+        && Math.abs(bAfterMixedAlias[0] - 128) <= 2 && Math.abs(bAfterMixedAlias[1] - 191) <= 2;
+    }
+
+    const f3Ok = badLayerRejected && noDstRejected && dupRejected
+      && mixedRejected && mixedPreservedA && mixedAliasOk
+      && aAfterBadLayer[0] === 128 && aAfterBadLayer[1] === 191
+      && aAfterNoDst[0] === 128 && aAfterNoDst[1] === 191
+      && aAfterDup[0] === 128 && aAfterDup[1] === 191
+      && aAfterAlias[0] === 47 && aAfterAlias[1] === 62
+      && bAfterAlias[0] === 128 && bAfterAlias[1] === 191;
+    recordCheck('atomicPairF3', f3Ok, {
+      badLayerRejected,
+      noDstRejected,
+      dupRejected,
+      mixedFormatTested: compFmtB,
+      mixedRejected,
+      mixedPreservedA,
+      mixedAliasOk,
+      aAfterAliasRg: [aAfterAlias[0], aAfterAlias[1]],
+      bAfterAliasRg: [bAfterAlias[0], bAfterAlias[1]],
+      ms: +(performance.now() - tF3).toFixed(1),
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 10: Live <canvas> Presentation + Studio Micro-Detail WGSL Shader
+    // -------------------------------------------------------------------------
+    currentCheck = 'canvasRender';
+    const tRen = performance.now();
+    const renderCode = `${microMod.getMicroDetailWgsl()}\n` + /* wgsl */ `
+      struct ProbeU { micro0: vec4f, micro1: vec4f }
+      @group(0) @binding(0) var<uniform> pu: ProbeU;
+      @group(0) @binding(1) var samp: sampler;
+      @group(0) @binding(2) var tex0: texture_2d<f32>;
+      @group(0) @binding(3) var tex1: texture_2d<f32>;
+      struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
+      @vertex fn vs_main(@builtin(vertex_index) vid: u32) -> VSOut {
+        var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+        var o: VSOut;
+        o.pos = vec4f(p[vid], 0.0, 1.0);
+        o.uv = p[vid] * 0.5 + 0.5;
+        return o;
+      }
+      @fragment fn fs_main(in: VSOut) -> @location(0) vec4f {
+        let dUvDx = dpdx(in.uv);
+        let dUvDy = dpdy(in.uv);
+        let s0 = textureSampleGrad(tex0, samp, in.uv, dUvDx, dUvDy);
+        let s1 = textureSampleGrad(tex1, samp, in.uv, dUvDx, dUvDy);
+        let nxy = s1.rg * 2.0 - 1.0;
+        let nz = sqrt(max(1.0 - dot(nxy, nxy), 0.01));
+        var n = normalize(vec3f(nxy, nz));
+        let fp = s6k_micro_detail_footprint(dUvDx * 16.0, dUvDy * 16.0, pu.micro0, pu.micro1);
+        let md = s6k_micro_detail_apply(vec2<i32>(floor(in.uv * 256.0)), fract(in.uv * 256.0), vec2<u32>(256u, 256u), 0u, 101u, fp, n, clamp(s0.a, 0.045, 0.98), 1.0, 1.0, 1.0, pu.micro0, pu.micro1);
+        n = md.xyz;
+        let l = normalize(vec3f(0.45, 0.55, 0.70));
+        let ndl = max(dot(n, l), 0.0);
+        let vdh = clamp(dot(vec3f(0.0, 0.0, 1.0), normalize(l + vec3f(0.0, 0.0, 1.0))), 1e-3, 1.0);
+        let F = 0.04 + 0.96 * pow(max(1.0 - vdh, 0.0), 5.0);
+        let rgb = clamp(s0.rgb * (0.25 + 0.85 * ndl) + vec3f(F * 0.2), vec3f(0.0), vec3f(1.0));
+        return vec4f(rgb, 1.0);
+      }
+    `;
+    device.pushErrorScope('validation');
+    const renMod = device.createShaderModule({ label: 'probe-studio-render', code: renderCode });
+    const renPipeOff = await device.createRenderPipelineAsync({
+      layout: 'auto',
+      vertex: { module: renMod, entryPoint: 'vs_main' },
+      fragment: { module: renMod, entryPoint: 'fs_main', targets: [{ format: 'rgba8unorm' }] },
+      primitive: { topology: 'triangle-list' },
+    });
+    const renSamp = device.createSampler({
+      magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
+      addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 16,
+    });
+    const renUBuf = ledger.createBuffer({
+      label: 'probe-ren-u',
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    }, 'probe-tmp');
+    cleanupBuffers.push(renUBuf);
+    const mdPacked = microMod.packMicroDetailUniform(microMod.inferMicroDetailParams(decBrick));
+    device.queue.writeBuffer(renUBuf, 0, mdPacked.buffer, mdPacked.byteOffset, 32);
+
+    const offscreen = ledger.createTexture({
+      label: 'probe-offscreen',
+      size: [128, 128, 1],
+      mipLevelCount: 1,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    }, 'probe-tmp');
+    cleanupTextures.push(offscreen);
+
+    const bgOff = device.createBindGroup({
+      layout: renPipeOff.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: renUBuf } },
+        { binding: 1, resource: renSamp },
+        { binding: 2, resource: brickRef.tex0.createView() },
+        { binding: 3, resource: brickRef.tex1.createView() },
+      ],
+    });
+
+    let canvasPresented = false;
+    let renPipeCanvas = null;
+    let ctx = null;
+    if (canvas && typeof canvas.getContext === 'function') {
+      ctx = canvas.getContext('webgpu');
+      if (ctx) {
+        ctx.configure({ device, format: prefFmt, alphaMode: 'opaque' });
+        renPipeCanvas = await device.createRenderPipelineAsync({
+          layout: 'auto',
+          vertex: { module: renMod, entryPoint: 'vs_main' },
+          fragment: { module: renMod, entryPoint: 'fs_main', targets: [{ format: prefFmt }] },
+          primitive: { topology: 'triangle-list' },
+        });
+      }
+    }
+
+    const renEnc = device.createCommandEncoder();
+    const pOff = renEnc.beginRenderPass({
+      colorAttachments: [{
+        view: offscreen.createView(),
+        clearValue: { r: 0, g: 0, b: 0, a: 1 },
+        loadOp: 'clear',
+        storeOp: 'store',
+      }],
+    });
+    pOff.setPipeline(renPipeOff);
+    pOff.setBindGroup(0, bgOff);
+    pOff.draw(3);
+    pOff.end();
+
+    if (ctx && renPipeCanvas) {
+      const bgCanv = device.createBindGroup({
+        layout: renPipeCanvas.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: renUBuf } },
+          { binding: 1, resource: renSamp },
+          { binding: 2, resource: brickRef.tex0.createView() },
+          { binding: 3, resource: brickRef.tex1.createView() },
+        ],
+      });
+      const pCanv = renEnc.beginRenderPass({
+        colorAttachments: [{
+          view: ctx.getCurrentTexture().createView(),
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: 'clear',
+          storeOp: 'store',
+        }],
+      });
+      pCanv.setPipeline(renPipeCanvas);
+      pCanv.setBindGroup(0, bgCanv);
+      pCanv.draw(3);
+      pCanv.end();
+      canvasPresented = true;
+    }
+    device.queue.submit([renEnc.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    const renValErr = await device.popErrorScope();
+    if (renValErr) report.validationErrors.push(`canvasRender: ${renValErr.message}`);
+    const renPx = await baker.readTextureMipRGBA8(offscreen, 0, 128);
+    const renStats = arrayStatsRgba(renPx);
+    const renOk = !renValErr && renStats.meanLuma > 10 && renStats.stdLuma > 2.0 && (!canvas || canvasPresented);
+    recordCheck('canvasRender', renOk, {
+      canvasPresented,
+      preferredCanvasFormat: prefFmt,
+      meanLuma: renStats.meanLuma,
+      stdLuma: renStats.stdLuma,
+      error: renValErr?.message || null,
+      ms: +(performance.now() - tRen).toFixed(1),
+    });
+
+    // -------------------------------------------------------------------------
+    // Check 11: Clean Disposal & 0 B Tracked VRAM Leaks
+    // -------------------------------------------------------------------------
+    currentCheck = 'cleanDisposal';
+    for (const d of cleanupDisposables.splice(0)) {
+      try { if (d.dispose) d.dispose(); else if (d.destroy) d.destroy(); } catch {}
+    }
+    for (const t of cleanupTextures.splice(0)) {
+      try { t.destroy(); } catch {}
+    }
+    for (const b of cleanupBuffers.splice(0)) {
+      try { b.destroy(); } catch {}
+    }
+    s6k.dispose();
+    s6k = null;
+    await device.queue.onSubmittedWorkDone();
+    const snap = ledger.snapshot();
+    report.postDisposeLiveBytes = snap.liveBytes;
+    report.postDisposeActiveHandles = snap.activeHandles;
+    const cleanOk = snap.liveBytes === 0
+      && snap.activeHandles === 0
+      && report.uncapturedErrors.length === 0
+      && report.validationErrors.length === 0;
+    recordCheck('cleanDisposal', cleanOk, {
+      postDisposeLiveBytes: snap.liveBytes,
+      postDisposeActiveHandles: snap.activeHandles,
+      uncapturedErrorCount: report.uncapturedErrors.length,
+      validationErrorCount: report.validationErrors.length,
+      ...(snap.liveBytes > 0 ? { leakedByCategory: snap.byCategoryBytes } : null),
+    });
+
+    report.allPassed = Object.values(report.checks).every((c) => c.passed);
+  } catch (err) {
+    report.fatalError = {
+      name: err?.name || 'Error',
+      message: err?.message || String(err),
+      code: err?.code ?? null,
+      failedDuring: currentCheck,
+    };
+    report.allPassed = false;
+  } finally {
+    for (const d of cleanupDisposables) {
+      try { if (d.dispose) d.dispose(); else if (d.destroy) d.destroy(); } catch {}
+    }
+    for (const t of cleanupTextures) {
+      try { t.destroy(); } catch {}
+    }
+    for (const b of cleanupBuffers) {
+      try { b.destroy(); } catch {}
+    }
+    try { s6k?.dispose?.(); } catch {}
+    try { device?.destroy?.(); } catch {}
+    report.totalMs = +(performance.now() - tStart).toFixed(1);
+  }
+
+  return report;
+}
+// __S6K_PROBE_CORE_END__
+
+async function fetchBytes(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status} fetching ${url}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+const statusEl = document.getElementById('status');
+const outEl = document.getElementById('out');
+const canvasEl = document.getElementById('probeCanvas');
+
+(async () => {
+  try {
+    const [redBrick, chainlinkFence, skinFine] = await Promise.all([
+      fetchBytes('../presets/blueprint/red_brick.s6k'),
+      fetchBytes('../presets/blueprint/chainlink_fence.s6k'),
+      fetchBytes('../presets/skin/skin_fine_young.s6k'),
+    ]);
+    const res = await runSynth6kProbe({
+      s6kMod,
+      bakerMod,
+      codecMod,
+      workerMod,
+      schemaMod,
+      ledgerMod,
+      microMod,
+      presets: { redBrick, chainlinkFence, skinFine },
+      canvas: canvasEl,
+      envMeta: { mode: 'page', href: window.location.href },
+    });
+    window.__S6K_PROBE_RESULT__ = res;
+    window.__S6K_PROBE_DONE__ = true;
+    statusEl.textContent = res.allPassed
+      ? `PASS (${Object.keys(res.checks).length} checks in ${res.totalMs} ms)`
+      : `FAIL (${res.fatalError?.message || 'see JSON below'})`;
+    statusEl.style.color = res.allPassed ? '#38d9a9' : '#ff7a7a';
+    outEl.textContent = JSON.stringify(res, null, 2);
+  } catch (err) {
+    const fallback = {
+      schemaVersion: '1.0.0',
+      allPassed: false,
+      fatalError: { name: err?.name || 'Error', message: err?.message || String(err) },
+    };
+    window.__S6K_PROBE_RESULT__ = fallback;
+    window.__S6K_PROBE_DONE__ = true;
+    statusEl.textContent = `FATAL: ${fallback.fatalError.message}`;
+    statusEl.style.color = '#ff7a7a';
+    outEl.textContent = JSON.stringify(fallback, null, 2);
+  }
+})();
+  </script>
+</body>
+</html>

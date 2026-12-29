@@ -1952,10 +1952,21 @@ static int test_suite5_runtime_astc_and_atlas(
                 size_t got = 0u;
                 CHECK(s6k_vk_encode_astc4x4_blocks_sync(ctx, scratch, &ad, blks, cap, &got) == S6K_OK && got == cap,
                       "ASTC encode slot %u m%u failed", slot, m);
-                /* Non-zero sanity check */
+                /* Non-zero + strict Khronos Table C.2.7 Row 1 (4x4) block header validation */
                 uint8_t any_nz = 0u;
                 for (size_t b = 0u; b < got; ++b) if (blks[b] != 0u) { any_nz = 1u; break; }
                 CHECK(any_nz != 0u, "ASTC slot %u m%u blocks all zero!", slot, m);
+                uint32_t bad_hdrs = 0u;
+                for (size_t off = 0u; off + 16u <= got; off += 16u) {
+                    uint32_t w0 = 0u;
+                    memcpy(&w0, blks + off, 4u);
+                    uint32_t bm = w0 & 0x7FFu;
+                    int is_void = (((w0 & 0x1FFu) == 0x1FCu) && (((w0 >> 9) & 1u) == 0u) && (((w0 >> 10) & 3u) == 3u));
+                    int is_row1_4x4 = (((bm & 3u) != 0u) && (((bm >> 2) & 3u) == 0u) &&
+                        (bm == 0x242u || bm == 0x053u || bm == 0x442u));
+                    if (!is_void && !is_row1_4x4) bad_hdrs++;
+                }
+                CHECK(bad_hdrs == 0u, "ASTC slot %u m%u had %u non-Khronos Table C.2.7 4x4 headers", slot, m, bad_hdrs);
 
                 if (mf) {
                     char bn[256], bp[1024];

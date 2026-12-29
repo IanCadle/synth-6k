@@ -109,6 +109,34 @@ float4 ntc_l0_group(
     return acc4;
 }
 
+void ntc_l12_accum(
+    uint j, float b1,
+    float4 h1_0, float4 h1_1, float4 h1_2, float4 h1_3,
+    float4 h1_4, float4 h1_5, float4 h1_6, float4 h1_7,
+    float4 h1_8, float4 h1_9, float4 h1_10, float4 h1_11,
+    float4 h1_12, float4 h1_13, float4 h1_14, float4 h1_15,
+    inout float4 o0, inout float4 o1, inout float4 o2, inout float4 o3
+) {
+    uint r1 = 928u + j * 16u;
+    float z = b1
+        + dot(u_ntc[r1 +  0u], h1_0)  + dot(u_ntc[r1 +  1u], h1_1)
+        + dot(u_ntc[r1 +  2u], h1_2)  + dot(u_ntc[r1 +  3u], h1_3)
+        + dot(u_ntc[r1 +  4u], h1_4)  + dot(u_ntc[r1 +  5u], h1_5)
+        + dot(u_ntc[r1 +  6u], h1_6)  + dot(u_ntc[r1 +  7u], h1_7)
+        + dot(u_ntc[r1 +  8u], h1_8)  + dot(u_ntc[r1 +  9u], h1_9)
+        + dot(u_ntc[r1 + 10u], h1_10) + dot(u_ntc[r1 + 11u], h1_11)
+        + dot(u_ntc[r1 + 12u], h1_12) + dot(u_ntc[r1 + 13u], h1_13)
+        + dot(u_ntc[r1 + 14u], h1_14) + dot(u_ntc[r1 + 15u], h1_15);
+    float a2 = ntc_hgelu(z);
+    if (a2 != 0.0) {
+        uint r2 = 1968u + j * 4u;
+        o0 += u_ntc[r2 + 0u] * a2;
+        o1 += u_ntc[r2 + 1u] * a2;
+        o2 += u_ntc[r2 + 2u] * a2;
+        o3 += u_ntc[r2 + 3u] * a2;
+    }
+}
+
 // -----------------------------------------------------------------------------
 // Kernel 1: Continuous Full-Resolution NTC-MLP Decoder (56 -> 64 -> 64 -> 16)
 // Zero local arrays, zero phi-copy ladders, fused Layer 1+2 loop -> 0 DXC/FXC spills!
@@ -192,25 +220,14 @@ void cs_ntc_decode(uint3 gid : SV_DispatchThreadID) {
     float4 o2 = u_ntc[14u];
     float4 o3 = u_ntc[15u];
 
-    for (uint j = 0u; j < 64u; j++) {
-        uint r1 = 928u + j * 16u;
-        float z = ntc_pick4(u_ntc[1952u + (j >> 2u)], j & 3u)
-            + dot(u_ntc[r1 +  0u], h1_0)  + dot(u_ntc[r1 +  1u], h1_1)
-            + dot(u_ntc[r1 +  2u], h1_2)  + dot(u_ntc[r1 +  3u], h1_3)
-            + dot(u_ntc[r1 +  4u], h1_4)  + dot(u_ntc[r1 +  5u], h1_5)
-            + dot(u_ntc[r1 +  6u], h1_6)  + dot(u_ntc[r1 +  7u], h1_7)
-            + dot(u_ntc[r1 +  8u], h1_8)  + dot(u_ntc[r1 +  9u], h1_9)
-            + dot(u_ntc[r1 + 10u], h1_10) + dot(u_ntc[r1 + 11u], h1_11)
-            + dot(u_ntc[r1 + 12u], h1_12) + dot(u_ntc[r1 + 13u], h1_13)
-            + dot(u_ntc[r1 + 14u], h1_14) + dot(u_ntc[r1 + 15u], h1_15);
-        float a2 = ntc_hgelu(z);
-        if (a2 != 0.0) {
-            uint r2 = 1968u + j * 4u;
-            o0 += u_ntc[r2 + 0u] * a2;
-            o1 += u_ntc[r2 + 1u] * a2;
-            o2 += u_ntc[r2 + 2u] * a2;
-            o3 += u_ntc[r2 + 3u] * a2;
-        }
+    // Ordered-4 bias loads (8C1): 16 vec4 loads instead of 64, preserving exact j = 0..63 accumulation order!
+    for (uint j4 = 0u; j4 < 16u; j4++) {
+        float4 b1v = u_ntc[1952u + j4];
+        uint jBase = j4 << 2u;
+        ntc_l12_accum(jBase + 0u, b1v.x, h1_0, h1_1, h1_2, h1_3, h1_4, h1_5, h1_6, h1_7, h1_8, h1_9, h1_10, h1_11, h1_12, h1_13, h1_14, h1_15, o0, o1, o2, o3);
+        ntc_l12_accum(jBase + 1u, b1v.y, h1_0, h1_1, h1_2, h1_3, h1_4, h1_5, h1_6, h1_7, h1_8, h1_9, h1_10, h1_11, h1_12, h1_13, h1_14, h1_15, o0, o1, o2, o3);
+        ntc_l12_accum(jBase + 2u, b1v.z, h1_0, h1_1, h1_2, h1_3, h1_4, h1_5, h1_6, h1_7, h1_8, h1_9, h1_10, h1_11, h1_12, h1_13, h1_14, h1_15, o0, o1, o2, o3);
+        ntc_l12_accum(jBase + 3u, b1v.w, h1_0, h1_1, h1_2, h1_3, h1_4, h1_5, h1_6, h1_7, h1_8, h1_9, h1_10, h1_11, h1_12, h1_13, h1_14, h1_15, o0, o1, o2, o3);
     }
 
     uint2 dstXY = uint2(uint(int(gid.x) + u_cfg.tile.z), uint(int(gid.y) + u_cfg.tile.w));
@@ -306,7 +323,8 @@ void cs_ntc_fuse_residual(uint3 gid : SV_DispatchThreadID) {
     int r = int(max(u_cfg.dims.z, 1u));
     uint fuseFlags = u_cfg.dims.w;
     bool outResOnly = (fuseFlags & 1u) != 0u;
-    bool doClamp = (fuseFlags & 6u) != 0u; // bit1=borderClamp OR bit2=tiledClamp
+    bool doClamp = (fuseFlags & 6u) != 0u;     // bit1=borderClamp OR bit2=tiledClamp
+    bool pbr2texOnly = (fuseFlags & 8u) != 0u; // bit3=FUSE_FLAG_PBR2TEX_ONLY (terminal pbr-2tex without aux/ext)
 
     float detailStrength = max(u_cfg.aux.x, 0.0);
     float maxRes = max(u_cfg.aux.y, 0.0);
@@ -336,6 +354,11 @@ void cs_ntc_fuse_residual(uint3 gid : SV_DispatchThreadID) {
         float4 blur = 0.25 * (load_delta(xm, iy, g) + load_delta(xp, iy, g) + load_delta(ix, ym, g) + load_delta(ix, yp, g));
         float4 hp = clamp(dc - blur, minV, maxV) * gate;
         dstState.Store(uint3(dstXY, uint(g)), outResOnly ? hp : clamp(base + hp, lo, hi));
+    }
+
+    // Terminal pbr-2tex fast path (8C2): cs_nca_pack_pbr reads ONLY layers 0 & 1; base3/gate already computed above!
+    if (pbr2texOnly && !outResOnly) {
+        return;
     }
 
     // g = 2 (extended physical channels with exact cutout SDF & emissive deadzone guards!)

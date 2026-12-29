@@ -1633,16 +1633,18 @@ static void run_check5_runtime_astc_atlas_and_all29(
                     const s6k_status ast = s6k_dx12_encode_astc4x4_blocks_sync(ctx, scratch, &ad, blocks.data(), blocks.size(), &got);
                     CHECK(ast == S6K_OK && got == exp_bytes, "ASTC 4x4 encode m%u (%ux%u) failed: %s", m, mw, mw, s6k_status_name(ast));
 
-                    // Quick structural validation of every 128-bit ASTC block header
+                    // Strict Khronos Table C.2.7 Row 1 (4x4) structural validation of every 128-bit ASTC block header
                     uint32_t bad_hdrs = 0u;
                     for (size_t off = 0u; off + 16u <= got; off += 16u) {
                         uint32_t w0 = 0u;
                         std::memcpy(&w0, blocks.data() + off, 4u);
+                        const uint32_t bm = w0 & 0x7FFu;
                         const bool is_void = ((w0 & 0x1FFu) == 0x1FCu) && (((w0 >> 9) & 1u) == 0u) && (((w0 >> 10) & 3u) == 3u);
-                        const bool is_blk  = ((w0 & 3u) == 0u);
-                        if (!is_void && !is_blk) ++bad_hdrs;
+                        const bool is_row1_4x4 = ((bm & 3u) != 0u) && (((bm >> 2) & 3u) == 0u) &&
+                            (bm == 0x242u || bm == 0x053u || bm == 0x442u);
+                        if (!is_void && !is_row1_4x4) ++bad_hdrs;
                     }
-                    CHECK(bad_hdrs == 0u, "ASTC 4x4 m%u had %u malformed block headers", m, bad_hdrs);
+                    CHECK(bad_hdrs == 0u, "ASTC 4x4 m%u had %u non-Khronos Table C.2.7 4x4 block headers", m, bad_hdrs);
 
                     const std::string fname = "tex1_m" + std::to_string(m) + ".bin";
                     if (!dump_dir.empty()) {

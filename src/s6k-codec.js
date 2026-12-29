@@ -1,7 +1,7 @@
 // Synth-6K v2 Universal Binary Container (.s6k) Reader/Writer
 // - 64-byte little-endian header ("S6K2") + CRC32C integrity check
 // - IEEE-754 half-precision f16 + monotone OT delta coding + byte-plane transposition
-// - 32-bit Adaptive Binary Arithmetic Coder (ABAC32, evolved from Project Genesis surfaces.js)
+// - 32-bit Adaptive Binary Arithmetic Coder (ABAC32)
 // - Zero runtime dependencies; trivially portable to C/C++/Rust/C#/GDScript.
 
 import {
@@ -25,14 +25,18 @@ import {
   S6K_VERSION_MINOR,
   S6kFormatError,
   W,
+  isArrayBuffer,
+  isFloat32Array,
+  isInt8Array,
+  isUint8Array,
   resolveChannelSlots,
 } from './s6k-schema.js';
 
 export { S6kFormatError, S6K_CODEC_LIMITS };
 
 function toUint8View(input, label) {
-  if (input instanceof Uint8Array) return input;
-  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (isUint8Array(input)) return input;
+  if (isArrayBuffer(input)) return new Uint8Array(input);
   if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   throw new S6kFormatError(`Invalid ${label}: expected Uint8Array or ArrayBuffer`, 'INVALID_INPUT');
 }
@@ -1816,7 +1820,7 @@ export function rans4DecodeRgbaGroup(sliceInput, W, H, bits, dstRgba, dstByteOff
   if (!Number.isInteger(bits) || bits < S6K_NTCB_LIMITS.MIN_BITS || bits > S6K_NTCB_LIMITS.MAX_BITS) {
     throw new S6kFormatError(`Invalid rANS32 bit depth: ${bits}`, 'INVALID_RANS_BITS');
   }
-  if (!(dstRgba instanceof Uint8Array) || !Number.isSafeInteger(dstByteOffset) || dstByteOffset < 0
+  if (!isUint8Array(dstRgba) || !Number.isSafeInteger(dstByteOffset) || dstByteOffset < 0
     || ((dstRgba.byteOffset + dstByteOffset) & 3) !== 0
     || dstByteOffset + W * H * 4 > dstRgba.byteLength) {
     throw new S6kFormatError('Invalid rANS32 destination RGBA buffer or alignment', 'INVALID_RANS_DST');
@@ -2251,7 +2255,7 @@ function buildNtcbGpuMlpF32({ g0Min, g0Scale, g1Min, g1Scale, mul0 = 1, mul1 = 1
 }
 
 function validateNtcbInt8Tensor(arr, expectedLen, name) {
-  if (!(arr instanceof Int8Array) || arr.length !== expectedLen) {
+  if (!isInt8Array(arr) || arr.length !== expectedLen) {
     throw new S6kFormatError(
       `Invalid NTCB ${name}: expected Int8Array(${expectedLen}), got ${arr?.constructor?.name ?? typeof arr}(${arr?.length ?? 'n/a'})`,
       'INVALID_NTCB_TENSOR',
@@ -2285,7 +2289,7 @@ function validateNtcbGridSource(gridName, planar, rgba, expectedLen, bits, gridC
         'INVALID_NTCB_GRID_INPUT',
       );
     }
-    if (!(planar instanceof Uint8Array)) {
+    if (!isUint8Array(planar)) {
       throw new S6kFormatError(
         `Invalid NTCB ${gridName}_q: expected Uint8Array, got ${planar?.constructor?.name ?? typeof planar}`,
         'INVALID_NTCB_GRID_INPUT',
@@ -2322,7 +2326,7 @@ function validateNtcbGridSource(gridName, planar, rgba, expectedLen, bits, gridC
     );
   }
   if (hasPlanar) {
-    if (!(planar instanceof Uint8Array)) {
+    if (!isUint8Array(planar)) {
       throw new S6kFormatError(
         `Invalid NTCB ${gridName}_q: expected Uint8Array, got ${planar?.constructor?.name ?? typeof planar}`,
         'INVALID_NTCB_GRID_INPUT',
@@ -2345,7 +2349,7 @@ function validateNtcbGridSource(gridName, planar, rgba, expectedLen, bits, gridC
     }
     return { kind: 'planar', data: planar };
   }
-  if (!(rgba instanceof Uint8Array)) {
+  if (!isUint8Array(rgba)) {
     throw new S6kFormatError(
       `Invalid NTCB ${gridName}Rgba: expected Uint8Array, got ${rgba?.constructor?.name ?? typeof rgba}`,
       'INVALID_NTCB_GRID_INPUT',
@@ -3101,7 +3105,7 @@ export function encodeS6k({
   extraSections = {}, // { HARM?, ATOM?, MPDE?, OT3P?, NCAP?, NTCB?, MESO? }
   useAbac = true,
 }) {
-  if (!(coreF32 instanceof Float32Array) || coreF32.length !== CORE_WORDS) {
+  if (!isFloat32Array(coreF32) || coreF32.length !== CORE_WORDS) {
     throw new S6kFormatError(`coreF32 must be Float32Array(${CORE_WORDS}), got ${coreF32?.length}`, 'INVALID_CORE_WORDS');
   }
   if (!Number.isInteger(profile) || profile < 0 || profile > S6K_PROFILE.NTC_1536K) {

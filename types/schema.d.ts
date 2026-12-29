@@ -1,6 +1,6 @@
 // TypeScript declarations for `synth-6k/schema`
 
-export declare const S6K_SDK_VERSION: '7.1.3';
+export declare const S6K_SDK_VERSION: '7.1.4';
 export declare const S6K_MAGIC: 0x324B3653;
 export declare const S6K_RAW_MAGIC: 0x57523653;
 export declare const S6K_VERSION_MAJOR: 2;
@@ -170,3 +170,7 @@ export declare function resolveChannelSlots(channelMask?: number): S6kChannelSlo
 export declare function createDefaultCorePreset(seed?: number): Float32Array;
 export declare function mipChainBytesBC(size: number, blockBytes?: number): number;
 export declare function mipChainBytesRGBA8(size: number): number;
+export declare function isArrayBuffer(value: unknown): value is ArrayBuffer;
+export declare function isUint8Array(value: unknown): value is Uint8Array;
+export declare function isInt8Array(value: unknown): value is Int8Array;
+export declare function isFloat32Array(value: unknown): value is Float32Array;

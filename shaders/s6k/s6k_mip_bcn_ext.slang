@@ -547,14 +547,14 @@ void cs_encode_bcn_ext(uint3 gid : SV_DispatchThreadID) {
                 : (normalW ? float4(2.8, 2.8, 0.75, 0.90) : float4(1.45, 1.45, 1.0, 0.85));
             Bc7Cand best1 = encode_bc7_mode6(px1, wN);
             if (doMode5Tex1) {
-                for (uint rot = 1u; rot <= 2u; rot++) {
-                    Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
-                    if (m5.err < best1.err) best1 = m5;
-                    if (normalW) {
-                        Bc7Cand m4a = encode_bc7_mode4(px1, rot, 0u, wN);
-                        if (m4a.err < best1.err) best1 = m4a;
-                        Bc7Cand m4b = encode_bc7_mode4(px1, rot, 1u, wN);
-                        if (m4b.err < best1.err) best1 = m4b;
+                if (normalW) {
+                    for (uint rot = 1u; rot <= 2u; rot++) {
+                        encode_bc7_rot_m5_m4(px1, rot, wN, best1);
+                    }
+                } else {
+                    for (uint rot = 1u; rot <= 2u; rot++) {
+                        Bc7Cand m5 = encode_bc7_mode5(px1, rot, wN);
+                        if (m5.err < best1.err) best1 = m5;
                     }
                 }
             }
