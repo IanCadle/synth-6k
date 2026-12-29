@@ -11,7 +11,7 @@
     "ultra"
   ],
   "totalPresets": 123,
-  "totalBytes": 42135153,
+  "totalBytes": 42849315,
   "tiers": {
     "ntc-4k": {
       "id": "ntc-4k",
@@ -1329,7 +1329,10 @@
           "recommendedNormalRange": 0.45,
           "neutralAlbedo": true,
           "path": "../presets/skin/skin_fine_young.s6k",
-          "bytes": 828242
+          "bytes": 893203,
+          "hasMeso": true,
+          "mesoTileMm": 100,
+          "mesoNormalRange": 0.18
         },
         {
           "id": "skin_sebaceous_tzone",
@@ -1342,7 +1345,10 @@
           "recommendedNormalRange": 0.51,
           "neutralAlbedo": true,
           "path": "../presets/skin/skin_sebaceous_tzone.s6k",
-          "bytes": 828151
+          "bytes": 893676,
+          "hasMeso": true,
+          "mesoTileMm": 90,
+          "mesoNormalRange": 0.22
         },
         {
           "id": "skin_anisotropic_crease",
@@ -1355,7 +1361,10 @@
           "recommendedNormalRange": 0.58,
           "neutralAlbedo": true,
           "path": "../presets/skin/skin_anisotropic_crease.s6k",
-          "bytes": 851792
+          "bytes": 916409,
+          "hasMeso": true,
+          "mesoTileMm": 110,
+          "mesoNormalRange": 0.24
         },
         {
           "id": "skin_vermilion_lip",
@@ -1368,7 +1377,10 @@
           "recommendedNormalRange": 0.82,
           "neutralAlbedo": true,
           "path": "../presets/skin/skin_vermilion_lip.s6k",
-          "bytes": 858655
+          "bytes": 923279,
+          "hasMeso": true,
+          "mesoTileMm": 80,
+          "mesoNormalRange": 0.26
         },
         {
           "id": "skin_palm_knuckle",
@@ -1381,7 +1393,10 @@
           "recommendedNormalRange": 0.68,
           "neutralAlbedo": true,
           "path": "../presets/skin/skin_palm_knuckle.s6k",
-          "bytes": 864880
+          "bytes": 930086,
+          "hasMeso": true,
+          "mesoTileMm": 120,
+          "mesoNormalRange": 0.28
         }
       ]
     },
@@ -1405,7 +1420,10 @@
           "recommendedNormalRange": 1,
           "neutralAlbedo": true,
           "path": "../presets/textiles/cotton_jersey.s6k",
-          "bytes": 856767
+          "bytes": 921583,
+          "hasMeso": true,
+          "mesoTileMm": 160,
+          "mesoNormalRange": 0.26
         },
         {
           "id": "chunky_rib_knit",
@@ -1418,7 +1436,10 @@
           "recommendedNormalRange": 1,
           "neutralAlbedo": true,
           "path": "../presets/textiles/chunky_rib_knit.s6k",
-          "bytes": 892566
+          "bytes": 957551,
+          "hasMeso": true,
+          "mesoTileMm": 220,
+          "mesoNormalRange": 0.35
         },
         {
           "id": "pique_polo",
@@ -1431,7 +1452,10 @@
           "recommendedNormalRange": 0.95,
           "neutralAlbedo": true,
           "path": "../presets/textiles/pique_polo.s6k",
-          "bytes": 857556
+          "bytes": 921965,
+          "hasMeso": true,
+          "mesoTileMm": 170,
+          "mesoNormalRange": 0.24
         },
         {
           "id": "oxford_weave",
@@ -1444,7 +1468,10 @@
           "recommendedNormalRange": 0.97,
           "neutralAlbedo": true,
           "path": "../presets/textiles/oxford_weave.s6k",
-          "bytes": 883702
+          "bytes": 948531,
+          "hasMeso": true,
+          "mesoTileMm": 150,
+          "mesoNormalRange": 0.22
         },
         {
           "id": "wool_twill",
@@ -1457,7 +1484,10 @@
           "recommendedNormalRange": 1,
           "neutralAlbedo": true,
           "path": "../presets/textiles/wool_twill.s6k",
-          "bytes": 878613
+          "bytes": 943575,
+          "hasMeso": true,
+          "mesoTileMm": 190,
+          "mesoNormalRange": 0.28
         },
         {
           "id": "canvas_shoe",
@@ -1470,7 +1500,10 @@
           "recommendedNormalRange": 0.99,
           "neutralAlbedo": true,
           "path": "../presets/textiles/canvas_shoe.s6k",
-          "bytes": 897011
+          "bytes": 962239,
+          "hasMeso": true,
+          "mesoTileMm": 200,
+          "mesoNormalRange": 0.32
         }
       ]
     }

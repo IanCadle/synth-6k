@@ -60,11 +60,11 @@
       "weaveType": "single_jersey_knit",
       "label": "Single-Jersey Combed Cotton Knit",
       "file": "cotton_jersey.s6k",
-      "bytes": 856767,
-      "sha256": "49101a14be62e5a669103c582066930e582223a59a844ea9f864b72977690ec1",
+      "bytes": 921583,
+      "sha256": "6d49ce34d6fafded8d02b656feaf6497ad729807dcd7d359c3c72f99a098d020",
       "goldenDecodeVector": {
         "file": "cotton_jersey.golden64.json",
-        "sha256": "bc30a2689cacd0aaddfc4650eb67ef424e6e3dec4385307646807e131a4cab13",
+        "sha256": "dce8adac711828a68211456b384ad18029e4c8838161f83d68b8382df584e1da",
         "combinedSamplesSha256": "cfd7173ec9d53cea89f28001066a581d2c9bf4a85047d95c50e66ff49d0ff514"
       },
       "license": "MIT",
@@ -172,7 +172,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 160,
+      "mesoNormalRange": 0.26,
+      "mesoCodec": "lz4"
     },
     {
       "id": "chunky_rib_knit",
@@ -180,11 +186,11 @@
       "weaveType": "chunky_rib_knit",
       "label": "Chunky 3-Ply Fisherman Rib Knit",
       "file": "chunky_rib_knit.s6k",
-      "bytes": 892566,
-      "sha256": "e9e7a07eba25d60e01435902814e1cbaab5c5fc51d49db475c6ba2ef7d98e186",
+      "bytes": 957551,
+      "sha256": "ca0d3ebb46040f4720396edb1df66bc5648b843605b20d60d16bc90b546c77ca",
       "goldenDecodeVector": {
         "file": "chunky_rib_knit.golden64.json",
-        "sha256": "2d3eb670fdef4df1ab22ff6679e983ea8e69a0330df30175e564fd2dca463466",
+        "sha256": "2a5506444916d4fafe65446ad3d5d0ec14afb15f717e7278f23056ac6bc381b6",
         "combinedSamplesSha256": "09584e6d21a69e8d01435a232cb6ba9072b93f938f41e9d92e30fef9fe9c5aed"
       },
       "license": "MIT",
@@ -292,7 +298,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 220,
+      "mesoNormalRange": 0.35,
+      "mesoCodec": "lz4"
     },
     {
       "id": "pique_polo",
@@ -300,11 +312,11 @@
       "weaveType": "pique_honeycomb",
       "label": "Honeycomb Waffle Pique Knit (Polo)",
       "file": "pique_polo.s6k",
-      "bytes": 857556,
-      "sha256": "69f19d3e39fc3a3919d59a0c3f268347486d1b14669068a2322b478b2473b5c2",
+      "bytes": 921965,
+      "sha256": "a1b85e8acd487ebb7e189d4de88a1a54e97d9d97a9eada697fe640f66c5cf01f",
       "goldenDecodeVector": {
         "file": "pique_polo.golden64.json",
-        "sha256": "8d319769442efdaef9cbfbf91a18fd32a6cc667d2378bea366121f8715c0db56",
+        "sha256": "6c9e58f14f6191af8a0175bb057a64394486a2d7342ffca9e0dc3b766d0fe078",
         "combinedSamplesSha256": "e52a062e28d0b29d4a32a09ddac2a43ae83022ae4106dd3e5da14034c0610b84"
       },
       "license": "MIT",
@@ -412,7 +424,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 170,
+      "mesoNormalRange": 0.24,
+      "mesoCodec": "lz4"
     },
     {
       "id": "oxford_weave",
@@ -420,11 +438,11 @@
       "weaveType": "oxford_basket_2x2",
       "label": "Crisp 2x2 Basket-Weave Oxford Shirting",
       "file": "oxford_weave.s6k",
-      "bytes": 883702,
-      "sha256": "9ea414e6ba9b3dc7e0a57dc2dd349a5c63cb70a0a96abfb879c6b1ae77832ca0",
+      "bytes": 948531,
+      "sha256": "5b58cca8e9df09ab124c168d40a48a18379eaf475272f209d62cf6c4e1ee696c",
       "goldenDecodeVector": {
         "file": "oxford_weave.golden64.json",
-        "sha256": "6e0d485040c775179abaae9f80cf147791a5faef9cd1c2fe5036379c6acf5906",
+        "sha256": "df509b879e9aae81f23d3ded858099f5849b33114626ba66950b60948f9ca5d0",
         "combinedSamplesSha256": "91858a90d13f03306b9503f8230ab030ea662b58c0437c1df39e3663c6b6f9b6"
       },
       "license": "MIT",
@@ -534,7 +552,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 150,
+      "mesoNormalRange": 0.22,
+      "mesoCodec": "lz4"
     },
     {
       "id": "wool_twill",
@@ -542,11 +566,11 @@
       "weaveType": "twill_2_2_45deg",
       "label": "2/2 Diagonal 45-Deg Tailored Worsted Wool Twill",
       "file": "wool_twill.s6k",
-      "bytes": 878613,
-      "sha256": "c2039aeba2100fbf4760c100f978988d38f8771a65349caf4a3536e60ae3391f",
+      "bytes": 943575,
+      "sha256": "fd67ea604347459d6c1084d252a7d48b110b20337afa5162dcb4ff359cd45e05",
       "goldenDecodeVector": {
         "file": "wool_twill.golden64.json",
-        "sha256": "4f1e3bfaa2b3901e5d68c8612d45060b2b1fc7808934296be664ed78104ada0c",
+        "sha256": "8070105938e2f206862720131513b128f25a768c44252079579b70463b190d4c",
         "combinedSamplesSha256": "f196430414072044edd174505720647ddf29d75778300e63b139132c83d07e1b"
       },
       "license": "MIT",
@@ -653,7 +677,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 190,
+      "mesoNormalRange": 0.28,
+      "mesoCodec": "lz4"
     },
     {
       "id": "canvas_shoe",
@@ -661,11 +691,11 @@
       "weaveType": "plain_duck_canvas_1x1",
       "label": "Heavyweight 1x1 Plain-Weave Duck Cotton Canvas",
       "file": "canvas_shoe.s6k",
-      "bytes": 897011,
-      "sha256": "3ccb9c07ef38f55789441b45999ecbbb4763b443452c7c73be8212a31cc0a4c7",
+      "bytes": 962239,
+      "sha256": "f190fa81113ed836f7564c84ca674540036d6423400d3c27b4cc91bed7740620",
       "goldenDecodeVector": {
         "file": "canvas_shoe.golden64.json",
-        "sha256": "d51d2a9ca1b7fbaabe9aa01599afbde0b0e91e4af63770868d9ff84d03548457",
+        "sha256": "5b4275771ba5993449061493d5a45777ab38364b9faf5fa12dcb0f06aff20826",
         "combinedSamplesSha256": "3bda73c300b671a219e951ff47127f30b24ea52396025909cb0c2b09cd5567be"
       },
       "license": "MIT",
@@ -773,7 +803,13 @@
         },
         "postDisposeLiveBytes": 0,
         "allGatesPassed": true
-      }
+      },
+      "hasMeso": true,
+      "mesoWidth": 128,
+      "mesoHeight": 128,
+      "mesoTileMm": 200,
+      "mesoNormalRange": 0.32,
+      "mesoCodec": "lz4"
     }
   ]
 }

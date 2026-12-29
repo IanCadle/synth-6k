@@ -4,6 +4,7 @@ import http from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { S6K_SDK_VERSION } from '../src/s6k-schema.js';
 
 export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MIME = Object.freeze({
@@ -150,6 +151,6 @@ if (isMain) {
   const PORT = Number(process.env.PORT || 5179);
   const server = createViewerServer({ rootDir: DEFAULT_ROOT });
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Synth-6K v6.6 WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
+    console.log(`Synth-6K v${S6K_SDK_VERSION} WebGPU Material Studio running at http://127.0.0.1:${PORT}/viewer/`);
   });
 }

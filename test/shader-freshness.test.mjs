@@ -3,7 +3,7 @@
 //  1. Verifies every shaders/s6k/*.slang (including shared headers) matches compile-report.json sourceHashes.
 //  2. Verifies all 21 build/shaders/wgsl/*.wgsl match wgslHashes and S6K_WGSL[key] byte-for-byte.
 //  3. Verifies all 52 SPIR-V, HLSL (0 host paths / #line directives!), DXIL hashes, and native/generated/s6k_shader_abi.h
-//     (29 Phase-1 kernels, 33 DX12 PSO specs, independent SPIR-V & HLSL reflection).
+//     (29 Phase-1 kernels, 35 DX12 PSO specs, independent SPIR-V & HLSL reflection).
 //  4. Verifies 0 inline WGSL shaders remain in src/s6k-baker.js.
 //  5. Verifies mutating .slang, shared header, .wgsl, .hlsl, compiled-wgsl.js, micro-detail lib, or s6k_shader_abi.h fails cleanly.
 
@@ -61,7 +61,7 @@ test('1. Repository shaders/s6k/*.slang, 21 WGSL modules, 52 SPIR-V/HLSL/DXIL, c
   assert.deepEqual(report.testEntryPoints, { compute: 1, fragment: 1 });
   assert.equal(report.totalEntryPoints, 52);
   assert.equal(report.phase1NativeKernels.length, 29);
-  assert.equal(report.dx12PsoCount, 33);
+  assert.equal(report.dx12PsoCount, 35);
   assert.ok(report.wgslLibraries['src/s6k-micro-detail-wgsl.js'], 'Expected wgslLibraries entry for src/s6k-micro-detail-wgsl.js');
 
   // Verify 0 host-path / #line leaks across ALL build/shaders/hlsl/*.hlsl files
@@ -75,10 +75,10 @@ test('1. Repository shaders/s6k/*.slang, 21 WGSL modules, 52 SPIR-V/HLSL/DXIL, c
     assert.equal(text.includes('C:/Users'), false, `Unexpected C:/Users in ${f}`);
   }
 
-  // Verify native/generated/s6k_shader_abi.h has all 29 kernels, 33 DX12 PSO specs & separate "main" SPIR-V entry
+  // Verify native/generated/s6k_shader_abi.h has all 29 kernels, 35 DX12 PSO specs & separate "main" SPIR-V entry
   const abiText = readFileSync(path.join(ROOT, SHADER_ABI_HEADER_REL), 'utf8');
   assert.match(abiText, /#define S6K_PHASE1_KERNEL_COUNT 29u/);
-  assert.match(abiText, /#define S6K_DX12_PSO_COUNT 33u/);
+  assert.match(abiText, /#define S6K_DX12_PSO_COUNT 35u/);
   assert.match(abiText, /"main", "cs_alpha_hist"/);
 
   // Verify 0 inline WGSL shaders remain in src/s6k-baker.js

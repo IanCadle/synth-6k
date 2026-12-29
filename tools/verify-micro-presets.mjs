@@ -2124,6 +2124,8 @@ async function main() {
         pbr2TexNeutral,
         gate5ZeroLeak,
         codecFidelity,
+        requireCompressed: Boolean(comp),
+        requireCompact: Boolean(compactComp),
       });
     } finally {
       device.destroy();
@@ -2157,31 +2159,66 @@ async function main() {
   }
 }
 
-export function evaluateCodecFidelityGates(codecFidelity) {
-  if (!codecFidelity || typeof codecFidelity !== 'object') return null;
+function isValidPsnrValue(v) {
+  return typeof v === 'number' && !Number.isNaN(v) && (Number.isFinite(v) || v === Infinity);
+}
+
+function isValidNonNegFinite(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+
+export function evaluateCodecFidelityGates(codecFidelity, {
+  requireCompressed = false,
+  requireCompact = false,
+} = {}) {
+  if (!codecFidelity || typeof codecFidelity !== 'object') {
+    if (!requireCompressed && !requireCompact) return null;
+    const checks = {};
+    if (requireCompressed) {
+      checks.bc5MeanDeg = false;
+      checks.bc7MinPsnrDb = false;
+    }
+    if (requireCompact) {
+      checks.compactNormalMeanDeg = false;
+      checks.compactRoughnessPsnrDb = false;
+      checks.compactAlphaPsnrDb = false;
+    }
+    return { checks, passed: false };
+  }
+  if (codecFidelity.skipped === true && !requireCompressed && !requireCompact) return null;
+
   const checks = {};
-  const cmp = codecFidelity.compressedVsUncompressed;
-  if (cmp) {
-    if (cmp.bc5NormalAngErr && Number.isFinite(cmp.bc5NormalAngErr.meanDeg)) {
-      checks.bc5MeanDeg = cmp.bc5NormalAngErr.meanDeg <= 0.5;
-    }
-    if (cmp.bc7ScalarPsnrDb) {
-      const vals = Object.values(cmp.bc7ScalarPsnrDb).filter((v) => Number.isFinite(v));
-      if (vals.length > 0) checks.bc7MinPsnrDb = Math.min(...vals) >= 34.0;
-    }
-  }
-  const compact = codecFidelity.compact1TexCompressedVsUncompressed;
-  if (compact) {
-    if (compact.normalAngErr && Number.isFinite(compact.normalAngErr.meanDeg)) {
-      checks.compactNormalMeanDeg = compact.normalAngErr.meanDeg <= 1.0;
-    }
-    if (Number.isFinite(compact.roughnessPsnrDb)) {
-      checks.compactRoughnessPsnrDb = compact.roughnessPsnrDb >= 32.0;
-    }
-    if (Number.isFinite(compact.alphaPsnrDb)) {
-      checks.compactAlphaPsnrDb = compact.alphaPsnrDb >= 32.0;
+  const hasCmp = requireCompressed || Object.prototype.hasOwnProperty.call(codecFidelity, 'compressedVsUncompressed');
+  if (hasCmp) {
+    const cmp = codecFidelity.compressedVsUncompressed;
+    const meanDeg = cmp && typeof cmp === 'object' ? cmp.bc5NormalAngErr?.meanDeg : undefined;
+    checks.bc5MeanDeg = isValidNonNegFinite(meanDeg) && meanDeg <= 0.5;
+
+    const psnrObj = cmp && typeof cmp === 'object' ? cmp.bc7ScalarPsnrDb : null;
+    if (psnrObj && typeof psnrObj === 'object' && !Array.isArray(psnrObj)) {
+      const vals = Object.values(psnrObj);
+      checks.bc7MinPsnrDb = vals.length > 0
+        && vals.every((v) => isValidPsnrValue(v))
+        && Math.min(...vals) >= 34.0;
+    } else {
+      checks.bc7MinPsnrDb = false;
     }
   }
+
+  const hasCompact = requireCompact
+    || Object.prototype.hasOwnProperty.call(codecFidelity, 'compact1TexCompressedVsUncompressed');
+  if (hasCompact) {
+    const compact = codecFidelity.compact1TexCompressedVsUncompressed;
+    const meanDeg = compact && typeof compact === 'object' ? compact.normalAngErr?.meanDeg : undefined;
+    checks.compactNormalMeanDeg = isValidNonNegFinite(meanDeg) && meanDeg <= 1.0;
+
+    const rghPsnr = compact && typeof compact === 'object' ? compact.roughnessPsnrDb : undefined;
+    checks.compactRoughnessPsnrDb = isValidPsnrValue(rghPsnr) && rghPsnr >= 32.0;
+
+    const alphaPsnr = compact && typeof compact === 'object' ? compact.alphaPsnrDb : undefined;
+    checks.compactAlphaPsnrDb = isValidPsnrValue(alphaPsnr) && alphaPsnr >= 32.0;
+  }
+
   const keys = Object.keys(checks);
   if (keys.length === 0) return null;
   return {
@@ -2197,8 +2234,10 @@ export function buildMicroVerifierSummary({
   pbr2TexNeutral,
   gate5ZeroLeak,
   codecFidelity = null,
+  requireCompressed = false,
+  requireCompact = false,
 }) {
-  const cfGate = evaluateCodecFidelityGates(codecFidelity);
+  const cfGate = evaluateCodecFidelityGates(codecFidelity, { requireCompressed, requireCompact });
   let summary;
   if (zone === 'textile') {
     const pbrNeutralOk = pbr2TexNeutral.maxMipDriftFromHalf <= 0.006

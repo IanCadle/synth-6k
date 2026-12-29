@@ -39,8 +39,11 @@ extern "C" {
 #endif
 
 #define S6K_SDK_VERSION_MAJOR 7u
-#define S6K_SDK_VERSION_MINOR 0u
-#define S6K_SDK_VERSION_PATCH 0u
+#define S6K_SDK_VERSION_MINOR 1u
+#define S6K_SDK_VERSION_PATCH 1u
+
+/** Core struct/ABI contract version (bumped only on breaking binary layout changes). */
+#define S6K_CORE_ABI_VERSION  1u
 
 /* =========================================================================
  * Container Format Constants & Hard Security Limits
@@ -180,6 +183,7 @@ typedef enum s6k_status {
     S6K_ERR_OUT_OF_DEVICE_MEMORY      = 6,
     S6K_ERR_DEVICE_LOST               = 7,
     S6K_ERR_API_FAILURE               = 8,
+    S6K_ERR_ABI_MISMATCH              = 9,
 
     /* Format / Codec Validation Errors (100.., 1-to-1 with JS S6kFormatError.code) */
     S6K_ERR_FORMAT_BAD_MAGIC               = 100,
@@ -399,9 +403,6 @@ typedef struct s6k_preset {
     uint8_t           has_ntcb;
     s6k_ntcb_section  ntcb;
 
-    uint8_t           has_meso;
-    s6k_meso_section  meso;
-
     /* Optional float sections (HARM, ATOM, MPDE, OT3P, or future float sections) */
     uint32_t          float_section_count;
     s6k_float_section float_sections[S6K_LIMIT_MAX_SECTIONS];
@@ -409,8 +410,14 @@ typedef struct s6k_preset {
     uint32_t          section_stat_count;
     s6k_section_stat  section_stats[S6K_LIMIT_MAX_SECTIONS];
 
-    /* Allocator snapshot used when creating this preset (used by s6k_preset_free) */
+    /* Allocator snapshot used when creating this preset (used by s6k_preset_free).
+     * ABI RULE: All v7.0.0 fields above stay at fixed byte offsets; newer fields
+     * MUST be appended strictly after allocator so SameMajorVersion stays binary-safe. */
     s6k_allocator     allocator;
+
+    /* v7.1+ tail extension: optional dual-scale MESO tile section */
+    uint8_t           has_meso;
+    s6k_meso_section  meso;
 } s6k_preset;
 
 /* =========================================================================
@@ -451,6 +458,19 @@ typedef struct s6k_micro_detail_options {
  * Core C11 API Functions
  * ========================================================================= */
 
+/** Packed SDK version: (MAJOR << 16) | (MINOR << 8) | PATCH. */
+S6K_API uint32_t s6k_sdk_version_packed(void);
+
+/** Compiled sizeof(s6k_preset) in the linked Synth6K::core library. */
+S6K_API uint32_t s6k_preset_struct_size(void);
+
+/**
+ * Returns 1 if a caller compiled against (header_abi_version, header_preset_size)
+ * is binary-compatible with this linked library (append-only s6k_preset prefix rule),
+ * or 0 on ABI mismatch.
+ */
+S6K_API int s6k_abi_compatible(uint32_t header_abi_version, size_t header_preset_size);
+
 /** Castagnoli CRC32C (poly 0x82F63B78, init/final XOR 0xFFFFFFFF). */
 S6K_API uint32_t s6k_crc32c(const uint8_t* data, size_t len);
 
@@ -470,6 +490,23 @@ S6K_API s6k_status s6k_decode(
     const s6k_allocator* allocator,
     s6k_preset**         out_preset
 );
+
+/**
+ * ABI-checked variant of s6k_decode(): fails fast with S6K_ERR_ABI_MISMATCH
+ * (and sets *out_preset = NULL) if s6k_abi_compatible() returns 0.
+ */
+S6K_API s6k_status s6k_decode_checked(
+    const uint8_t*       data,
+    size_t               size,
+    const s6k_allocator* allocator,
+    uint32_t             header_abi_version,
+    size_t               header_preset_size,
+    s6k_preset**         out_preset
+);
+
+/** Convenience macro passing the caller's compiled ABI version and sizeof(s6k_preset). */
+#define S6K_DECODE_CHECKED(data, size, allocator, out_preset) \
+    s6k_decode_checked((data), (size), (allocator), S6K_CORE_ABI_VERSION, sizeof(s6k_preset), (out_preset))
 
 /**
  * Parallel variant of s6k_decode(): decodes the 6 independent NTCB latent RGBA

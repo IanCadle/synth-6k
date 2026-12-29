@@ -770,6 +770,45 @@ export function evaluateMipNeutrality(mipEntries, { zone = 'skin', channelMode =
   };
 }
 
+function validateCutoutMipList(mips, label) {
+  if (!Array.isArray(mips) || mips.length === 0) {
+    throw new RangeError(`evaluateCutoutMips: ${label} must be a non-empty array`);
+  }
+  const byMip = new Map();
+  for (let i = 0; i < mips.length; i++) {
+    const m = mips[i];
+    if (!m || typeof m !== 'object') {
+      throw new RangeError(`evaluateCutoutMips: ${label}[${i}] must be an object`);
+    }
+    if (typeof m.mip !== 'number' || !Number.isSafeInteger(m.mip) || m.mip < 0) {
+      throw new RangeError(`evaluateCutoutMips: ${label}[${i}].mip=${m.mip} must be a non-negative safe integer`);
+    }
+    if (byMip.has(m.mip)) {
+      throw new RangeError(`evaluateCutoutMips: duplicate mip index ${m.mip} in ${label}`);
+    }
+    if (typeof m.width !== 'number' || !Number.isSafeInteger(m.width) || m.width < 1
+      || typeof m.height !== 'number' || !Number.isSafeInteger(m.height) || m.height < 1) {
+      throw new RangeError(
+        `evaluateCutoutMips: ${label} mip ${m.mip} invalid dimensions ${m.width}x${m.height} (expected safe integers >= 1)`,
+      );
+    }
+    const isFloatBuf = (m.rgbaF32 instanceof Float32Array)
+      || (m.rgbaF32 instanceof Float64Array)
+      || Array.isArray(m.rgbaF32);
+    const expectedLen = m.width * m.height * 4;
+    if (!isFloatBuf || m.rgbaF32.length !== expectedLen) {
+      throw new RangeError(
+        `evaluateCutoutMips: ${label} mip ${m.mip} rgbaF32 length ${m.rgbaF32?.length ?? 'missing'} != expected ${expectedLen} (${m.width}x${m.height}x4)`,
+      );
+    }
+    byMip.set(m.mip, m);
+  }
+  if (!byMip.has(0)) {
+    throw new RangeError(`evaluateCutoutMips: ${label} requires mip 0`);
+  }
+  return byMip;
+}
+
 export function evaluateCutoutMips(nativeMips, refMips = null, {
   alphaCutoff = 0.5,
   alphaChannel = 3,
@@ -786,10 +825,28 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   if (cutoutMode === 'parity-only' && (!Array.isArray(refMips) || refMips.length === 0)) {
     throw new RangeError(`evaluateCutoutMips cutoutMode='parity-only' requires non-empty refMips`);
   }
-  const byMip = new Map(nativeMips.map((m) => [m.mip, m]));
-  const refByMip = refMips ? new Map(refMips.map((m) => [m.mip, m])) : null;
+  const byMip = validateCutoutMipList(nativeMips, 'nativeMips');
+  let refByMip = null;
+  if (refMips !== null && refMips !== undefined) {
+    refByMip = validateCutoutMipList(refMips, 'refMips');
+    if (byMip.size !== refByMip.size) {
+      throw new RangeError(
+        `evaluateCutoutMips: nativeMips count (${byMip.size}) != refMips count (${refByMip.size})`,
+      );
+    }
+    for (const [mip, natEntry] of byMip.entries()) {
+      const refEntry = refByMip.get(mip);
+      if (!refEntry) {
+        throw new RangeError(`evaluateCutoutMips: refMips missing mip ${mip}`);
+      }
+      if (natEntry.width !== refEntry.width || natEntry.height !== refEntry.height) {
+        throw new RangeError(
+          `evaluateCutoutMips: mip ${mip} dimension mismatch native=${natEntry.width}x${natEntry.height} vs ref=${refEntry.width}x${refEntry.height}`,
+        );
+      }
+    }
+  }
   const m0 = byMip.get(0);
-  if (!m0) throw new Error('Cutout evaluation requires mip 0');
 
   const countPass = (rgbaF32) => {
     const px = rgbaF32.length >> 2;
@@ -902,6 +959,20 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
     } : null),
     driftLimit,
     natVsRefLimit,
+    absoluteCoverage: {
+      maxDriftFromMip0: +maxDriftM0To6.toFixed(5),
+      limit: driftLimit,
+      passed: mips0To6AbsoluteCoverage,
+      ...(refByMip ? {
+        refMaxDriftFromMip0: +maxRefDriftM0To6.toFixed(5),
+        refPassed: refMips0To6AbsoluteCoverage,
+      } : null),
+    },
+    backendParity: refByMip ? {
+      maxNatVsRefDiff: +maxNatVsRefDiffM0To6.toFixed(5),
+      limit: natVsRefLimit,
+      passed: mips0To6RefParity,
+    } : null,
     mips: mipsReport,
     gates: {
       mips0To6AbsoluteCoverage,

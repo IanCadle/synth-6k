@@ -1,6 +1,6 @@
 {
   "name": "synth-6k",
-  "version": "7.1.0",
+  "version": "7.1.1",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
@@ -29,9 +29,13 @@
     "wgsl",
     "gelatin"
   ],
+  "bin": {
+    "s6k-repack": "./tools/s6k-repack.mjs"
+  },
   "files": [
     "src/",
     "types/",
+    "tools/s6k-repack.mjs",
     "docs/FORMAT.md",
     "LICENSE",
     "README.md",

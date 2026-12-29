@@ -19,6 +19,8 @@ struct S6kLivingUniform_std140_0
 
 @binding(4) @group(0) var outTex1_0 : texture_storage_2d<rgba8unorm, write>;
 
+@binding(6) @group(0) var arWrapSampler_0 : sampler;
+
 @binding(5) @group(0) var flowTex_0 : texture_2d<f32>;
 
 fn srgb_to_linear_0( s_in_0 : vec3<f32>) -> vec3<f32>
@@ -540,76 +542,6 @@ fn ar_rot_uv_0( uv_0 : vec2<f32>,  rotMode_0 : u32) -> vec2<f32>
     return uv_0;
 }
 
-fn ar_bilerp_tex_0( tex_0 : texture_2d<f32>,  uv_1 : vec2<f32>,  w_2 : u32,  h_1 : u32) -> vec4<f32>
-{
-    var p_2 : vec2<f32> = (uv_1 - floor(uv_1)) * vec2<f32>(f32(w_2), f32(h_1)) - vec2<f32>(0.5f);
-    var _S34 : vec2<f32> = floor(p_2);
-    var _S35 : vec2<i32> = vec2<i32>(_S34);
-    var fr_0 : vec2<f32> = p_2 - _S34;
-    var wi_0 : i32 = i32(w_2);
-    var hi_2 : i32 = i32(h_1);
-    var _S36 : i32 = _S35.x;
-    var x0_0 : i32;
-    if((_S36 < i32(0)))
-    {
-        x0_0 = wi_0 - i32(1);
-    }
-    else
-    {
-        if((_S36 >= wi_0))
-        {
-            x0_0 = i32(0);
-        }
-        else
-        {
-            x0_0 = _S36;
-        }
-    }
-    var _S37 : i32 = _S35.y;
-    var y0_0 : i32;
-    if((_S37 < i32(0)))
-    {
-        y0_0 = hi_2 - i32(1);
-    }
-    else
-    {
-        if((_S37 >= hi_2))
-        {
-            y0_0 = i32(0);
-        }
-        else
-        {
-            y0_0 = _S37;
-        }
-    }
-    var _S38 : i32 = x0_0 + i32(1);
-    var x1_0 : i32;
-    if((_S38 >= wi_0))
-    {
-        x1_0 = i32(0);
-    }
-    else
-    {
-        x1_0 = _S38;
-    }
-    var _S39 : i32 = y0_0 + i32(1);
-    var y1_0 : i32;
-    if((_S39 >= hi_2))
-    {
-        y1_0 = i32(0);
-    }
-    else
-    {
-        y1_0 = _S39;
-    }
-    var _S40 : vec3<i32> = vec3<i32>(x0_0, y0_0, i32(0));
-    var _S41 : vec3<i32> = vec3<i32>(x1_0, y0_0, i32(0));
-    var _S42 : vec3<i32> = vec3<i32>(x0_0, y1_0, i32(0));
-    var _S43 : vec3<i32> = vec3<i32>(x1_0, y1_0, i32(0));
-    var _S44 : vec4<f32> = vec4<f32>(fr_0.x);
-    return mix(mix((textureLoad((tex_0), ((_S40)).xy, ((_S40)).z)), (textureLoad((tex_0), ((_S41)).xy, ((_S41)).z)), _S44), mix((textureLoad((tex_0), ((_S42)).xy, ((_S42)).z)), (textureLoad((tex_0), ((_S43)).xy, ((_S43)).z)), _S44), vec4<f32>(fr_0.y));
-}
-
 fn ar_covariant_normal_gl_0( rawNxy_0 : vec2<f32>,  nr_2 : f32,  col0_0 : vec2<f32>,  col1_0 : vec2<f32>) -> vec3<f32>
 {
     var nxy_3 : vec2<f32> = (rawNxy_0 * vec2<f32>(2.0f) - vec2<f32>(1.0f)) * vec2<f32>(nr_2);
@@ -641,22 +573,20 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
 {
     var outW_0 : u32 = u32(max(u_live_0.p0_0.x, 1.0f));
     var outH_0 : u32 = u32(max(u_live_0.p0_0.y, 1.0f));
-    var _S45 : bool;
+    var _S34 : bool;
     if(((gid_2.x) >= outW_0))
     {
-        _S45 = true;
+        _S34 = true;
     }
     else
     {
-        _S45 = ((gid_2.y) >= outH_0);
+        _S34 = ((gid_2.y) >= outH_0);
     }
-    if(_S45)
+    if(_S34)
     {
         return;
     }
-    var srcW_0 : u32 = u32(max(u_live_0.p0_0.z, 1.0f));
-    var srcH_0 : u32 = u32(max(u_live_0.p0_0.w, 1.0f));
-    var _S46 : f32 = max(u_live_0.p1_0.x, 0.25f);
+    var _S35 : f32 = max(u_live_0.p1_0.x, 9.9999997473787516e-05f);
     var seed_1 : u32 = (bitcast<u32>((u_live_0.p1_0.y)));
     var tileOff_0 : vec2<f32> = u_live_0.p1_0.zw;
     var meanAlb_0 : vec3<f32> = u_live_0.p2_0.xyz;
@@ -684,29 +614,29 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         nr_3 = 1.0f;
     }
     var linearAlb_2 : bool = ((u_live_0.p4_0.w) >= 0.5f);
-    var _S47 : vec2<u32> = gid_2.xy;
-    var uv_2 : vec2<f32> = (vec2<f32>(_S47) + vec2<f32>(0.5f)) / vec2<f32>(f32(outW_0), f32(outH_0)) * vec2<f32>(uvRepeat_0) + tileOff_0;
-    var p_3 : vec2<f32> = uv_2 * vec2<f32>(_S46);
-    var _S48 : f32 = p_3.y;
-    var skewed_0 : vec2<f32> = vec2<f32>(p_3.x - 0.5f * _S48, _S48);
-    var _S49 : vec2<f32> = floor(skewed_0);
-    var _S50 : vec2<i32> = vec2<i32>(_S49);
-    var f_0 : vec2<f32> = skewed_0 - _S49;
-    var _S51 : f32 = f_0.x;
-    var _S52 : f32 = f_0.y;
+    var _S36 : vec2<u32> = gid_2.xy;
+    var uv_1 : vec2<f32> = (vec2<f32>(_S36) + vec2<f32>(0.5f)) / vec2<f32>(f32(outW_0), f32(outH_0)) * vec2<f32>(uvRepeat_0) + tileOff_0;
+    var p_2 : vec2<f32> = uv_1 * vec2<f32>(_S35);
+    var _S37 : f32 = p_2.y;
+    var skewed_0 : vec2<f32> = vec2<f32>(p_2.x - 0.5f * _S37, _S37);
+    var _S38 : vec2<f32> = floor(skewed_0);
+    var _S39 : vec2<i32> = vec2<i32>(_S38);
+    var f_0 : vec2<f32> = skewed_0 - _S38;
+    var _S40 : f32 = f_0.x;
+    var _S41 : f32 = f_0.y;
     var v1_u_0 : vec2<i32>;
-    if((_S51 > _S52))
+    if((_S40 > _S41))
     {
-        v1_u_0 = _S50 + vec2<i32>(i32(1), i32(0));
+        v1_u_0 = _S39 + vec2<i32>(i32(1), i32(0));
     }
     else
     {
-        v1_u_0 = _S50 + vec2<i32>(i32(0), i32(1));
+        v1_u_0 = _S39 + vec2<i32>(i32(0), i32(1));
     }
-    var v2_u_0 : vec2<i32> = _S50 + vec2<i32>(i32(1), i32(1));
-    var w0_0 : f32 = 1.0f - max(_S51, _S52);
-    var w1_0 : f32 = abs(_S51 - _S52);
-    var _S53 : f32 = min(_S51, _S52);
+    var v2_u_0 : vec2<i32> = _S39 + vec2<i32>(i32(1), i32(1));
+    var w0_0 : f32 = 1.0f - max(_S40, _S41);
+    var w1_0 : f32 = abs(_S40 - _S41);
+    var _S42 : f32 = min(_S40, _S41);
     var v0_0 : vec2<i32>;
     var v1_0 : vec2<i32>;
     var v2_0 : vec2<i32>;
@@ -714,15 +644,15 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     {
         var wpX_0 : u32 = u32(wrapPeriod_0);
         var wpY_0 : u32 = wpX_0 * u32(2);
-        var _S54 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v1_u_0.x, wpX_0), ar_wrap_i_0(v1_u_0.y, wpY_0));
-        var _S55 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v2_u_0.x, wpX_0), ar_wrap_i_0(v2_u_0.y, wpY_0));
-        v0_0 = vec2<i32>(ar_wrap_i_0(_S50.x, wpX_0), ar_wrap_i_0(_S50.y, wpY_0));
-        v1_0 = _S54;
-        v2_0 = _S55;
+        var _S43 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v1_u_0.x, wpX_0), ar_wrap_i_0(v1_u_0.y, wpY_0));
+        var _S44 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v2_u_0.x, wpX_0), ar_wrap_i_0(v2_u_0.y, wpY_0));
+        v0_0 = vec2<i32>(ar_wrap_i_0(_S39.x, wpX_0), ar_wrap_i_0(_S39.y, wpY_0));
+        v1_0 = _S43;
+        v2_0 = _S44;
     }
     else
     {
-        v0_0 = _S50;
+        v0_0 = _S39;
         v1_0 = v1_u_0;
         v2_0 = v2_u_0;
     }
@@ -730,9 +660,9 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var h1_0 : vec3<f32> = ar_hash3_0(v1_0, seed_1);
     var h2_0 : vec3<f32> = ar_hash3_0(v2_0, seed_1);
     var isFree_0 : bool = rotFlags_0 == u32(3);
-    var _S56 : bool = rotFlags_0 == u32(2);
+    var _S45 : bool = rotFlags_0 == u32(2);
     var r0_0 : u32;
-    if(_S56)
+    if(_S45)
     {
         r0_0 = (u32(h0_0.z * 4.0f) & (u32(3)));
     }
@@ -755,7 +685,7 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         }
     }
     var r1_0 : u32;
-    if(_S56)
+    if(_S45)
     {
         r1_0 = (u32(h1_0.z * 4.0f) & (u32(3)));
     }
@@ -778,7 +708,7 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         }
     }
     var r2_0 : u32;
-    if(_S56)
+    if(_S45)
     {
         r2_0 = (u32(h2_0.z * 4.0f) & (u32(3)));
     }
@@ -820,20 +750,20 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         var s1a_1 : f32 = sin(a1f_0);
         var c2_1 : f32 = cos(a2f_0);
         var s2a_1 : f32 = sin(a2f_0);
-        var d0_0 : vec2<f32> = uv_2 - ar_hex_center_uv_0(_S50, _S46);
-        var d1_0 : vec2<f32> = uv_2 - ar_hex_center_uv_0(v1_u_0, _S46);
-        var d2_0 : vec2<f32> = uv_2 - ar_hex_center_uv_0(v2_u_0, _S46);
-        var _S57 : f32 = d0_0.x;
-        var _S58 : f32 = d0_0.y;
-        var _S59 : f32 = d1_0.x;
-        var _S60 : f32 = d1_0.y;
-        var _S61 : vec2<f32> = vec2<f32>(c1_1 * _S59 + s1a_1 * _S60, - s1a_1 * _S59 + c1_1 * _S60) + h1_0.xy;
-        var _S62 : f32 = d2_0.x;
-        var _S63 : f32 = d2_0.y;
-        var _S64 : vec2<f32> = vec2<f32>(c2_1 * _S62 + s2a_1 * _S63, - s2a_1 * _S62 + c2_1 * _S63) + h2_0.xy;
-        uv0_0 = vec2<f32>(c0_1 * _S57 + s0a_1 * _S58, - s0a_1 * _S57 + c0_1 * _S58) + h0_0.xy;
-        uv1_0 = _S61;
-        uv2_0 = _S64;
+        var d0_0 : vec2<f32> = uv_1 - ar_hex_center_uv_0(_S39, _S35);
+        var d1_0 : vec2<f32> = uv_1 - ar_hex_center_uv_0(v1_u_0, _S35);
+        var d2_0 : vec2<f32> = uv_1 - ar_hex_center_uv_0(v2_u_0, _S35);
+        var _S46 : f32 = d0_0.x;
+        var _S47 : f32 = d0_0.y;
+        var _S48 : f32 = d1_0.x;
+        var _S49 : f32 = d1_0.y;
+        var _S50 : vec2<f32> = vec2<f32>(c1_1 * _S48 + s1a_1 * _S49, - s1a_1 * _S48 + c1_1 * _S49) + h1_0.xy;
+        var _S51 : f32 = d2_0.x;
+        var _S52 : f32 = d2_0.y;
+        var _S53 : vec2<f32> = vec2<f32>(c2_1 * _S51 + s2a_1 * _S52, - s2a_1 * _S51 + c2_1 * _S52) + h2_0.xy;
+        uv0_0 = vec2<f32>(c0_1 * _S46 + s0a_1 * _S47, - s0a_1 * _S46 + c0_1 * _S47) + h0_0.xy;
+        uv1_0 = _S50;
+        uv2_0 = _S53;
         c0_0 = c0_1;
         s0a_0 = s0a_1;
         c1_0 = c1_1;
@@ -843,11 +773,11 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     }
     else
     {
-        var _S65 : vec2<f32> = ar_rot_uv_0(uv_2, r1_0) + h1_0.xy;
-        var _S66 : vec2<f32> = ar_rot_uv_0(uv_2, r2_0) + h2_0.xy;
-        uv0_0 = ar_rot_uv_0(uv_2, r0_0) + h0_0.xy;
-        uv1_0 = _S65;
-        uv2_0 = _S66;
+        var _S54 : vec2<f32> = ar_rot_uv_0(uv_1, r1_0) + h1_0.xy;
+        var _S55 : vec2<f32> = ar_rot_uv_0(uv_1, r2_0) + h2_0.xy;
+        uv0_0 = ar_rot_uv_0(uv_1, r0_0) + h0_0.xy;
+        uv1_0 = _S54;
+        uv2_0 = _S55;
         c0_0 = 1.0f;
         s0a_0 = 0.0f;
         c1_0 = 1.0f;
@@ -855,19 +785,19 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         c2_0 = 1.0f;
         s2a_0 = 0.0f;
     }
-    var a0_0 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv0_0, srcW_0, srcH_0);
-    var a1_0 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv1_0, srcW_0, srcH_0);
-    var a2_0 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv2_0, srcW_0, srcH_0);
-    var n0_0 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv0_0, srcW_0, srcH_0);
-    var n1_0 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv1_0, srcW_0, srcH_0);
-    var n2_0 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv2_0, srcW_0, srcH_0);
-    var _S67 : f32 = heightSharp_0 * 1.5f;
-    var _S68 : f32 = n0_0.w;
-    var s0_0 : f32 = w0_0 * max(1.0f + _S67 * (_S68 - 0.5f), 0.15000000596046448f);
-    var _S69 : f32 = n1_0.w;
-    var s1_0 : f32 = w1_0 * max(1.0f + _S67 * (_S69 - 0.5f), 0.15000000596046448f);
-    var _S70 : f32 = n2_0.w;
-    var s2_0 : f32 = _S53 * max(1.0f + _S67 * (_S70 - 0.5f), 0.15000000596046448f);
+    var a0_0 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv0_0), (0.0f)));
+    var a1_0 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv1_0), (0.0f)));
+    var a2_0 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv2_0), (0.0f)));
+    var n0_0 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv0_0), (0.0f)));
+    var n1_0 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv1_0), (0.0f)));
+    var n2_0 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv2_0), (0.0f)));
+    var _S56 : f32 = heightSharp_0 * 1.5f;
+    var _S57 : f32 = n0_0.w;
+    var s0_0 : f32 = w0_0 * max(1.0f + _S56 * (_S57 - 0.5f), 0.15000000596046448f);
+    var _S58 : f32 = n1_0.w;
+    var s1_0 : f32 = w1_0 * max(1.0f + _S56 * (_S58 - 0.5f), 0.15000000596046448f);
+    var _S59 : f32 = n2_0.w;
+    var s2_0 : f32 = _S42 * max(1.0f + _S56 * (_S59 - 0.5f), 0.15000000596046448f);
     var p0_1 : f32 = s0_0 * s0_0 * s0_0;
     var p1_1 : f32 = s1_0 * s1_0 * s1_0;
     var p2_1 : f32 = s2_0 * s2_0 * s2_0;
@@ -891,24 +821,24 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
     var N2_0 : vec3<f32>;
     if(isFree_0)
     {
-        var _S71 : vec3<f32> = ar_covariant_normal_gl_0(n1_0.xy, nr_3, vec2<f32>(c1_0, - s1a_0), vec2<f32>(s1a_0, c1_0));
-        var _S72 : vec3<f32> = ar_covariant_normal_gl_0(n2_0.xy, nr_3, vec2<f32>(c2_0, - s2a_0), vec2<f32>(s2a_0, c2_0));
+        var _S60 : vec3<f32> = ar_covariant_normal_gl_0(n1_0.xy, nr_3, vec2<f32>(c1_0, - s1a_0), vec2<f32>(s1a_0, c1_0));
+        var _S61 : vec3<f32> = ar_covariant_normal_gl_0(n2_0.xy, nr_3, vec2<f32>(c2_0, - s2a_0), vec2<f32>(s2a_0, c2_0));
         N0_0 = ar_covariant_normal_gl_0(n0_0.xy, nr_3, vec2<f32>(c0_0, - s0a_0), vec2<f32>(s0a_0, c0_0));
-        N1_0 = _S71;
-        N2_0 = _S72;
+        N1_0 = _S60;
+        N2_0 = _S61;
     }
     else
     {
-        var _S73 : vec2<f32> = vec2<f32>(2.0f);
-        var _S74 : vec2<f32> = vec2<f32>(1.0f);
-        var nx0_0 : vec2<f32> = ar_rot_nxy_0((n0_0.xy * _S73 - _S74) * vec2<f32>(nr_3), r0_0);
-        var nx1_0 : vec2<f32> = ar_rot_nxy_0((n1_0.xy * _S73 - _S74) * vec2<f32>(nr_3), r1_0);
-        var nx2_0 : vec2<f32> = ar_rot_nxy_0((n2_0.xy * _S73 - _S74) * vec2<f32>(nr_3), r2_0);
-        var _S75 : vec3<f32> = normalize(vec3<f32>(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.0099999997764825821f))));
-        var _S76 : vec3<f32> = normalize(vec3<f32>(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.0099999997764825821f))));
+        var _S62 : vec2<f32> = vec2<f32>(2.0f);
+        var _S63 : vec2<f32> = vec2<f32>(1.0f);
+        var nx0_0 : vec2<f32> = ar_rot_nxy_0((n0_0.xy * _S62 - _S63) * vec2<f32>(nr_3), r0_0);
+        var nx1_0 : vec2<f32> = ar_rot_nxy_0((n1_0.xy * _S62 - _S63) * vec2<f32>(nr_3), r1_0);
+        var nx2_0 : vec2<f32> = ar_rot_nxy_0((n2_0.xy * _S62 - _S63) * vec2<f32>(nr_3), r2_0);
+        var _S64 : vec3<f32> = normalize(vec3<f32>(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.0099999997764825821f))));
+        var _S65 : vec3<f32> = normalize(vec3<f32>(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.0099999997764825821f))));
         N0_0 = normalize(vec3<f32>(nx0_0, sqrt(max(1.0f - dot(nx0_0, nx0_0), 0.0099999997764825821f))));
-        N1_0 = _S75;
-        N2_0 = _S76;
+        N1_0 = _S64;
+        N2_0 = _S65;
     }
     var Nout_0 : vec3<f32> = normalize(vec3<f32>(W0_0) * N0_0 + vec3<f32>(W1_0) * N1_0 + vec3<f32>(W2_0) * N2_0);
     var nEnc_1 : vec2<f32>;
@@ -921,10 +851,80 @@ fn cs_antirepeat_blend(@builtin(global_invocation_id) gid_2 : vec3<u32>)
         nEnc_1 = Nout_0.xy;
     }
     var aoOut_0 : f32 = clamp(W0_0 * n0_0.z + W1_0 * n1_0.z + W2_0 * n2_0.z, 0.0f, 1.0f);
-    var hOut_0 : f32 = clamp(W0_0 * _S68 + W1_0 * _S69 + W2_0 * _S70, 0.0f, 1.0f);
-    textureStore((outTex0_0), (_S47), (vec4<f32>(albOut_1, rghOut_0)));
-    textureStore((outTex1_0), (_S47), (vec4<f32>(0.5f + 0.5f * nEnc_1.x, 0.5f + 0.5f * nEnc_1.y, aoOut_0, hOut_0)));
+    var hOut_0 : f32 = clamp(W0_0 * _S57 + W1_0 * _S58 + W2_0 * _S59, 0.0f, 1.0f);
+    textureStore((outTex0_0), (_S36), (vec4<f32>(albOut_1, rghOut_0)));
+    textureStore((outTex1_0), (_S36), (vec4<f32>(0.5f + 0.5f * nEnc_1.x, 0.5f + 0.5f * nEnc_1.y, aoOut_0, hOut_0)));
     return;
+}
+
+fn ar_bilerp_tex_0( tex_0 : texture_2d<f32>,  uv_2 : vec2<f32>,  w_2 : u32,  h_1 : u32) -> vec4<f32>
+{
+    var p_3 : vec2<f32> = (uv_2 - floor(uv_2)) * vec2<f32>(f32(w_2), f32(h_1)) - vec2<f32>(0.5f);
+    var _S66 : vec2<f32> = floor(p_3);
+    var _S67 : vec2<i32> = vec2<i32>(_S66);
+    var fr_0 : vec2<f32> = p_3 - _S66;
+    var wi_0 : i32 = i32(w_2);
+    var hi_2 : i32 = i32(h_1);
+    var _S68 : i32 = _S67.x;
+    var x0_0 : i32;
+    if((_S68 < i32(0)))
+    {
+        x0_0 = wi_0 - i32(1);
+    }
+    else
+    {
+        if((_S68 >= wi_0))
+        {
+            x0_0 = i32(0);
+        }
+        else
+        {
+            x0_0 = _S68;
+        }
+    }
+    var _S69 : i32 = _S67.y;
+    var y0_0 : i32;
+    if((_S69 < i32(0)))
+    {
+        y0_0 = hi_2 - i32(1);
+    }
+    else
+    {
+        if((_S69 >= hi_2))
+        {
+            y0_0 = i32(0);
+        }
+        else
+        {
+            y0_0 = _S69;
+        }
+    }
+    var _S70 : i32 = x0_0 + i32(1);
+    var x1_0 : i32;
+    if((_S70 >= wi_0))
+    {
+        x1_0 = i32(0);
+    }
+    else
+    {
+        x1_0 = _S70;
+    }
+    var _S71 : i32 = y0_0 + i32(1);
+    var y1_0 : i32;
+    if((_S71 >= hi_2))
+    {
+        y1_0 = i32(0);
+    }
+    else
+    {
+        y1_0 = _S71;
+    }
+    var _S72 : vec3<i32> = vec3<i32>(x0_0, y0_0, i32(0));
+    var _S73 : vec3<i32> = vec3<i32>(x1_0, y0_0, i32(0));
+    var _S74 : vec3<i32> = vec3<i32>(x0_0, y1_0, i32(0));
+    var _S75 : vec3<i32> = vec3<i32>(x1_0, y1_0, i32(0));
+    var _S76 : vec4<f32> = vec4<f32>(fr_0.x);
+    return mix(mix((textureLoad((tex_0), ((_S72)).xy, ((_S72)).z)), (textureLoad((tex_0), ((_S73)).xy, ((_S73)).z)), _S76), mix((textureLoad((tex_0), ((_S74)).xy, ((_S74)).z)), (textureLoad((tex_0), ((_S75)).xy, ((_S75)).z)), _S76), vec4<f32>(fr_0.y));
 }
 
 fn ar_sample_flow_alpha_0( fTex_0 : texture_2d<f32>,  uvFlow_0 : vec2<f32>,  fw_0 : u32,  fh_0 : u32) -> f32
@@ -941,6 +941,32 @@ fn ar_angle_diff_0( a_3 : f32,  b_3 : f32) -> f32
 {
     var d_2 : f32 = a_3 - b_3;
     return atan2(sin(d_2), cos(d_2));
+}
+
+fn ar_lift_cell_flow_alpha_0( fTex_1 : texture_2d<f32>,  cUv_0 : vec2<f32>,  dUv_0 : vec2<f32>,  invUvRep_0 : f32,  fw_1 : u32,  fh_1 : u32,  aEnd_0 : f32) -> f32
+{
+    var _S77 : vec2<f32> = vec2<f32>(invUvRep_0);
+    var aPrev_0 : f32 = ar_sample_flow_alpha_0(fTex_1, cUv_0 * _S77, fw_1, fh_1);
+    var aPrev_1 : f32 = aPrev_0;
+    var s_4 : i32 = i32(1);
+    var acc_0 : f32 = aPrev_0;
+    loop
+    {
+        if((s_4 < i32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var aCur_0 : f32 = ar_sample_flow_alpha_0(fTex_1, (cUv_0 + dUv_0 * vec2<f32>((f32(s_4) * 0.0625f))) * _S77, fw_1, fh_1);
+        var acc_1 : f32 = acc_0 + ar_angle_diff_0(aCur_0, aPrev_1);
+        var _S78 : i32 = s_4 + i32(1);
+        aPrev_1 = aCur_0;
+        s_4 = _S78;
+        acc_0 = acc_1;
+    }
+    return acc_0 + ar_angle_diff_0(aEnd_0, aPrev_1);
 }
 
 @compute
@@ -962,9 +988,7 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     {
         return;
     }
-    var srcW_1 : u32 = u32(max(u_live_0.p0_0.z, 1.0f));
-    var srcH_1 : u32 = u32(max(u_live_0.p0_0.w, 1.0f));
-    var _S77 : f32 = max(u_live_0.p1_0.x, 0.25f);
+    var _S79 : f32 = max(u_live_0.p1_0.x, 9.9999997473787516e-05f);
     var seed_2 : u32 = (bitcast<u32>((u_live_0.p1_0.y)));
     var tileOff_1 : vec2<f32> = u_live_0.p1_0.zw;
     var meanAlb_1 : vec3<f32> = u_live_0.p2_0.xyz;
@@ -995,31 +1019,31 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var linearAlb_3 : bool = ((u_live_0.p4_0.w) >= 0.5f);
     var flowW_0 : u32 = u32(max(u_live_0.p5_0.x, 1.0f));
     var flowH_0 : u32 = u32(max(u_live_0.p5_0.y, 1.0f));
-    var _S78 : vec2<u32> = gid_3.xy;
-    var _S79 : f32 = f32(outW_1);
-    var _S80 : f32 = f32(outH_1);
-    var uv_3 : vec2<f32> = (vec2<f32>(_S78) + vec2<f32>(0.5f)) / vec2<f32>(_S79, _S80) * vec2<f32>(uvRepeat_1) + tileOff_1;
-    var p_4 : vec2<f32> = uv_3 * vec2<f32>(_S77);
-    var _S81 : f32 = p_4.y;
-    var skewed_1 : vec2<f32> = vec2<f32>(p_4.x - 0.5f * _S81, _S81);
-    var _S82 : vec2<f32> = floor(skewed_1);
-    var _S83 : vec2<i32> = vec2<i32>(_S82);
-    var f_1 : vec2<f32> = skewed_1 - _S82;
-    var _S84 : f32 = f_1.x;
-    var _S85 : f32 = f_1.y;
+    var _S80 : vec2<u32> = gid_3.xy;
+    var _S81 : f32 = f32(outW_1);
+    var _S82 : f32 = f32(outH_1);
+    var uv_3 : vec2<f32> = (vec2<f32>(_S80) + vec2<f32>(0.5f)) / vec2<f32>(_S81, _S82) * vec2<f32>(uvRepeat_1) + tileOff_1;
+    var p_4 : vec2<f32> = uv_3 * vec2<f32>(_S79);
+    var _S83 : f32 = p_4.y;
+    var skewed_1 : vec2<f32> = vec2<f32>(p_4.x - 0.5f * _S83, _S83);
+    var _S84 : vec2<f32> = floor(skewed_1);
+    var _S85 : vec2<i32> = vec2<i32>(_S84);
+    var f_1 : vec2<f32> = skewed_1 - _S84;
+    var _S86 : f32 = f_1.x;
+    var _S87 : f32 = f_1.y;
     var v1_u_1 : vec2<i32>;
-    if((_S84 > _S85))
+    if((_S86 > _S87))
     {
-        v1_u_1 = _S83 + vec2<i32>(i32(1), i32(0));
+        v1_u_1 = _S85 + vec2<i32>(i32(1), i32(0));
     }
     else
     {
-        v1_u_1 = _S83 + vec2<i32>(i32(0), i32(1));
+        v1_u_1 = _S85 + vec2<i32>(i32(0), i32(1));
     }
-    var v2_u_1 : vec2<i32> = _S83 + vec2<i32>(i32(1), i32(1));
-    var w0_1 : f32 = 1.0f - max(_S84, _S85);
-    var w1_1 : f32 = abs(_S84 - _S85);
-    var _S86 : f32 = min(_S84, _S85);
+    var v2_u_1 : vec2<i32> = _S85 + vec2<i32>(i32(1), i32(1));
+    var w0_1 : f32 = 1.0f - max(_S86, _S87);
+    var w1_1 : f32 = abs(_S86 - _S87);
+    var _S88 : f32 = min(_S86, _S87);
     var v0_1 : vec2<i32>;
     var v1_1 : vec2<i32>;
     var v2_1 : vec2<i32>;
@@ -1027,31 +1051,31 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     {
         var wpX_1 : u32 = u32(wrapPeriod_1);
         var wpY_1 : u32 = wpX_1 * u32(2);
-        var _S87 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v1_u_1.x, wpX_1), ar_wrap_i_0(v1_u_1.y, wpY_1));
-        var _S88 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v2_u_1.x, wpX_1), ar_wrap_i_0(v2_u_1.y, wpY_1));
-        v0_1 = vec2<i32>(ar_wrap_i_0(_S83.x, wpX_1), ar_wrap_i_0(_S83.y, wpY_1));
-        v1_1 = _S87;
-        v2_1 = _S88;
+        var _S89 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v1_u_1.x, wpX_1), ar_wrap_i_0(v1_u_1.y, wpY_1));
+        var _S90 : vec2<i32> = vec2<i32>(ar_wrap_i_0(v2_u_1.x, wpX_1), ar_wrap_i_0(v2_u_1.y, wpY_1));
+        v0_1 = vec2<i32>(ar_wrap_i_0(_S85.x, wpX_1), ar_wrap_i_0(_S85.y, wpY_1));
+        v1_1 = _S89;
+        v2_1 = _S90;
     }
     else
     {
-        v0_1 = _S83;
+        v0_1 = _S85;
         v1_1 = v1_u_1;
         v2_1 = v2_u_1;
     }
     var h0_1 : vec3<f32> = ar_hash3_0(v0_1, seed_2);
     var h1_1 : vec3<f32> = ar_hash3_0(v1_1, seed_2);
     var h2_1 : vec3<f32> = ar_hash3_0(v2_1, seed_2);
-    var _S89 : vec2<f32> = ar_hex_center_uv_0(_S83, _S77);
-    var d0_1 : vec2<f32> = uv_3 - _S89;
-    var _S90 : vec2<f32> = ar_hex_center_uv_0(v1_u_1, _S77);
-    var d1_1 : vec2<f32> = uv_3 - _S90;
-    var _S91 : vec2<f32> = ar_hex_center_uv_0(v2_u_1, _S77);
-    var d2_1 : vec2<f32> = uv_3 - _S91;
+    var c0Uv_0 : vec2<f32> = ar_hex_center_uv_0(_S85, _S79);
+    var c1Uv_0 : vec2<f32> = ar_hex_center_uv_0(v1_u_1, _S79);
+    var c2Uv_0 : vec2<f32> = ar_hex_center_uv_0(v2_u_1, _S79);
+    var d0_1 : vec2<f32> = uv_3 - c0Uv_0;
+    var d1_1 : vec2<f32> = uv_3 - c1Uv_0;
+    var d2_1 : vec2<f32> = uv_3 - c2Uv_0;
     var isDiscrete_0 : bool = (rotFlags_1 <= u32(2));
-    var _S92 : bool = rotFlags_1 == u32(2);
+    var _S91 : bool = rotFlags_1 == u32(2);
     var r0_1 : u32;
-    if(_S92)
+    if(_S91)
     {
         r0_1 = (u32(h0_1.z * 4.0f) & (u32(3)));
     }
@@ -1074,7 +1098,7 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         }
     }
     var r1_1 : u32;
-    if(_S92)
+    if(_S91)
     {
         r1_1 = (u32(h1_1.z * 4.0f) & (u32(3)));
     }
@@ -1097,7 +1121,7 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         }
     }
     var r2_1 : u32;
-    if(_S92)
+    if(_S91)
     {
         r2_1 = (u32(h2_1.z * 4.0f) & (u32(3)));
     }
@@ -1119,8 +1143,8 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
             r2_1 = u32(0);
         }
     }
-    var _S93 : bool = rotFlags_1 == u32(4);
-    if(_S93)
+    var _S92 : bool = rotFlags_1 == u32(4);
+    if(_S92)
     {
         useFlow_0 = true;
     }
@@ -1143,24 +1167,22 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var dpsi_dv_0 : f32;
     if(useFlow_0)
     {
-        var uvFlow_1 : vec2<f32> = uv_3 / vec2<f32>(uvRepeat_1);
-        var epsU_0 : f32 = 0.5f / _S79;
-        var epsV_0 : f32 = 0.5f / _S80;
+        var invUvRep_1 : f32 = 1.0f / uvRepeat_1;
+        var uvFlow_1 : vec2<f32> = uv_3 * vec2<f32>(invUvRep_1);
+        var epsU_0 : f32 = 0.5f / _S81;
+        var epsV_0 : f32 = 0.5f / _S82;
         var alphaC_0 : f32 = ar_sample_flow_alpha_0(flowTex_0, uvFlow_1, flowW_0, flowH_0);
-        var _S94 : vec2<f32> = vec2<f32>(epsU_0, 0.0f);
-        var _S95 : vec2<f32> = vec2<f32>(0.0f, epsV_0);
-        var _S96 : f32 = ar_angle_diff_0(ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 + _S94, flowW_0, flowH_0), ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 - _S94, flowW_0, flowH_0)) / (2.0f * epsU_0 * uvRepeat_1) * flowStrength_0;
-        var _S97 : f32 = ar_angle_diff_0(ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 + _S95, flowW_0, flowH_0), ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 - _S95, flowW_0, flowH_0)) / (2.0f * epsV_0 * uvRepeat_1) * flowStrength_0;
+        var _S93 : vec2<f32> = vec2<f32>(epsU_0, 0.0f);
+        var _S94 : vec2<f32> = vec2<f32>(0.0f, epsV_0);
+        var _S95 : f32 = ar_angle_diff_0(ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 + _S93, flowW_0, flowH_0), ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 - _S93, flowW_0, flowH_0)) / (2.0f * epsU_0 * uvRepeat_1) * flowStrength_0;
+        var _S96 : f32 = ar_angle_diff_0(ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 + _S94, flowW_0, flowH_0), ar_sample_flow_alpha_0(flowTex_0, uvFlow_1 - _S94, flowW_0, flowH_0)) / (2.0f * epsV_0 * uvRepeat_1) * flowStrength_0;
         if(((abs(flowStrength_0 - round(flowStrength_0))) > 9.9999997473787516e-06f))
         {
-            var a0c_0 : f32 = ar_sample_flow_alpha_0(flowTex_0, _S89 / vec2<f32>(uvRepeat_1), flowW_0, flowH_0);
-            var a1c_0 : f32 = ar_sample_flow_alpha_0(flowTex_0, _S90 / vec2<f32>(uvRepeat_1), flowW_0, flowH_0);
-            var a2c_0 : f32 = ar_sample_flow_alpha_0(flowTex_0, _S91 / vec2<f32>(uvRepeat_1), flowW_0, flowH_0);
-            var _S98 : f32 = (a1c_0 + ar_angle_diff_0(alphaC_0, a1c_0)) * flowStrength_0;
-            var _S99 : f32 = (a2c_0 + ar_angle_diff_0(alphaC_0, a2c_0)) * flowStrength_0;
-            psi0_0 = (a0c_0 + ar_angle_diff_0(alphaC_0, a0c_0)) * flowStrength_0;
-            psi1_0 = _S98;
-            psi2_0 = _S99;
+            var _S97 : f32 = ar_lift_cell_flow_alpha_0(flowTex_0, c1Uv_0, d1_1, invUvRep_1, flowW_0, flowH_0, alphaC_0) * flowStrength_0;
+            var _S98 : f32 = ar_lift_cell_flow_alpha_0(flowTex_0, c2Uv_0, d2_1, invUvRep_1, flowW_0, flowH_0, alphaC_0) * flowStrength_0;
+            psi0_0 = ar_lift_cell_flow_alpha_0(flowTex_0, c0Uv_0, d0_1, invUvRep_1, flowW_0, flowH_0, alphaC_0) * flowStrength_0;
+            psi1_0 = _S97;
+            psi2_0 = _S98;
         }
         else
         {
@@ -1169,8 +1191,8 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
             psi1_0 = psi_0;
             psi2_0 = psi_0;
         }
-        dpsi_du_0 = _S96;
-        dpsi_dv_0 = _S97;
+        dpsi_du_0 = _S95;
+        dpsi_dv_0 = _S96;
     }
     else
     {
@@ -1180,8 +1202,8 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         dpsi_du_0 = 0.0f;
         dpsi_dv_0 = 0.0f;
     }
-    const _S100 : vec2<f32> = vec2<f32>(1.0f, 0.0f);
-    const _S101 : vec2<f32> = vec2<f32>(0.0f, 1.0f);
+    const _S99 : vec2<f32> = vec2<f32>(1.0f, 0.0f);
+    const _S100 : vec2<f32> = vec2<f32>(0.0f, 1.0f);
     var uv0_1 : vec2<f32>;
     var uv1_1 : vec2<f32>;
     var uv2_1 : vec2<f32>;
@@ -1193,17 +1215,17 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var j2c1_0 : vec2<f32>;
     if(isDiscrete_0)
     {
-        var _S102 : vec2<f32> = ar_rot_uv_0(uv_3, r1_1) + h1_1.xy;
-        var _S103 : vec2<f32> = ar_rot_uv_0(uv_3, r2_1) + h2_1.xy;
+        var _S101 : vec2<f32> = ar_rot_uv_0(uv_3, r1_1) + h1_1.xy;
+        var _S102 : vec2<f32> = ar_rot_uv_0(uv_3, r2_1) + h2_1.xy;
         uv0_1 = ar_rot_uv_0(uv_3, r0_1) + h0_1.xy;
-        uv1_1 = _S102;
-        uv2_1 = _S103;
-        j0c0_0 = _S100;
-        j0c1_0 = _S101;
-        j1c0_0 = _S100;
-        j1c1_0 = _S101;
-        j2c0_0 = _S100;
-        j2c1_0 = _S101;
+        uv1_1 = _S101;
+        uv2_1 = _S102;
+        j0c0_0 = _S99;
+        j0c1_0 = _S100;
+        j1c0_0 = _S99;
+        j1c1_0 = _S100;
+        j2c0_0 = _S99;
+        j2c1_0 = _S100;
     }
     else
     {
@@ -1212,15 +1234,15 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         var phi2_0 : f32;
         if(rotFlags_1 == u32(3))
         {
-            var _S104 : f32 = h1_1.z * 6.2831854820251465f;
-            var _S105 : f32 = h2_1.z * 6.2831854820251465f;
+            var _S103 : f32 = h1_1.z * 6.2831854820251465f;
+            var _S104 : f32 = h2_1.z * 6.2831854820251465f;
             phi0_0 = h0_1.z * 6.2831854820251465f;
-            phi1_0 = _S104;
-            phi2_0 = _S105;
+            phi1_0 = _S103;
+            phi2_0 = _S104;
         }
         else
         {
-            if(_S93)
+            if(_S92)
             {
                 phi0_0 = psi0_0;
                 phi1_0 = psi1_0;
@@ -1238,7 +1260,7 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
                     {
                         uvRepeat_1 = 0.0f;
                     }
-                    var _S106 : f32 = psi0_0 + uvRepeat_1;
+                    var _S105 : f32 = psi0_0 + uvRepeat_1;
                     if(((h1_1.z) > 0.5f))
                     {
                         uvRepeat_1 = 3.1415927410125732f;
@@ -1247,7 +1269,7 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
                     {
                         uvRepeat_1 = 0.0f;
                     }
-                    var _S107 : f32 = psi1_0 + uvRepeat_1;
+                    var _S106 : f32 = psi1_0 + uvRepeat_1;
                     if(((h2_1.z) > 0.5f))
                     {
                         uvRepeat_1 = 3.1415927410125732f;
@@ -1256,10 +1278,10 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
                     {
                         uvRepeat_1 = 0.0f;
                     }
-                    var _S108 : f32 = psi2_0 + uvRepeat_1;
-                    phi0_0 = _S106;
-                    phi1_0 = _S107;
-                    phi2_0 = _S108;
+                    var _S107 : f32 = psi2_0 + uvRepeat_1;
+                    phi0_0 = _S105;
+                    phi1_0 = _S106;
+                    phi2_0 = _S107;
                 }
                 else
                 {
@@ -1275,55 +1297,55 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         var s1a_2 : f32 = sin(phi1_0);
         var c2_2 : f32 = cos(phi2_0);
         var s2a_2 : f32 = sin(phi2_0);
-        var _S109 : f32 = d0_1.x;
-        var _S110 : f32 = d0_1.y;
-        var _S111 : f32 = c0_2 * _S109 + s0a_2 * _S110;
-        var _S112 : f32 = - s0a_2;
-        var _S113 : f32 = _S112 * _S109 + c0_2 * _S110;
-        var _S114 : f32 = d1_1.x;
-        var _S115 : f32 = d1_1.y;
-        var _S116 : f32 = c1_2 * _S114 + s1a_2 * _S115;
-        var _S117 : f32 = - s1a_2;
-        var _S118 : f32 = _S117 * _S114 + c1_2 * _S115;
-        var _S119 : f32 = d2_1.x;
-        var _S120 : f32 = d2_1.y;
-        var _S121 : f32 = c2_2 * _S119 + s2a_2 * _S120;
-        var _S122 : f32 = - s2a_2;
-        var _S123 : f32 = _S122 * _S119 + c2_2 * _S120;
-        var _S124 : vec2<f32> = vec2<f32>(_S116, _S118) + h1_1.xy;
-        var _S125 : vec2<f32> = vec2<f32>(_S121, _S123) + h2_1.xy;
-        var dRot0_0 : vec2<f32> = vec2<f32>(_S113, - _S111);
-        var dRot1_0 : vec2<f32> = vec2<f32>(_S118, - _S116);
-        var dRot2_0 : vec2<f32> = vec2<f32>(_S123, - _S121);
-        var _S126 : vec2<f32> = vec2<f32>(c0_2, _S112) + dRot0_0 * vec2<f32>(dpsi_du_0);
-        var _S127 : vec2<f32> = vec2<f32>(s0a_2, c0_2) + dRot0_0 * vec2<f32>(dpsi_dv_0);
-        var _S128 : vec2<f32> = vec2<f32>(c1_2, _S117) + dRot1_0 * vec2<f32>(dpsi_du_0);
-        var _S129 : vec2<f32> = vec2<f32>(s1a_2, c1_2) + dRot1_0 * vec2<f32>(dpsi_dv_0);
-        var _S130 : vec2<f32> = vec2<f32>(c2_2, _S122) + dRot2_0 * vec2<f32>(dpsi_du_0);
-        var _S131 : vec2<f32> = vec2<f32>(s2a_2, c2_2) + dRot2_0 * vec2<f32>(dpsi_dv_0);
-        uv0_1 = vec2<f32>(_S111, _S113) + h0_1.xy;
-        uv1_1 = _S124;
-        uv2_1 = _S125;
-        j0c0_0 = _S126;
-        j0c1_0 = _S127;
-        j1c0_0 = _S128;
-        j1c1_0 = _S129;
-        j2c0_0 = _S130;
-        j2c1_0 = _S131;
+        var _S108 : f32 = d0_1.x;
+        var _S109 : f32 = d0_1.y;
+        var _S110 : f32 = c0_2 * _S108 + s0a_2 * _S109;
+        var _S111 : f32 = - s0a_2;
+        var _S112 : f32 = _S111 * _S108 + c0_2 * _S109;
+        var _S113 : f32 = d1_1.x;
+        var _S114 : f32 = d1_1.y;
+        var _S115 : f32 = c1_2 * _S113 + s1a_2 * _S114;
+        var _S116 : f32 = - s1a_2;
+        var _S117 : f32 = _S116 * _S113 + c1_2 * _S114;
+        var _S118 : f32 = d2_1.x;
+        var _S119 : f32 = d2_1.y;
+        var _S120 : f32 = c2_2 * _S118 + s2a_2 * _S119;
+        var _S121 : f32 = - s2a_2;
+        var _S122 : f32 = _S121 * _S118 + c2_2 * _S119;
+        var _S123 : vec2<f32> = vec2<f32>(_S115, _S117) + h1_1.xy;
+        var _S124 : vec2<f32> = vec2<f32>(_S120, _S122) + h2_1.xy;
+        var dRot0_0 : vec2<f32> = vec2<f32>(_S112, - _S110);
+        var dRot1_0 : vec2<f32> = vec2<f32>(_S117, - _S115);
+        var dRot2_0 : vec2<f32> = vec2<f32>(_S122, - _S120);
+        var _S125 : vec2<f32> = vec2<f32>(c0_2, _S111) + dRot0_0 * vec2<f32>(dpsi_du_0);
+        var _S126 : vec2<f32> = vec2<f32>(s0a_2, c0_2) + dRot0_0 * vec2<f32>(dpsi_dv_0);
+        var _S127 : vec2<f32> = vec2<f32>(c1_2, _S116) + dRot1_0 * vec2<f32>(dpsi_du_0);
+        var _S128 : vec2<f32> = vec2<f32>(s1a_2, c1_2) + dRot1_0 * vec2<f32>(dpsi_dv_0);
+        var _S129 : vec2<f32> = vec2<f32>(c2_2, _S121) + dRot2_0 * vec2<f32>(dpsi_du_0);
+        var _S130 : vec2<f32> = vec2<f32>(s2a_2, c2_2) + dRot2_0 * vec2<f32>(dpsi_dv_0);
+        uv0_1 = vec2<f32>(_S110, _S112) + h0_1.xy;
+        uv1_1 = _S123;
+        uv2_1 = _S124;
+        j0c0_0 = _S125;
+        j0c1_0 = _S126;
+        j1c0_0 = _S127;
+        j1c1_0 = _S128;
+        j2c0_0 = _S129;
+        j2c1_0 = _S130;
     }
-    var a0_1 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv0_1, srcW_1, srcH_1);
-    var a1_1 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv1_1, srcW_1, srcH_1);
-    var a2_1 : vec4<f32> = ar_bilerp_tex_0(inTex0_0, uv2_1, srcW_1, srcH_1);
-    var n0_1 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv0_1, srcW_1, srcH_1);
-    var n1_1 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv1_1, srcW_1, srcH_1);
-    var n2_1 : vec4<f32> = ar_bilerp_tex_0(inTex1_0, uv2_1, srcW_1, srcH_1);
-    var _S132 : f32 = heightSharp_1 * 1.5f;
-    var _S133 : f32 = n0_1.w;
-    var s0_1 : f32 = w0_1 * max(1.0f + _S132 * (_S133 - 0.5f), 0.15000000596046448f);
-    var _S134 : f32 = n1_1.w;
-    var s1_1 : f32 = w1_1 * max(1.0f + _S132 * (_S134 - 0.5f), 0.15000000596046448f);
-    var _S135 : f32 = n2_1.w;
-    var s2_1 : f32 = _S86 * max(1.0f + _S132 * (_S135 - 0.5f), 0.15000000596046448f);
+    var a0_1 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv0_1), (0.0f)));
+    var a1_1 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv1_1), (0.0f)));
+    var a2_1 : vec4<f32> = (textureSampleLevel((inTex0_0), (arWrapSampler_0), (uv2_1), (0.0f)));
+    var n0_1 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv0_1), (0.0f)));
+    var n1_1 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv1_1), (0.0f)));
+    var n2_1 : vec4<f32> = (textureSampleLevel((inTex1_0), (arWrapSampler_0), (uv2_1), (0.0f)));
+    var _S131 : f32 = heightSharp_1 * 1.5f;
+    var _S132 : f32 = n0_1.w;
+    var s0_1 : f32 = w0_1 * max(1.0f + _S131 * (_S132 - 0.5f), 0.15000000596046448f);
+    var _S133 : f32 = n1_1.w;
+    var s1_1 : f32 = w1_1 * max(1.0f + _S131 * (_S133 - 0.5f), 0.15000000596046448f);
+    var _S134 : f32 = n2_1.w;
+    var s2_1 : f32 = _S88 * max(1.0f + _S131 * (_S134 - 0.5f), 0.15000000596046448f);
     var p0_2 : f32 = s0_1 * s0_1 * s0_1;
     var p1_2 : f32 = s1_1 * s1_1 * s1_1;
     var p2_2 : f32 = s2_1 * s2_1 * s2_1;
@@ -1347,24 +1369,24 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
     var N2_1 : vec3<f32>;
     if(isDiscrete_0)
     {
-        var _S136 : vec2<f32> = vec2<f32>(2.0f);
-        var _S137 : vec2<f32> = vec2<f32>(1.0f);
-        var nx0_1 : vec2<f32> = ar_rot_nxy_0((n0_1.xy * _S136 - _S137) * vec2<f32>(nr_4), r0_1);
-        var nx1_1 : vec2<f32> = ar_rot_nxy_0((n1_1.xy * _S136 - _S137) * vec2<f32>(nr_4), r1_1);
-        var nx2_1 : vec2<f32> = ar_rot_nxy_0((n2_1.xy * _S136 - _S137) * vec2<f32>(nr_4), r2_1);
-        var _S138 : vec3<f32> = normalize(vec3<f32>(nx1_1, sqrt(max(1.0f - dot(nx1_1, nx1_1), 0.0099999997764825821f))));
-        var _S139 : vec3<f32> = normalize(vec3<f32>(nx2_1, sqrt(max(1.0f - dot(nx2_1, nx2_1), 0.0099999997764825821f))));
+        var _S135 : vec2<f32> = vec2<f32>(2.0f);
+        var _S136 : vec2<f32> = vec2<f32>(1.0f);
+        var nx0_1 : vec2<f32> = ar_rot_nxy_0((n0_1.xy * _S135 - _S136) * vec2<f32>(nr_4), r0_1);
+        var nx1_1 : vec2<f32> = ar_rot_nxy_0((n1_1.xy * _S135 - _S136) * vec2<f32>(nr_4), r1_1);
+        var nx2_1 : vec2<f32> = ar_rot_nxy_0((n2_1.xy * _S135 - _S136) * vec2<f32>(nr_4), r2_1);
+        var _S137 : vec3<f32> = normalize(vec3<f32>(nx1_1, sqrt(max(1.0f - dot(nx1_1, nx1_1), 0.0099999997764825821f))));
+        var _S138 : vec3<f32> = normalize(vec3<f32>(nx2_1, sqrt(max(1.0f - dot(nx2_1, nx2_1), 0.0099999997764825821f))));
         N0_1 = normalize(vec3<f32>(nx0_1, sqrt(max(1.0f - dot(nx0_1, nx0_1), 0.0099999997764825821f))));
-        N1_1 = _S138;
-        N2_1 = _S139;
+        N1_1 = _S137;
+        N2_1 = _S138;
     }
     else
     {
-        var _S140 : vec3<f32> = ar_covariant_normal_gl_0(n1_1.xy, nr_4, j1c0_0, j1c1_0);
-        var _S141 : vec3<f32> = ar_covariant_normal_gl_0(n2_1.xy, nr_4, j2c0_0, j2c1_0);
+        var _S139 : vec3<f32> = ar_covariant_normal_gl_0(n1_1.xy, nr_4, j1c0_0, j1c1_0);
+        var _S140 : vec3<f32> = ar_covariant_normal_gl_0(n2_1.xy, nr_4, j2c0_0, j2c1_0);
         N0_1 = ar_covariant_normal_gl_0(n0_1.xy, nr_4, j0c0_0, j0c1_0);
-        N1_1 = _S140;
-        N2_1 = _S141;
+        N1_1 = _S139;
+        N2_1 = _S140;
     }
     var Nout_1 : vec3<f32> = normalize(vec3<f32>(W0_1) * N0_1 + vec3<f32>(W1_1) * N1_1 + vec3<f32>(W2_1) * N2_1);
     var nEnc_2 : vec2<f32>;
@@ -1377,9 +1399,9 @@ fn cs_antirepeat_flow(@builtin(global_invocation_id) gid_3 : vec3<u32>)
         nEnc_2 = Nout_1.xy;
     }
     var aoOut_1 : f32 = clamp(W0_1 * n0_1.z + W1_1 * n1_1.z + W2_1 * n2_1.z, 0.0f, 1.0f);
-    var hOut_1 : f32 = clamp(W0_1 * _S133 + W1_1 * _S134 + W2_1 * _S135, 0.0f, 1.0f);
-    textureStore((outTex0_0), (_S78), (vec4<f32>(albOut_2, rghOut_1)));
-    textureStore((outTex1_0), (_S78), (vec4<f32>(0.5f + 0.5f * nEnc_2.x, 0.5f + 0.5f * nEnc_2.y, aoOut_1, hOut_1)));
+    var hOut_1 : f32 = clamp(W0_1 * _S132 + W1_1 * _S133 + W2_1 * _S134, 0.0f, 1.0f);
+    textureStore((outTex0_0), (_S80), (vec4<f32>(albOut_2, rghOut_1)));
+    textureStore((outTex1_0), (_S80), (vec4<f32>(0.5f + 0.5f * nEnc_2.x, 0.5f + 0.5f * nEnc_2.y, aoOut_1, hOut_1)));
     return;
 }
 

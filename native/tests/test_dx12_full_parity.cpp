@@ -1907,18 +1907,33 @@ static std::vector<uint8_t> append_meso_section_to_s6k(
     wr_u32(meso_sec.data() + 12u, S6K_MESO_CODEC_RAW);
     std::memcpy(meso_sec.data() + 16u, meso_rgba.data(), meso_rgba.size());
 
-    // Shift existing section offsets by +16 (one new directory entry)
+    // Replace any existing MESO section in-place (Trap #5: avoids DUPLICATE_SECTION on E1 MESO packs)
+    std::vector<uint16_t> keep_indices;
+    keep_indices.reserve(old_sec_count);
+    for (uint16_t i = 0u; i < old_sec_count; ++i) {
+        const size_t off = 64u + static_cast<size_t>(i) * 16u;
+        if (rd_u32(orig_bytes.data() + off) != S6K_FOURCC_MESO) {
+            keep_indices.push_back(i);
+        }
+    }
+    const uint16_t new_sec_count = static_cast<uint16_t>(keep_indices.size() + 1u);
+    const size_t new_dir_end = 64u + static_cast<size_t>(new_sec_count) * 16u;
+
     std::vector<uint8_t> out;
     out.reserve(orig_bytes.size() + 16u + meso_sec.size());
     out.insert(out.end(), orig_bytes.begin(), orig_bytes.begin() + 64);
-    for (uint16_t i = 0u; i < old_sec_count; ++i) {
-        const size_t off = 64u + static_cast<size_t>(i) * 16u;
+
+    size_t data_pos = new_dir_end;
+    for (uint16_t idx : keep_indices) {
+        const size_t off = 64u + static_cast<size_t>(idx) * 16u;
         uint8_t ent[16]{};
         std::memcpy(ent, orig_bytes.data() + off, 16u);
-        wr_u32(ent + 8u, rd_u32(ent + 8u) + 16u);
+        const uint32_t sec_len = rd_u32(ent + 12u);
+        wr_u32(ent + 8u, static_cast<uint32_t>(data_pos));
         out.insert(out.end(), ent, ent + 16u);
+        data_pos += sec_len;
     }
-    const uint32_t meso_offset = static_cast<uint32_t>(orig_bytes.size() + 16u);
+    const uint32_t meso_offset = static_cast<uint32_t>(data_pos);
     uint8_t meso_ent[16]{};
     wr_u32(meso_ent + 0u, S6K_FOURCC_MESO);
     wr_u16(meso_ent + 4u, static_cast<uint16_t>(S6K_CODEC_MESO_TILE));
@@ -1927,10 +1942,18 @@ static std::vector<uint8_t> append_meso_section_to_s6k(
     wr_u32(meso_ent + 12u, static_cast<uint32_t>(meso_sec.size()));
     out.insert(out.end(), meso_ent, meso_ent + 16u);
 
-    out.insert(out.end(), orig_bytes.begin() + static_cast<std::ptrdiff_t>(old_dir_end), orig_bytes.end());
+    for (uint16_t idx : keep_indices) {
+        const size_t off = 64u + static_cast<size_t>(idx) * 16u;
+        const uint32_t sec_off = rd_u32(orig_bytes.data() + off + 8u);
+        const uint32_t sec_len = rd_u32(orig_bytes.data() + off + 12u);
+        if (static_cast<size_t>(sec_off) + static_cast<size_t>(sec_len) > orig_bytes.size()) return {};
+        out.insert(out.end(),
+                   orig_bytes.begin() + static_cast<std::ptrdiff_t>(sec_off),
+                   orig_bytes.begin() + static_cast<std::ptrdiff_t>(sec_off + sec_len));
+    }
     out.insert(out.end(), meso_sec.begin(), meso_sec.end());
 
-    wr_u16(out.data() + 0x1Cu, static_cast<uint16_t>(old_sec_count + 1u));
+    wr_u16(out.data() + 0x1Cu, new_sec_count);
     wr_u32(out.data() + 0x0Cu, static_cast<uint32_t>(out.size()));
     const uint32_t crc = s6k_crc32c(out.data() + 0x14u, out.size() - 0x14u);
     wr_u32(out.data() + 0x10u, crc);
@@ -2563,6 +2586,15 @@ static void run_check6_v71_hardening(
     {
         std::vector<uint8_t> skin_raw;
         CHECK(load_file_bytes(repo_root / "presets/skin/skin_fine_young.s6k", skin_raw), "2.2 load skin_fine_young.s6k");
+        {
+            s6k_preset* skin_shipped = nullptr;
+            CHECK(s6k_decode_parallel(skin_raw.data(), skin_raw.size(), nullptr, 4u, &skin_shipped) == S6K_OK &&
+                  skin_shipped != nullptr && skin_shipped->has_meso == 1u &&
+                  skin_shipped->meso.width >= 16u && skin_shipped->meso.height >= 16u &&
+                  skin_shipped->meso.rgba != nullptr,
+                  "E1: shipped skin_fine_young.s6k must decode with embedded MESO section (has_meso == 1)");
+            s6k_preset_free(skin_shipped);
+        }
         const uint16_t mw = 32u, mh = 32u;
         std::vector<uint8_t> meso_px(static_cast<size_t>(mw) * mh * 4u);
         for (size_t i = 0u; i < meso_px.size(); ++i) {

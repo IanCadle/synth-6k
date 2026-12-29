@@ -2628,7 +2628,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                     cmd->SetComputeRootSignature(ctx->root_sigs[pso_solve].get());
                     cmd->SetPipelineState(ctx->psos[pso_solve].get());
-                    cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(dst_w * dst_w, 0u, 0u, 0u, cutoff, 0.25f, 4.0f, 0.5f));
+                    cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(dst_w * dst_w, 0u, 0u, 0u, cutoff, 0.5f, 4.0f, 0.5f));
                     cmd->SetComputeRootDescriptorTable(1u, gpu_slot(t_s));
                     cmd->Dispatch(1u, 1u, 1u);
 
@@ -2644,7 +2644,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                     cmd->SetComputeRootSignature(ctx->root_sigs[pso_apply].get());
                     cmd->SetPipelineState(ctx->psos[pso_apply].get());
-                    cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(dst_w, dst_w, alpha_slot, 0u, 0.0f, 0.0f, 0.0f, 0.0f));
+                    cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(dst_w, dst_w, alpha_slot, 0u, cutoff, 0.0f, 0.0f, 0.0f));
                     cmd->SetComputeRootDescriptorTable(1u, gpu_slot(t_a));
                     cmd->Dispatch(div_ceil_u32(dst_w, 8u), div_ceil_u32(dst_w, 8u), 1u);
                 }
@@ -2760,7 +2760,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_solve].get());
                 cmd->SetPipelineState(ctx->psos[pso_solve].get());
-                cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(w * w, 0u, 0u, 0u, cutoff, 0.25f, 4.0f, 0.5f));
+                cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(w * w, 0u, 0u, 0u, cutoff, 0.5f, 4.0f, 0.5f));
                 cmd->SetComputeRootDescriptorTable(1u, gpu_slot(t_s));
                 cmd->Dispatch(1u, 1u, 1u);
 
@@ -2775,7 +2775,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_apply].get());
                 cmd->SetPipelineState(ctx->psos[pso_apply].get());
-                cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(w, w, alpha_slot, 0u, 0.0f, 0.0f, 0.0f, 0.0f));
+                cmd->SetComputeRootConstantBufferView(0u, push_bcn_cbv(w, w, alpha_slot, 0u, cutoff, 0.0f, 0.0f, 0.0f));
                 cmd->SetComputeRootDescriptorTable(1u, gpu_slot(t_a));
                 cmd->Dispatch(div_ceil_u32(w, 8u), div_ceil_u32(w, 8u), 1u);
             }

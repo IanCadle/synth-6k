@@ -1226,6 +1226,7 @@ export const TRACE_SCENARIOS = [
     options: { outW: 512, outH: 512, rotateMode: 'flow', normalRange: 0.45, linearAlbedoMips: true, scale: 4.0, seed: 42 },
     verify(summary) {
       assertCondition(summary.kernelCounts.cs_antirepeat_flow === 1, 'applyAntiRepeat(flow) must dispatch cs_antirepeat_flow once');
+      assertCondition(summary.samplerModesByKernel.cs_antirepeat_flow?.WRAP === 1, 'cs_antirepeat_flow MUST bind WRAP sampler (M15 Option 2 Hybrid)');
     },
   },
   {

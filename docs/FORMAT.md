@@ -460,7 +460,7 @@ For pixel `(x, y)` and channel `ch`:
 
 ### 6.5 Optional `"MESO"` Dual-Scale Detail Tile Section (`fourcc = "MESO"`, `codec = 5`)
 
-An optional backward-compatible `"MESO"` section attaches a medium-frequency tiling detail map (`MesoLuma`, `MesoRoughVar`, `MesoNx`, `MesoNy`, centered at `0.5` / byte `128`) alongside micro-scale `NCAP`/`NTCB` presets for dual-scale rendering (`< 1 MiB` VRAM):
+An optional `"MESO"` section (forward-optional for `v7.1+` decoders; omitting `"MESO"` preserves `v7.0` single-scale compatibility, while `v7.0` decoders reject files containing `"MESO"` with `UNSUPPORTED_CODEC`) attaches a medium-frequency tiling detail map (`MesoLuma`, `MesoRoughVar`, `MesoNx`, `MesoNy`, centered at `0.5` / byte `128`) alongside micro-scale `NCAP`/`NTCB` presets for dual-scale rendering (`≤ 1 MiB` VRAM, up to `512 × 512 × 4 = 1,048,576 B`):
 
 | Offset | Size | Type | Field | Constraints |
 |---:|---:|---|---|---|
@@ -500,8 +500,8 @@ All `CORE` offsets are defined authoritatively in `src/s6k-schema.js` (`export c
 - **Container `versionMinor`:** Decoders accept any minor version within major `2`; new features use new FourCC sections or guarded section flag bits.
 - **Section Compatibility:**
   - `NCAP`: `(flags & 0x80) == 0` decodes v3.1/v4.0 legacy payloads; `(flags & 0x80) != 0` decodes v5.0 extended payloads. Reserved flag bits MUST be `0`.
-  - `NTCB`: `version` byte MUST equal `6`; bits `4..5` (`RAW_GRIDS` / `LZ4_GRIDS`) are mutually exclusive; reserved flag bits (`0xC0`) and reserved bytes `18..19` MUST be `0`.
-  - `MESO`: optional section (`codec = 5`, `words = 0`); missing `"MESO"` preserves single-scale behavior identically.
+  - `NTCB`: `version` byte MUST equal `6`; bits `4..5` (`RAW_GRIDS` / `LZ4_GRIDS`, introduced in `v7.1`) are mutually exclusive (`v7.0` decoders reject either flag with `INVALID_NTCB_FLAGS`); reserved flag bits (`0xC0`) and reserved bytes `18..19` MUST be `0`.
+  - `MESO`: optional section introduced in `v7.1` (`codec = 5`, `words = 0`); omitting `"MESO"` preserves `v7.0` single-scale compatibility identically, while `v7.0` decoders reject containers carrying `"MESO"` with `UNSUPPORTED_CODEC`.
 
 ### 8.4 GPU Bind-Group & Dummy-Slot Read/Write Aliasing Hygiene
 

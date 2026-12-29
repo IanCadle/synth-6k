@@ -140,6 +140,7 @@ export class S6kVirtualTileCache {
     this._matOpts = new Array(maxMaterials).fill(null);
     this.matGen = new Uint32Array(maxMaterials);
     this._regToken = new Uint32Array(maxMaterials);
+    this._regChain = Array.from({ length: maxMaterials }, () => Promise.resolve());
     this.materialCount = 0;
 
     // LRU page table: key = matId * 16 + qy * 4 + qx
@@ -271,7 +272,9 @@ export class S6kVirtualTileCache {
     return presetInput;
   }
 
-  // Register material atomically (W11): validate & bake BEFORE mutating existing slot/pages!
+  // Register material atomically (W11): allocate supersession token synchronously BEFORE
+  // async pre-decode, serialize per-slot GPU commit via _regChain[matId], and re-check
+  // disposal/token at EVERY await boundary (including after queue.onSubmittedWorkDone()).
   async registerMaterial(matId, presetInput, matOpts = {}) {
     this.baker._assertNotLost?.();
     if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
@@ -282,125 +285,154 @@ export class S6kVirtualTileCache {
     const matNormalRange = matOpts.normalRange !== undefined ? normalizeCacheNormalRange(matOpts.normalRange) : this.normalRange;
     const matLinearAlbedoMips = matOpts.linearAlbedoMips !== undefined ? Boolean(matOpts.linearAlbedoMips) : this.linearAlbedoMips;
 
-    // Validate & pre-decode before mutating any state or GPU textures
+    // Reserve supersession token synchronously BEFORE any await so a newer fast call
+    // always invalidates an older slow raw-.s6k pre-decode targeting the same matId!
+    const myToken = (this._regToken[matId] = (this._regToken[matId] + 1) >>> 0);
+
+    // Pre-decode concurrently off-lock; bail cleanly if disposed or superseded during decode.
     const decodedPreset = await this._predecodePreset(presetInput);
     this.baker._assertNotLost?.();
     if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
-
-    const myToken = (this._regToken[matId] = (this._regToken[matId] + 1) >>> 0);
-    const prevPreset = this.presets[matId];
-    const hadExisting = prevPreset !== null;
-
-    // When replacing an already-registered material on a real WebGPU device, bake into temp
-    // staging coarse textures so a mid-bake failure leaves the existing coarse layer untouched!
-    const canStageCoarse = hadExisting
-      && typeof this.coarseTex0?.createView === 'function'
-      && typeof this.device?.createTexture === 'function'
-      && typeof this.device?.createCommandEncoder === 'function';
-
-    let stage0 = null;
-    let stage1 = null;
-    const mkTex = (desc, cat) => this.ledger ? this.ledger.createTexture(desc, cat) : this.device.createTexture(desc);
-    try {
-      if (canStageCoarse) {
-        stage0 = mkTex({
-          label: `s6k-vcache-stage0-${matId}`,
-          size: [this.coarseSize, this.coarseSize, 1],
-          mipLevelCount: this.coarseMips,
-          format: this.format0,
-          usage: this._usage0,
-        }, 'materials-scratch');
-        stage1 = mkTex({
-          label: `s6k-vcache-stage1-${matId}`,
-          size: [this.coarseSize, this.coarseSize, 1],
-          mipLevelCount: this.coarseMips,
-          format: this.format1,
-          usage: this._usage1,
-        }, 'materials-scratch');
-      }
-
-      const targetTex0 = canStageCoarse ? stage0 : this.coarseTex0;
-      const targetTex1 = canStageCoarse ? stage1 : this.coarseTex1;
-      const targetLayer = canStageCoarse ? 0 : matId;
-
-      const bakeOpts = this.outputProfile === 'detail-hybrid'
-        ? {
-          size: this.coarseSize,
-          mode: 'monolithic',
-          outputProfile: 'detail-hybrid',
-          compression: this.compression,
-          scalarScale: 1,
-          normalPrecision: '8bit',
-          normalRange: matNormalRange,
-          linearAlbedoMips: matLinearAlbedoMips,
-          generateMips: true,
-          targetTex0,
-          targetTex1,
-          targetLayer,
-        }
-        : {
-          size: this.coarseSize,
-          mode: 'monolithic',
-          format: this.compression === 'uncompressed'
-            ? 'rgba8'
-            : (this.compression === 'astc' ? 'astc' : (this.bc5Normals ? 'bc7+bc5' : 'auto')),
-          outputProfile: 'pbr-2tex',
-          compression: this.compression,
-          normalRange: matNormalRange,
-          linearAlbedoMips: matLinearAlbedoMips,
-          generateMips: true,
-          targetTex0,
-          targetTex1,
-          targetLayer,
-        };
-      const res = await this.baker.bakeMaterial(decodedPreset, bakeOpts);
-
-      if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
-      // If a newer concurrent registerMaterial() superseded us while awaiting, abort without clobbering!
-      if (this._regToken[matId] !== myToken) {
-        return { matId, coarseBakeMs: res.bakeMs, stale: true };
-      }
-
-      if (canStageCoarse) {
-        const enc = this.device.createCommandEncoder();
-        const isComp0 = /^(?:bc[1-7]|astc-4x4)/.test(this.format0);
-        const isComp1 = /^(?:bc[1-7]|astc-4x4)/.test(this.format1);
-        for (let m = 0; m < this.coarseMips; m++) {
-          const rawW = Math.max(1, this.coarseSize >> m);
-          const w0 = isComp0 ? ((rawW + 3) & ~3) : rawW;
-          const w1 = isComp1 ? ((rawW + 3) & ~3) : rawW;
-          enc.copyTextureToTexture(
-            { texture: stage0, mipLevel: m, origin: [0, 0, 0] },
-            { texture: this.coarseTex0, mipLevel: m, origin: [0, 0, matId] },
-            [w0, w0, 1],
-          );
-          enc.copyTextureToTexture(
-            { texture: stage1, mipLevel: m, origin: [0, 0, 0] },
-            { texture: this.coarseTex1, mipLevel: m, origin: [0, 0, matId] },
-            [w1, w1, 1],
-          );
-        }
-        this.device.queue.submit([enc.finish()]);
-        if (typeof this.device.queue.onSubmittedWorkDone === 'function') {
-          const doneP = this.device.queue.onSubmittedWorkDone();
-          await (this.baker._raceLost ? this.baker._raceLost(doneP) : doneP);
-        }
-      }
-
-      // Commit atomically ONLY after coarse bake (and staged copy) succeeded!
-      this.matGen[matId] = (this.matGen[matId] + 1) >>> 0;
-      this._evictMaterialPages(matId);
-      if (prevPreset && prevPreset !== decodedPreset) {
-        this.baker.evictNtcGridCache?.(prevPreset);
-      }
-      this.presets[matId] = decodedPreset;
-      this._matOpts[matId] = { normalRange: matNormalRange, linearAlbedoMips: matLinearAlbedoMips };
-      this.materialCount = this._countRegisteredMaterials();
-      return { matId, coarseBakeMs: res.bakeMs };
-    } finally {
-      stage0?.destroy();
-      stage1?.destroy();
+    if (this._regToken[matId] !== myToken) {
+      return { matId, coarseBakeMs: 0, stale: true };
     }
+
+    // Serialize GPU bake + staged copy + metadata commit per matId slot.
+    const prevChain = this._regChain[matId];
+    const runCommit = async () => {
+      await prevChain;
+      this.baker._assertNotLost?.();
+      if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+      if (this._regToken[matId] !== myToken) {
+        return { matId, coarseBakeMs: 0, stale: true };
+      }
+
+      const prevPreset = this.presets[matId];
+      const hadExisting = prevPreset !== null;
+
+      // When replacing an already-registered material on a real WebGPU device, bake into temp
+      // staging coarse textures so a mid-bake failure leaves the existing coarse layer untouched!
+      const canStageCoarse = hadExisting
+        && typeof this.coarseTex0?.createView === 'function'
+        && typeof this.device?.createTexture === 'function'
+        && typeof this.device?.createCommandEncoder === 'function';
+
+      let stage0 = null;
+      let stage1 = null;
+      const mkTex = (desc, cat) => this.ledger ? this.ledger.createTexture(desc, cat) : this.device.createTexture(desc);
+      try {
+        if (canStageCoarse) {
+          stage0 = mkTex({
+            label: `s6k-vcache-stage0-${matId}`,
+            size: [this.coarseSize, this.coarseSize, 1],
+            mipLevelCount: this.coarseMips,
+            format: this.format0,
+            usage: this._usage0,
+          }, 'materials-scratch');
+          stage1 = mkTex({
+            label: `s6k-vcache-stage1-${matId}`,
+            size: [this.coarseSize, this.coarseSize, 1],
+            mipLevelCount: this.coarseMips,
+            format: this.format1,
+            usage: this._usage1,
+          }, 'materials-scratch');
+        }
+
+        const targetTex0 = canStageCoarse ? stage0 : this.coarseTex0;
+        const targetTex1 = canStageCoarse ? stage1 : this.coarseTex1;
+        const targetLayer = canStageCoarse ? 0 : matId;
+
+        const bakeOpts = this.outputProfile === 'detail-hybrid'
+          ? {
+            size: this.coarseSize,
+            mode: 'monolithic',
+            outputProfile: 'detail-hybrid',
+            compression: this.compression,
+            scalarScale: 1,
+            normalPrecision: '8bit',
+            normalRange: matNormalRange,
+            linearAlbedoMips: matLinearAlbedoMips,
+            generateMips: true,
+            targetTex0,
+            targetTex1,
+            targetLayer,
+          }
+          : {
+            size: this.coarseSize,
+            mode: 'monolithic',
+            format: this.compression === 'uncompressed'
+              ? 'rgba8'
+              : (this.compression === 'astc' ? 'astc' : (this.bc5Normals ? 'bc7+bc5' : 'auto')),
+            outputProfile: 'pbr-2tex',
+            compression: this.compression,
+            normalRange: matNormalRange,
+            linearAlbedoMips: matLinearAlbedoMips,
+            generateMips: true,
+            targetTex0,
+            targetTex1,
+            targetLayer,
+          };
+        const res = await this.baker.bakeMaterial(decodedPreset, bakeOpts);
+
+        this.baker._assertNotLost?.();
+        if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+        // If a newer concurrent registerMaterial() superseded us while awaiting, abort without clobbering!
+        if (this._regToken[matId] !== myToken) {
+          return { matId, coarseBakeMs: res.bakeMs, stale: true };
+        }
+
+        if (canStageCoarse) {
+          const enc = this.device.createCommandEncoder();
+          const isComp0 = /^(?:bc[1-7]|astc-4x4)/.test(this.format0);
+          const isComp1 = /^(?:bc[1-7]|astc-4x4)/.test(this.format1);
+          for (let m = 0; m < this.coarseMips; m++) {
+            const rawW = Math.max(1, this.coarseSize >> m);
+            const w0 = isComp0 ? ((rawW + 3) & ~3) : rawW;
+            const w1 = isComp1 ? ((rawW + 3) & ~3) : rawW;
+            enc.copyTextureToTexture(
+              { texture: stage0, mipLevel: m, origin: [0, 0, 0] },
+              { texture: this.coarseTex0, mipLevel: m, origin: [0, 0, matId] },
+              [w0, w0, 1],
+            );
+            enc.copyTextureToTexture(
+              { texture: stage1, mipLevel: m, origin: [0, 0, 0] },
+              { texture: this.coarseTex1, mipLevel: m, origin: [0, 0, matId] },
+              [w1, w1, 1],
+            );
+          }
+          this.device.queue.submit([enc.finish()]);
+          if (typeof this.device.queue.onSubmittedWorkDone === 'function') {
+            const doneP = this.device.queue.onSubmittedWorkDone();
+            await (this.baker._raceLost ? this.baker._raceLost(doneP) : doneP);
+          }
+          // Re-check disposal and supersession IMMEDIATELY after onSubmittedWorkDone()
+          // so dispose() during queue flush can NEVER resurrect presets[matId] or materialCount!
+          this.baker._assertNotLost?.();
+          if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+          if (this._regToken[matId] !== myToken) {
+            return { matId, coarseBakeMs: res.bakeMs, stale: true };
+          }
+        }
+
+        // Commit atomically ONLY after coarse bake (and staged copy) succeeded and cache is still live!
+        this.matGen[matId] = (this.matGen[matId] + 1) >>> 0;
+        this._evictMaterialPages(matId);
+        if (prevPreset && prevPreset !== decodedPreset) {
+          this.baker.evictNtcGridCache?.(prevPreset);
+        }
+        this.presets[matId] = decodedPreset;
+        this._matOpts[matId] = { normalRange: matNormalRange, linearAlbedoMips: matLinearAlbedoMips };
+        this.materialCount = this._countRegisteredMaterials();
+        return { matId, coarseBakeMs: res.bakeMs };
+      } finally {
+        stage0?.destroy();
+        stage1?.destroy();
+      }
+    };
+
+    const runP = runCommit();
+    this._regChain[matId] = runP.catch(() => {});
+    return runP;
   }
 
   _evictLruSlot(reserveKey = -1, avoidPages = null) {
@@ -675,6 +707,9 @@ export class S6kVirtualTileCache {
 
   dispose() {
     this._disposed = true;
+    for (let i = 0; i < this._regToken.length; i++) {
+      this._regToken[i] = (this._regToken[i] + 1) >>> 0;
+    }
     for (let i = 0; i < this.presets.length; i++) {
       if (this.presets[i]) {
         this.baker.evictNtcGridCache?.(this.presets[i]);

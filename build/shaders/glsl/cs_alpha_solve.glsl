@@ -84,9 +84,11 @@ void main()
         found_0 = false;
     }
     float a_q_0;
+    float packedTie_0;
     if(found_0)
     {
-        float _S1 = c0_0 * float(totalN_0);
+        float _S1 = float(totalN_0);
+        float _S2 = c0_0 * _S1;
         int b_0 = 255;
         float cum_0 = 0.0;
         for(;;)
@@ -99,26 +101,47 @@ void main()
                 found_0 = false;
                 s_m_0 = 1.0;
                 a_q_0 = cutoff_0;
+                packedTie_0 = 0.0;
                 break;
             }
-            uint cnt_0 = alphaHist_0._data[uint(uint(b_0))];
-            float _S2 = float(cnt_0);
-            float cum_1 = cum_0 + _S2;
-            if(cum_1 >= _S1)
+            uint _S3 = uint(b_0);
+            uint cnt_0 = alphaHist_0._data[uint(_S3)];
+            float _S4 = float(cnt_0);
+            float cum_1 = cum_0 + _S4;
+            if(cum_1 >= _S2)
             {
                 if(cnt_0 > 0U)
                 {
-                    a_q_0 = clamp((_S1 - cum_0) / _S2, 0.0, 1.0);
+                    a_q_0 = clamp((_S2 - cum_0) / _S4, 0.0, 1.0);
                 }
                 else
                 {
                     a_q_0 = 0.5;
                 }
                 float a_q_1 = clamp((float(b_0) + 0.5 - a_q_0) / 255.0, 0.0039215688593685627, 1.0);
-                float _S3 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
+                float _S5 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
+                float _S6 = min(abs(cum_0 - _S2), abs(cum_1 - _S2));
+                if(cnt_0 > 1U)
+                {
+                    found_0 = _S6 > (0.014999999664723873 * _S1);
+                }
+                else
+                {
+                    found_0 = false;
+                }
+                if(found_0)
+                {
+                    s_m_0 = float(_S3 + 1U) + min(floor(clamp(a_q_0, 0.0, 0.9990234375) * 1024.0 + 0.5) * 0.0009765625, 0.9990234375);
+                }
+                else
+                {
+                    s_m_0 = 0.0;
+                }
+                float _S7 = s_m_0;
                 found_0 = true;
-                s_m_0 = _S3;
+                s_m_0 = _S5;
                 a_q_0 = a_q_1;
+                packedTie_0 = _S7;
                 break;
             }
             b_0 = b_0 - 1;
@@ -137,8 +160,9 @@ void main()
     {
         s_m_0 = 1.0;
         a_q_0 = cutoff_0;
+        packedTie_0 = 0.0;
     }
-    alphaScale_0._data[uint(0)] = vec4(s_m_0, c0_0, a_q_0, 0.0);
+    alphaScale_0._data[uint(0)] = vec4(s_m_0, c0_0, a_q_0, packedTie_0);
     return;
 }
 

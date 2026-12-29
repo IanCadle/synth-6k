@@ -14,7 +14,7 @@ extern "C" {
 #define S6K_PINNED_DXC_VERSION "1.9.0.5512"
 #define S6K_SPIRV_MIN_VERSION 0x00010500u
 #define S6K_PHASE1_KERNEL_COUNT 29u
-#define S6K_DX12_PSO_COUNT 33u
+#define S6K_DX12_PSO_COUNT 35u
 #define S6K_VK_SHADER_STAGE_COMPUTE_BIT 0x00000020u
 
 typedef enum s6k_kernel_id_t {
@@ -510,39 +510,43 @@ static const s6k_dx12_binding_abi_t s6k_dx12_bindings_cs_spot_edit[5] = {
     { S6K_DX12_REG_UAV, 1u, 0u, 3, 4, S6K_RES_RW_TEX2D, "outTex1" },
 };
 
-static const s6k_vk_binding_abi_t s6k_vk_bindings_cs_antirepeat_blend[5] = {
+static const s6k_vk_binding_abi_t s6k_vk_bindings_cs_antirepeat_blend[6] = {
     { 0u, 0u, S6K_VK_DESC_UNIFORM_BUFFER, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_CBUFFER, "u_live" },
     { 0u, 1u, S6K_VK_DESC_SAMPLED_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_TEX2D, "inTex0" },
     { 0u, 2u, S6K_VK_DESC_SAMPLED_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_TEX2D, "inTex1" },
     { 0u, 3u, S6K_VK_DESC_STORAGE_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_RW_TEX2D, "outTex0" },
     { 0u, 4u, S6K_VK_DESC_STORAGE_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_RW_TEX2D, "outTex1" },
+    { 0u, 6u, S6K_VK_DESC_SAMPLER, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_SAMPLER, "arWrapSampler" },
 };
 static const s6k_dx12_range_abi_t s6k_dx12_ranges_cs_antirepeat_blend[2] = {
     { S6K_DX12_RANGE_SRV, 2u, 0u, 0u, 0u },
     { S6K_DX12_RANGE_UAV, 2u, 0u, 0u, 2u },
 };
-static const s6k_dx12_binding_abi_t s6k_dx12_bindings_cs_antirepeat_blend[5] = {
+static const s6k_dx12_binding_abi_t s6k_dx12_bindings_cs_antirepeat_blend[6] = {
     { S6K_DX12_REG_CBV, 0u, 0u, -1, 0, S6K_RES_CBUFFER, "u_live" },
+    { S6K_DX12_REG_SAMPLER, 0u, 0u, -1, 6, S6K_RES_SAMPLER, "arWrapSampler" },
     { S6K_DX12_REG_SRV, 0u, 0u, 0, 1, S6K_RES_TEX2D, "inTex0" },
     { S6K_DX12_REG_SRV, 1u, 0u, 1, 2, S6K_RES_TEX2D, "inTex1" },
     { S6K_DX12_REG_UAV, 0u, 0u, 2, 3, S6K_RES_RW_TEX2D, "outTex0" },
     { S6K_DX12_REG_UAV, 1u, 0u, 3, 4, S6K_RES_RW_TEX2D, "outTex1" },
 };
 
-static const s6k_vk_binding_abi_t s6k_vk_bindings_cs_antirepeat_flow[6] = {
+static const s6k_vk_binding_abi_t s6k_vk_bindings_cs_antirepeat_flow[7] = {
     { 0u, 0u, S6K_VK_DESC_UNIFORM_BUFFER, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_CBUFFER, "u_live" },
     { 0u, 1u, S6K_VK_DESC_SAMPLED_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_TEX2D, "inTex0" },
     { 0u, 2u, S6K_VK_DESC_SAMPLED_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_TEX2D, "inTex1" },
     { 0u, 3u, S6K_VK_DESC_STORAGE_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_RW_TEX2D, "outTex0" },
     { 0u, 4u, S6K_VK_DESC_STORAGE_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_RW_TEX2D, "outTex1" },
     { 0u, 5u, S6K_VK_DESC_SAMPLED_IMAGE, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_TEX2D, "flowTex" },
+    { 0u, 6u, S6K_VK_DESC_SAMPLER, S6K_VK_SHADER_STAGE_COMPUTE_BIT, S6K_RES_SAMPLER, "arWrapSampler" },
 };
 static const s6k_dx12_range_abi_t s6k_dx12_ranges_cs_antirepeat_flow[2] = {
     { S6K_DX12_RANGE_SRV, 3u, 0u, 0u, 0u },
     { S6K_DX12_RANGE_UAV, 2u, 0u, 0u, 3u },
 };
-static const s6k_dx12_binding_abi_t s6k_dx12_bindings_cs_antirepeat_flow[6] = {
+static const s6k_dx12_binding_abi_t s6k_dx12_bindings_cs_antirepeat_flow[7] = {
     { S6K_DX12_REG_CBV, 0u, 0u, -1, 0, S6K_RES_CBUFFER, "u_live" },
+    { S6K_DX12_REG_SAMPLER, 0u, 0u, -1, 6, S6K_RES_SAMPLER, "arWrapSampler" },
     { S6K_DX12_REG_SRV, 0u, 0u, 0, 1, S6K_RES_TEX2D, "inTex0" },
     { S6K_DX12_REG_SRV, 1u, 0u, 1, 2, S6K_RES_TEX2D, "inTex1" },
     { S6K_DX12_REG_SRV, 2u, 0u, 2, 5, S6K_RES_TEX2D, "flowTex" },
@@ -819,7 +823,7 @@ static const s6k_kernel_abi_t S6K_KERNEL_ABI[S6K_PHASE1_KERNEL_COUNT] = {
         S6K_KERNEL_ALPHA_SOLVE, "cs_alpha_solve", "s6k_mip_bcn_ext.slang",
         "main", "cs_alpha_solve",
         "build/shaders/spirv/cs_alpha_solve.spv", "build/shaders/dxil/cs_alpha_solve.dxil",
-        0x00010500u, 4320u, 4532u,
+        0x00010500u, 5084u, 4792u,
         0u, 1u, 2u,
         3u, s6k_vk_bindings_cs_alpha_solve,
         1u, s6k_dx12_ranges_cs_alpha_solve,
@@ -829,7 +833,7 @@ static const s6k_kernel_abi_t S6K_KERNEL_ABI[S6K_PHASE1_KERNEL_COUNT] = {
         S6K_KERNEL_ALPHA_APPLY, "cs_alpha_apply", "s6k_mip_bcn_ext.slang",
         "main", "cs_alpha_apply",
         "build/shaders/spirv/cs_alpha_apply.spv", "build/shaders/dxil/cs_alpha_apply.dxil",
-        0x00010500u, 3324u, 4560u,
+        0x00010500u, 4852u, 5152u,
         0u, 1u, 3u,
         4u, s6k_vk_bindings_cs_alpha_apply,
         3u, s6k_dx12_ranges_cs_alpha_apply,
@@ -879,21 +883,21 @@ static const s6k_kernel_abi_t S6K_KERNEL_ABI[S6K_PHASE1_KERNEL_COUNT] = {
         S6K_KERNEL_ANTIREPEAT_BLEND, "cs_antirepeat_blend", "s6k_runtime_living.slang",
         "main", "cs_antirepeat_blend",
         "build/shaders/spirv/cs_antirepeat_blend.spv", "build/shaders/dxil/cs_antirepeat_blend.dxil",
-        0x00010500u, 32528u, 12040u,
-        0u, 1u, 4u,
-        5u, s6k_vk_bindings_cs_antirepeat_blend,
+        0x00010500u, 24080u, 10064u,
+        1u, 1u, 4u,
+        6u, s6k_vk_bindings_cs_antirepeat_blend,
         2u, s6k_dx12_ranges_cs_antirepeat_blend,
-        5u, s6k_dx12_bindings_cs_antirepeat_blend
+        6u, s6k_dx12_bindings_cs_antirepeat_blend
     },
     {
         S6K_KERNEL_ANTIREPEAT_FLOW, "cs_antirepeat_flow", "s6k_runtime_living.slang",
         "main", "cs_antirepeat_flow",
         "build/shaders/spirv/cs_antirepeat_flow.spv", "build/shaders/dxil/cs_antirepeat_flow.dxil",
-        0x00010500u, 51132u, 17140u,
-        0u, 1u, 5u,
-        6u, s6k_vk_bindings_cs_antirepeat_flow,
+        0x00010500u, 49744u, 17456u,
+        1u, 1u, 5u,
+        7u, s6k_vk_bindings_cs_antirepeat_flow,
         2u, s6k_dx12_ranges_cs_antirepeat_flow,
-        6u, s6k_dx12_bindings_cs_antirepeat_flow
+        7u, s6k_dx12_bindings_cs_antirepeat_flow
     },
     {
         S6K_KERNEL_PT_RESAMPLE, "cs_pt_resample", "s6k_passthrough.slang",
@@ -1001,16 +1005,18 @@ static const s6k_dx12_pso_spec_t S6K_DX12_PSO_SPECS[S6K_DX12_PSO_COUNT] = {
     { 20u, S6K_KERNEL_ENCODE_ASTC_PAIR, S6K_SAMPLER_NONE, "cs_encode_astc_pair" },
     { 21u, S6K_KERNEL_APPLY_LIVING_PREVIEW, S6K_SAMPLER_NONE, "cs_apply_living_preview" },
     { 22u, S6K_KERNEL_SPOT_EDIT, S6K_SAMPLER_NONE, "cs_spot_edit" },
-    { 23u, S6K_KERNEL_ANTIREPEAT_BLEND, S6K_SAMPLER_NONE, "cs_antirepeat_blend" },
-    { 24u, S6K_KERNEL_ANTIREPEAT_FLOW, S6K_SAMPLER_NONE, "cs_antirepeat_flow" },
-    { 25u, S6K_KERNEL_PT_RESAMPLE, S6K_SAMPLER_NONE, "cs_pt_resample" },
-    { 26u, S6K_KERNEL_PT_MIP, S6K_SAMPLER_NONE, "cs_pt_mip" },
-    { 27u, S6K_KERNEL_SPOT_MIP_SUBRECT, S6K_SAMPLER_NONE, "cs_spot_mip_subrect" },
-    { 28u, S6K_KERNEL_SPOT_EDIT_MULTI, S6K_SAMPLER_NONE, "cs_spot_edit_multi" },
-    { 29u, S6K_KERNEL_DETAIL_PACK_NORMAL_BUF, S6K_SAMPLER_NONE, "cs_detail_pack_normal_buf" },
-    { 30u, S6K_KERNEL_DETAIL_PACK_NORMAL16_STATE, S6K_SAMPLER_NONE, "cs_detail_pack_normal16_state" },
-    { 31u, S6K_KERNEL_DETAIL_PACK_SCALAR_BUF, S6K_SAMPLER_NONE, "cs_detail_pack_scalar_buf" },
-    { 32u, S6K_KERNEL_RESCALE_NORMAL_RANGE, S6K_SAMPLER_NONE, "cs_rescale_normal_range" },
+    { 23u, S6K_KERNEL_ANTIREPEAT_BLEND, S6K_SAMPLER_WRAP, "cs_antirepeat_blend__wrap" },
+    { 24u, S6K_KERNEL_ANTIREPEAT_BLEND, S6K_SAMPLER_CLAMP, "cs_antirepeat_blend__clamp" },
+    { 25u, S6K_KERNEL_ANTIREPEAT_FLOW, S6K_SAMPLER_WRAP, "cs_antirepeat_flow__wrap" },
+    { 26u, S6K_KERNEL_ANTIREPEAT_FLOW, S6K_SAMPLER_CLAMP, "cs_antirepeat_flow__clamp" },
+    { 27u, S6K_KERNEL_PT_RESAMPLE, S6K_SAMPLER_NONE, "cs_pt_resample" },
+    { 28u, S6K_KERNEL_PT_MIP, S6K_SAMPLER_NONE, "cs_pt_mip" },
+    { 29u, S6K_KERNEL_SPOT_MIP_SUBRECT, S6K_SAMPLER_NONE, "cs_spot_mip_subrect" },
+    { 30u, S6K_KERNEL_SPOT_EDIT_MULTI, S6K_SAMPLER_NONE, "cs_spot_edit_multi" },
+    { 31u, S6K_KERNEL_DETAIL_PACK_NORMAL_BUF, S6K_SAMPLER_NONE, "cs_detail_pack_normal_buf" },
+    { 32u, S6K_KERNEL_DETAIL_PACK_NORMAL16_STATE, S6K_SAMPLER_NONE, "cs_detail_pack_normal16_state" },
+    { 33u, S6K_KERNEL_DETAIL_PACK_SCALAR_BUF, S6K_SAMPLER_NONE, "cs_detail_pack_scalar_buf" },
+    { 34u, S6K_KERNEL_RESCALE_NORMAL_RANGE, S6K_SAMPLER_NONE, "cs_rescale_normal_range" },
 };
 
 static inline int32_t s6k_dx12_find_pso_index(s6k_kernel_id_t kernel_id, s6k_sampler_mode_t sampler_mode) {

@@ -76,8 +76,57 @@ void cs_alpha_apply(uint3 gid_0 : SV_DispatchThreadID)
         return;
     }
     uint alphaSlot_0 = (u_bcn_0.dims_0.z) & 3U;
+    float packedTie_0 = alphaScale_0[int(0)].w;
     float4 v_2 = srcExt_0.Load(int3(int(gid_0.x), int(gid_0.y), int(0)));
-    dstExt_0[gid_0.xy] = set_ch4_0(v_2, alphaSlot_0, clamp(pick_ch4_0(v_2, alphaSlot_0) * alphaScale_0[int(0)].x, 0.0f, 1.0f));
+    float a_0 = clamp(pick_ch4_0(v_2, alphaSlot_0), 0.0f, 1.0f);
+    float aScaled_0 = clamp(a_0 * alphaScale_0[int(0)].x, 0.0f, 1.0f);
+    float aScaled_1;
+    if(packedTie_0 > 0.5f)
+    {
+        float cutoff_0;
+        if((u_bcn_0.meta_0.x) > 0.0f)
+        {
+            cutoff_0 = u_bcn_0.meta_0.x;
+        }
+        else
+        {
+            cutoff_0 = 0.5f;
+        }
+        float _S2 = min(cutoff_0 + 0.023529412224888802f, 1.0f);
+        float _S3 = max(cutoff_0 - 0.023529412224888802f, 0.0f);
+        float bFloor_0 = floor(packedTie_0);
+        uint bCut_0 = uint(bFloor_0) - 1U;
+        float tieFrac_0 = packedTie_0 - bFloor_0;
+        uint _S4 = min(uint(floor(a_0 * 255.0f + 0.5f)), 255U);
+        if(_S4 > bCut_0)
+        {
+            aScaled_1 = max(aScaled_0, _S2);
+        }
+        else
+        {
+            if(_S4 < bCut_0)
+            {
+                aScaled_1 = min(aScaled_0, _S3);
+            }
+            else
+            {
+                if((frac(0.5f + 0.75487768650054932f * float(gid_0.x) + 0.56984031200408936f * float(gid_0.y))) < tieFrac_0)
+                {
+                    cutoff_0 = _S2;
+                }
+                else
+                {
+                    cutoff_0 = _S3;
+                }
+                aScaled_1 = cutoff_0;
+            }
+        }
+    }
+    else
+    {
+        aScaled_1 = aScaled_0;
+    }
+    dstExt_0[gid_0.xy] = set_ch4_0(v_2, alphaSlot_0, aScaled_1);
     return;
 }
 

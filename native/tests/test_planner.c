@@ -1997,6 +1997,226 @@ static int run_v71_hardening_regression_tests(const char* repo_root, const s6k_a
     }
     if (ok) printf("  [PASS] M08 (cutout_mip_chain 2048^2: 1x1032B + 11x1024B clears, 0 AUX_SCALED, global coarse 1024^2)\n");
 
+    /* 9. v7.1.1 A1: cutout_mip_chain honors coarse_*_target.layer across copies, Castano & mip_joint_ext */
+    {
+        s6k_cutout_mip_chain_desc cd;
+        memset(&cd, 0, sizeof(cd));
+        cd.struct_size = (uint32_t)sizeof(cd);
+        cd.size = 256u; cd.core_w = 128u; cd.alpha_slot = 0u; cd.alpha_cutoff = 0.5f; cd.fallback_c0 = 0.5f;
+        cd.coarse_alb_target.resource_key        = 0xA101u; cd.coarse_alb_target.layer = 1u; cd.coarse_alb_target.array_layers = 2u;
+        cd.coarse_nrm_target.resource_key        = 0xA102u; cd.coarse_nrm_target.layer = 1u; cd.coarse_nrm_target.array_layers = 2u;
+        cd.coarse_ext_box_target.resource_key    = 0xA103u; cd.coarse_ext_box_target.layer = 1u; cd.coarse_ext_box_target.array_layers = 2u;
+        cd.coarse_ext_scaled_target.resource_key = 0xA104u; cd.coarse_ext_scaled_target.layer = 1u; cd.coarse_ext_scaled_target.array_layers = 2u;
+        s6k_plan* p = NULL;
+        if (s6k_plan_cutout_mip_chain(&cd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] A1 cutout_mip_chain layer=1 plan failed\n");
+            ok = 0;
+        } else {
+            uint32_t c_ids[4] = { 0u, 0u, 0u, 0u }, c_found = 0u;
+            for (uint32_t ri = 0u; ri < p->resource_count; ++ri) {
+                const s6k_plan_resource_t* r = &p->resources[ri];
+                if (r->role == S6K_ROLE_COARSE0 || r->role == S6K_ROLE_COARSE1 ||
+                    r->role == S6K_ROLE_COARSE_EXT_BOX || r->role == S6K_ROLE_COARSE_EXT_SCALED) {
+                    if (r->kind != S6K_PLAN_RES_TEX2D_ARRAY) {
+                        fprintf(stderr, "[FAIL] A1 coarse res %u kind=%d != TEX2D_ARRAY\n", ri, (int)r->kind);
+                        ok = 0;
+                    }
+                    if (c_found < 4u) c_ids[c_found++] = ri;
+                }
+            }
+            if (c_found != 4u) ok = 0;
+            uint32_t l1_copies = 0u, l1_bindings = 0u;
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                const s6k_plan_op_t* op = &p->ops[oi];
+                if (op->kind == S6K_OP_COPY_TEX_TO_TEX) {
+                    for (uint32_t ci = 0u; ci < c_found; ++ci) {
+                        if (op->u.copy_t2t.dst_res_id == c_ids[ci]) {
+                            if (op->u.copy_t2t.dst_layer != 1u) {
+                                fprintf(stderr, "[FAIL] A1 copy op %u targeted layer %u instead of 1\n", oi, op->u.copy_t2t.dst_layer);
+                                ok = 0;
+                            }
+                            l1_copies++;
+                        }
+                    }
+                } else if (op->kind == S6K_OP_DISPATCH) {
+                    const s6k_op_dispatch_t* d = &op->u.dispatch;
+                    for (uint32_t bi = 0u; bi < d->binding_count; ++bi) {
+                        for (uint32_t ci = 0u; ci < c_found; ++ci) {
+                            if (d->bindings[bi].res_id == c_ids[ci]) {
+                                if (d->bindings[bi].base_layer != 1u) {
+                                    fprintf(stderr, "[FAIL] A1 dispatch op %u binding %u targeted layer %u instead of 1\n",
+                                        oi, bi, d->bindings[bi].base_layer);
+                                    ok = 0;
+                                }
+                                l1_bindings++;
+                            }
+                        }
+                    }
+                }
+            }
+            if (l1_copies != 12u || l1_bindings < 40u) {
+                fprintf(stderr, "[FAIL] A1 expected 12 copies and >=40 layer-1 bindings, got %u / %u\n", l1_copies, l1_bindings);
+                ok = 0;
+            }
+            if (!verify_physical_plan_invariants(p, &vk_caps, alloc, "v711_a1_cutout_l1") ||
+                !verify_physical_plan_invariants(p, &dx_caps, alloc, "v711_a1_cutout_l1")) {
+                ok = 0;
+            }
+            s6k_plan_free(p);
+        }
+    }
+
+    /* 10. v7.1.1 A2: cutout_mip_chain float validation (NaN, Inf, >=1 cutoff, >1 fallback, inverted scale) */
+    {
+        float nan_v = (float)strtod("nan", NULL);
+        float inf_v = HUGE_VALF;
+        s6k_cutout_mip_chain_desc base_cd;
+        memset(&base_cd, 0, sizeof(base_cd));
+        base_cd.struct_size = (uint32_t)sizeof(base_cd);
+        base_cd.size = 256u; base_cd.core_w = 128u; base_cd.alpha_slot = 0u;
+
+        s6k_cutout_mip_chain_desc bad[9];
+        for (int i = 0; i < 9; ++i) bad[i] = base_cd;
+        bad[0].alpha_cutoff = inf_v;
+        bad[1].alpha_cutoff = nan_v;
+        bad[2].alpha_cutoff = 1.0f;
+        bad[3].fallback_c0  = nan_v;
+        bad[4].fallback_c0  = 1.2f;
+        bad[5].scale_min    = nan_v;
+        bad[6].scale_max    = inf_v;
+        bad[7].scale_min    = 4.0f; bad[7].scale_max = 1.0f;
+        bad[8].scale_min    = 5.0f; /* default scale_max=4.0 -> 5 > 4 */
+
+        for (int i = 0; i < 9; ++i) {
+            s6k_plan* p = NULL;
+            if (s6k_plan_cutout_mip_chain(&bad[i], alloc, &p) != S6K_ERR_INVALID_ARG || p != NULL) {
+                fprintf(stderr, "[FAIL] A2 invalid cutout desc case %d was not rejected\n", i);
+                s6k_plan_free(p);
+                ok = 0;
+            }
+        }
+    }
+
+    /* 11. v7.1.1 A3: Untiled cutout_mip_chain (256/256) emits exact 9 solves & 0 AUX_SCALED */
+    {
+        s6k_cutout_mip_chain_desc cd;
+        memset(&cd, 0, sizeof(cd));
+        cd.struct_size = (uint32_t)sizeof(cd);
+        cd.size = 256u; cd.core_w = 256u; cd.alpha_slot = 0u;
+        s6k_plan* p = NULL;
+        if (s6k_plan_cutout_mip_chain(&cd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] A3 untiled 256^2 cutout plan failed\n");
+            ok = 0;
+        } else {
+            uint32_t solves = 0u, aux_sc = 0u, c1032 = 0u, c1024 = 0u, work0_mips = 0u;
+            for (uint32_t ri = 0u; ri < p->resource_count; ++ri) {
+                if (p->resources[ri].role == S6K_ROLE_AUX_SCALED) aux_sc++;
+                if (p->resources[ri].role == S6K_ROLE_WORK0) work0_mips = p->resources[ri].mip_levels;
+            }
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                if (p->ops[oi].kind == S6K_OP_DISPATCH &&
+                    p->ops[oi].u.dispatch.kernel_id == S6K_KERNEL_ALPHA_SOLVE) solves++;
+                if (p->ops[oi].kind == S6K_OP_CLEAR_BUFFER) {
+                    if (p->ops[oi].u.clear_buf.size == 1032u) c1032++;
+                    if (p->ops[oi].u.clear_buf.size == 1024u) c1024++;
+                }
+            }
+            if (solves != 9u || aux_sc != 0u || c1032 != 1u || c1024 != 9u || work0_mips != 1u) {
+                fprintf(stderr, "[FAIL] A3 untiled 256^2 exp solves=9 aux_sc=0 clears=1/9 w0_mips=1 got %u %u %u/%u %u\n",
+                    solves, aux_sc, c1032, c1024, work0_mips);
+                ok = 0;
+            }
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] A1 + A2 + A3 (cutout layer-1 targeting, float validation, untiled 9-solve shortcut)\n");
+
+    /* 12. v7.1.1 G03 + Trap #1: Strict explicit bake_mode matrix (NTC 256/128 tiled, NCAP reject impossible, MONO+tile_size ok) */
+    {
+        s6k_bake_gltf_desc gd;
+        memset(&gd, 0, sizeof(gd));
+        gd.struct_size = (uint32_t)sizeof(gd);
+        gd.size = 256u; gd.bake_mode = S6K_BAKE_MODE_TILED; gd.tile_size = 128u; gd.generate_mips = 0u;
+        s6k_plan* p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] G03 NTC TILED 256/128 failed\n");
+            ok = 0;
+        } else {
+            uint32_t ntc_decodes = 0u;
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                if (p->ops[oi].kind == S6K_OP_DISPATCH &&
+                    p->ops[oi].u.dispatch.kernel_id == S6K_KERNEL_NTC_DECODE) ntc_decodes++;
+            }
+            if (ntc_decodes < 4u) {
+                fprintf(stderr, "[FAIL] G03 NTC TILED 256/128 fell back to monolithic (ntc_decodes=%u)\n", ntc_decodes);
+                ok = 0;
+            }
+            s6k_plan_free(p);
+        }
+
+        /* Trap #1: MONOLITHIC + valid non-zero tile_size MUST remain accepted and run monolithic */
+        gd.bake_mode = S6K_BAKE_MODE_MONOLITHIC; gd.tile_size = 128u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] G03 Trap #1 NTC MONOLITHIC 256 with tile_size=128 rejected!\n");
+            ok = 0;
+        } else {
+            s6k_plan_free(p);
+        }
+
+        /* Impossible explicit modes MUST reject with S6K_ERR_INVALID_ARG */
+        gd.size = 64u; gd.bake_mode = S6K_BAKE_MODE_TILED; gd.tile_size = 0u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+        gd.size = 256u; gd.bake_mode = S6K_BAKE_MODE_TILED; gd.tile_size = 256u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+        gd.size = 2048u; gd.bake_mode = S6K_BAKE_MODE_MONOLITHIC; gd.tile_size = 0u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_cut, &gd, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+        gd.size = 1024u; gd.bake_mode = S6K_BAKE_MODE_TILED; gd.tile_size = 512u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_cut, &gd, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+
+        /* AUTO on NCAP 2048 & 1024 MUST succeed */
+        gd.size = 2048u; gd.bake_mode = S6K_BAKE_MODE_AUTO; gd.tile_size = 1024u; p = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_cut, &gd, alloc, &p) != S6K_OK || !p) ok = 0;
+        s6k_plan_free(p);
+    }
+
+    /* 13. v7.1.1 C2 (M09 0.2 x 10 seamless) + C4 (M15 S6K_SAMPLER_WRAP on BLEND & FLOW) */
+    {
+        s6k_antirepeat_desc ar;
+        memset(&ar, 0, sizeof(ar));
+        ar.struct_size = (uint32_t)sizeof(ar);
+        ar.out_w = 256u; ar.out_h = 256u; ar.src_w = 256u; ar.src_h = 256u;
+        ar.scale = 0.2f; ar.uv_repeat = 10.0f; ar.seamless = 1u;
+        const s6k_antirepeat_rotate_t modes[2] = { S6K_AR_ROT_FREE, S6K_AR_ROT_FLOW };
+        for (int mi = 0; mi < 2; ++mi) {
+            ar.rotate_mode = modes[mi];
+            s6k_plan* p = NULL;
+            if (s6k_plan_antirepeat(&ar, alloc, &p) != S6K_OK || !p || p->op_count != 1u) {
+                fprintf(stderr, "[FAIL] C2/C4 antirepeat 0.2x10 mode %d failed\n", mi);
+                ok = 0;
+            } else {
+                const s6k_op_dispatch_t* d = &p->ops[0].u.dispatch;
+                if (fabsf(u32_as_f32(d->uniform_u32[4]) - 0.2f) > 1e-5f ||
+                    fabsf(u32_as_f32(d->uniform_u32[14]) - 1.0f) > 1e-5f ||
+                    d->sampler_mode != S6K_SAMPLER_WRAP ||
+                    d->dx12_pso_index < 0) {
+                    fprintf(stderr, "[FAIL] C2/C4 mode %d scale=%.4f wp=%.4f smp=%d pso=%d\n",
+                        mi, u32_as_f32(d->uniform_u32[4]), u32_as_f32(d->uniform_u32[14]),
+                        (int)d->sampler_mode, d->dx12_pso_index);
+                    ok = 0;
+                }
+                if (!verify_physical_plan_invariants(p, &vk_caps, alloc, "v711_ar_wrap") ||
+                    !verify_physical_plan_invariants(p, &dx_caps, alloc, "v711_ar_wrap")) ok = 0;
+                s6k_plan_free(p);
+            }
+        }
+        /* Reject explicit wrapPeriod violating MIN_HEX_SCALE = 1e-4 */
+        ar.rotate_mode = S6K_AR_ROT_FREE; ar.uv_repeat = 30000.0f; ar.wrap_period = 1.0f;
+        s6k_plan* pbad = NULL;
+        if (s6k_plan_antirepeat(&ar, alloc, &pbad) != S6K_ERR_INVALID_ARG) ok = 0;
+        s6k_plan_free(pbad);
+    }
+    if (ok) printf("  [PASS] G03 + C2 + C4 (strict tiling policy, seamless 0.2x10, S6K_SAMPLER_WRAP on BLEND/FLOW)\n");
+
     s6k_preset_free(pr_bp);
     s6k_preset_free(pr_cut);
     return ok;

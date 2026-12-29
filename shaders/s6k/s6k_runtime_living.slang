@@ -113,6 +113,7 @@ struct S6kLivingUniform {
 [[vk::binding(3, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> outTex0;
 [[vk::binding(4, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> outTex1;
 [[vk::binding(5, 0)]] Texture2D<float4> flowTex;
+[[vk::binding(6, 0)]] SamplerState arWrapSampler;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -331,6 +332,30 @@ float ar_sample_flow_alpha(Texture2D<float4> fTex, float2 uvFlow, uint fw, uint 
     return atan2(t.y, t.x);
 }
 
+// K=16 path-lifted continuous angle cover on contractible hex star U_i (cUv -> uv):
+// Eliminates +/-pi branch cuts for fractional flowStrength up to 8 full turns per cell radius
+// while reusing endpoint samples (t=0 start, t=1 alphaEnd -> 15 inner fp32 taps).
+float ar_lift_cell_flow_alpha(
+    Texture2D<float4> fTex,
+    float2 cUv,
+    float2 dUv,
+    float invUvRep,
+    uint fw,
+    uint fh,
+    float aEnd
+) {
+    float aPrev = ar_sample_flow_alpha(fTex, cUv * invUvRep, fw, fh);
+    float acc = aPrev;
+    for (int s = 1; s < 16; s++) {
+        float t = float(s) * (1.0 / 16.0);
+        float aCur = ar_sample_flow_alpha(fTex, (cUv + dUv * t) * invUvRep, fw, fh);
+        acc += ar_angle_diff(aCur, aPrev);
+        aPrev = aCur;
+    }
+    acc += ar_angle_diff(aEnd, aPrev);
+    return acc;
+}
+
 // Exact covariant OpenGL Y-up tangent-space normal transform under arbitrary local Jacobian J = [col0, col1]
 // where col0 = d(uv_src)/d(u_dst), col1 = d(uv_src)/d(v_dst) in (u_right, v_down) image coordinates.
 float3 ar_covariant_normal_gl(float2 rawNxy, float nr, float2 col0, float2 col1) {
@@ -355,7 +380,7 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
 
     uint srcW = uint(max(u_live.p0.z, 1.0));
     uint srcH = uint(max(u_live.p0.w, 1.0));
-    float hexScale = max(u_live.p1.x, 0.25);
+    float hexScale = max(u_live.p1.x, 1e-4);
     uint seed = asuint(u_live.p1.y);
     float2 tileOff = u_live.p1.zw;
     float3 meanAlb = u_live.p2.xyz;
@@ -426,13 +451,13 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
         uv2 = ar_rot_uv(uv, r2) + h2.xy;
     }
 
-    float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
-    float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
-    float4 a2 = ar_bilerp_tex(inTex0, uv2, srcW, srcH);
+    float4 a0 = inTex0.SampleLevel(arWrapSampler, uv0, 0.0);
+    float4 a1 = inTex0.SampleLevel(arWrapSampler, uv1, 0.0);
+    float4 a2 = inTex0.SampleLevel(arWrapSampler, uv2, 0.0);
 
-    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
-    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
-    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
+    float4 n0 = inTex1.SampleLevel(arWrapSampler, uv0, 0.0);
+    float4 n1 = inTex1.SampleLevel(arWrapSampler, uv1, 0.0);
+    float4 n2 = inTex1.SampleLevel(arWrapSampler, uv2, 0.0);
 
     // Multiplicative height-modulated weights -> aligns seams to crevices/mortar while keeping w_i == 0 exact across diagonals!
     float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
@@ -504,7 +529,7 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
 
     uint srcW = uint(max(u_live.p0.z, 1.0));
     uint srcH = uint(max(u_live.p0.w, 1.0));
-    float hexScale = max(u_live.p1.x, 0.25);
+    float hexScale = max(u_live.p1.x, 1e-4);
     uint seed = asuint(u_live.p1.y);
     float2 tileOff = u_live.p1.zw;
     float3 meanAlb = u_live.p2.xyz;
@@ -550,9 +575,12 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float3 h1 = ar_hash3(v1, seed);
     float3 h2 = ar_hash3(v2, seed);
 
-    float2 d0 = uv - ar_hex_center_uv(v0_u, hexScale);
-    float2 d1 = uv - ar_hex_center_uv(v1_u, hexScale);
-    float2 d2 = uv - ar_hex_center_uv(v2_u, hexScale);
+    float2 c0Uv = ar_hex_center_uv(v0_u, hexScale);
+    float2 c1Uv = ar_hex_center_uv(v1_u, hexScale);
+    float2 c2Uv = ar_hex_center_uv(v2_u, hexScale);
+    float2 d0 = uv - c0Uv;
+    float2 d1 = uv - c1Uv;
+    float2 d2 = uv - c2Uv;
 
     bool isDiscrete = (rotFlags <= 2u);
     uint r0 = rotFlags == 2u ? (uint(h0.z * 4.0) & 3u) : (rotFlags == 1u ? (h0.z > 0.5 ? 1u : 0u) : 0u);
@@ -564,7 +592,8 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float dpsi_du = 0.0;
     float dpsi_dv = 0.0;
     if (useFlow && abs(flowStrength) > 1e-6) {
-        float2 uvFlow = uv / uvRepeat;
+        float invUvRep = 1.0 / uvRepeat;
+        float2 uvFlow = uv * invUvRep;
         float epsU = 0.5 / float(outW);
         float epsV = 0.5 / float(outH);
         float alphaC = ar_sample_flow_alpha(flowTex, uvFlow, flowW, flowH);
@@ -575,14 +604,9 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
         dpsi_du = (ar_angle_diff(alphaXp, alphaXm) / (2.0 * epsU * uvRepeat)) * flowStrength;
         dpsi_dv = (ar_angle_diff(alphaYp, alphaYm) / (2.0 * epsV * uvRepeat)) * flowStrength;
         if (abs(flowStrength - round(flowStrength)) > 1e-5) {
-            // Per-cell unwrapped angle eliminates +-pi branch-cut jump for fractional flowStrength
-            // while matching exact analytical dpsi_du/dpsi_dv and toroidal wrapPeriod periodicity!
-            float a0c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v0_u, hexScale) / uvRepeat, flowW, flowH);
-            float a1c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v1_u, hexScale) / uvRepeat, flowW, flowH);
-            float a2c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v2_u, hexScale) / uvRepeat, flowW, flowH);
-            psi0 = (a0c + ar_angle_diff(alphaC, a0c)) * flowStrength;
-            psi1 = (a1c + ar_angle_diff(alphaC, a1c)) * flowStrength;
-            psi2 = (a2c + ar_angle_diff(alphaC, a2c)) * flowStrength;
+            psi0 = ar_lift_cell_flow_alpha(flowTex, c0Uv, d0, invUvRep, flowW, flowH, alphaC) * flowStrength;
+            psi1 = ar_lift_cell_flow_alpha(flowTex, c1Uv, d1, invUvRep, flowW, flowH, alphaC) * flowStrength;
+            psi2 = ar_lift_cell_flow_alpha(flowTex, c2Uv, d2, invUvRep, flowW, flowH, alphaC) * flowStrength;
         } else {
             float psi = alphaC * flowStrength;
             psi0 = psi;
@@ -642,13 +666,13 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
         j2c1 = float2(s2a, c2)  + dRot2 * dpsi_dv;
     }
 
-    float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
-    float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
-    float4 a2 = ar_bilerp_tex(inTex0, uv2, srcW, srcH);
+    float4 a0 = inTex0.SampleLevel(arWrapSampler, uv0, 0.0);
+    float4 a1 = inTex0.SampleLevel(arWrapSampler, uv1, 0.0);
+    float4 a2 = inTex0.SampleLevel(arWrapSampler, uv2, 0.0);
 
-    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
-    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
-    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
+    float4 n0 = inTex1.SampleLevel(arWrapSampler, uv0, 0.0);
+    float4 n1 = inTex1.SampleLevel(arWrapSampler, uv1, 0.0);
+    float4 n2 = inTex1.SampleLevel(arWrapSampler, uv2, 0.0);
 
     float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
     float s1 = w1 * max(1.0 + heightSharp * 1.5 * (n1.a - 0.5), 0.15);

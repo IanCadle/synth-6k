@@ -529,6 +529,376 @@ static int test_gate3_cutout(
         CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "scratch reset failed");
     }
 
+    /* 3a-v711 (A1 + A3 + A4):
+     *   - A1: 256^2 / 128^2 cutout_mip_chain targeting layer=1 on 2-layer TEX2D_ARRAY leaves layer 0
+     *     sentinel (0xA5) 100% untouched and matches standalone layer=0 bit-for-bit!
+     *   - A3 + A4: True 4-distinct-coverage tiles (10% / 30% / 60% / 90%) run in forward [0,1,2,3] vs
+     *     reversed [3,2,1,0] order match EACH OTHER and the untiled monolithic 256^2 (9-solve) reference
+     *     byte-for-byte across all 8 coarse mips (128^2..1x1)! */
+    {
+        const uint32_t sz = 256u;
+        const uint32_t tile_w = 128u;
+        const uint32_t full_mips = calc_mip_count(sz);     /* 9 */
+        const uint32_t coarse_w = 128u;
+        const uint32_t coarse_mips = calc_mip_count(coarse_w); /* 8 */
+        VkImageUsageFlags u = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT
+            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+        s6k_backend_caps caps;
+        s6k_vk_context_get_backend_caps(ctx, &caps);
+
+        /* --- Part 1: A1 Layer-1 Sentinel & Bit-Exact Parity --- */
+        {
+            s6k_vk_texture in_a, in_n, in_e;
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, tile_w, tile_w, 2u, 1u, u, 0u, &in_a) == S6K_OK, "a1 in_a");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, tile_w, tile_w, 2u, 1u, u, 0u, &in_n) == S6K_OK, "a1 in_n");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, tile_w, tile_w, 2u, 1u, u, 0u, &in_e) == S6K_OK, "a1 in_e");
+            uint8_t* tpx = (uint8_t*)malloc((size_t)tile_w * tile_w * 4u);
+            REQUIRE(tpx != NULL, "a1 OOM");
+            for (uint32_t y = 0u; y < tile_w; ++y) {
+                for (uint32_t x = 0u; x < tile_w; ++x) {
+                    size_t idx = ((size_t)y * tile_w + x) * 4u;
+                    uint8_t a = (((x * 37u + y * 17u) % 100u) < 42u) ? 235u : 25u;
+                    tpx[idx + 0u] = a; tpx[idx + 1u] = 128u; tpx[idx + 2u] = 128u; tpx[idx + 3u] = 255u;
+                }
+            }
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_e.image, in_e.format, tile_w, tile_w, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)tile_w * tile_w * 4u) == S6K_OK, "a1 up in_e");
+            memset(tpx, 140, (size_t)tile_w * tile_w * 4u);
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_a.image, in_a.format, tile_w, tile_w, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)tile_w * tile_w * 4u) == S6K_OK, "a1 up in_a");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_n.image, in_n.format, tile_w, tile_w, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)tile_w * tile_w * 4u) == S6K_OK, "a1 up in_n");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_e.image, in_e.format, tile_w, tile_w, 1u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)(tile_w >> 1) * (tile_w >> 1) * 4u) == S6K_OK, "a1 up in_e m1");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_a.image, in_a.format, tile_w, tile_w, 1u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)(tile_w >> 1) * (tile_w >> 1) * 4u) == S6K_OK, "a1 up in_a m1");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, in_n.image, in_n.format, tile_w, tile_w, 1u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, tpx, (size_t)(tile_w >> 1) * (tile_w >> 1) * 4u) == S6K_OK, "a1 up in_n m1");
+            free(tpx);
+
+            s6k_vk_texture ref_t[4], arr_t[4];
+            for (uint32_t k = 0u; k < 4u; ++k) {
+                REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, coarse_w, coarse_w, coarse_mips, 1u, u, 0u, &ref_t[k]) == S6K_OK, "a1 ref");
+                REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, coarse_w, coarse_w, coarse_mips, 2u, u, 0u, &arr_t[k]) == S6K_OK, "a1 arr");
+                /* Prefill ALL mips of layer 0 (0xA5 untouched sentinel) & layer 1 (0x5A overwrite sentinel) */
+                for (uint32_t l = 0u; l < 2u; ++l) {
+                    const uint8_t fill_byte = (l == 0u) ? 0xA5u : 0x5Au;
+                    for (uint32_t m = 0u; m < coarse_mips; ++m) {
+                        uint32_t mw = coarse_w >> m;
+                        size_t nb = (size_t)mw * mw * 4u;
+                        uint8_t* sb = (uint8_t*)malloc(nb);
+                        REQUIRE(sb != NULL, "a1 sent OOM");
+                        memset(sb, fill_byte, nb);
+                        CHECK(s6k_vk_texture_upload_mip_sync(ctx, arr_t[k].image, arr_t[k].format, coarse_w, coarse_w, m, l,
+                              VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, sb, nb) == S6K_OK, "a1 sent up");
+                        free(sb);
+                    }
+                }
+            }
+
+            s6k_vk_texture* it3[3] = { &in_a, &in_n, &in_e };
+            s6k_vk_output_binding ins3[3];
+            memset(ins3, 0, sizeof(ins3));
+            for (uint32_t k = 0u; k < 3u; ++k) {
+                ins3[k].slot_index = k; ins3[k].image = it3[k]->image; ins3[k].view = it3[k]->view;
+                ins3[k].format = it3[k]->format; ins3[k].width = tile_w; ins3[k].height = tile_w;
+                ins3[k].mip_levels = 2u; ins3[k].array_layers = 1u;
+                ins3[k].initial_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                ins3[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            }
+
+            /* Run standalone layer=0 ref and array layer=1 target */
+            for (int is_arr = 0; is_arr <= 1; ++is_arr) {
+                s6k_cutout_mip_chain_desc cd;
+                memset(&cd, 0, sizeof(cd));
+                cd.struct_size = (uint32_t)sizeof(cd);
+                cd.size = sz; cd.core_w = tile_w; cd.alpha_slot = 0u; cd.alpha_cutoff = 0.5f; cd.fallback_c0 = 0.5f;
+                if (is_arr) {
+                    cd.coarse_alb_target.resource_key = 0xD101u; cd.coarse_alb_target.layer = 1u; cd.coarse_alb_target.array_layers = 2u; cd.coarse_alb_target.mip_levels = coarse_mips; cd.coarse_alb_target.initial_access = S6K_ACCESS_SHADER_READ;
+                    cd.coarse_nrm_target.resource_key = 0xD102u; cd.coarse_nrm_target.layer = 1u; cd.coarse_nrm_target.array_layers = 2u; cd.coarse_nrm_target.mip_levels = coarse_mips; cd.coarse_nrm_target.initial_access = S6K_ACCESS_SHADER_READ;
+                    cd.coarse_ext_box_target.resource_key = 0xD103u; cd.coarse_ext_box_target.layer = 1u; cd.coarse_ext_box_target.array_layers = 2u; cd.coarse_ext_box_target.mip_levels = coarse_mips; cd.coarse_ext_box_target.initial_access = S6K_ACCESS_SHADER_READ;
+                    cd.coarse_ext_scaled_target.resource_key = 0xD104u; cd.coarse_ext_scaled_target.layer = 1u; cd.coarse_ext_scaled_target.array_layers = 2u; cd.coarse_ext_scaled_target.mip_levels = coarse_mips; cd.coarse_ext_scaled_target.initial_access = S6K_ACCESS_SHADER_READ;
+                }
+                s6k_plan* lp = NULL;
+                s6k_physical_plan* pp = NULL;
+                REQUIRE(s6k_plan_cutout_mip_chain(&cd, &ctx->host_alloc, &lp) == S6K_OK, "a1 plan");
+                REQUIRE(s6k_lower_physical_plan(lp, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a1 lower");
+                s6k_plan_free(lp);
+
+                s6k_vk_output_binding outs4[4];
+                memset(outs4, 0, sizeof(outs4));
+                for (uint32_t k = 0u; k < 4u; ++k) {
+                    s6k_vk_texture* t = is_arr ? &arr_t[k] : &ref_t[k];
+                    outs4[k].slot_index = k; outs4[k].image = t->image; outs4[k].view = t->view;
+                    outs4[k].format = t->format; outs4[k].width = coarse_w; outs4[k].height = coarse_w;
+                    outs4[k].mip_levels = coarse_mips; outs4[k].array_layers = is_arr ? 2u : 1u;
+                    outs4[k].target_layer = is_arr ? 1u : 0u;
+                    outs4[k].initial_layout = is_arr ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+                    outs4[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                }
+                s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 4u, outs4, 3u, ins3 };
+                CHECK(s6k_vk_execute_physical_plan_sync(ctx, scratch, pp, NULL, &bt) == S6K_OK, "a1 exec %d", is_arr);
+                s6k_physical_plan_free(pp);
+                CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "a1 reset");
+            }
+
+            /* Verify layer 0 sentinel untouched & layer 1 matches ref_t byte-for-byte across all 4 targets x 8 mips */
+            for (uint32_t k = 0u; k < 4u; ++k) {
+                for (uint32_t m = 0u; m < coarse_mips; ++m) {
+                    uint32_t mw = coarse_w >> m;
+                    size_t nb = (size_t)mw * mw * 4u, got = 0u;
+                    uint8_t* b_ref = (uint8_t*)malloc(nb);
+                    uint8_t* b_l0  = (uint8_t*)malloc(nb);
+                    uint8_t* b_l1  = (uint8_t*)malloc(nb);
+                    REQUIRE(b_ref && b_l0 && b_l1, "a1 rb OOM");
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, ref_t[k].image, ref_t[k].format, coarse_w, coarse_w, m, 0u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_ref, nb, &got) == S6K_OK, "a1 rb ref");
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, arr_t[k].image, arr_t[k].format, coarse_w, coarse_w, m, 0u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_l0, nb, &got) == S6K_OK, "a1 rb l0");
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, arr_t[k].image, arr_t[k].format, coarse_w, coarse_w, m, 1u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_l1, nb, &got) == S6K_OK, "a1 rb l1");
+                    for (size_t bi = 0u; bi < nb; ++bi) {
+                        if (b_l0[bi] != 0xA5u) {
+                            CHECK(0, "A1 sentinel corrupted on target %u mip %u layer 0 byte %zu (0x%02X != 0xA5)", k, m, bi, b_l0[bi]);
+                            break;
+                        }
+                    }
+                    CHECK(memcmp(b_ref, b_l1, nb) == 0, "A1 layer 1 differs from layer 0 ref on target %u mip %u", k, m);
+                    free(b_ref); free(b_l0); free(b_l1);
+                }
+                s6k_vk_texture_destroy(ctx, &ref_t[k]);
+                s6k_vk_texture_destroy(ctx, &arr_t[k]);
+            }
+            s6k_vk_texture_destroy(ctx, &in_a);
+            s6k_vk_texture_destroy(ctx, &in_n);
+            s6k_vk_texture_destroy(ctx, &in_e);
+            printf("  [PASS] A1 GPU sentinel: cutout_mip_chain(layer=1) preserved 0xA5 on layer 0 & matched ref byte-for-byte\n");
+        }
+
+        /* --- Part 2: A3 + A4 True 4-Distinct-Coverage Tiles (10%/30%/60%/90%) Forward vs Reversed vs Monolithic --- */
+        {
+            s6k_vk_texture full_alb, full_nrm, full_ext;
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u, 0u, &full_alb) == S6K_OK, "a4 full_alb");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u, 0u, &full_nrm) == S6K_OK, "a4 full_nrm");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u, 0u, &full_ext) == S6K_OK, "a4 full_ext");
+
+            const size_t full_bytes = (size_t)sz * sz * 4u;
+            uint8_t* pa = (uint8_t*)malloc(full_bytes);
+            uint8_t* pn = (uint8_t*)malloc(full_bytes);
+            uint8_t* pe = (uint8_t*)malloc(full_bytes);
+            REQUIRE(pa && pn && pe, "a4 OOM");
+            const uint32_t q_cov[4] = { 10u, 30u, 60u, 90u };
+            uint32_t exact_pass = 0u;
+            for (uint32_t y = 0u; y < sz; ++y) {
+                for (uint32_t x = 0u; x < sz; ++x) {
+                    uint32_t qx = x >= tile_w ? 1u : 0u;
+                    uint32_t qy = y >= tile_w ? 1u : 0u;
+                    uint32_t qi = qy * 2u + qx;
+                    uint32_t hash = ((x * 53u + y * 29u + qi * 11u) % 100u);
+                    uint8_t a = (hash < q_cov[qi]) ? 240u : 20u;
+                    if (a >= 128u) exact_pass++;
+                    size_t idx = ((size_t)y * sz + x) * 4u;
+                    pa[idx + 0u] = (uint8_t)(60u + qi * 45u); pa[idx + 1u] = (uint8_t)(180u - qi * 30u);
+                    pa[idx + 2u] = (uint8_t)(100u + (x & 31u)); pa[idx + 3u] = 255u;
+                    pn[idx + 0u] = (uint8_t)(120u + qi * 4u); pn[idx + 1u] = (uint8_t)(132u - qi * 3u);
+                    pn[idx + 2u] = 200u; pn[idx + 3u] = 128u;
+                    pe[idx + 0u] = a; pe[idx + 1u] = 128u; pe[idx + 2u] = 128u; pe[idx + 3u] = 255u;
+                }
+            }
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, full_alb.image, full_alb.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, pa, full_bytes) == S6K_OK, "a4 up pa");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, full_nrm.image, full_nrm.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, pn, full_bytes) == S6K_OK, "a4 up pn");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, full_ext.image, full_ext.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, pe, full_bytes) == S6K_OK, "a4 up pe");
+            free(pa); free(pn); free(pe);
+
+            s6k_vk_texture* fi3[3] = { &full_alb, &full_nrm, &full_ext };
+            s6k_vk_output_binding full_ins[3];
+            memset(full_ins, 0, sizeof(full_ins));
+            for (uint32_t k = 0u; k < 3u; ++k) {
+                full_ins[k].slot_index = k; full_ins[k].image = fi3[k]->image; full_ins[k].view = fi3[k]->view;
+                full_ins[k].format = fi3[k]->format; full_ins[k].width = sz; full_ins[k].height = sz;
+                full_ins[k].mip_levels = 1u; full_ins[k].array_layers = 1u;
+                full_ins[k].initial_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                full_ins[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            }
+
+            /* Monolithic untiled 256^2 reference via s6k_plan_cutout_mip_chain(256, 256) (verifies A3 live!) */
+            s6k_vk_texture mono_t[4];
+            for (uint32_t k = 0u; k < 4u; ++k) {
+                REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, full_mips, 1u, u, 0u, &mono_t[k]) == S6K_OK, "a4 mono");
+            }
+            {
+                s6k_cutout_mip_chain_desc md;
+                memset(&md, 0, sizeof(md));
+                md.struct_size = (uint32_t)sizeof(md);
+                md.size = sz; md.core_w = sz; md.alpha_slot = 0u; md.alpha_cutoff = 0.5f; md.fallback_c0 = 0.5f;
+                s6k_plan* lp = NULL;
+                s6k_physical_plan* pp = NULL;
+                REQUIRE(s6k_plan_cutout_mip_chain(&md, &ctx->host_alloc, &lp) == S6K_OK, "a3/a4 mono plan");
+                uint32_t mono_solves = 0u;
+                for (uint32_t oi = 0u; oi < lp->op_count; ++oi) {
+                    if (lp->ops[oi].kind == S6K_OP_DISPATCH &&
+                        lp->ops[oi].u.dispatch.kernel_id == S6K_KERNEL_ALPHA_SOLVE) mono_solves++;
+                }
+                CHECK(mono_solves == 9u, "A3: untiled 256^2 expected 9 solves, got %u", mono_solves);
+                REQUIRE(s6k_lower_physical_plan(lp, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a4 mono lower");
+                s6k_plan_free(lp);
+
+                s6k_vk_output_binding outs4[4];
+                memset(outs4, 0, sizeof(outs4));
+                for (uint32_t k = 0u; k < 4u; ++k) {
+                    outs4[k].slot_index = k; outs4[k].image = mono_t[k].image; outs4[k].view = mono_t[k].view;
+                    outs4[k].format = mono_t[k].format; outs4[k].width = sz; outs4[k].height = sz;
+                    outs4[k].mip_levels = full_mips; outs4[k].array_layers = 1u;
+                    outs4[k].initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    outs4[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                }
+                s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 4u, outs4, 3u, full_ins };
+                CHECK(s6k_vk_execute_physical_plan_sync(ctx, scratch, pp, NULL, &bt) == S6K_OK, "a4 mono exec");
+                uint32_t mhist[258];
+                CHECK(s6k_vk_read_last_alpha_hist_sync(ctx, scratch, mhist) == S6K_OK, "a4 mono hist");
+                CHECK(mhist[256] == exact_pass && mhist[257] == sz * sz,
+                      "A4 mono hist mismatch: got %u/%u exp %u/%u", mhist[256], mhist[257], exact_pass, sz * sz);
+                s6k_physical_plan_free(pp);
+                CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "a4 mono reset");
+            }
+
+            /* 4-distinct-tile Forward [0,1,2,3] vs Reversed [3,2,1,0] built from s6k_plan_cutout_mip_chain(256, 128) */
+            s6k_vk_texture ord_t[2][4];
+            for (int dir = 0; dir < 2; ++dir) {
+                for (uint32_t k = 0u; k < 4u; ++k) {
+                    REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, coarse_w, coarse_w, coarse_mips, 1u, u, 0u, &ord_t[dir][k]) == S6K_OK, "a4 ord");
+                }
+                s6k_cutout_mip_chain_desc td;
+                memset(&td, 0, sizeof(td));
+                td.struct_size = (uint32_t)sizeof(td);
+                td.size = sz; td.core_w = tile_w; td.alpha_slot = 0u; td.alpha_cutoff = 0.5f; td.fallback_c0 = 0.5f;
+                s6k_plan* base_p = NULL;
+                REQUIRE(s6k_plan_cutout_mip_chain(&td, &ctx->host_alloc, &base_p) == S6K_OK, "a4 base plan");
+
+                /* Clone base_p, convert raw_* (0..2) to internal scratch, append 3 external 256^2 inputs
+                 * (ids base_res+0..2), and prepend 3 quadrant-crop copies before each quadrant block in
+                 * forward [0,1,2,3] (dir=0) or reversed [3,2,1,0] (dir=1) order! */
+                s6k_plan mod = *base_p;
+                uint32_t orig_rc = base_p->resource_count;
+                s6k_plan_resource_t* mres = (s6k_plan_resource_t*)calloc((size_t)orig_rc + 3u, sizeof(s6k_plan_resource_t));
+                s6k_plan_op_t* mops = (s6k_plan_op_t*)calloc((size_t)base_p->op_count + 12u, sizeof(s6k_plan_op_t));
+                REQUIRE(mres && mops, "a4 mod OOM");
+                memcpy(mres, base_p->resources, (size_t)orig_rc * sizeof(s6k_plan_resource_t));
+                for (uint32_t r = 0u; r < 3u; ++r) {
+                    mres[r].is_external = 0u;
+                    mres[r].external_slot = S6K_EXT_SLOT_NONE;
+                    mres[r].initial_access = S6K_ACCESS_UNDEFINED;
+                    mres[r].final_access = S6K_ACCESS_UNDEFINED;
+                }
+                const uint32_t ext_slots[3] = { S6K_EXT_SLOT_IN0, S6K_EXT_SLOT_IN1, S6K_EXT_SLOT_IN2 };
+                const s6k_plan_res_role_t ext_roles[3] = { S6K_ROLE_INPUT_TEX0, S6K_ROLE_INPUT_TEX1, S6K_ROLE_AUX_BOX };
+                for (uint32_t r = 0u; r < 3u; ++r) {
+                    s6k_plan_resource_t* er = &mres[orig_rc + r];
+                    er->id = orig_rc + r;
+                    er->kind = S6K_PLAN_RES_TEX2D;
+                    er->role = ext_roles[r];
+                    er->format = S6K_TEX_FMT_RGBA8_UNORM;
+                    er->width = sz; er->height = sz; er->layers = 1u; er->mip_levels = 1u;
+                    er->usage_flags = S6K_RES_USAGE_SRV | S6K_RES_USAGE_COPY_SRC;
+                    er->is_external = 1u; er->is_external_out = 0u;
+                    er->external_slot = (uint8_t)ext_slots[r];
+                    er->initial_access = S6K_ACCESS_SHADER_READ;
+                    er->final_access = S6K_ACCESS_SHADER_READ;
+                }
+                mod.resources = mres;
+                mod.resource_count = orig_rc + 3u;
+
+                /* Op 0 is clear_buf(1032), ops [1..20] are 4 quadrants x 5 ops, ops [21..] are Pass 2 */
+                uint32_t out_oc = 0u;
+                mops[out_oc++] = base_p->ops[0];
+                const uint32_t q_order[2][4] = { { 0u, 1u, 2u, 3u }, { 3u, 2u, 1u, 0u } };
+                for (uint32_t qi = 0u; qi < 4u; ++qi) {
+                    uint32_t q = q_order[dir][qi];
+                    uint32_t qx = q & 1u, qy = q >> 1u;
+                    for (uint32_t r = 0u; r < 3u; ++r) {
+                        s6k_plan_op_t cp;
+                        memset(&cp, 0, sizeof(cp));
+                        cp.kind = S6K_OP_COPY_TEX_TO_TEX;
+                        cp.u.copy_t2t.src_res_id = orig_rc + r;
+                        cp.u.copy_t2t.dst_res_id = r;
+                        cp.u.copy_t2t.src_x = qx * tile_w;
+                        cp.u.copy_t2t.src_y = qy * tile_w;
+                        cp.u.copy_t2t.logical_w = tile_w;
+                        cp.u.copy_t2t.logical_h = tile_w;
+                        mops[out_oc++] = cp;
+                    }
+                    uint32_t q_base = 1u + q * 5u;
+                    for (uint32_t oi = 0u; oi < 5u; ++oi) {
+                        mops[out_oc++] = base_p->ops[q_base + oi];
+                    }
+                }
+                for (uint32_t oi = 21u; oi < base_p->op_count; ++oi) {
+                    mops[out_oc++] = base_p->ops[oi];
+                }
+                mod.ops = mops;
+                mod.op_count = out_oc;
+
+                s6k_physical_plan* pp = NULL;
+                REQUIRE(s6k_lower_physical_plan(&mod, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a4 dir %d lower", dir);
+                free(mres); free(mops);
+                s6k_plan_free(base_p);
+
+                s6k_vk_output_binding outs4[4];
+                memset(outs4, 0, sizeof(outs4));
+                for (uint32_t k = 0u; k < 4u; ++k) {
+                    outs4[k].slot_index = k; outs4[k].image = ord_t[dir][k].image; outs4[k].view = ord_t[dir][k].view;
+                    outs4[k].format = ord_t[dir][k].format; outs4[k].width = coarse_w; outs4[k].height = coarse_w;
+                    outs4[k].mip_levels = coarse_mips; outs4[k].array_layers = 1u;
+                    outs4[k].initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    outs4[k].final_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                }
+                s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 4u, outs4, 3u, full_ins };
+                CHECK(s6k_vk_execute_physical_plan_sync(ctx, scratch, pp, NULL, &bt) == S6K_OK, "a4 dir %d exec", dir);
+                uint32_t dhist[258];
+                CHECK(s6k_vk_read_last_alpha_hist_sync(ctx, scratch, dhist) == S6K_OK, "a4 dir %d hist", dir);
+                CHECK(dhist[256] == exact_pass && dhist[257] == sz * sz,
+                      "A4 dir %d hist mismatch: got %u/%u exp %u/%u", dir, dhist[256], dhist[257], exact_pass, sz * sz);
+                s6k_physical_plan_free(pp);
+                CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "a4 dir %d reset", dir);
+            }
+
+            /* Compare Forward [0,1,2,3] == Reversed [3,2,1,0] == Monolithic[m+1] byte-for-byte across all 8 coarse mips! */
+            for (uint32_t m = 0u; m < coarse_mips; ++m) {
+                uint32_t mw = coarse_w >> m;
+                size_t nb = (size_t)mw * mw * 4u, got = 0u;
+                uint8_t* b_mono = (uint8_t*)malloc(nb);
+                uint8_t* b_fwd  = (uint8_t*)malloc(nb);
+                uint8_t* b_rev  = (uint8_t*)malloc(nb);
+                REQUIRE(b_mono && b_fwd && b_rev, "a4 cmp OOM");
+                for (uint32_t t_idx = 2u; t_idx <= 3u; ++t_idx) {
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, mono_t[t_idx].image, mono_t[t_idx].format, sz, sz, m + 1u, 0u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_mono, nb, &got) == S6K_OK, "a4 rb mono");
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, ord_t[0][t_idx].image, ord_t[0][t_idx].format, coarse_w, coarse_w, m, 0u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_fwd, nb, &got) == S6K_OK, "a4 rb fwd");
+                    CHECK(s6k_vk_read_texture_mip_sync(ctx, ord_t[1][t_idx].image, ord_t[1][t_idx].format, coarse_w, coarse_w, m, 0u,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, b_rev, nb, &got) == S6K_OK, "a4 rb rev");
+                    CHECK(memcmp(b_fwd, b_rev, nb) == 0, "A4 forward != reversed on slot %u coarse mip %u", t_idx, m);
+                    CHECK(memcmp(b_fwd, b_mono, nb) == 0, "A4 tiled != monolithic on slot %u coarse mip %u", t_idx, m);
+                }
+                free(b_mono); free(b_fwd); free(b_rev);
+            }
+
+            for (uint32_t k = 0u; k < 4u; ++k) {
+                s6k_vk_texture_destroy(ctx, &mono_t[k]);
+                s6k_vk_texture_destroy(ctx, &ord_t[0][k]);
+                s6k_vk_texture_destroy(ctx, &ord_t[1][k]);
+            }
+            s6k_vk_texture_destroy(ctx, &full_alb);
+            s6k_vk_texture_destroy(ctx, &full_nrm);
+            s6k_vk_texture_destroy(ctx, &full_ext);
+            printf("  [PASS] A3 + A4 GPU tile-order independence: 4 distinct tiles (10/30/60/90%%) fwd == rev == monolithic (9 solves) byte-exact\n");
+        }
+    }
+
     /* 3b. Real preset: chainlink_fence.s6k 512^2 bakeGltfPbr (BC7 cutout + comparator manifest) */
     s6k_preset* fence = load_preset(repo_root, "presets/classic/chainlink_fence.s6k");
     if (fence) {
@@ -1258,12 +1628,18 @@ static uint8_t* repack_ntcb_with_meso_s6k(
     }
     size_t meso_sec_len = 16u + meso_payload_len;
 
-    /* Compute total new file size */
-    uint16_t new_sec_cnt = (uint16_t)(sec_cnt + 1u);
+    /* Compute total new file size (Trap #5: strip any existing MESO section before appending!) */
+    uint16_t keep_cnt = 0u;
+    for (uint32_t i = 0u; i < sec_cnt; ++i) {
+        const uint8_t* de = orig_raw + 64u + (size_t)i * 16u;
+        if (rd_u32_le(de + 0u) != S6K_FOURCC_MESO) keep_cnt++;
+    }
+    uint16_t new_sec_cnt = (uint16_t)(keep_cnt + 1u);
     size_t total = 64u + (size_t)new_sec_cnt * 16u;
     for (uint32_t i = 0u; i < sec_cnt; ++i) {
         const uint8_t* de = orig_raw + 64u + (size_t)i * 16u;
         uint32_t fcc = rd_u32_le(de + 0u);
+        if (fcc == S6K_FOURCC_MESO) continue;
         total += (fcc == S6K_FOURCC_NTCB) ? new_ntcb_len : (size_t)rd_u32_le(de + 12u);
     }
     total += meso_sec_len;
@@ -1275,10 +1651,13 @@ static uint8_t* repack_ntcb_with_meso_s6k(
     wr_u16_le(out + 0x1Cu, new_sec_cnt);
 
     size_t data_pos = 64u + (size_t)new_sec_cnt * 16u;
+    uint16_t dst_sec = 0u;
     for (uint32_t i = 0u; i < sec_cnt; ++i) {
         const uint8_t* ode = orig_raw + 64u + (size_t)i * 16u;
-        uint8_t*       nde = out + 64u + (size_t)i * 16u;
         uint32_t fcc = rd_u32_le(ode + 0u);
+        if (fcc == S6K_FOURCC_MESO) continue;
+        uint8_t*       nde = out + 64u + (size_t)dst_sec * 16u;
+        dst_sec++;
         memcpy(nde, ode, 8u); /* fourcc, codec, words */
         wr_u32_le(nde + 8u, (uint32_t)data_pos);
         if (fcc == S6K_FOURCC_NTCB) {
@@ -1309,7 +1688,7 @@ static uint8_t* repack_ntcb_with_meso_s6k(
 
     /* Append MESO directory entry & payload */
     {
-        uint8_t* mde = out + 64u + (size_t)sec_cnt * 16u;
+        uint8_t* mde = out + 64u + (size_t)keep_cnt * 16u;
         wr_u32_le(mde + 0u, S6K_FOURCC_MESO);
         wr_u16_le(mde + 4u, S6K_CODEC_MESO_TILE);
         wr_u16_le(mde + 6u, 0u);
@@ -1538,6 +1917,8 @@ static int test_gate6_v71_hardening_and_codec(s6k_vk_context* ctx, const char* r
 
     /* 6d. Wave 7 2.1 + 2.2: Real .s6k container RAW_GRIDS + LZ4_GRIDS + MESO RAW/LZ4 decode_parallel & Vulkan bake */
     {
+        CHECK(skin->has_meso == 1u && skin->meso.width >= 16u && skin->meso.height >= 16u && skin->meso.rgba != NULL,
+              "E1: shipped skin_fine_young.s6k must decode with embedded MESO section (has_meso == 1)");
         char full[1024];
         snprintf(full, sizeof(full), "%s/presets/skin/skin_fine_young.s6k", repo_root);
         size_t raw_len = 0u;
