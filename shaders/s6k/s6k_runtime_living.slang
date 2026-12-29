@@ -51,7 +51,7 @@ S6kSample apply_s6k_living_material(S6kSample m, S6kLiveParams lp, float worldUp
     // 2. Live Kubelka-Munk moss/patina/dust coating strictly in mortar joints, cracks & height valleys
     float pat = clamp(lp.wetPatinaWearRgh.y, 0.0, 1.0);
     if (pat > 1e-4) {
-        float crevice = smoothstep(0.56, 0.16, o.height) * 0.65 + smoothstep(0.86, 0.30, o.ao) * 0.85;
+        float crevice = (1.0 - smoothstep(0.16, 0.56, o.height)) * 0.65 + (1.0 - smoothstep(0.30, 0.86, o.ao)) * 0.85;
         float concav = smoothstep(0.22, 0.85, crevice * (0.50 + 0.50 * max(worldUpDot, 0.0)));
         float dCoat = pat * max(lp.coatKcDepth.w, 0.5) * concav;
         o.albedo = km_coating(o.albedo, lp.coatKcDepth.rgb, lp.coatScMeanRgh.rgb, dCoat);

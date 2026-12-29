@@ -126,7 +126,7 @@ fn apply_s6k_living_material_0( m_0 : S6kSample_0,  lp_0 : S6kLiveParams_0,  wor
     var pat_0 : f32 = clamp(lp_0.wetPatinaWearRgh_0.y, 0.0f, 1.0f);
     if((pat_0 > 9.9999997473787516e-05f))
     {
-        var dCoat_0 : f32 = pat_0 * max(lp_0.coatKcDepth_0.w, 0.5f) * smoothstep(0.2199999988079071f, 0.85000002384185791f, (smoothstep(0.56000000238418579f, 0.15999999642372131f, o_0.height_0) * 0.64999997615814209f + smoothstep(0.86000001430511475f, 0.30000001192092896f, o_0.ao_0) * 0.85000002384185791f) * (0.5f + 0.5f * max(worldUpDot_0, 0.0f)));
+        var dCoat_0 : f32 = pat_0 * max(lp_0.coatKcDepth_0.w, 0.5f) * smoothstep(0.2199999988079071f, 0.85000002384185791f, ((1.0f - smoothstep(0.15999999642372131f, 0.56000000238418579f, o_0.height_0)) * 0.64999997615814209f + (1.0f - smoothstep(0.30000001192092896f, 0.86000001430511475f, o_0.ao_0)) * 0.85000002384185791f) * (0.5f + 0.5f * max(worldUpDot_0, 0.0f)));
         o_0.albedo_0 = km_coating_0(o_0.albedo_0, lp_0.coatKcDepth_0.xyz, lp_0.coatScMeanRgh_0.xyz, dCoat_0);
         o_0.roughness_0 = clamp(mix(o_0.roughness_0, 0.87999999523162842f, clamp(dCoat_0 * 0.75f, 0.0f, 0.85000002384185791f)), 0.045000001788139343f, 0.98000001907348633f);
     }

@@ -1066,3 +1066,184 @@ test('e1. bakeDetailAtlas & 4-bucket VRAM ledger (exact rg8unorm 2 bpp, releaseS
     if (!s6k.baker._disposed) s6k.dispose();
   }
 });
+
+// ============================================================================
+// (f) Patina Ascending Smoothstep Parity (Endpoints, Midpoints & Outside Intervals)
+// Verifies 1.0 - smoothstep(0.16, 0.56, h) & 1.0 - smoothstep(0.30, 0.86, ao)
+// across cs_apply_living_preview, cs_spot_edit, and promoted cs_spot_edit_multi!
+// ============================================================================
+test('f1. Patina ascending smoothstep (1 - smoothstep(low, high, x)) matches exact CPU reference at endpoints, midpoints & outside intervals', async () => {
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const smoothstepAsc = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const s2l = (s) => (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4));
+  const l2s = (c) => {
+    const v = clamp(c, 0, 1);
+    return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(Math.max(v, 1e-7), 1 / 2.4) - 0.055;
+  };
+  const kmCoating = (rSub, kc, sc, dc) => {
+    const d = Math.max(dc, 0);
+    if (d <= 1e-5) return rSub.map((v) => clamp(v, 0, 1));
+    return [0, 1, 2].map((c) => {
+      const S = Math.max(sc[c], 1e-4);
+      const a = 1 + Math.max(kc[c], 0) / S;
+      const b = Math.sqrt(Math.max(a * a - 1, 1e-8));
+      const ex = Math.exp(-2 * b * S * d);
+      const om = Math.max(1 - ex, 1e-7);
+      const op = 1 + ex;
+      const num = (1 - rSub[c] * a) * om + rSub[c] * b * op;
+      const den = Math.max((a - rSub[c]) * om + b * op, 1e-6);
+      return clamp(num / den, 0, 1);
+    });
+  };
+
+  const coatKc = [2.6, 1.1, 3.2];
+  const coatSc = [0.9, 1.3, 0.7];
+  const coatDepth = 1.2;
+  const patina = 0.85;
+  const baseAlbU8 = [196, 184, 168];
+  const baseRghU8 = 110; // ~0.4314
+
+  // Exact height [0.16, 0.56] & AO [0.30, 0.86] test matrix (quantized to u8 so GPU & CPU see identical texels)
+  const cases = [
+    { name: 'below-both', hU8: Math.round(0.05 * 255), aoU8: Math.round(0.10 * 255) },
+    { name: 'lower-endpoints', hU8: Math.round(0.16 * 255), aoU8: Math.round(0.30 * 255) },
+    { name: 'h-midpoint-ao-above', hU8: Math.round(0.36 * 255), aoU8: Math.round(0.95 * 255) },
+    { name: 'h-above-ao-midpoint', hU8: Math.round(0.80 * 255), aoU8: Math.round(0.58 * 255) },
+    { name: 'both-midpoints', hU8: Math.round(0.36 * 255), aoU8: Math.round(0.58 * 255) },
+    { name: 'upper-endpoints', hU8: Math.round(0.56 * 255), aoU8: Math.round(0.86 * 255) },
+    { name: 'above-both', hU8: Math.round(0.92 * 255), aoU8: Math.round(0.98 * 255) },
+  ];
+
+  const evalPatinaRef = (hU8, aoU8, upFactor) => {
+    const h = hU8 / 255;
+    const ao = aoU8 / 255;
+    const crevice = (1 - smoothstepAsc(0.16, 0.56, h)) * 0.65 + (1 - smoothstepAsc(0.30, 0.86, ao)) * 0.85;
+    const concav = smoothstepAsc(0.22, 0.85, crevice * upFactor);
+    const dCoat = patina * Math.max(coatDepth, 0.5) * concav;
+    const linAlb = baseAlbU8.map((v) => s2l(v / 255));
+    const coated = kmCoating(linAlb, coatKc, coatSc, dCoat);
+    const r0 = clamp(baseRghU8 / 255, 0.045, 0.99);
+    const rOut = clamp(r0 + (0.88 - r0) * clamp(dCoat * 0.75, 0, 0.85), 0.045, 0.98);
+    return [
+      Math.round(l2s(coated[0]) * 255),
+      Math.round(l2s(coated[1]) * 255),
+      Math.round(l2s(coated[2]) * 255),
+      Math.round(rOut * 255),
+    ];
+  };
+
+  const sz = 64;
+  const src0 = new Uint8Array(sz * sz * 4);
+  const src1 = new Uint8Array(sz * sz * 4);
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const idx = (y * sz + x) * 4;
+      const c = cases[x % cases.length];
+      src0[idx] = baseAlbU8[0];
+      src0[idx + 1] = baseAlbU8[1];
+      src0[idx + 2] = baseAlbU8[2];
+      src0[idx + 3] = baseRghU8;
+      src1[idx] = 128;
+      src1[idx + 1] = 128;
+      src1[idx + 2] = c.aoU8;
+      src1[idx + 3] = c.hU8;
+    }
+  }
+
+  const baker = new Synth6kBaker(device);
+  const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC;
+  const mkPair = () => {
+    const t0 = device.createTexture({ size: [sz, sz, 1], mipLevelCount: 1, format: 'rgba8unorm', usage });
+    const t1 = device.createTexture({ size: [sz, sz, 1], mipLevelCount: 1, format: 'rgba8unorm', usage });
+    device.queue.writeTexture({ texture: t0, mipLevel: 0 }, src0, { bytesPerRow: sz * 4, rowsPerImage: sz }, [sz, sz, 1]);
+    device.queue.writeTexture({ texture: t1, mipLevel: 0 }, src1, { bytesPerRow: sz * 4, rowsPerImage: sz }, [sz, sz, 1]);
+    return { t0, t1 };
+  };
+
+  const liveIn = mkPair();
+  const spotSingle = mkPair();
+  const spotMulti = mkPair();
+  let liveOut = null;
+
+  try {
+    // 1. cs_apply_living_preview (worldUpDot = 0.85 => upFactor = 0.50 + 0.50 * 0.85 = 0.925)
+    liveOut = await baker.applyLivingPreview(liveIn.t0, liveIn.t1, sz, {
+      patina, coatKc, coatSc, coatDepth,
+    });
+    const livePx = await baker.readTextureMipRGBA8(liveOut.tex0, 0, sz);
+
+    // 2. cs_spot_edit (single segment at center covering full 64x64 with u <= 0.15 -> wetMask == 1.0, worldUpDot = 0.90 -> upFactor = 0.95)
+    await baker.applySurfaceEdit(spotSingle.t0, spotSingle.t1, {
+      x: 32, y: 32, radius: 220, heightDelta: 0, patina, coatKc, coatSc, coatDepth,
+    });
+    const singlePx = await baker.readTextureMipRGBA8(spotSingle.t0, 0, sz);
+
+    // 3. cs_spot_edit_multi (2 segments covering center with u <= 0.15 -> wetMask == 1.0, upFactor = 0.95)
+    await baker.applySurfaceEdit(spotMulti.t0, spotMulti.t1, {
+      segments: [{ ax: 28, ay: 32, bx: 36, by: 32 }, { ax: 32, ay: 28, bx: 32, by: 36 }],
+      radius: 220, heightDelta: 0, patina, coatKc, coatSc, coatDepth,
+    });
+    const multiPx = await baker.readTextureMipRGBA8(spotMulti.t0, 0, sz);
+
+    const row = 32;
+    const sampleAt = (buf, ci) => {
+      // Sample x = 28 + ci (close to center so u = d / 220 < 0.05 -> wetMask === 1.0 exact!)
+      const x = Math.floor(28 / cases.length) * cases.length + ci;
+      const off = (row * sz + x) * 4;
+      return [buf[off], buf[off + 1], buf[off + 2], buf[off + 3]];
+    };
+
+    for (let ci = 0; ci < cases.length; ci++) {
+      const c = cases[ci];
+      const refLive = evalPatinaRef(c.hU8, c.aoU8, 0.925);
+      const refSpot = evalPatinaRef(c.hU8, c.aoU8, 0.95);
+      const gotLive = sampleAt(livePx, ci);
+      const gotSingle = sampleAt(singlePx, ci);
+      const gotMulti = sampleAt(multiPx, ci);
+
+      for (let ch = 0; ch < 4; ch++) {
+        assert.ok(
+          Math.abs(gotLive[ch] - refLive[ch]) <= 1,
+          `livingPreview[${c.name}] ch${ch}: got ${gotLive[ch]} vs ref ${refLive[ch]}`,
+        );
+        assert.ok(
+          Math.abs(gotSingle[ch] - refSpot[ch]) <= 1,
+          `spotEdit[${c.name}] ch${ch}: got ${gotSingle[ch]} vs ref ${refSpot[ch]}`,
+        );
+        assert.ok(
+          Math.abs(gotMulti[ch] - refSpot[ch]) <= 1,
+          `spotEditMulti[${c.name}] ch${ch}: got ${gotMulti[ch]} vs ref ${refSpot[ch]}`,
+        );
+        assert.equal(
+          gotSingle[ch],
+          gotMulti[ch],
+          `spotEdit vs spotEditMulti mismatch on ${c.name} ch${ch}: ${gotSingle[ch]} vs ${gotMulti[ch]}`,
+        );
+      }
+    }
+
+    // Explicit monotonic / endpoint sanity assertions:
+    // below-both === lower-endpoints (saturated max patina), upper-endpoints === above-both === unchanged base,
+    // and midpoints sit strictly between zero and max patina!
+    const liveBelow = sampleAt(livePx, 0);
+    const liveLoEnd = sampleAt(livePx, 1);
+    const liveHMid = sampleAt(livePx, 2);
+    const liveAoMid = sampleAt(livePx, 3);
+    const liveHiEnd = sampleAt(livePx, 5);
+    const liveAbove = sampleAt(livePx, 6);
+    assert.deepEqual(liveBelow, liveLoEnd, 'Patina below lower endpoint must match exact lower endpoint');
+    assert.deepEqual(liveHiEnd, liveAbove, 'Patina at upper endpoint must match above upper endpoint');
+    assert.deepEqual(liveHiEnd, [...baseAlbU8, baseRghU8], 'Patina at upper endpoint must leave surface completely unchanged');
+    assert.ok(liveBelow[3] > liveHMid[3] && liveHMid[3] > liveHiEnd[3], `Height midpoint roughness must sit strictly between max (${liveBelow[3]}) and base (${liveHiEnd[3]}), got ${liveHMid[3]}`);
+    assert.ok(liveBelow[3] > liveAoMid[3] && liveAoMid[3] > liveHiEnd[3], `AO midpoint roughness must sit strictly between max (${liveBelow[3]}) and base (${liveHiEnd[3]}), got ${liveAoMid[3]}`);
+  } finally {
+    liveOut?.destroy();
+    liveIn.t0.destroy(); liveIn.t1.destroy();
+    spotSingle.t0.destroy(); spotSingle.t1.destroy();
+    spotMulti.t0.destroy(); spotMulti.t1.destroy();
+    baker.dispose();
+  }
+});

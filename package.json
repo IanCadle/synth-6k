@@ -1,11 +1,11 @@
 {
   "name": "synth-6k",
-  "version": "6.7.0",
+  "version": "7.0.0",
   "license": "MIT",
   "author": "Ian Cadle",
   "type": "module",
   "types": "./types/index.d.ts",
-  "description": "Synth-6K v6.7: Unified 3-tier PBR synthesis, Sharp-4K Neural Texture Compression, Detail-Only BC5+BC7 Mode-5/Uncompressed Profiles, Tangent-Flow Anti-Repeat, MIT Micro-Skin & Neutral Textile Packs, Opt-In Procedural Micro-Detail & Continuous Zoom Studio (Gelatin v19-ready)",
+  "description": "Synth-6K v7.0: Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer, C11/C++20 SDK, Sharp-4K Neural Texture Compression, Detail-Only BC5+BC7 Profiles & Continuous Zoom Studio",
   "repository": {
     "type": "git",
     "url": "https://github.com/IanCadle/synth-6k.git"
@@ -16,6 +16,8 @@
   },
   "keywords": [
     "webgpu",
+    "vulkan",
+    "directx12",
     "pbr",
     "texture-compression",
     "neural-texture-compression",

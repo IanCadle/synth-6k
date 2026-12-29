@@ -1,0 +1,40 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/Synth6KTargets.cmake")
+
+set(SYNTH6K_VERSION "@PROJECT_VERSION@")
+set(SYNTH6K_HAS_VULKAN OFF)
+set(SYNTH6K_HAS_DX12 OFF)
+
+if(TARGET Synth6K::vk)
+    set(SYNTH6K_HAS_VULKAN ON)
+    set(_s6k_vk_cfg_hints "")
+    if(DEFINED ENV{VULKAN_SDK})
+        list(APPEND _s6k_vk_cfg_hints "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include")
+    endif()
+    if(WIN32)
+        file(GLOB _s6k_vksdk_cfg_dirs "C:/VulkanSDK/*")
+        list(SORT _s6k_vksdk_cfg_dirs ORDER DESCENDING)
+        foreach(_d IN LISTS _s6k_vksdk_cfg_dirs)
+            list(APPEND _s6k_vk_cfg_hints "${_d}/Include")
+        endforeach()
+    endif()
+    find_path(_S6K_PKG_VULKAN_INCLUDE_DIR
+        NAMES vulkan/vulkan.h
+        HINTS ${_s6k_vk_cfg_hints}
+    )
+    if(_S6K_PKG_VULKAN_INCLUDE_DIR)
+        set_property(TARGET Synth6K::vk APPEND PROPERTY
+            INTERFACE_INCLUDE_DIRECTORIES "${_S6K_PKG_VULKAN_INCLUDE_DIR}"
+        )
+    endif()
+    unset(_s6k_vk_cfg_hints)
+    unset(_s6k_vksdk_cfg_dirs)
+    unset(_S6K_PKG_VULKAN_INCLUDE_DIR CACHE)
+endif()
+
+if(TARGET Synth6K::dx12)
+    set(SYNTH6K_HAS_DX12 ON)
+endif()
+
+check_required_components(Synth6K)

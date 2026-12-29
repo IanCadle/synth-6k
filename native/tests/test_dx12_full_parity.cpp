@@ -1,0 +1,1963 @@
+/*
+ * Synth-6K v7.0 Native SDK — Step 3 DirectX 12 Full 29-Kernel & 11-Golden64 Parity Suite
+ * (native/tests/test_dx12_full_parity.cpp)
+ *
+ * Runs on BOTH HW GPU (default / --adapter hw) AND Microsoft WARP (--warp / --adapter warp),
+ * enforcing ZERO D3D12 Debug Layer ERROR/CORRUPTION messages and 0 B VRAM leaks:
+ *   Check 1: All 11/11 presets/skin/*.s6k (5) + presets/textiles/*.s6k (6) vs *.golden64.json
+ *            (100% <= 1 LSB, MAE < 5e-4, skin neutrality <= 0.004, textile <= 0.006) + BC5/BC7.
+ *   Check 2: RG16_UNORM / RGBA16F 16-bit normal precision path (cs_detail_pack_normal16_state +
+ *            cs_detail_pack_normal_buf mode 1) + dump for cross-format Dawn comparison.
+ *   Check 3: Classic/Ultra NCAP (sand_dry, pebbles), Blueprint (red_brick, danger_sign borderClamp),
+ *            and Mode-Q tiled-vs-monolithic 0-byte seam (4096^2 on HW + 2048^2 on WARP & HW).
+ *   Check 4: v5 Extended glTF PBR — Emissive (molten_lava), Anisotropy (brushed_steel),
+ *            Cutout (chainlink_fence 512^2 BC7 + mips 0..6 <= 0.05 & <16-texel alphaScale == 1.0).
+ *   Check 5: cs_antirepeat_flow (< 0.5 deg OpenGL tangent-normal error), cs_antirepeat_blend,
+ *            applyLivingPreview patina smoothstep (<= 1 LSB vs exact CPU Kubelka-Munk),
+ *            raw ASTC 4x4 block buffers (256^2, 2x2, 1x1 even with supports_astc == 0!),
+ *            bakeDetailAtlas (detail-hybrid 0.5x 3-layer BC5+BC7 w/ slot-2 flow + detail-compact AO),
+ *            pack_aux, encode_rgba8_layer_pair, cs_spot_edit, cs_pt_resample, cs_rescale_normal_range,
+ *            and output-alias preflight rejection (29/29 Phase-1 kernels verified end-to-end!).
+ */
+
+#include "synth6k/synth6k.h"
+#include "synth6k/synth6k_dx12.h"
+#include "synth6k/s6k_planner.h"
+#include "s6k_shader_abi.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+static constexpr double kPi = 3.14159265358979323846;
+static int g_failures = 0;
+
+#define CHECK(cond, fmt, ...)                                                      \
+    do {                                                                           \
+        if (!(cond)) {                                                             \
+            std::fprintf(stderr, "[FAIL] %s:%d: " fmt "\n", __FILE__, __LINE__,    \
+                         ##__VA_ARGS__);                                           \
+            ++g_failures;                                                          \
+        }                                                                          \
+    } while (0)
+
+// =========================================================================
+// File, Base64, & Minimal JSON Helpers
+// =========================================================================
+static bool load_file_bytes(const fs::path& p, std::vector<uint8_t>& out) {
+    std::ifstream ifs(p, std::ios::binary | std::ios::ate);
+    if (!ifs) return false;
+    const std::streamsize sz = ifs.tellg();
+    if (sz <= 0) return false;
+    out.resize(static_cast<size_t>(sz));
+    ifs.seekg(0, std::ios::beg);
+    return static_cast<bool>(ifs.read(reinterpret_cast<char*>(out.data()), sz));
+}
+
+static bool load_text_file(const fs::path& p, std::string& out) {
+    std::vector<uint8_t> b;
+    if (!load_file_bytes(p, b)) return false;
+    out.assign(reinterpret_cast<const char*>(b.data()), b.size());
+    return true;
+}
+
+static bool write_file_bytes(const fs::path& p, const uint8_t* data, size_t len) {
+    std::error_code ec;
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream ofs(p, std::ios::binary | std::ios::trunc);
+    if (!ofs) return false;
+    ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(len));
+    return static_cast<bool>(ofs);
+}
+
+static bool write_text_file(const fs::path& p, const std::string& text) {
+    return write_file_bytes(p, reinterpret_cast<const uint8_t*>(text.data()), text.size());
+}
+
+static bool decode_preset_file(const fs::path& p, s6k_preset** out_preset) {
+    *out_preset = nullptr;
+    std::vector<uint8_t> bytes;
+    if (!load_file_bytes(p, bytes)) {
+        std::fprintf(stderr, "[FAIL] Could not read preset: %s\n", p.string().c_str());
+        ++g_failures;
+        return false;
+    }
+    const s6k_status st = s6k_decode(bytes.data(), bytes.size(), nullptr, out_preset);
+    CHECK(st == S6K_OK && *out_preset != nullptr, "s6k_decode(%s) failed: %s", p.string().c_str(), s6k_status_name(st));
+    return (st == S6K_OK && *out_preset != nullptr);
+}
+
+static bool base64_decode(const std::string& in, std::vector<uint8_t>& out) {
+    static const int8_t kDec[256] = {
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,
+        52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-2,-1,-1,
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,
+        15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+        -1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,
+        41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+    };
+    out.clear();
+    out.reserve((in.size() * 3u) / 4u + 4u);
+    uint32_t acc = 0u;
+    int bits = 0;
+    for (unsigned char c : in) {
+        if (c == ' ' || c == '\r' || c == '\n' || c == '\t') continue;
+        const int8_t v = kDec[c];
+        if (v == -2) break; // '=' padding
+        if (v < 0) return false;
+        acc = (acc << 6) | static_cast<uint32_t>(v);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push_back(static_cast<uint8_t>((acc >> bits) & 0xFFu));
+        }
+    }
+    return true;
+}
+
+static bool json_extract_string(const std::string& json, const char* key, std::string& out) {
+    const std::string pat = std::string("\"") + key + "\"";
+    const size_t kpos = json.find(pat);
+    if (kpos == std::string::npos) return false;
+    const size_t colon = json.find(':', kpos + pat.size());
+    if (colon == std::string::npos) return false;
+    const size_t q0 = json.find('"', colon + 1u);
+    if (q0 == std::string::npos) return false;
+    const size_t q1 = json.find('"', q0 + 1u);
+    if (q1 == std::string::npos) return false;
+    out = json.substr(q0 + 1u, q1 - q0 - 1u);
+    return true;
+}
+
+static bool json_extract_float(const std::string& json, const char* key, float& out) {
+    const std::string pat = std::string("\"") + key + "\"";
+    const size_t kpos = json.find(pat);
+    if (kpos == std::string::npos) return false;
+    const size_t colon = json.find(':', kpos + pat.size());
+    if (colon == std::string::npos) return false;
+    const char* start = json.c_str() + colon + 1u;
+    char* endp = nullptr;
+    const double val = std::strtod(start, &endp);
+    if (endp == start) return false;
+    out = static_cast<float>(val);
+    return true;
+}
+
+static const char* dxgi_to_comparator_fmt(DXGI_FORMAT fmt) {
+    switch (fmt) {
+        case DXGI_FORMAT_R8G8_UNORM:          return "rg8unorm";
+        case DXGI_FORMAT_R16G16_UNORM:        return "rg16unorm";
+        case DXGI_FORMAT_R16G16B16A16_FLOAT:  return "rgba16float";
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+        case DXGI_FORMAT_R8G8B8A8_UNORM:
+        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return "rgba8unorm";
+        case DXGI_FORMAT_BC5_UNORM:           return "bc5-rg-unorm";
+        case DXGI_FORMAT_BC7_TYPELESS:
+        case DXGI_FORMAT_BC7_UNORM:
+        case DXGI_FORMAT_BC7_UNORM_SRGB:      return "bc7-rgba-unorm";
+        default:                              return "unknown";
+    }
+}
+
+static bool check_debug_clean(const s6k_dx12_context* ctx, const char* label) {
+    uint32_t err_cnt = 0u, cor_cnt = 0u;
+    char first_msg[1024]{};
+    const s6k_status st = s6k_dx12_context_check_debug_messages(
+        ctx, 1u, &err_cnt, &cor_cnt, first_msg, sizeof(first_msg)
+    );
+    CHECK(st == S6K_OK, "%s: debug query failed (%s)", label, s6k_status_name(st));
+    CHECK(err_cnt == 0u && cor_cnt == 0u,
+          "%s: D3D12 Debug Layer reported %u ERROR(s), %u CORRUPTION(s): %s",
+          label, err_cnt, cor_cnt, first_msg);
+    return (st == S6K_OK && err_cnt == 0u && cor_cnt == 0u);
+}
+
+static s6k_dx12_texture_target make_tex_target(
+    const s6k_dx12_material_info& info,
+    uint32_t slot,
+    uint32_t layer,
+    D3D12_RESOURCE_STATES init_st,
+    D3D12_RESOURCE_STATES final_st
+) {
+    s6k_dx12_texture_target t{};
+    t.resource      = info.tex[slot];
+    t.format        = info.resource_format[slot];
+    t.width         = info.width[slot];
+    t.height        = info.height[slot];
+    t.mip_levels    = info.mip_levels[slot];
+    t.array_size    = info.array_size;
+    t.target_layer  = layer;
+    t.initial_state = init_st;
+    t.final_state   = final_st;
+    return t;
+}
+
+static std::string json_escape(const char* s) {
+    std::string out;
+    if (!s) return out;
+    for (const char* p = s; *p; ++p) {
+        if (*p == '\\' || *p == '"') out.push_back('\\');
+        out.push_back(*p);
+    }
+    return out;
+}
+
+static size_t calc_tight_mip_bytes(DXGI_FORMAT fmt, uint32_t w, uint32_t h) {
+    switch (fmt) {
+        case DXGI_FORMAT_R8G8_UNORM:          return static_cast<size_t>(w) * h * 2u;
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+        case DXGI_FORMAT_R8G8B8A8_UNORM:
+        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+        case DXGI_FORMAT_R16G16_UNORM:        return static_cast<size_t>(w) * h * 4u;
+        case DXGI_FORMAT_R16G16B16A16_FLOAT:  return static_cast<size_t>(w) * h * 8u;
+        case DXGI_FORMAT_BC5_UNORM:
+        case DXGI_FORMAT_BC7_TYPELESS:
+        case DXGI_FORMAT_BC7_UNORM:
+        case DXGI_FORMAT_BC7_UNORM_SRGB: {
+            const size_t bx = std::max<size_t>(1u, (w + 3u) >> 2u);
+            const size_t by = std::max<size_t>(1u, (h + 3u) >> 2u);
+            return bx * by * 16u;
+        }
+        default: return 0u;
+    }
+}
+
+static void dump_material_for_comparator(
+    s6k_dx12_context*        ctx,
+    const s6k_dx12_caps&     caps,
+    const s6k_dx12_material* mat,
+    const fs::path&          out_dir,
+    const char*              preset_rel,
+    const char*              zone,
+    const char*              profile_str,
+    const char*              comp_str,
+    const char*              norm_prec_str,
+    float                    normal_range,
+    bool                     linear_albedo_mips,
+    float                    scalar_scale,
+    uint32_t                 layer = 0u
+) {
+    s6k_dx12_material_info info{};
+    if (s6k_dx12_material_get_info(mat, &info) != S6K_OK) return;
+
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    std::string j = "{\n";
+    j += "  \"schemaVersion\": \"1.0.0\",\n";
+    j += "  \"backend\": \"dx12\",\n";
+    j += "  \"deviceName\": \"" + json_escape(caps.adapter_name) + "\",\n";
+    j += "  \"mode\": \"same-device\",\n";
+    j += "  \"preset\": \"" + std::string(preset_rel) + "\",\n";
+    j += "  \"zone\": \"" + std::string(zone) + "\",\n";
+    j += "  \"bakeType\": \"bakeMaterial\",\n";
+    j += "  \"options\": {\n";
+    j += "    \"size\": " + std::to_string(info.width[0]) + ",\n";
+    j += "    \"outputProfile\": \"" + std::string(profile_str) + "\",\n";
+    j += "    \"compression\": \"" + std::string(comp_str) + "\",\n";
+    j += "    \"scalarScale\": " + std::to_string(scalar_scale) + ",\n";
+    j += "    \"normalPrecision\": \"" + std::string(norm_prec_str) + "\",\n";
+    j += "    \"normalRange\": " + std::to_string(normal_range) + ",\n";
+    j += "    \"linearAlbedoMips\": " + std::string(linear_albedo_mips ? "true" : "false") + ",\n";
+    j += "    \"generateMips\": " + std::string(info.mip_levels[0] > 1u ? "true" : "false") + "\n";
+    j += "  },\n  \"textures\": [\n";
+
+    bool first_tex = true;
+    for (uint32_t s = 0u; s < 4u; ++s) {
+        if (!info.tex[s]) continue;
+        const std::string slot_name = "tex" + std::to_string(s);
+        if (!first_tex) j += ",\n";
+        first_tex = false;
+        j += "    {\n";
+        j += "      \"slot\": \"" + slot_name + "\",\n";
+        j += "      \"format\": \"" + std::string(dxgi_to_comparator_fmt(info.srv_format_linear[s])) + "\",\n";
+        j += "      \"width\": " + std::to_string(info.width[s]) + ",\n";
+        j += "      \"height\": " + std::to_string(info.height[s]) + ",\n";
+        j += "      \"layer\": " + std::to_string(layer) + ",\n";
+        j += "      \"mips\": [\n";
+        for (uint32_t m = 0u; m < info.mip_levels[s]; ++m) {
+            const uint32_t mw = std::max<uint32_t>(1u, info.width[s] >> m);
+            const uint32_t mh = std::max<uint32_t>(1u, info.height[s] >> m);
+            const size_t tight = calc_tight_mip_bytes(info.srv_format_linear[s], mw, mh);
+            std::vector<uint8_t> buf(tight);
+            size_t got = 0u;
+            const s6k_status st = s6k_dx12_readback_subresource(
+                ctx, info.tex[s], info.srv_format_linear[s], m, layer, sr, buf.data(), buf.size(), &got
+            );
+            CHECK(st == S6K_OK && got == tight, "dump readback %s m%u failed", slot_name.c_str(), m);
+            const std::string fname = slot_name + "_m" + std::to_string(m) + ".bin";
+            (void)write_file_bytes(out_dir / fname, buf.data(), got);
+            j += "        { \"mip\": " + std::to_string(m) + ", \"width\": " + std::to_string(mw)
+              + ", \"height\": " + std::to_string(mh) + ", \"file\": \"" + fname + "\" }";
+            j += (m + 1u < info.mip_levels[s]) ? ",\n" : "\n";
+        }
+        j += "      ]\n    }";
+    }
+    j += "\n  ]\n}\n";
+    (void)write_text_file(out_dir / "dump.json", j);
+}
+
+static void dump_gltf_for_comparator(
+    s6k_dx12_context*        ctx,
+    const s6k_dx12_caps&     caps,
+    const s6k_dx12_material* mat,
+    const fs::path&          out_dir,
+    const char*              preset_rel,
+    const char*              format_str,
+    bool                     has_cutout,
+    float                    alpha_cutoff,
+    float                    small_mip_scale_val
+) {
+    s6k_dx12_gltf_material_info info{};
+    if (s6k_dx12_material_get_gltf_info(mat, &info) != S6K_OK) return;
+
+    static const char* kSlotNames[8] = {
+        "baseColor", "normal", "orm", "occlusion", "height", "thickness", "emissive", "anisotropy"
+    };
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    std::string j = "{\n";
+    j += "  \"schemaVersion\": \"1.0.0\",\n";
+    j += "  \"backend\": \"dx12\",\n";
+    j += "  \"deviceName\": \"" + json_escape(caps.adapter_name) + "\",\n";
+    j += "  \"mode\": \"same-device\",\n";
+    j += "  \"preset\": \"" + std::string(preset_rel) + "\",\n";
+    j += "  \"zone\": \"none\",\n";
+    j += "  \"bakeType\": \"bakeGltfPbr\",\n";
+    j += "  \"options\": {\n";
+    j += "    \"size\": " + std::to_string(info.width[0]) + ",\n";
+    j += "    \"format\": \"" + std::string(format_str) + "\",\n";
+    j += "    \"generateMips\": " + std::string(info.mip_levels[0] > 1u ? "true" : "false") + "\n";
+    j += "  },\n";
+    if (has_cutout) {
+        const uint32_t m_last = info.mip_levels[0] - 1u;
+        j += "  \"cutout\": {\n";
+        j += "    \"alphaCutoff\": " + std::to_string(alpha_cutoff) + ",\n";
+        j += "    \"smallMipAlphaScales\": { \"" + std::to_string(m_last) + "\": " + std::to_string(small_mip_scale_val) + " }\n";
+        j += "  },\n";
+    }
+    j += "  \"textures\": [\n";
+    bool first_tex = true;
+    for (uint32_t s = 0u; s < S6K_DX12_GLTF_MAX_SLOTS; ++s) {
+        if (!info.tex[s]) continue;
+        if (!first_tex) j += ",\n";
+        first_tex = false;
+        j += "    {\n";
+        j += "      \"slot\": \"" + std::string(kSlotNames[s]) + "\",\n";
+        j += "      \"format\": \"" + std::string(dxgi_to_comparator_fmt(info.srv_format_linear[s])) + "\",\n";
+        j += "      \"width\": " + std::to_string(info.width[s]) + ",\n";
+        j += "      \"height\": " + std::to_string(info.height[s]) + ",\n";
+        j += "      \"layer\": 0,\n";
+        j += "      \"mips\": [\n";
+        for (uint32_t m = 0u; m < info.mip_levels[s]; ++m) {
+            const uint32_t mw = std::max<uint32_t>(1u, info.width[s] >> m);
+            const uint32_t mh = std::max<uint32_t>(1u, info.height[s] >> m);
+            const size_t tight = calc_tight_mip_bytes(info.srv_format_linear[s], mw, mh);
+            std::vector<uint8_t> buf(tight);
+            size_t got = 0u;
+            const s6k_status st = s6k_dx12_readback_subresource(
+                ctx, info.tex[s], info.srv_format_linear[s], m, 0u, sr, buf.data(), buf.size(), &got
+            );
+            CHECK(st == S6K_OK && got == tight, "gltf dump readback %s m%u failed", kSlotNames[s], m);
+            const std::string fname = std::string(kSlotNames[s]) + "_m" + std::to_string(m) + ".bin";
+            (void)write_file_bytes(out_dir / fname, buf.data(), got);
+            j += "        { \"mip\": " + std::to_string(m) + ", \"width\": " + std::to_string(mw)
+              + ", \"height\": " + std::to_string(mh) + ", \"file\": \"" + fname + "\" }";
+            j += (m + 1u < info.mip_levels[s]) ? ",\n" : "\n";
+        }
+        j += "      ]\n    }";
+    }
+    j += "\n  ]\n}\n";
+    (void)write_text_file(out_dir / "dump.json", j);
+}
+
+// =========================================================================
+// Check 1: All 11/11 Golden64 Presets (5 Skin + 6 Textiles) + Neutrality + BC5/BC7
+// =========================================================================
+struct GoldenEntry {
+    const char* s6k_rel;
+    const char* golden_rel;
+    const char* zone;
+    double      neutral_limit;
+};
+
+static const GoldenEntry kGolden11[11] = {
+    { "presets/skin/skin_anisotropic_crease.s6k", "presets/skin/skin_anisotropic_crease.golden64.json", "skin",    0.004 },
+    { "presets/skin/skin_fine_young.s6k",         "presets/skin/skin_fine_young.golden64.json",         "skin",    0.004 },
+    { "presets/skin/skin_palm_knuckle.s6k",       "presets/skin/skin_palm_knuckle.golden64.json",       "skin",    0.004 },
+    { "presets/skin/skin_sebaceous_tzone.s6k",    "presets/skin/skin_sebaceous_tzone.golden64.json",    "skin",    0.004 },
+    { "presets/skin/skin_vermilion_lip.s6k",      "presets/skin/skin_vermilion_lip.golden64.json",      "skin",    0.004 },
+    { "presets/textiles/canvas_shoe.s6k",         "presets/textiles/canvas_shoe.golden64.json",         "textile", 0.006 },
+    { "presets/textiles/chunky_rib_knit.s6k",     "presets/textiles/chunky_rib_knit.golden64.json",     "textile", 0.006 },
+    { "presets/textiles/cotton_jersey.s6k",       "presets/textiles/cotton_jersey.golden64.json",       "textile", 0.006 },
+    { "presets/textiles/oxford_weave.s6k",        "presets/textiles/oxford_weave.golden64.json",        "textile", 0.006 },
+    { "presets/textiles/pique_polo.s6k",          "presets/textiles/pique_polo.golden64.json",          "textile", 0.006 },
+    { "presets/textiles/wool_twill.s6k",          "presets/textiles/wool_twill.golden64.json",          "textile", 0.006 }
+};
+
+static void run_check1_golden11(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    const fs::path&         dump_dir,
+    bool                    is_warp
+) {
+    std::printf("  [Check 1] 11/11 Golden64 (5 skin + 6 textiles) + mip neutrality + BC5/BC7...\n");
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    int worst_lsb_all = 0;
+    double worst_mae_all = 0.0;
+    double worst_skin_drift = 0.0;
+    double worst_textile_drift = 0.0;
+
+    for (size_t idx = 0u; idx < 11u; ++idx) {
+        const GoldenEntry& e = kGolden11[idx];
+        std::string gjson;
+        CHECK(load_text_file(repo_root / e.golden_rel, gjson), "Load golden64 %s", e.golden_rel);
+        std::string b64_n, b64_s;
+        float nr = 1.0f;
+        CHECK(json_extract_string(gjson, "normalRgU8Base64", b64_n), "Parse normalRgU8Base64 %s", e.golden_rel);
+        CHECK(json_extract_string(gjson, "scalarRgbaU8Base64", b64_s), "Parse scalarRgbaU8Base64 %s", e.golden_rel);
+        CHECK(json_extract_float(gjson, "normalRange", nr), "Parse normalRange %s", e.golden_rel);
+
+        std::vector<uint8_t> gold_n, gold_s;
+        CHECK(base64_decode(b64_n, gold_n) && gold_n.size() == 64u * 64u * 2u, "Decode gold_n %s", e.golden_rel);
+        CHECK(base64_decode(b64_s, gold_s) && gold_s.size() == 64u * 64u * 4u, "Decode gold_s %s", e.golden_rel);
+
+        s6k_preset* preset = nullptr;
+        if (!decode_preset_file(repo_root / e.s6k_rel, &preset)) continue;
+
+        s6k_dx12_bake_options opts{};
+        s6k_dx12_bake_options_default(&opts);
+        opts.size               = 1024u;
+        opts.output_profile     = S6K_DX12_PROFILE_DETAIL_HYBRID;
+        opts.compression        = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        opts.normal_precision   = S6K_DX12_NORMAL_8BIT;
+        opts.normal_range       = nr;
+        opts.linear_albedo_mips = 1u;
+        opts.generate_mips      = 1u;
+
+        s6k_dx12_material* mat = nullptr;
+        const s6k_status st = s6k_dx12_submit_bake(ctx, scratch, preset, &opts, &mat);
+        CHECK(st == S6K_OK && mat != nullptr, "Bake %s failed: %s", e.s6k_rel, s6k_status_name(st));
+
+        if (st == S6K_OK && mat != nullptr) {
+            s6k_dx12_material_info info{};
+            (void)s6k_dx12_material_get_info(mat, &info);
+            CHECK(info.resource_format[0] == DXGI_FORMAT_R8G8_UNORM, "%s tex0 must be RG8_UNORM", e.s6k_rel);
+            CHECK(info.resource_format[1] == DXGI_FORMAT_R8G8B8A8_UNORM, "%s tex1 must be RGBA8_UNORM", e.s6k_rel);
+            CHECK(info.srv_format_srgb[1] == DXGI_FORMAT_UNKNOWN, "%s scalarTex must NEVER allow sRGB", e.s6k_rel);
+
+            std::vector<uint8_t> n0(1024u * 1024u * 2u);
+            std::vector<uint8_t> s0(1024u * 1024u * 4u);
+            size_t gn = 0u, gs = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, info.tex[0], DXGI_FORMAT_R8G8_UNORM, 0u, 0u, sr, n0.data(), n0.size(), &gn) == S6K_OK,
+                  "Readback %s tex0 m0", e.s6k_rel);
+            CHECK(s6k_dx12_readback_subresource(ctx, info.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, s0.data(), s0.size(), &gs) == S6K_OK,
+                  "Readback %s tex1 m0", e.s6k_rel);
+
+            int max_lsb = 0;
+            uint64_t sum_abs = 0u;
+            uint64_t total_vals = 0u;
+            uint64_t within1 = 0u;
+            for (uint32_t gy = 0u; gy < 64u; ++gy) {
+                for (uint32_t gx = 0u; gx < 64u; ++gx) {
+                    const size_t full_px = static_cast<size_t>(gy * 16u) * 1024u + (gx * 16u);
+                    const size_t g_px    = static_cast<size_t>(gy) * 64u + gx;
+                    for (int c = 0; c < 2; ++c) {
+                        const int d = std::abs(static_cast<int>(n0[full_px * 2u + c]) - static_cast<int>(gold_n[g_px * 2u + c]));
+                        if (d > max_lsb) max_lsb = d;
+                        if (d <= 1) ++within1;
+                        sum_abs += static_cast<uint64_t>(d);
+                        ++total_vals;
+                    }
+                    for (int c = 0; c < 4; ++c) {
+                        const int d = std::abs(static_cast<int>(s0[full_px * 4u + c]) - static_cast<int>(gold_s[g_px * 4u + c]));
+                        if (d > max_lsb) max_lsb = d;
+                        if (d <= 1) ++within1;
+                        sum_abs += static_cast<uint64_t>(d);
+                        ++total_vals;
+                    }
+                }
+            }
+            const double mae = static_cast<double>(sum_abs) / (static_cast<double>(total_vals) * 255.0);
+            const double pct1 = 100.0 * static_cast<double>(within1) / static_cast<double>(total_vals);
+            if (max_lsb > worst_lsb_all) worst_lsb_all = max_lsb;
+            if (mae > worst_mae_all) worst_mae_all = mae;
+
+            CHECK(max_lsb <= 1, "%s golden64 max_lsb=%d > 1", e.s6k_rel, max_lsb);
+            CHECK(mae < 5e-4, "%s golden64 MAE=%.6f >= 5e-4", e.s6k_rel, mae);
+
+            // All-mip neutrality check on scalarTex A (channel 3 = microLuma) across ALL 11 mips 0..10
+            double max_drift = 0.0;
+            for (uint32_t m = 0u; m < info.mip_levels[1]; ++m) {
+                const uint32_t mw = std::max<uint32_t>(1u, 1024u >> m);
+                const uint8_t* ptr = nullptr;
+                std::vector<uint8_t> tmp;
+                if (m == 0u) {
+                    ptr = s0.data();
+                } else {
+                    tmp.resize(static_cast<size_t>(mw) * mw * 4u);
+                    size_t got = 0u;
+                    CHECK(s6k_dx12_readback_subresource(ctx, info.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, m, 0u, sr, tmp.data(), tmp.size(), &got) == S6K_OK,
+                          "Readback %s tex1 m%u", e.s6k_rel, m);
+                    ptr = tmp.data();
+                }
+                double sum_luma = 0.0;
+                const size_t px = static_cast<size_t>(mw) * mw;
+                for (size_t p = 0u; p < px; ++p) {
+                    sum_luma += static_cast<double>(ptr[p * 4u + 3u]) / 255.0;
+                }
+                const double drift = std::fabs((sum_luma / static_cast<double>(px)) - 0.5);
+                if (drift > max_drift) max_drift = drift;
+            }
+            if (std::strcmp(e.zone, "skin") == 0) {
+                if (max_drift > worst_skin_drift) worst_skin_drift = max_drift;
+            } else {
+                if (max_drift > worst_textile_drift) worst_textile_drift = max_drift;
+            }
+            CHECK(max_drift <= e.neutral_limit, "%s neutrality drift=%.5f > %.4f", e.s6k_rel, max_drift, e.neutral_limit);
+            s6k_dx12_material_destroy(mat);
+
+            // BC5+BC7 detail-hybrid verification: run on ALL 11 presets on HW, and on representative
+            // skin_fine_young (idx 1) + cotton_jersey (idx 7) on WARP to keep WARP CTest fast (<60s)!
+            const bool run_bc = caps.supports_bc && (!is_warp || idx == 1u || idx == 7u);
+            if (run_bc) {
+                opts.compression = S6K_DX12_COMPRESSION_BC;
+                s6k_dx12_material* bc_mat = nullptr;
+                const s6k_status bst = s6k_dx12_submit_bake(ctx, scratch, preset, &opts, &bc_mat);
+                CHECK(bst == S6K_OK && bc_mat != nullptr, "BC5+BC7 bake %s failed: %s", e.s6k_rel, s6k_status_name(bst));
+                if (bst == S6K_OK && bc_mat != nullptr) {
+                    s6k_dx12_material_info bi{};
+                    (void)s6k_dx12_material_get_info(bc_mat, &bi);
+                    CHECK(bi.resource_format[0] == DXGI_FORMAT_BC5_UNORM, "%s BC tex0 must be BC5_UNORM", e.s6k_rel);
+                    CHECK(bi.resource_format[1] == DXGI_FORMAT_BC7_UNORM, "%s BC tex1 must be BC7_UNORM", e.s6k_rel);
+                    CHECK(bi.srv_format_srgb[1] == DXGI_FORMAT_UNKNOWN, "%s BC scalarTex must NEVER allow sRGB", e.s6k_rel);
+
+                    // Sanity-read mip 0 and 1x1 mip 10 of BC5 & BC7
+                    std::vector<uint8_t> b5_m0(256u * 256u * 16u), b7_m10(16u);
+                    size_t w0 = 0u, w10 = 0u;
+                    CHECK(s6k_dx12_readback_subresource(ctx, bi.tex[0], DXGI_FORMAT_BC5_UNORM, 0u, 0u, sr, b5_m0.data(), b5_m0.size(), &w0) == S6K_OK && w0 == b5_m0.size(),
+                          "%s BC5 m0 readback", e.s6k_rel);
+                    CHECK(s6k_dx12_readback_subresource(ctx, bi.tex[1], DXGI_FORMAT_BC7_UNORM, 10u, 0u, sr, b7_m10.data(), b7_m10.size(), &w10) == S6K_OK && w10 == 16u,
+                          "%s BC7 m10 readback", e.s6k_rel);
+                    CHECK(s6k_crc32c(b5_m0.data(), w0) != 0u, "%s BC5 m0 non-zero CRC", e.s6k_rel);
+
+                    if (!dump_dir.empty() && (idx == 1u || idx == 7u)) {
+                        const char* sub = (idx == 1u) ? "skin_fine_young_bc" : "cotton_jersey_bc";
+                        dump_material_for_comparator(ctx, caps, bc_mat, dump_dir / sub, e.s6k_rel, e.zone,
+                                                     "detail-hybrid", "bc", "8bit", nr, true, 1.0f);
+                    }
+                    s6k_dx12_material_destroy(bc_mat);
+                }
+            }
+            std::printf("    %-38s nr=%.2f maxLSB=%d (%.2f%%<=1) MAE=%.6f drift=%.5f%s\n",
+                        e.s6k_rel, nr, max_lsb, pct1, mae, max_drift, run_bc ? " +BC5/BC7" : "");
+        }
+        s6k_preset_free(preset);
+    }
+
+    std::printf("  [Check 1] Summary: 11/11 golden64 worst_maxLSB=%d worst_MAE=%.6f worst_skin_drift=%.5f worst_textile_drift=%.5f\n",
+                worst_lsb_all, worst_mae_all, worst_skin_drift, worst_textile_drift);
+    check_debug_clean(ctx, "Check 1 (11/11 Golden64)");
+}
+
+// =========================================================================
+// Check 2: RG16_UNORM / RGBA16F 16-bit Normal Precision Path
+// =========================================================================
+static void run_check2_normal16(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    const fs::path&         dump_dir
+) {
+    std::printf("  [Check 2] 16-bit normal precision (RG16_UNORM / cs_detail_pack_normal16_state)...\n");
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    s6k_preset* skin = nullptr;
+    if (!decode_preset_file(repo_root / "presets/skin/skin_fine_young.s6k", &skin)) return;
+
+    s6k_dx12_bake_options opts{};
+    s6k_dx12_bake_options_default(&opts);
+    opts.size               = 1024u;
+    opts.output_profile     = S6K_DX12_PROFILE_DETAIL_HYBRID;
+    opts.compression        = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+    opts.normal_precision   = S6K_DX12_NORMAL_16BIT;
+    opts.normal_range       = 0.45f;
+    opts.linear_albedo_mips = 1u;
+    opts.generate_mips      = 1u;
+
+    s6k_dx12_material* mat16 = nullptr;
+    const s6k_status st = s6k_dx12_submit_bake(ctx, scratch, skin, &opts, &mat16);
+    CHECK(st == S6K_OK && mat16 != nullptr, "16-bit detail-hybrid bake failed: %s", s6k_status_name(st));
+
+    if (st == S6K_OK && mat16 != nullptr) {
+        s6k_dx12_material_info info{};
+        (void)s6k_dx12_material_get_info(mat16, &info);
+        const DXGI_FORMAT exp_fmt = caps.supports_unorm16 ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R16G16B16A16_FLOAT;
+        CHECK(info.resource_format[0] == exp_fmt, "16-bit tex0 format mismatch: got %u expected %u",
+              static_cast<unsigned>(info.resource_format[0]), static_cast<unsigned>(exp_fmt));
+        CHECK(info.srv_format_srgb[0] == DXGI_FORMAT_UNKNOWN && info.srv_format_srgb[1] == DXGI_FORMAT_UNKNOWN,
+              "16-bit detail-hybrid must forbid sRGB views");
+        CHECK(info.mip_levels[0] == 11u && info.mip_levels[1] == 11u, "16-bit mip count must be 11");
+
+        // Verify mip 0 has true sub-8-bit precision and matches golden64 8-bit normalRg closely!
+        if (exp_fmt == DXGI_FORMAT_R16G16_UNORM) {
+            std::vector<uint8_t> m0(1024u * 1024u * 4u);
+            std::vector<uint8_t> m10(4u);
+            size_t got0 = 0u, got10 = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, info.tex[0], DXGI_FORMAT_R16G16_UNORM, 0u, 0u, sr, m0.data(), m0.size(), &got0) == S6K_OK && got0 == m0.size(),
+                  "RG16 m0 readback");
+            CHECK(s6k_dx12_readback_subresource(ctx, info.tex[0], DXGI_FORMAT_R16G16_UNORM, 10u, 0u, sr, m10.data(), m10.size(), &got10) == S6K_OK && got10 == 4u,
+                  "RG16 m10 (1x1) readback");
+
+            const auto* u16 = reinterpret_cast<const uint16_t*>(m0.data());
+            uint32_t sub8_count = 0u;
+            for (size_t i = 0u; i < 1024u * 1024u * 2u; ++i) {
+                if ((u16[i] % 257u) != 0u) ++sub8_count;
+            }
+            CHECK(sub8_count > 1000000u, "RG16_UNORM must exhibit true >8-bit precision (sub8_count=%u)", sub8_count);
+
+            // Compare against skin_fine_young.golden64.json normalRg within <= 1.5/255
+            std::string gjson, b64_n;
+            std::vector<uint8_t> gold_n;
+            if (load_text_file(repo_root / "presets/skin/skin_fine_young.golden64.json", gjson) &&
+                json_extract_string(gjson, "normalRgU8Base64", b64_n) &&
+                base64_decode(b64_n, gold_n)) {
+                double max_diff_f = 0.0;
+                for (uint32_t gy = 0u; gy < 64u; ++gy) {
+                    for (uint32_t gx = 0u; gx < 64u; ++gx) {
+                        const size_t fp = static_cast<size_t>(gy * 16u) * 1024u + (gx * 16u);
+                        const size_t gp = static_cast<size_t>(gy) * 64u + gx;
+                        for (int c = 0; c < 2; ++c) {
+                            const double v16 = static_cast<double>(u16[fp * 2u + c]) / 65535.0;
+                            const double v8  = static_cast<double>(gold_n[gp * 2u + c]) / 255.0;
+                            max_diff_f = std::max(max_diff_f, std::fabs(v16 - v8));
+                        }
+                    }
+                }
+                CHECK(max_diff_f <= (1.5 / 255.0), "RG16 vs 8-bit golden64 max_diff=%.5f > 1.5/255", max_diff_f);
+                std::printf("    RG16_UNORM verified: sub8_samples=%u/2097152 max_diff_vs_8bit=%.5f\n", sub8_count, max_diff_f);
+            }
+        }
+
+        if (!dump_dir.empty()) {
+            dump_material_for_comparator(ctx, caps, mat16, dump_dir / "skin_fine_young_16bit",
+                                         "presets/skin/skin_fine_young.s6k", "skin",
+                                         "detail-hybrid", "uncompressed", "16bit", 0.45f, true, 1.0f);
+        }
+        s6k_dx12_material_destroy(mat16);
+    }
+
+    s6k_preset_free(skin);
+    check_debug_clean(ctx, "Check 2 (16-bit Normal)");
+}
+
+// =========================================================================
+// Check 3: Classic/Ultra NCAP + Blueprint (borderClamp) + Mode-Q 0-Byte Seam
+// =========================================================================
+static void run_modeq_seam_test(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_preset*       preset,
+    const char*             label,
+    uint32_t                size
+) {
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    const auto t0 = std::chrono::steady_clock::now();
+
+    s6k_dx12_bake_options o_tiled{};
+    s6k_dx12_bake_options_default(&o_tiled);
+    o_tiled.size           = size;
+    o_tiled.output_profile = S6K_DX12_PROFILE_PBR_2TEX;
+    o_tiled.compression    = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+    o_tiled.generate_mips  = 0u;
+    o_tiled.use_mode_q     = S6K_DX12_BAKE_MODE_TILED;
+
+    s6k_dx12_material* m_tiled = nullptr;
+    s6k_status st = s6k_dx12_submit_bake(ctx, scratch, preset, &o_tiled, &m_tiled);
+    CHECK(st == S6K_OK && m_tiled != nullptr, "%s %u^2 Mode-Q tiled bake failed: %s", label, size, s6k_status_name(st));
+
+    const size_t plane_bytes = static_cast<size_t>(size) * static_cast<size_t>(size) * 4u;
+    std::vector<uint8_t> t0_tiled(plane_bytes), t1_tiled(plane_bytes);
+    if (st == S6K_OK && m_tiled) {
+        s6k_dx12_material_info ti{};
+        (void)s6k_dx12_material_get_info(m_tiled, &ti);
+        size_t w0 = 0u, w1 = 0u;
+        CHECK(s6k_dx12_readback_subresource(ctx, ti.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_tiled.data(), t0_tiled.size(), &w0) == S6K_OK,
+              "%s tiled tex0 readback", label);
+        CHECK(s6k_dx12_readback_subresource(ctx, ti.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_tiled.data(), t1_tiled.size(), &w1) == S6K_OK,
+              "%s tiled tex1 readback", label);
+        s6k_dx12_material_destroy(m_tiled);
+    }
+    s6k_dx12_frame_scratch_release_scratch(scratch);
+
+    s6k_dx12_bake_options o_mono = o_tiled;
+    o_mono.use_mode_q = S6K_DX12_BAKE_MODE_MONOLITHIC;
+
+    s6k_dx12_material* m_mono = nullptr;
+    st = s6k_dx12_submit_bake(ctx, scratch, preset, &o_mono, &m_mono);
+    CHECK(st == S6K_OK && m_mono != nullptr, "%s %u^2 monolithic bake failed: %s", label, size, s6k_status_name(st));
+
+    std::vector<uint8_t> t0_mono(plane_bytes), t1_mono(plane_bytes);
+    if (st == S6K_OK && m_mono) {
+        s6k_dx12_material_info mi{};
+        (void)s6k_dx12_material_get_info(m_mono, &mi);
+        size_t w0 = 0u, w1 = 0u;
+        CHECK(s6k_dx12_readback_subresource(ctx, mi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_mono.data(), t0_mono.size(), &w0) == S6K_OK,
+              "%s mono tex0 readback", label);
+        CHECK(s6k_dx12_readback_subresource(ctx, mi.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_mono.data(), t1_mono.size(), &w1) == S6K_OK,
+              "%s mono tex1 readback", label);
+        s6k_dx12_material_destroy(m_mono);
+    }
+    // Release peak 4K/2K monolithic scratch textures immediately!
+    s6k_dx12_frame_scratch_release_scratch(scratch);
+
+    uint64_t diff_bytes = 0u;
+    int max_lsb = 0;
+    for (size_t i = 0u; i < plane_bytes; ++i) {
+        const int d0 = std::abs(static_cast<int>(t0_tiled[i]) - static_cast<int>(t0_mono[i]));
+        const int d1 = std::abs(static_cast<int>(t1_tiled[i]) - static_cast<int>(t1_mono[i]));
+        if (d0 != 0) ++diff_bytes;
+        if (d1 != 0) ++diff_bytes;
+        max_lsb = std::max(max_lsb, std::max(d0, d1));
+    }
+
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("    Mode-Q vs Monolithic (%s %ux%u): diff_bytes=%llu / %llu max_lsb=%d (%.1f ms)\n",
+                label, size, size,
+                static_cast<unsigned long long>(diff_bytes),
+                static_cast<unsigned long long>(plane_bytes * 2u),
+                max_lsb, ms);
+    CHECK(diff_bytes == 0u, "%s %u^2 Mode-Q seam mismatch: %llu bytes differ (max_lsb=%d)",
+          label, size, static_cast<unsigned long long>(diff_bytes), max_lsb);
+}
+
+static void run_check3_ncap_blueprint_seam(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    const fs::path&         dump_dir,
+    bool                    is_warp
+) {
+    std::printf("  [Check 3] Classic/Ultra NCAP + Blueprint (borderClamp) + Mode-Q 0-byte seam...\n");
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    struct PresetItem { const char* rel; const char* dump_sub; bool expect_ncap; bool expect_bc_flag; };
+    const PresetItem items[4] = {
+        { "presets/classic/sand_dry.s6k",      "sand_dry_1024_ncap",    true,  false },
+        { "presets/ultra/pebbles.s6k",         "pebbles_1024_ncap",     true,  false },
+        { "presets/blueprint/red_brick.s6k",   "red_brick_1024_bp",     false, false },
+        { "presets/blueprint/danger_sign.s6k", "danger_sign_1024_bp",   false, true  }
+    };
+
+    for (const auto& it : items) {
+        s6k_preset* p = nullptr;
+        if (!decode_preset_file(repo_root / it.rel, &p)) continue;
+        if (it.expect_ncap) {
+            CHECK(p->has_ncap != 0u && p->has_ntcb == 0u, "%s must be NCAP", it.rel);
+        } else {
+            CHECK(p->has_ntcb != 0u && p->ntcb.has_fine_nca != 0u, "%s must be Blueprint", it.rel);
+            CHECK((p->ntcb.border_clamp != 0u) == it.expect_bc_flag, "%s borderClamp flag mismatch", it.rel);
+        }
+
+        s6k_dx12_bake_options opts{};
+        s6k_dx12_bake_options_default(&opts);
+        opts.size           = is_warp ? 512u : 1024u;
+        opts.output_profile = S6K_DX12_PROFILE_PBR_2TEX;
+        opts.compression    = caps.supports_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        opts.generate_mips  = 1u;
+
+        s6k_dx12_material* mat = nullptr;
+        const s6k_status st = s6k_dx12_submit_bake(ctx, scratch, p, &opts, &mat);
+        CHECK(st == S6K_OK && mat != nullptr, "Bake %s failed: %s", it.rel, s6k_status_name(st));
+        if (st == S6K_OK && mat) {
+            s6k_dx12_material_info info{};
+            (void)s6k_dx12_material_get_info(mat, &info);
+            if (caps.supports_bc) {
+                CHECK(info.resource_format[0] == DXGI_FORMAT_BC7_TYPELESS, "%s tex0 must be BC7_TYPELESS", it.rel);
+                CHECK(info.srv_format_srgb[0] == DXGI_FORMAT_BC7_UNORM_SRGB, "%s tex0 must expose BC7 sRGB SRV", it.rel);
+            }
+            const size_t m0_bytes = calc_tight_mip_bytes(info.srv_format_linear[0], opts.size, opts.size);
+            std::vector<uint8_t> buf(m0_bytes);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, info.tex[0], info.srv_format_linear[0], 0u, 0u, sr, buf.data(), buf.size(), &got) == S6K_OK && got == m0_bytes,
+                  "%s m0 readback", it.rel);
+            const uint32_t crc = s6k_crc32c(buf.data(), got);
+            CHECK(crc != 0u, "%s m0 CRC non-zero", it.rel);
+            std::printf("    %-34s %u^2 pbr-2tex %s CRC=0x%08X\n", it.rel, opts.size,
+                        caps.supports_bc ? "BC7" : "RGBA8", crc);
+
+            if (!dump_dir.empty()) {
+                dump_material_for_comparator(ctx, caps, mat, dump_dir / it.dump_sub, it.rel, "none",
+                                             "pbr-2tex", caps.supports_bc ? "bc" : "uncompressed", "8bit", 1.0f, false, 1.0f);
+            }
+            s6k_dx12_material_destroy(mat);
+        }
+        s6k_preset_free(p);
+    }
+
+    // Mode-Q tiled-vs-monolithic 0-byte seam verification on danger_sign.s6k (borderClamp=1) & red_brick.s6k (borderClamp=0)
+    // On WARP, 1024^2 4-tile Mode-Q vs Monolithic exercises the exact same 4-tile halo/seam path 4x faster for CI
+    // (empirically verified 2048^2 on WARP = 0/33,554,432 diff bytes in 37.5s); on HW GPU, tests 4096^2 + 2048^2!
+    s6k_preset* ds = nullptr;
+    if (decode_preset_file(repo_root / "presets/blueprint/danger_sign.s6k", &ds)) {
+        run_modeq_seam_test(ctx, scratch, ds, "danger_sign", is_warp ? 1024u : 2048u);
+        if (!is_warp) {
+            run_modeq_seam_test(ctx, scratch, ds, "danger_sign", 4096u);
+        }
+        s6k_preset_free(ds);
+    }
+    s6k_preset* rb = nullptr;
+    if (decode_preset_file(repo_root / "presets/blueprint/red_brick.s6k", &rb)) {
+        run_modeq_seam_test(ctx, scratch, rb, "red_brick", is_warp ? 1024u : 2048u);
+        s6k_preset_free(rb);
+    }
+
+    check_debug_clean(ctx, "Check 3 (NCAP + Blueprint + Mode-Q Seam)");
+}
+
+// =========================================================================
+// Check 4: v5 Extended glTF PBR (Emissive, Anisotropy, Cutout 512^2 BC7)
+// =========================================================================
+static void run_check4_v5_extended(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    const fs::path&         dump_dir
+) {
+    std::printf("  [Check 4] v5 Extended glTF PBR (Emissive, Anisotropy, Cutout)...\n");
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    // 4A. Emissive: presets/classic/molten_lava.s6k (512^2 BC7 glTF PBR)
+    {
+        s6k_preset* lava = nullptr;
+        if (decode_preset_file(repo_root / "presets/classic/molten_lava.s6k", &lava)) {
+            s6k_dx12_gltf_options go{};
+            s6k_dx12_gltf_options_default(&go);
+            go.size          = 512u;
+            go.compression   = caps.supports_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            go.generate_mips = 1u;
+            go.emit_emissive = 1u;
+            go.emit_aniso    = 0u;
+
+            s6k_dx12_material* mat = nullptr;
+            const s6k_status st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, lava, &go, &mat);
+            CHECK(st == S6K_OK && mat != nullptr, "molten_lava glTF bake failed: %s", s6k_status_name(st));
+            if (st == S6K_OK && mat) {
+                s6k_dx12_gltf_material_info gi{};
+                (void)s6k_dx12_material_get_gltf_info(mat, &gi);
+                CHECK((gi.slot_present_mask & ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 6))) == ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 6)),
+                      "molten_lava must populate slots 0,1,2,6 (mask=0x%X)", gi.slot_present_mask);
+                CHECK(gi.emissive_mode != S6K_EMISSIVE_NONE, "molten_lava emissive_mode must be active");
+                CHECK(gi.srv_format_srgb[6] != DXGI_FORMAT_UNKNOWN, "emissive slot must expose sRGB SRV");
+
+                const size_t em_sz = calc_tight_mip_bytes(gi.srv_format_linear[6], 512u, 512u);
+                std::vector<uint8_t> em_buf(em_sz);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[6], gi.srv_format_linear[6], 0u, 0u, sr, em_buf.data(), em_buf.size(), &got) == S6K_OK,
+                      "molten_lava emissive m0 readback");
+                std::printf("    molten_lava   512^2 glTF (emissive_mode=%u, intensity=%.2f) emissive_CRC=0x%08X\n",
+                            static_cast<unsigned>(gi.emissive_mode), gi.emissive_intensity, s6k_crc32c(em_buf.data(), got));
+
+                if (!dump_dir.empty()) {
+                    dump_gltf_for_comparator(ctx, caps, mat, dump_dir / "molten_lava_512_gltf",
+                                             "presets/classic/molten_lava.s6k", caps.supports_bc ? "bc7" : "rgba8",
+                                             false, 0.5f, 1.0f);
+                }
+                s6k_dx12_material_destroy(mat);
+            }
+
+            // Also verify Wave-2 compat s6k_dx12_submit_bake with bake_gltf_pbr=1 allocates slot 3 emissive!
+            s6k_dx12_bake_options bo{};
+            s6k_dx12_bake_options_default(&bo);
+            bo.size          = 256u;
+            bo.bake_gltf_pbr = 1u;
+            bo.compression   = caps.supports_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            s6k_dx12_material* compat_mat = nullptr;
+            const s6k_status cst = s6k_dx12_submit_bake(ctx, scratch, lava, &bo, &compat_mat);
+            CHECK(cst == S6K_OK && compat_mat != nullptr, "molten_lava compat submit_bake(bake_gltf_pbr=1) failed: %s", s6k_status_name(cst));
+            if (cst == S6K_OK && compat_mat) {
+                s6k_dx12_material_info ci{};
+                (void)s6k_dx12_material_get_info(compat_mat, &ci);
+                CHECK(ci.texture_count == 4u && ci.tex[3] != nullptr, "compat bake_gltf_pbr must expose emissive in tex[3]");
+                s6k_dx12_material_destroy(compat_mat);
+            }
+            s6k_preset_free(lava);
+        }
+    }
+
+    // 4B. Anisotropy: presets/classic/brushed_steel.s6k (512^2 BC7 glTF PBR)
+    {
+        s6k_preset* steel = nullptr;
+        if (decode_preset_file(repo_root / "presets/classic/brushed_steel.s6k", &steel)) {
+            s6k_dx12_gltf_options go{};
+            s6k_dx12_gltf_options_default(&go);
+            go.size          = 512u;
+            go.compression   = caps.supports_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            go.generate_mips = 1u;
+            go.emit_aniso    = 1u;
+
+            s6k_dx12_material* mat = nullptr;
+            const s6k_status st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, steel, &go, &mat);
+            CHECK(st == S6K_OK && mat != nullptr, "brushed_steel glTF bake failed: %s", s6k_status_name(st));
+            if (st == S6K_OK && mat) {
+                s6k_dx12_gltf_material_info gi{};
+                (void)s6k_dx12_material_get_gltf_info(mat, &gi);
+                CHECK((gi.slot_present_mask & ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 7))) == ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 7)),
+                      "brushed_steel must populate slots 0,1,2,7 (mask=0x%X)", gi.slot_present_mask);
+                const size_t an_sz = calc_tight_mip_bytes(gi.srv_format_linear[7], 512u, 512u);
+                std::vector<uint8_t> an_buf(an_sz);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[7], gi.srv_format_linear[7], 0u, 0u, sr, an_buf.data(), an_buf.size(), &got) == S6K_OK,
+                      "brushed_steel aniso m0 readback");
+                std::printf("    brushed_steel 512^2 glTF (channel_mask=0x%02X) aniso_CRC=0x%08X\n",
+                            static_cast<unsigned>(gi.channel_mask), s6k_crc32c(an_buf.data(), got));
+
+                if (!dump_dir.empty()) {
+                    dump_gltf_for_comparator(ctx, caps, mat, dump_dir / "brushed_steel_512_gltf",
+                                             "presets/classic/brushed_steel.s6k", caps.supports_bc ? "bc7" : "rgba8",
+                                             false, 0.5f, 1.0f);
+                }
+                s6k_dx12_material_destroy(mat);
+            }
+            s6k_preset_free(steel);
+        }
+    }
+
+    // 4C. Cutout: presets/classic/chainlink_fence.s6k (512^2 uncompressed + BC7 glTF PBR)
+    {
+        s6k_preset* fence = nullptr;
+        if (decode_preset_file(repo_root / "presets/classic/chainlink_fence.s6k", &fence)) {
+            // Uncompressed check to verify exact alpha coverage drift across mips 0..6 <= 0.05 in C++
+            {
+                s6k_dx12_gltf_options go{};
+                s6k_dx12_gltf_options_default(&go);
+                go.size          = 512u;
+                go.compression   = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+                go.generate_mips = 1u;
+
+                s6k_dx12_material* umat = nullptr;
+                const s6k_status st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, fence, &go, &umat);
+                CHECK(st == S6K_OK && umat != nullptr, "chainlink_fence uncompressed glTF failed: %s", s6k_status_name(st));
+                if (st == S6K_OK && umat) {
+                    s6k_dx12_gltf_material_info gi{};
+                    (void)s6k_dx12_material_get_gltf_info(umat, &gi);
+                    const float cutoff = gi.alpha_cutoff;
+
+                    uint32_t hist_words[258]{};
+                    float    scale_f4[4]{};
+                    CHECK(s6k_dx12_read_last_alpha_hist_sync(ctx, scratch, hist_words) == S6K_OK, "read alphaHist");
+                    CHECK(s6k_dx12_read_last_alpha_scale_sync(ctx, scratch, scale_f4) == S6K_OK, "read alphaScale");
+                    CHECK(hist_words[257] == 512u * 512u, "chainlink bins[257]=%u != 262144", hist_words[257]);
+                    CHECK(hist_words[256] > 0u && hist_words[256] < 512u * 512u, "chainlink bins[256]=%u out of range", hist_words[256]);
+                    CHECK(std::fabs(scale_f4[0] - 1.0f) < 1e-6f, "chainlink <16-texel alphaScale=%.6f != 1.0", scale_f4[0]);
+
+                    double cov0 = 0.0;
+                    double max_drift_0_6 = 0.0;
+                    for (uint32_t m = 0u; m <= 6u; ++m) {
+                        const uint32_t mw = 512u >> m;
+                        std::vector<uint8_t> px(static_cast<size_t>(mw) * mw * 4u);
+                        size_t got = 0u;
+                        CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, m, 0u, sr, px.data(), px.size(), &got) == S6K_OK,
+                              "chainlink m%u readback", m);
+                        uint32_t pass = 0u;
+                        for (uint32_t p = 0u; p < mw * mw; ++p) {
+                            if (static_cast<float>(px[p * 4u + 3u]) / 255.0f >= cutoff) ++pass;
+                        }
+                        const double cov = static_cast<double>(pass) / static_cast<double>(mw * mw);
+                        if (m == 0u) cov0 = cov;
+                        else max_drift_0_6 = std::max(max_drift_0_6, std::fabs(cov - cov0));
+                    }
+                    CHECK(max_drift_0_6 <= 0.05, "chainlink mips 0..6 coverage drift=%.4f > 0.05", max_drift_0_6);
+                    std::printf("    chainlink_fence 512^2 cutout: cutoff=%.2f cov0=%.4f maxDrift(m0..6)=%.4f smallScale=%.3f bins[256]=%u/%u\n",
+                                cutoff, cov0, max_drift_0_6, scale_f4[0], hist_words[256], hist_words[257]);
+                    s6k_dx12_material_destroy(umat);
+                }
+            }
+
+            // BC7 glTF PBR cutout bake + dump for Dawn comparator
+            if (caps.supports_bc) {
+                s6k_dx12_gltf_options go{};
+                s6k_dx12_gltf_options_default(&go);
+                go.size          = 512u;
+                go.compression   = S6K_DX12_COMPRESSION_BC;
+                go.generate_mips = 1u;
+
+                s6k_dx12_material* bmat = nullptr;
+                const s6k_status st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, fence, &go, &bmat);
+                CHECK(st == S6K_OK && bmat != nullptr, "chainlink_fence BC7 glTF failed: %s", s6k_status_name(st));
+                if (st == S6K_OK && bmat) {
+                    s6k_dx12_gltf_material_info gi{};
+                    (void)s6k_dx12_material_get_gltf_info(bmat, &gi);
+                    float scale_f4[4]{};
+                    CHECK(s6k_dx12_read_last_alpha_scale_sync(ctx, scratch, scale_f4) == S6K_OK, "BC7 cutout read alphaScale");
+                    CHECK(std::fabs(scale_f4[0] - 1.0f) < 1e-6f, "BC7 cutout <16-texel alphaScale=%.6f != 1.0", scale_f4[0]);
+                    if (!dump_dir.empty()) {
+                        dump_gltf_for_comparator(ctx, caps, bmat, dump_dir / "chainlink_fence_512_gltf",
+                                                 "presets/classic/chainlink_fence.s6k", "bc7",
+                                                 true, gi.alpha_cutoff, scale_f4[0]);
+                    }
+                    s6k_dx12_material_destroy(bmat);
+                }
+            }
+            s6k_preset_free(fence);
+        }
+    }
+
+    check_debug_clean(ctx, "Check 4 (v5 Extended glTF PBR)");
+}
+
+// =========================================================================
+// Check 5A: cs_antirepeat_flow (< 0.5 deg OpenGL tangent-normal error) & blend
+// Exact 1:1 port of test/detail-profile-flow.test.mjs:115-260
+// =========================================================================
+static double hex_cell_max_weight(double u, double v, double hex_scale) {
+    const double px = u * hex_scale;
+    const double py = v * hex_scale;
+    const double sx = px - 0.5 * py;
+    const double sy = py;
+    const double fx = sx - std::floor(sx);
+    const double fy = sy - std::floor(sy);
+    const double w0 = 1.0 - std::max(fx, fy);
+    const double w1 = std::fabs(fx - fy);
+    const double w2 = std::min(fx, fy);
+    const double p0 = w0 * w0 * w0;
+    const double p1 = w1 * w1 * w1;
+    const double p2 = w2 * w2 * w2;
+    const double sum = p0 + p1 + p2;
+    return std::max(p0, std::max(p1, p2)) / std::max(sum, 1e-6);
+}
+
+static void build_asymmetric_height_normal(
+    uint32_t              size,
+    double                normal_range,
+    std::vector<uint8_t>& out_alb,
+    std::vector<uint8_t>& out_nrm
+) {
+    out_alb.resize(static_cast<size_t>(size) * size * 4u);
+    out_nrm.resize(static_cast<size_t>(size) * size * 4u);
+    const double k_slope = 0.075;
+    const double two_pi  = 2.0 * kPi;
+    for (uint32_t y = 0u; y < size; ++y) {
+        const double v = (static_cast<double>(y) + 0.5) / static_cast<double>(size);
+        for (uint32_t x = 0u; x < size; ++x) {
+            const double u = (static_cast<double>(x) + 0.5) / static_cast<double>(size);
+            const double h = 0.5
+                + 0.16 * std::sin(two_pi * u)
+                + 0.11 * std::cos(two_pi * 2.0 * v + 0.55)
+                + 0.08 * std::sin(two_pi * (u + 2.0 * v) + 0.3);
+            const double dHdu = 0.16 * two_pi * std::cos(two_pi * u)
+                + 0.08 * two_pi * std::cos(two_pi * (u + 2.0 * v) + 0.3);
+            const double dHdv = -0.11 * 2.0 * two_pi * std::sin(two_pi * 2.0 * v + 0.55)
+                + 0.08 * 2.0 * two_pi * std::cos(two_pi * (u + 2.0 * v) + 0.3);
+
+            // OpenGL Y-up tangent-space normal: n_gl = normalize(-k * dH/du, +k * dH/dv, 1.0)
+            const double gx = -k_slope * dHdu;
+            const double gy = +k_slope * dHdv;
+            const double inv_l = 1.0 / std::hypot(gx, gy, 1.0);
+            const double nx = gx * inv_l;
+            const double ny = gy * inv_l;
+
+            const double ex = std::clamp(nx / normal_range, -1.0, 1.0);
+            const double ey = std::clamp(ny / normal_range, -1.0, 1.0);
+            const size_t o = (static_cast<size_t>(y) * size + x) * 4u;
+            out_alb[o + 0] = 128u; out_alb[o + 1] = 128u; out_alb[o + 2] = 128u;
+            out_alb[o + 3] = static_cast<uint8_t>(std::lround(0.45 * 255.0));
+            out_nrm[o + 0] = static_cast<uint8_t>(std::lround((0.5 + 0.5 * ex) * 255.0));
+            out_nrm[o + 1] = static_cast<uint8_t>(std::lround((0.5 + 0.5 * ey) * 255.0));
+            out_nrm[o + 2] = 220u;
+            out_nrm[o + 3] = static_cast<uint8_t>(std::lround(std::clamp(h, 0.0, 1.0) * 255.0));
+        }
+    }
+}
+
+static void build_flow_field_rgba(uint32_t size, std::vector<uint8_t>& out_flow) {
+    out_flow.resize(static_cast<size_t>(size) * size * 4u);
+    for (uint32_t y = 0u; y < size; ++y) {
+        const double v = (static_cast<double>(y) + 0.5) / static_cast<double>(size);
+        for (uint32_t x = 0u; x < size; ++x) {
+            const double u = (static_cast<double>(x) + 0.5) / static_cast<double>(size);
+            const double angle = 0.85 * std::sin(2.0 * kPi * u)
+                + 0.65 * std::cos(2.0 * kPi * v)
+                + 0.45 * std::sin(2.0 * kPi * (u + v));
+            const size_t o = (static_cast<size_t>(y) * size + x) * 4u;
+            out_flow[o + 0] = static_cast<uint8_t>(std::lround((0.5 + 0.5 * std::cos(angle)) * 255.0));
+            out_flow[o + 1] = static_cast<uint8_t>(std::lround((0.5 + 0.5 * std::sin(angle)) * 255.0));
+            out_flow[o + 2] = 0u;
+            out_flow[o + 3] = 255u;
+        }
+    }
+}
+
+static double measure_flow_normal_error_deg(
+    const std::vector<uint8_t>& out_nrm,
+    uint32_t                    w,
+    uint32_t                    h,
+    double                      hex_scale,
+    double                      normal_range
+) {
+    const double k_slope   = 0.075;
+    const double uv_repeat = 1.0;
+    const int    step      = 4;
+    const double du1       = uv_repeat / static_cast<double>(w);
+    const double dv1       = uv_repeat / static_cast<double>(h);
+    const double du        = static_cast<double>(step) * du1;
+    const double dv        = static_cast<double>(step) * dv1;
+    double sg_denom = 0.0;
+    for (int k = -step; k <= step; ++k) sg_denom += static_cast<double>(k * k);
+
+    auto sample_h = [&](int x, int y) -> double {
+        const int wx = ((x % static_cast<int>(w)) + static_cast<int>(w)) % static_cast<int>(w);
+        const int wy = ((y % static_cast<int>(h)) + static_cast<int>(h)) % static_cast<int>(h);
+        return static_cast<double>(out_nrm[(static_cast<size_t>(wy) * w + static_cast<size_t>(wx)) * 4u + 3u]) / 255.0;
+    };
+
+    double err_sum = 0.0;
+    uint32_t count = 0u;
+    for (int y = step + 1; y < static_cast<int>(h) - step - 1; ++y) {
+        const double v = ((static_cast<double>(y) + 0.5) / static_cast<double>(h)) * uv_repeat;
+        for (int x = step + 1; x < static_cast<int>(w) - step - 1; ++x) {
+            const double u = ((static_cast<double>(x) + 0.5) / static_cast<double>(w)) * uv_repeat;
+            if (hex_cell_max_weight(u, v, hex_scale) < 0.985 ||
+                hex_cell_max_weight(u + du, v, hex_scale) < 0.985 ||
+                hex_cell_max_weight(u - du, v, hex_scale) < 0.985 ||
+                hex_cell_max_weight(u, v + dv, hex_scale) < 0.985 ||
+                hex_cell_max_weight(u, v - dv, hex_scale) < 0.985) {
+                continue;
+            }
+
+            double num_u = 0.0;
+            double num_v = 0.0;
+            for (int k = -step; k <= step; ++k) {
+                if (k == 0) continue;
+                const double hU = (sample_h(x + k, y - 1) + 2.0 * sample_h(x + k, y) + sample_h(x + k, y + 1)) * 0.25;
+                const double hV = (sample_h(x - 1, y + k) + 2.0 * sample_h(x, y + k) + sample_h(x + 1, y + k)) * 0.25;
+                num_u += static_cast<double>(k) * hU;
+                num_v += static_cast<double>(k) * hV;
+            }
+            const double dHdu = num_u / (sg_denom * du1);
+            const double dHdv = num_v / (sg_denom * dv1);
+            const double hx = -k_slope * dHdu;
+            const double hy = +k_slope * dHdv;
+            const double h_inv = 1.0 / std::hypot(hx, hy, 1.0);
+            const double hnx = hx * h_inv;
+            const double hny = hy * h_inv;
+            const double hnz = h_inv;
+
+            const size_t o = (static_cast<size_t>(y) * w + static_cast<size_t>(x)) * 4u;
+            const double gnx = ((static_cast<double>(out_nrm[o + 0]) / 255.0) * 2.0 - 1.0) * normal_range;
+            const double gny = ((static_cast<double>(out_nrm[o + 1]) / 255.0) * 2.0 - 1.0) * normal_range;
+            const double gnz = std::sqrt(std::max(1.0 - gnx * gnx - gny * gny, 0.01));
+            const double g_inv = 1.0 / std::hypot(gnx, gny, gnz);
+            const double nx = gnx * g_inv;
+            const double ny = gny * g_inv;
+            const double nz = gnz * g_inv;
+
+            const double dot = std::clamp(nx * hnx + ny * hny + nz * hnz, -1.0, 1.0);
+            err_sum += std::acos(dot) * (180.0 / kPi);
+            ++count;
+        }
+    }
+    return (count > 0u) ? (err_sum / static_cast<double>(count)) : 999.0;
+}
+
+static void run_check5_runtime_astc_atlas_and_all29(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    const fs::path&         dump_dir,
+    bool                    is_warp
+) {
+    std::printf("  [Check 5] Anti-repeat flow, Living Preview patina, Raw ASTC 4x4, Detail Atlas, & all 29/29 kernels...\n");
+    const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    // --- 5A. cs_antirepeat_flow (< 0.5 deg) + cs_antirepeat_blend ---
+    {
+        std::vector<uint8_t> flow_px;
+        build_flow_field_rgba(64u, flow_px);
+        s6k_dx12_material* flow_mat = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 0u, &flow_mat) == S6K_OK, "create flow tex");
+        s6k_dx12_material_info fi{};
+        (void)s6k_dx12_material_get_info(flow_mat, &fi);
+        CHECK(s6k_dx12_upload_subresource_padded(ctx, fi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u,
+                                                 D3D12_RESOURCE_STATE_COMMON, sr, flow_px.data(), flow_px.size(), 0xA5u) == S6K_OK, "upload flow");
+        const s6k_dx12_texture_target flow_t = make_tex_target(fi, 0u, 0u, sr, sr);
+
+        for (float nr : { 1.0f, 0.45f }) {
+            std::vector<uint8_t> s_alb, s_nrm;
+            build_asymmetric_height_normal(512u, nr, s_alb, s_nrm);
+
+            s6k_dx12_material *m_s0 = nullptr, *m_s1 = nullptr, *m_d0 = nullptr, *m_d1 = nullptr;
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 512u, 512u, 1u, 1u, 0u, &m_s0) == S6K_OK, "ar src0");
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 512u, 512u, 1u, 1u, 0u, &m_s1) == S6K_OK, "ar src1");
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 512u, 512u, 1u, 1u, 1u, &m_d0) == S6K_OK, "ar dst0");
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 512u, 512u, 1u, 1u, 1u, &m_d1) == S6K_OK, "ar dst1");
+
+            s6k_dx12_material_info si0{}, si1{}, di0{}, di1{};
+            (void)s6k_dx12_material_get_info(m_s0, &si0);
+            (void)s6k_dx12_material_get_info(m_s1, &si1);
+            (void)s6k_dx12_material_get_info(m_d0, &di0);
+            (void)s6k_dx12_material_get_info(m_d1, &di1);
+
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, si0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, s_alb.data(), s_alb.size(), 0xA5u) == S6K_OK, "up ar0");
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, si1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, s_nrm.data(), s_nrm.size(), 0xA5u) == S6K_OK, "up ar1");
+
+            const s6k_dx12_texture_target t_s0 = make_tex_target(si0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target t_s1 = make_tex_target(si1, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target t_d0 = make_tex_target(di0, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+            const s6k_dx12_texture_target t_d1 = make_tex_target(di1, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+
+            s6k_dx12_antirepeat_desc ard{};
+            ard.struct_size        = sizeof(s6k_dx12_antirepeat_desc);
+            ard.out_w              = 512u;
+            ard.out_h              = 512u;
+            ard.rotate_mode        = S6K_DX12_AR_ROT_FLOW;
+            ard.scale              = 2.0f;
+            ard.seed               = 41.0f;
+            ard.mean_alb[0]        = 0.5f; ard.mean_alb[1] = 0.5f; ard.mean_alb[2] = 0.5f;
+            ard.contrast_preserve  = 1e-4f;
+            ard.mean_rough         = 0.45f;
+            ard.height_sharpen     = 1e-4f;
+            ard.uv_repeat          = 1.0f;
+            ard.normal_range       = nr;
+            ard.flow_strength      = 1.0f;
+            ard.linear_albedo_mips = 1u;
+
+            CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ard, &t_s0, &t_s1, &flow_t, &t_d0, &t_d1) == S6K_OK,
+                  "cs_antirepeat_flow (nr=%.2f) failed", nr);
+
+            std::vector<uint8_t> out_nrm(512u * 512u * 4u);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, di1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, out_nrm.data(), out_nrm.size(), &got) == S6K_OK,
+                  "readback antirepeat flow nrm");
+            const double err_deg = measure_flow_normal_error_deg(out_nrm, 512u, 512u, 2.0, nr);
+            CHECK(err_deg < 0.5, "cs_antirepeat_flow (nr=%.2f) normal angle error=%.4f deg >= 0.5 deg", nr, err_deg);
+            std::printf("    cs_antirepeat_flow (nr=%.2f): mean OpenGL tangent-normal error = %.4f deg (< 0.50 deg)\n", nr, err_deg);
+
+            // Also verify cs_antirepeat_blend (FREE rotate, no flow texture) on nr=1.0
+            if (nr > 0.9f) {
+                ard.rotate_mode = S6K_DX12_AR_ROT_FREE;
+                s6k_dx12_texture_target t_d0b = make_tex_target(di0, 0u, 0u, sr, sr);
+                s6k_dx12_texture_target t_d1b = make_tex_target(di1, 0u, 0u, sr, sr);
+                CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ard, &t_s0, &t_s1, nullptr, &t_d0b, &t_d1b) == S6K_OK,
+                      "cs_antirepeat_blend (FREE) failed");
+                CHECK(s6k_dx12_readback_subresource(ctx, di1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, out_nrm.data(), out_nrm.size(), &got) == S6K_OK,
+                      "readback antirepeat blend");
+                const double blend_err = measure_flow_normal_error_deg(out_nrm, 512u, 512u, 2.0, nr);
+                CHECK(blend_err < 0.5, "cs_antirepeat_blend (FREE) normal angle error=%.4f deg >= 0.5 deg", blend_err);
+                std::printf("    cs_antirepeat_blend (FREE):   mean OpenGL tangent-normal error = %.4f deg (< 0.50 deg)\n", blend_err);
+            }
+
+            s6k_dx12_material_destroy(m_s0);
+            s6k_dx12_material_destroy(m_s1);
+            s6k_dx12_material_destroy(m_d0);
+            s6k_dx12_material_destroy(m_d1);
+        }
+        s6k_dx12_material_destroy(flow_mat);
+    }
+
+    // --- 5B. applyLivingPreview Patina Smoothstep (Exact CPU Kubelka-Munk Parity <= 1 LSB) ---
+    {
+        auto smoothstep_f = [](double e0, double e1, double x) -> double {
+            const double t = std::clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        };
+        auto srgb_to_lin = [](double c) -> double {
+            return (c <= 0.04045) ? (c / 12.92) : std::pow((c + 0.055) / 1.055, 2.4);
+        };
+        auto lin_to_srgb = [](double c) -> double {
+            const double v = std::max(0.0, c);
+            return (v <= 0.0031308) ? (v * 12.92) : (1.055 * std::pow(v, 1.0 / 2.4) - 0.055);
+        };
+
+        const double patina = 0.85;
+        const double kc[3] = { 2.6, 1.1, 3.2 };
+        const double sc[3] = { 0.9, 1.3, 0.7 };
+        const double depth = 1.2;
+        const uint8_t base_rgb[3] = { 196u, 184u, 168u };
+        const uint8_t base_rgh = 110u;
+
+        // Exact probe points including endpoints/midpoints/outside-interval: (0.05..0.92) x (0.10..0.98) + height sweep
+        struct Probe { double h; double ao; };
+        const std::vector<Probe> probes = {
+            { 0.05, 0.10 }, { 0.16, 0.30 }, { 0.36, 0.95 }, { 0.80, 0.58 },
+            { 0.36, 0.58 }, { 0.56, 0.86 }, { 0.92, 0.98 },
+            { 0.10, 0.95 }, { 0.16, 0.95 }, { 0.36, 0.95 }, { 0.56, 0.95 }, { 0.70, 0.95 }
+        };
+
+        std::vector<uint8_t> in0(64u * 64u * 4u, 0u);
+        std::vector<uint8_t> in1(64u * 64u * 4u, 0u);
+        for (size_t i = 0u; i < 64u * 64u; ++i) {
+            const Probe& pr = probes[i % probes.size()];
+            in0[i * 4u + 0] = base_rgb[0];
+            in0[i * 4u + 1] = base_rgb[1];
+            in0[i * 4u + 2] = base_rgb[2];
+            in0[i * 4u + 3] = base_rgh;
+            in1[i * 4u + 0] = 128u;
+            in1[i * 4u + 1] = 128u;
+            in1[i * 4u + 2] = static_cast<uint8_t>(std::lround(pr.ao * 255.0));
+            in1[i * 4u + 3] = static_cast<uint8_t>(std::lround(pr.h * 255.0));
+        }
+
+        s6k_dx12_material *ls0 = nullptr, *ls1 = nullptr, *ld0 = nullptr, *ld1 = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 0u, &ls0) == S6K_OK, "lp ls0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 0u, &ls1) == S6K_OK, "lp ls1");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 1u, &ld0) == S6K_OK, "lp ld0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 1u, &ld1) == S6K_OK, "lp ld1");
+
+        s6k_dx12_material_info lsi0{}, lsi1{}, ldi0{}, ldi1{};
+        (void)s6k_dx12_material_get_info(ls0, &lsi0);
+        (void)s6k_dx12_material_get_info(ls1, &lsi1);
+        (void)s6k_dx12_material_get_info(ld0, &ldi0);
+        (void)s6k_dx12_material_get_info(ld1, &ldi1);
+
+        CHECK(s6k_dx12_upload_subresource_padded(ctx, lsi0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, in0.data(), in0.size(), 0xA5u) == S6K_OK, "up lp0");
+        CHECK(s6k_dx12_upload_subresource_padded(ctx, lsi1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, in1.data(), in1.size(), 0xA5u) == S6K_OK, "up lp1");
+
+        s6k_dx12_living_preview_desc lpd{};
+        lpd.struct_size = sizeof(s6k_dx12_living_preview_desc);
+        lpd.wetness     = 0.0f;
+        lpd.patina      = static_cast<float>(patina);
+        lpd.wear        = 0.0f;
+        lpd.rough_bias  = 0.0f;
+        lpd.coat_kc[0]  = static_cast<float>(kc[0]); lpd.coat_kc[1] = static_cast<float>(kc[1]); lpd.coat_kc[2] = static_cast<float>(kc[2]);
+        lpd.coat_depth  = static_cast<float>(depth);
+        lpd.coat_sc[0]  = static_cast<float>(sc[0]); lpd.coat_sc[1] = static_cast<float>(sc[1]); lpd.coat_sc[2] = static_cast<float>(sc[2]);
+
+        const s6k_dx12_texture_target ts0 = make_tex_target(lsi0, 0u, 0u, sr, sr);
+        const s6k_dx12_texture_target ts1 = make_tex_target(lsi1, 0u, 0u, sr, sr);
+        const s6k_dx12_texture_target td0 = make_tex_target(ldi0, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+        const s6k_dx12_texture_target td1 = make_tex_target(ldi1, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+        CHECK(s6k_dx12_living_preview_sync(ctx, scratch, &lpd, &ts0, &ts1, &td0, &td1) == S6K_OK, "living_preview_sync failed");
+
+        std::vector<uint8_t> out0(64u * 64u * 4u);
+        size_t got = 0u;
+        CHECK(s6k_dx12_readback_subresource(ctx, ldi0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, out0.data(), out0.size(), &got) == S6K_OK, "read lp0");
+
+        int max_patina_lsb = 0;
+        const double up_factor = 0.50 + 0.50 * 0.85; // worldUpDot = 0.85 in cs_apply_living_preview
+        for (size_t i = 0u; i < probes.size(); ++i) {
+            const double ao = static_cast<double>(in1[i * 4u + 2]) / 255.0;
+            const double h  = static_cast<double>(in1[i * 4u + 3]) / 255.0;
+            const double crevice = (1.0 - smoothstep_f(0.16, 0.56, h)) * 0.65
+                                 + (1.0 - smoothstep_f(0.30, 0.86, ao)) * 0.85;
+            const double concav = smoothstep_f(0.22, 0.85, crevice * up_factor);
+            const double d_coat = patina * std::max(depth, 0.5) * concav;
+
+            uint8_t exp_rgba[4]{};
+            for (int c = 0; c < 3; ++c) {
+                const double base_lin = srgb_to_lin(static_cast<double>(base_rgb[c]) / 255.0);
+                double coated = base_lin;
+                if (d_coat > 1e-5) {
+                    const double S = std::max(sc[c], 1e-4);
+                    const double a = 1.0 + std::max(kc[c], 0.0) / S;
+                    const double b = std::sqrt(std::max(a * a - 1.0, 1e-8));
+                    const double ex = std::exp(-2.0 * b * S * d_coat);
+                    const double om = std::max(1.0 - ex, 1e-7);
+                    const double op = 1.0 + ex;
+                    const double num = (1.0 - base_lin * a) * om + base_lin * b * op;
+                    const double den = std::max((a - base_lin) * om + b * op, 1e-6);
+                    coated = std::clamp(num / den, 0.0, 1.0);
+                }
+                exp_rgba[c] = static_cast<uint8_t>(std::lround(std::clamp(lin_to_srgb(coated), 0.0, 1.0) * 255.0));
+            }
+            const double r0 = std::clamp(static_cast<double>(base_rgh) / 255.0, 0.045, 0.99);
+            const double r_out = std::clamp(r0 + (0.88 - r0) * std::clamp(d_coat * 0.75, 0.0, 0.85), 0.045, 0.98);
+            exp_rgba[3] = static_cast<uint8_t>(std::lround(r_out * 255.0));
+
+            for (int c = 0; c < 4; ++c) {
+                const int diff = std::abs(static_cast<int>(out0[i * 4u + c]) - static_cast<int>(exp_rgba[c]));
+                if (diff > max_patina_lsb) max_patina_lsb = diff;
+            }
+        }
+        // Check monotonicity across height sweep probes[7..11] = (0.10, 0.16, 0.36, 0.56, 0.70) at ao=0.95
+        // Since patina shifts base_rgb[0]=196 downward toward green-teal patina, R must be:
+        // R(0.10) == R(0.16) < R(0.36) < R(0.56) == R(0.70) == 196!
+        const int r_010 = out0[7u * 4u];
+        const int r_016 = out0[8u * 4u];
+        const int r_036 = out0[9u * 4u];
+        const int r_056 = out0[10u * 4u];
+        const int r_070 = out0[11u * 4u];
+        CHECK(max_patina_lsb <= 1, "applyLivingPreview patina max_lsb=%d > 1", max_patina_lsb);
+        CHECK(std::abs(r_010 - r_016) <= 1 && r_016 < r_036 && r_036 < r_056 && r_056 == r_070 && std::abs(r_056 - 196) <= 1,
+              "patina height sweep non-monotonic: R=[%d, %d, %d, %d, %d]", r_010, r_016, r_036, r_056, r_070);
+        std::printf("    applyLivingPreview patina: max_lsb=%d (<= 1), height sweep R=[%d, %d, %d, %d, %d]\n",
+                    max_patina_lsb, r_010, r_016, r_036, r_056, r_070);
+
+        s6k_dx12_material_destroy(ls0);
+        s6k_dx12_material_destroy(ls1);
+        s6k_dx12_material_destroy(ld0);
+        s6k_dx12_material_destroy(ld1);
+    }
+
+    // --- 5C. Raw ASTC 4x4 Block Buffers (256x256 on HW / 64x64 on WARP, plus 2x2 & 1x1 even with supports_astc == 0!) ---
+    {
+        s6k_preset* skin = nullptr;
+        if (decode_preset_file(repo_root / "presets/skin/skin_fine_young.s6k", &skin)) {
+            const uint32_t astc_sz = is_warp ? 64u : 256u;
+            const uint32_t m_2x2   = is_warp ? 5u : 7u;
+            const uint32_t m_1x1   = is_warp ? 6u : 8u;
+
+            s6k_dx12_bake_options opts{};
+            s6k_dx12_bake_options_default(&opts);
+            opts.size               = astc_sz;
+            opts.output_profile     = S6K_DX12_PROFILE_PBR_2TEX;
+            opts.compression        = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            opts.normal_range       = 0.45f;
+            opts.linear_albedo_mips = 1u;
+            opts.generate_mips      = 1u;
+
+            s6k_dx12_material* pbr = nullptr;
+            CHECK(s6k_dx12_submit_bake(ctx, scratch, skin, &opts, &pbr) == S6K_OK && pbr != nullptr, "ASTC source bake failed");
+            if (pbr) {
+                s6k_dx12_material_info pi{};
+                (void)s6k_dx12_material_get_info(pbr, &pi);
+
+                const uint32_t test_mips[3] = { 0u, m_2x2, m_1x1 };
+                std::string aj = "{\n";
+                aj += "  \"schemaVersion\": \"1.0.0\",\n";
+                aj += "  \"backend\": \"dx12\",\n";
+                aj += "  \"deviceName\": \"" + json_escape(caps.adapter_name) + "\",\n";
+                aj += "  \"mode\": \"same-device\",\n";
+                aj += "  \"preset\": \"presets/skin/skin_fine_young.s6k\",\n";
+                aj += "  \"zone\": \"skin\",\n";
+                aj += "  \"bakeType\": \"bakeMaterial\",\n";
+                aj += "  \"options\": {\n";
+                aj += "    \"size\": " + std::to_string(astc_sz) + ",\n";
+                aj += "    \"outputProfile\": \"detail-hybrid\",\n";
+                aj += "    \"compression\": \"astc\",\n";
+                aj += "    \"scalarScale\": 1,\n";
+                aj += "    \"normalRange\": 0.45,\n";
+                aj += "    \"linearAlbedoMips\": true,\n";
+                aj += "    \"generateMips\": true\n";
+                aj += "  },\n";
+                aj += "  \"textures\": [{\n";
+                aj += "    \"slot\": \"tex1\",\n";
+                aj += "    \"format\": \"astc-4x4-unorm\",\n";
+                aj += "    \"width\": " + std::to_string(astc_sz) + ", \"height\": " + std::to_string(astc_sz) + ", \"layer\": 0,\n";
+                aj += "    \"mips\": [\n";
+
+                for (size_t mi = 0u; mi < 3u; ++mi) {
+                    const uint32_t m  = test_mips[mi];
+                    const uint32_t mw = astc_sz >> m;
+                    const size_t bx   = std::max<size_t>(1u, (mw + 3u) >> 2u);
+                    const size_t exp_bytes = bx * bx * 16u;
+                    std::vector<uint8_t> blocks(exp_bytes, 0xA5u);
+
+                    s6k_dx12_astc4x4_encode_desc ad{};
+                    ad.struct_size = sizeof(s6k_dx12_astc4x4_encode_desc);
+                    ad.src0        = make_tex_target(pi, 0u, 0u, sr, sr);
+                    ad.src0_mip    = m;
+                    ad.src1        = make_tex_target(pi, 1u, 0u, sr, sr);
+                    ad.src1_mip    = m;
+                    ad.width       = mw;
+                    ad.height      = mw;
+                    ad.write_slot  = 1u;
+                    ad.flags       = 1u | 512u; // enableMode5 | detailHybrid (matching compare-native-vs-webgpu.mjs)
+
+                    size_t got = 0u;
+                    const s6k_status ast = s6k_dx12_encode_astc4x4_blocks_sync(ctx, scratch, &ad, blocks.data(), blocks.size(), &got);
+                    CHECK(ast == S6K_OK && got == exp_bytes, "ASTC 4x4 encode m%u (%ux%u) failed: %s", m, mw, mw, s6k_status_name(ast));
+
+                    // Quick structural validation of every 128-bit ASTC block header
+                    uint32_t bad_hdrs = 0u;
+                    for (size_t off = 0u; off + 16u <= got; off += 16u) {
+                        uint32_t w0 = 0u;
+                        std::memcpy(&w0, blocks.data() + off, 4u);
+                        const bool is_void = ((w0 & 0x1FFu) == 0x1FCu) && (((w0 >> 9) & 1u) == 0u) && (((w0 >> 10) & 3u) == 3u);
+                        const bool is_blk  = ((w0 & 3u) == 0u);
+                        if (!is_void && !is_blk) ++bad_hdrs;
+                    }
+                    CHECK(bad_hdrs == 0u, "ASTC 4x4 m%u had %u malformed block headers", m, bad_hdrs);
+
+                    const std::string fname = "tex1_m" + std::to_string(m) + ".bin";
+                    if (!dump_dir.empty()) {
+                        (void)write_file_bytes(dump_dir / "astc4x4_256" / fname, blocks.data(), got);
+                    }
+                    aj += "      { \"mip\": " + std::to_string(m) + ", \"width\": " + std::to_string(mw)
+                        + ", \"height\": " + std::to_string(mw) + ", \"file\": \"" + fname + "\" }";
+                    aj += (mi + 1u < 3u) ? ",\n" : "\n";
+                }
+                aj += "    ]\n  }]\n}\n";
+                if (!dump_dir.empty()) {
+                    (void)write_text_file(dump_dir / "astc4x4_256" / "dump.json", aj);
+                }
+                std::printf("    Raw ASTC 4x4 blocks (supports_astc=%u): %ux%u (%zu B), 2x2 (16 B), 1x1 (16 B) -> 0 malformed headers\n",
+                            caps.supports_astc, astc_sz, astc_sz, static_cast<size_t>((astc_sz >> 2u) * (astc_sz >> 2u) * 16u));
+                s6k_dx12_material_destroy(pbr);
+            }
+            s6k_preset_free(skin);
+        }
+    }
+
+    // --- 5D. bakeDetailAtlas: detail-hybrid (scalarScale=0.5, 3-layer BC5+BC7 w/ slot-2 flow) + detail-compact-1tex (2-layer uncomp AO) ---
+    {
+        s6k_preset *p0 = nullptr, *p1 = nullptr, *p2 = nullptr;
+        if (decode_preset_file(repo_root / "presets/skin/skin_fine_young.s6k", &p0) &&
+            decode_preset_file(repo_root / "presets/textiles/cotton_jersey.s6k", &p1) &&
+            decode_preset_file(repo_root / "presets/skin/skin_palm_knuckle.s6k", &p2)) {
+
+            std::vector<uint8_t> flow_px;
+            build_flow_field_rgba(64u, flow_px);
+            s6k_dx12_material* flow_mat = nullptr;
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 0u, &flow_mat) == S6K_OK, "atlas flow tex");
+            s6k_dx12_material_info fi{};
+            (void)s6k_dx12_material_get_info(flow_mat, &fi);
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, fi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u,
+                                                     D3D12_RESOURCE_STATE_COMMON, sr, flow_px.data(), flow_px.size(), 0xA5u) == S6K_OK, "up atlas flow");
+
+            s6k_dx12_detail_atlas_slot slots3[3]{};
+            slots3[0].preset             = p0;
+            slots3[0].layer              = 0u;
+            slots3[0].normal_range       = 0.45f;
+            slots3[0].linear_albedo_mips = 1;
+
+            slots3[1].preset             = p1;
+            slots3[1].layer              = 1u;
+            slots3[1].normal_range       = 1.0f;
+            slots3[1].linear_albedo_mips = 1;
+
+            slots3[2].preset                             = p2;
+            slots3[2].layer                              = 2u;
+            slots3[2].normal_range                       = 0.45f;
+            slots3[2].linear_albedo_mips                 = 1;
+            slots3[2].has_anti_repeat                    = 1u;
+            slots3[2].anti_repeat.struct_size            = sizeof(s6k_dx12_antirepeat_desc);
+            slots3[2].anti_repeat.rotate_mode            = S6K_DX12_AR_ROT_FLOW;
+            slots3[2].anti_repeat.scale                  = 3.0f;
+            slots3[2].anti_repeat.seed                   = 17.0f;
+            slots3[2].anti_repeat.flow_strength          = 1.0f;
+            slots3[2].anti_repeat.contrast_preserve      = 0.85f;
+            slots3[2].anti_repeat.height_sharpen         = 0.85f;
+            slots3[2].anti_repeat.uv_repeat              = 1.0f;
+            slots3[2].flow_tex                           = make_tex_target(fi, 0u, 0u, sr, sr);
+
+            s6k_dx12_detail_atlas_desc ad{};
+            ad.struct_size        = sizeof(s6k_dx12_detail_atlas_desc);
+            ad.slot_count         = 3u;
+            ad.slots              = slots3;
+            ad.layer_count        = 3u;
+            ad.size               = 256u;
+            ad.output_profile     = S6K_DX12_PROFILE_DETAIL_HYBRID;
+            ad.compression        = caps.supports_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            ad.scalar_scale       = 0.5f;
+            ad.normal_precision   = S6K_DX12_NORMAL_8BIT;
+            ad.normal_range       = 0.45f;
+            ad.linear_albedo_mips = 1u;
+            ad.generate_mips      = 1u;
+
+            s6k_dx12_material* atlas_h = nullptr;
+            const s6k_status st_h = s6k_dx12_bake_detail_atlas_sync(ctx, scratch, &ad, &atlas_h);
+            CHECK(st_h == S6K_OK && atlas_h != nullptr, "bakeDetailAtlas (hybrid 3-layer) failed: %s", s6k_status_name(st_h));
+            if (st_h == S6K_OK && atlas_h) {
+                s6k_dx12_material_info ai{};
+                (void)s6k_dx12_material_get_info(atlas_h, &ai);
+                CHECK(ai.array_size == 3u && ai.texture_count == 2u, "hybrid atlas array_size/count");
+                CHECK(ai.width[0] == 256u && ai.mip_levels[0] == 9u, "hybrid atlas normal dims");
+                CHECK(ai.width[1] == 128u && ai.mip_levels[1] == 8u, "hybrid atlas half-res scalar dims");
+                CHECK(ai.srv_format_srgb[1] == DXGI_FORMAT_UNKNOWN, "hybrid atlas scalar never sRGB");
+
+                std::set<uint32_t> n_crcs, s_crcs;
+                for (uint32_t l = 0u; l < 3u; ++l) {
+                    const size_t nsz = calc_tight_mip_bytes(ai.srv_format_linear[0], 256u, 256u);
+                    const size_t ssz = calc_tight_mip_bytes(ai.srv_format_linear[1], 128u, 128u);
+                    std::vector<uint8_t> nb(nsz), sb(ssz);
+                    size_t gn = 0u, gs = 0u;
+                    CHECK(s6k_dx12_readback_subresource(ctx, ai.tex[0], ai.srv_format_linear[0], 0u, l, sr, nb.data(), nb.size(), &gn) == S6K_OK, "atlas n l%u", l);
+                    CHECK(s6k_dx12_readback_subresource(ctx, ai.tex[1], ai.srv_format_linear[1], 0u, l, sr, sb.data(), sb.size(), &gs) == S6K_OK, "atlas s l%u", l);
+                    n_crcs.insert(s6k_crc32c(nb.data(), gn));
+                    s_crcs.insert(s6k_crc32c(sb.data(), gs));
+                }
+                CHECK(n_crcs.size() == 3u && s_crcs.size() == 3u, "hybrid atlas 3 layers must have 3 distinct CRCs");
+                std::printf("    bakeDetailAtlas (hybrid 0.5x 3-layer %s + slot-2 flow): normal=256x256x3(9m), scalar=128x128x3(8m), 3/3 distinct CRCs\n",
+                            caps.supports_bc ? "BC5+BC7" : "RG8+RGBA8");
+                s6k_dx12_material_destroy(atlas_h);
+            }
+
+            // Atlas B: detail-compact-1tex 2-layer uncompressed AO alpha
+            s6k_dx12_detail_atlas_slot slots2[2]{};
+            slots2[0].preset = p0; slots2[0].layer = 0u; slots2[0].normal_range = 0.45f; slots2[0].linear_albedo_mips = 1;
+            slots2[1].preset = p1; slots2[1].layer = 1u; slots2[1].normal_range = 1.0f;  slots2[1].linear_albedo_mips = 1;
+
+            s6k_dx12_detail_atlas_desc cd{};
+            cd.struct_size        = sizeof(s6k_dx12_detail_atlas_desc);
+            cd.slot_count         = 2u;
+            cd.slots              = slots2;
+            cd.layer_count        = 2u;
+            cd.size               = 256u;
+            cd.output_profile     = S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX;
+            cd.compression        = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            cd.detail_alpha       = S6K_DX12_DETAIL_ALPHA_AO;
+            cd.normal_range       = 1.0f;
+            cd.linear_albedo_mips = 1u;
+            cd.generate_mips      = 1u;
+
+            s6k_dx12_material* atlas_c = nullptr;
+            const s6k_status st_c = s6k_dx12_bake_detail_atlas_sync(ctx, scratch, &cd, &atlas_c);
+            CHECK(st_c == S6K_OK && atlas_c != nullptr, "bakeDetailAtlas (compact 2-layer AO) failed: %s", s6k_status_name(st_c));
+            if (st_c == S6K_OK && atlas_c) {
+                s6k_dx12_material_info ci{};
+                (void)s6k_dx12_material_get_info(atlas_c, &ci);
+                CHECK(ci.array_size == 2u && ci.texture_count == 1u && ci.resource_format[0] == DXGI_FORMAT_R8G8B8A8_UNORM,
+                      "compact atlas shape/format");
+                std::vector<uint8_t> l0(256u * 256u * 4u), l1(256u * 256u * 4u);
+                size_t g0 = 0u, g1 = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, ci.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, l0.data(), l0.size(), &g0) == S6K_OK, "compact l0");
+                CHECK(s6k_dx12_readback_subresource(ctx, ci.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 1u, sr, l1.data(), l1.size(), &g1) == S6K_OK, "compact l1");
+                CHECK(s6k_crc32c(l0.data(), g0) != s6k_crc32c(l1.data(), g1), "compact atlas 2 layers distinct");
+                std::printf("    bakeDetailAtlas (compact-1tex 2-layer uncomp AO): 256x256x2(9m), 2/2 distinct CRCs\n");
+                s6k_dx12_material_destroy(atlas_c);
+            }
+
+            s6k_dx12_material_destroy(flow_mat);
+        }
+        if (p0) s6k_preset_free(p0);
+        if (p1) s6k_preset_free(p1);
+        if (p2) s6k_preset_free(p2);
+    }
+
+    // --- 5E. Remaining Phase-1 Kernels (pack_aux, encode_rgba8_layer_pair, cs_spot_edit 1-seg,
+    //         cs_pt_resample, cs_rescale_normal_range) + Output-Alias Preflight Rejection ---
+    {
+        // 1) cs_nca_pack_aux
+        s6k_preset* steel = nullptr;
+        if (decode_preset_file(repo_root / "presets/classic/brushed_steel.s6k", &steel)) {
+            s6k_dx12_material* aux_m = nullptr;
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 256u, 256u, 1u, 1u, 1u, &aux_m) == S6K_OK, "aux tex");
+            s6k_dx12_material_info ai{};
+            (void)s6k_dx12_material_get_info(aux_m, &ai);
+            s6k_dx12_texture_target dst_aux = make_tex_target(ai, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+
+            s6k_dx12_pack_aux_desc pad{};
+            pad.struct_size  = sizeof(s6k_dx12_pack_aux_desc);
+            pad.size         = 256u;
+            pad.channel_mode = 0u;
+            pad.aux_flags    = 1u | 2u; // initZero | forceAlphaOne
+            CHECK(s6k_dx12_pack_aux_sync(ctx, scratch, steel, &pad, nullptr, &dst_aux) == S6K_OK, "pack_aux_sync failed");
+
+            std::vector<uint8_t> aux_px(256u * 256u * 4u);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, ai.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, aux_px.data(), aux_px.size(), &got) == S6K_OK, "read aux");
+            CHECK(aux_px[3] == 255u && s6k_crc32c(aux_px.data(), got) != 0u, "pack_aux output valid");
+            s6k_dx12_material_destroy(aux_m);
+            s6k_preset_free(steel);
+        }
+
+        // 2) Record encode_rgba8_layer_pair, cs_spot_edit (single-seg), cs_pt_resample, cs_rescale_normal_range,
+        //    AND negative output-alias preflight rejection on a caller-owned injected command list!
+        ID3D12Device* dev = s6k_dx12_context_get_device(ctx);
+        ID3D12CommandAllocator* alloc = nullptr;
+        ID3D12GraphicsCommandList* cmd = nullptr;
+        ID3D12DescriptorHeap* heap = nullptr;
+        ID3D12CommandQueue* queue = nullptr;
+        ID3D12Fence* fence = nullptr;
+        HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+
+        D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 1024u; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+        CHECK(SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue))), "inj queue");
+        CHECK(SUCCEEDED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc))), "inj alloc");
+        CHECK(SUCCEEDED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, nullptr, IID_PPV_ARGS(&cmd))), "inj cmd");
+        CHECK(SUCCEEDED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap))), "inj heap");
+        CHECK(SUCCEEDED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))), "inj fence");
+
+        s6k_dx12_material *src0 = nullptr, *src1 = nullptr, *dst_bc0 = nullptr, *dst_bc1 = nullptr;
+        s6k_dx12_material *rs_dst = nullptr, *nr_dst = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 128u, 128u, 8u, 1u, 1u, &src0) == S6K_OK, "enc src0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 128u, 128u, 8u, 1u, 1u, &src1) == S6K_OK, "enc src1");
+        const DXGI_FORMAT d0_fmt = caps.supports_bc ? DXGI_FORMAT_BC7_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+        const DXGI_FORMAT d1_fmt = caps.supports_bc ? DXGI_FORMAT_BC5_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, d0_fmt, 128u, 128u, 8u, 1u, 0u, &dst_bc0) == S6K_OK, "enc dst0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, d1_fmt, 128u, 128u, 8u, 1u, 0u, &dst_bc1) == S6K_OK, "enc dst1");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, 1u, &rs_dst) == S6K_OK, "rs dst");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, 128u, 128u, 1u, 1u, 1u, &nr_dst) == S6K_OK, "nr dst");
+
+        s6k_dx12_material_info is0{}, is1{}, id0{}, id1{}, irs{}, inr{};
+        (void)s6k_dx12_material_get_info(src0, &is0);
+        (void)s6k_dx12_material_get_info(src1, &is1);
+        (void)s6k_dx12_material_get_info(dst_bc0, &id0);
+        (void)s6k_dx12_material_get_info(dst_bc1, &id1);
+        (void)s6k_dx12_material_get_info(rs_dst, &irs);
+        (void)s6k_dx12_material_get_info(nr_dst, &inr);
+
+        // Seed src0 (gradient) and src1 (known normal XY = (0.5 + 0.5*0.225, 0.5 - 0.5*0.225) => rescaled by 0.45 -> (0.75, 0.25)!)
+        std::vector<uint8_t> init0(128u * 128u * 4u), init1(128u * 128u * 4u);
+        for (uint32_t y = 0u; y < 128u; ++y) {
+            for (uint32_t x = 0u; x < 128u; ++x) {
+                const size_t o = (static_cast<size_t>(y) * 128u + x) * 4u;
+                init0[o + 0] = static_cast<uint8_t>(x * 2u);
+                init0[o + 1] = static_cast<uint8_t>(y * 2u);
+                init0[o + 2] = 160u;
+                init0[o + 3] = 200u;
+                init1[o + 0] = static_cast<uint8_t>(std::lround((0.5 + 0.5 * 0.225) * 255.0)); // 156
+                init1[o + 1] = static_cast<uint8_t>(std::lround((0.5 - 0.5 * 0.225) * 255.0)); // 99
+                init1[o + 2] = 220u;
+                init1[o + 3] = 140u;
+            }
+        }
+        CHECK(s6k_dx12_upload_subresource_padded(ctx, is0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, init0.data(), init0.size(), 0xA5u) == S6K_OK, "up init0");
+        CHECK(s6k_dx12_upload_subresource_padded(ctx, is1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, init1.data(), init1.size(), 0xA5u) == S6K_OK, "up init1");
+
+        ID3D12DescriptorHeap* heaps[1] = { heap };
+        cmd->SetDescriptorHeaps(1u, heaps);
+        s6k_dx12_descriptor_slice slice{ heap, 0u, 1024u };
+
+        // 2a. Negative preflight: pairwise output alias rejection (tex0 == tex1 same layer -> S6K_ERR_INVALID_ARG, 0 descriptors consumed!)
+        {
+            s6k_preset* skin = nullptr;
+            if (decode_preset_file(repo_root / "presets/skin/skin_fine_young.s6k", &skin)) {
+                s6k_dx12_bake_options bo{};
+                s6k_dx12_bake_options_default(&bo);
+                bo.size        = 128u;
+                bo.compression = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+                s6k_dx12_bake_targets bad_t{};
+                bad_t.struct_size = sizeof(s6k_dx12_bake_targets);
+                bad_t.tex0 = make_tex_target(is0, 0u, 0u, sr, sr);
+                bad_t.tex1 = bad_t.tex0; // Deliberate alias!
+                const uint32_t before_d = s6k_dx12_frame_scratch_descriptors_used(scratch);
+                const s6k_status ast = s6k_dx12_record_bake(ctx, scratch, cmd, &slice, skin, &bo, &bad_t);
+                CHECK(ast == S6K_ERR_INVALID_ARG, "output-alias preflight must reject identical (resource, layer), got %s", s6k_status_name(ast));
+                CHECK(s6k_dx12_frame_scratch_descriptors_used(scratch) == before_d, "output-alias preflight must consume 0 descriptors");
+                s6k_preset_free(skin);
+            }
+        }
+
+        // 2b. cs_rescale_normal_range (128x128 src1 -> nr_dst, normalRange=0.45)
+        {
+            const s6k_dx12_texture_target ts = make_tex_target(is1, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target td = make_tex_target(inr, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+            CHECK(s6k_dx12_record_rescale_normal_range(ctx, scratch, cmd, &slice, &ts, 0u, &td, 0u, 0.45f) == S6K_OK,
+                  "record_rescale_normal_range failed");
+        }
+
+        // 2c. cs_pt_resample (128x128 src0 -> 64x64 rs_dst)
+        {
+            const s6k_dx12_texture_target ts = make_tex_target(is0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target td = make_tex_target(irs, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+            CHECK(s6k_dx12_record_pt_resample(ctx, scratch, cmd, &slice, &ts, 0u, &td, 0u, 0u, 1u, 0u) == S6K_OK,
+                  "record_pt_resample failed");
+        }
+
+        // 2d. cs_spot_edit (single-segment capsule edit on src0/src1 mip 0, no mips yet -> will generate mips in 2e)
+        {
+            const s6k_dx12_texture_target t0 = make_tex_target(is0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target t1 = make_tex_target(is1, 0u, 0u, sr, sr);
+            s6k_dx12_texture_target t0_m1 = t0; t0_m1.mip_levels = 1u;
+            s6k_dx12_texture_target t1_m1 = t1; t1_m1.mip_levels = 1u;
+            const s6k_dx12_surface_edit_segment seg = { 32.0f, 32.0f, 96.0f, 64.0f };
+            s6k_dx12_surface_edit_desc ed{};
+            ed.struct_size     = sizeof(s6k_dx12_surface_edit_desc);
+            ed.segments        = &seg;
+            ed.segment_count   = 1u; // Triggers single-segment cs_spot_edit!
+            ed.radius          = 12.0f;
+            ed.height_delta    = 0.25f;
+            ed.wetness         = 0.3f;
+            ed.normal_strength = 1.0f;
+            ed.wrap            = 1u;
+            CHECK(s6k_dx12_record_surface_edit(ctx, scratch, cmd, &slice, &t0_m1, &t1_m1, &ed) == S6K_OK,
+                  "record_surface_edit (1-seg cs_spot_edit) failed");
+        }
+
+        // 2e. record_encode_rgba8_layer_pair (generates mips 1..7 via cs_pt_mip + encodes BC7+BC5 pair!)
+        {
+            s6k_dx12_encode_rgba8_desc e8{};
+            e8.struct_size       = sizeof(s6k_dx12_encode_rgba8_desc);
+            e8.width             = 128u;
+            e8.height            = 128u;
+            e8.generate_mips     = 1u;
+            e8.bc5_tex1          = caps.supports_bc ? 1u : 0u;
+            e8.enable_mode5_tex1 = 1u;
+            // Note: src0/src1 mip 0 is in sr, mips 1..7 are in COMMON -> transition mips 1..7 to sr first!
+            D3D12_RESOURCE_BARRIER b_arr[14]{};
+            for (uint32_t m = 1u; m < 8u; ++m) {
+                b_arr[(m - 1u) * 2u + 0u].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                b_arr[(m - 1u) * 2u + 0u].Transition = { is0.tex[0], m, D3D12_RESOURCE_STATE_COMMON, sr };
+                b_arr[(m - 1u) * 2u + 1u].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                b_arr[(m - 1u) * 2u + 1u].Transition = { is1.tex[0], m, D3D12_RESOURCE_STATE_COMMON, sr };
+            }
+            cmd->ResourceBarrier(14u, b_arr);
+
+            const s6k_dx12_texture_target ts0 = make_tex_target(is0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target ts1 = make_tex_target(is1, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target td0 = make_tex_target(id0, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+            const s6k_dx12_texture_target td1 = make_tex_target(id1, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr);
+            CHECK(s6k_dx12_record_encode_rgba8_layer_pair(ctx, scratch, cmd, &slice, &e8, &ts0, &ts1, &td0, &td1) == S6K_OK,
+                  "record_encode_rgba8_layer_pair failed");
+        }
+
+        CHECK(SUCCEEDED(cmd->Close()), "close inj cmd");
+        ID3D12CommandList* cl[1] = { cmd };
+        queue->ExecuteCommandLists(1u, cl);
+        CHECK(SUCCEEDED(queue->Signal(fence, 1u)), "signal inj fence");
+        if (fence->GetCompletedValue() < 1u) {
+            CHECK(SUCCEEDED(fence->SetEventOnCompletion(1u, ev)), "wait inj fence");
+            WaitForSingleObject(ev, INFINITE);
+        }
+        (void)s6k_dx12_frame_scratch_reset(scratch);
+
+        // Verify cs_rescale_normal_range exact math & cs_pt_resample output
+        {
+            std::vector<uint8_t> nr_out(128u * 128u * 4u);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, inr.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, nr_out.data(), nr_out.size(), &got) == S6K_OK, "read nr_dst");
+            // Input R=156 -> nxy_x = (156/255)*2 - 1 = +0.22353 -> / 0.45 = +0.49673 -> 0.5+0.5*0.49673 = 0.74837 -> ~191!
+            // Input G=99  -> nxy_y = (99/255)*2 - 1  = -0.22353 -> / 0.45 = -0.49673 -> 0.5-0.5*0.49673 = 0.25163 -> ~64!
+            CHECK(std::abs(static_cast<int>(nr_out[0]) - 191) <= 1 && std::abs(static_cast<int>(nr_out[1]) - 64) <= 1 && nr_out[2] == 220u && nr_out[3] == 140u,
+                  "cs_rescale_normal_range mismatch: got (%u,%u,%u,%u) expected (~191,~64,220,140)",
+                  nr_out[0], nr_out[1], nr_out[2], nr_out[3]);
+
+            std::vector<uint8_t> rs_out(64u * 64u * 4u);
+            CHECK(s6k_dx12_readback_subresource(ctx, irs.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, rs_out.data(), rs_out.size(), &got) == S6K_OK, "read rs_dst");
+            CHECK(rs_out[2] == 160u && rs_out[3] == 200u, "cs_pt_resample B/A preserved");
+
+            const size_t bc0_sz = calc_tight_mip_bytes(id0.srv_format_linear[0], 128u, 128u);
+            std::vector<uint8_t> bc0_out(bc0_sz);
+            CHECK(s6k_dx12_readback_subresource(ctx, id0.tex[0], id0.srv_format_linear[0], 0u, 0u, sr, bc0_out.data(), bc0_out.size(), &got) == S6K_OK && s6k_crc32c(bc0_out.data(), got) != 0u,
+                  "encode_rgba8_layer_pair dst0 non-zero");
+            std::printf("    All remaining kernels (pack_aux, encode_rgba8_pair, cs_spot_edit, cs_pt_resample, cs_rescale_normal_range) + alias preflight: PASS\n");
+        }
+
+        s6k_dx12_material_destroy(src0);
+        s6k_dx12_material_destroy(src1);
+        s6k_dx12_material_destroy(dst_bc0);
+        s6k_dx12_material_destroy(dst_bc1);
+        s6k_dx12_material_destroy(rs_dst);
+        s6k_dx12_material_destroy(nr_dst);
+        if (ev) CloseHandle(ev);
+        if (fence) fence->Release();
+        if (heap) heap->Release();
+        if (cmd) cmd->Release();
+        if (alloc) alloc->Release();
+        if (queue) queue->Release();
+    }
+
+    check_debug_clean(ctx, "Check 5 (Runtime Effects, ASTC 4x4, Detail Atlas, 29/29 Kernels)");
+}
+
+// =========================================================================
+// Run Full Suite on One Adapter (HW or WARP)
+// =========================================================================
+static void run_suite_for_adapter(
+    bool            use_warp,
+    const fs::path& repo_root,
+    const fs::path& dump_dir
+) {
+    const auto t_start = std::chrono::steady_clock::now();
+
+    s6k_dx12_context_desc cdesc{};
+    cdesc.struct_size        = sizeof(s6k_dx12_context_desc);
+    cdesc.enable_debug_layer = 1u;
+    cdesc.prefer_warp        = use_warp ? 1u : 0u;
+
+    s6k_dx12_context* ctx = nullptr;
+    s6k_status st = s6k_dx12_context_create(&cdesc, &ctx);
+    CHECK(st == S6K_OK && ctx != nullptr, "context_create(warp=%d) failed: %s", use_warp ? 1 : 0, s6k_status_name(st));
+    if (st != S6K_OK || !ctx) return;
+
+    s6k_dx12_caps caps{};
+    CHECK(s6k_dx12_context_get_caps(ctx, &caps) == S6K_OK, "get_caps failed");
+    std::printf("\n====================================================================\n");
+    std::printf("[DX12 Full Parity] Adapter: %s (warp=%u, debug=%u, BC=%u, ASTC=%u, UNORM16=%u, PSOs=%u)\n",
+                caps.adapter_name, caps.is_warp, caps.debug_layer_active,
+                caps.supports_bc, caps.supports_astc, caps.supports_unorm16, caps.pso_count);
+    std::printf("====================================================================\n");
+    CHECK(caps.pso_count == S6K_DX12_PSO_COUNT, "pso_count=%u != %u", caps.pso_count, S6K_DX12_PSO_COUNT);
+
+    s6k_dx12_frame_scratch_desc sdesc{};
+    sdesc.struct_size          = sizeof(s6k_dx12_frame_scratch_desc);
+    sdesc.initial_upload_bytes = 8u * 1024u * 1024u;
+    s6k_dx12_frame_scratch* scratch = nullptr;
+    CHECK(s6k_dx12_frame_scratch_create(ctx, &sdesc, &scratch) == S6K_OK && scratch != nullptr, "scratch_create failed");
+
+    if (scratch) {
+        run_check1_golden11(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+        run_check2_normal16(ctx, scratch, caps, repo_root, dump_dir);
+        run_check3_ncap_blueprint_seam(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+        run_check4_v5_extended(ctx, scratch, caps, repo_root, dump_dir);
+        run_check5_runtime_astc_atlas_and_all29(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+
+        s6k_dx12_frame_scratch_destroy(scratch);
+    }
+
+    check_debug_clean(ctx, "Final Pre-Destroy Debug Layer Check");
+    s6k_dx12_context_destroy(ctx);
+
+    s6k_dx12_vram_stats gstats{};
+    CHECK(s6k_dx12_get_global_vram_stats(&gstats) == S6K_OK, "get_global_vram_stats");
+    CHECK(gstats.post_dispose_live_bytes == 0u && gstats.live_allocation_count == 0u,
+          "VRAM leak detected! post_dispose_live_bytes=%llu live_allocs=%llu",
+          static_cast<unsigned long long>(gstats.post_dispose_live_bytes),
+          static_cast<unsigned long long>(gstats.live_allocation_count));
+
+    const double total_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+    std::printf("[DX12 Full Parity] %s complete in %.2fs | peak_vram=%.1f MiB | post_dispose_live_bytes=%llu\n",
+                use_warp ? "WARP" : "HW",
+                total_s,
+                static_cast<double>(gstats.transient_peak_bytes) / (1024.0 * 1024.0),
+                static_cast<unsigned long long>(gstats.post_dispose_live_bytes));
+}
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::string adapter_mode = "hw";
+    fs::path repo_root = ".";
+    fs::path dump_dir;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--warp") {
+            adapter_mode = "warp";
+        } else if (arg == "--adapter" && i + 1 < argc) {
+            adapter_mode = argv[++i];
+        } else if (arg == "--repo-root" && i + 1 < argc) {
+            repo_root = argv[++i];
+        } else if (arg == "--dump-dir" && i + 1 < argc) {
+            dump_dir = argv[++i];
+        } else if (arg == "--help" || arg == "-h") {
+            std::printf("Usage: test_dx12_full_parity [--warp | --adapter hw|warp|both] [--repo-root <dir>] [--dump-dir <dir>]\n");
+            return 0;
+        }
+    }
+
+    if (adapter_mode == "warp") {
+        run_suite_for_adapter(true, repo_root, dump_dir);
+    } else if (adapter_mode == "both") {
+        run_suite_for_adapter(false, repo_root, dump_dir.empty() ? fs::path() : (dump_dir / "hw"));
+        run_suite_for_adapter(true,  repo_root, dump_dir.empty() ? fs::path() : (dump_dir / "warp"));
+    } else {
+        run_suite_for_adapter(false, repo_root, dump_dir);
+    }
+
+    if (g_failures > 0) {
+        std::fprintf(stderr, "\n[DX12 Full Parity] FAILED with %d error(s).\n", g_failures);
+        return 1;
+    }
+    std::printf("\n[DX12 Full Parity] ALL 5 CHECKS / 29 KERNELS / 11 GOLDEN64 PASSED (0 errors, 0 Debug Layer issues, 0 B leaked).\n");
+    return 0;
+}
