@@ -1,9 +1,9 @@
 {
   "schemaVersion": "1.0.0",
-  "timestamp": "2026-12-29T09:39:19.579Z",
-  "commit": "02ab3373c457b743882ae07ffe24f3647ffca176",
-  "shortCommit": "02ab337",
-  "branch": "feat/v7.1.2-hardening",
+  "timestamp": "2026-12-29T11:15:56.773Z",
+  "commit": "ae1ee9342b22ad9cab94f1d66562d75637b319d1",
+  "shortCommit": "ae1ee93",
+  "branch": "feat/v7.1.3-hardening",
   "dirty": false,
   "untrackedCount": 3,
   "platform": "win32",
@@ -42,8 +42,8 @@
     {
       "backend": "vk",
       "cliPath": "native/build/Release/s6k-bake-native.exe",
-      "cliSha256": "c68bb0fb022ba92d2679fdeb7a886d8ceaab64e5d6079278428cf9880f60419a",
-      "cliBytes": 3023872,
+      "cliSha256": "c5dd04cb230bf70d31ec05208f7aa638a1fac82f3bfb98fd548c457b1d2085cc",
+      "cliBytes": 3033600,
       "software": false,
       "validate": true,
       "compareMode": "same-device",
@@ -67,7 +67,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 19.392,
+          "bakeMs": 21.922,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -133,7 +133,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.218,
+          "bakeMs": 23.792,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -199,7 +199,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.008,
+          "bakeMs": 19.474,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -265,7 +265,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.667,
+          "bakeMs": 22.024,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -331,7 +331,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 21.553,
+          "bakeMs": 21.369,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -397,7 +397,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.764,
+          "bakeMs": 21.965,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -463,7 +463,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.855,
+          "bakeMs": 20.21,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -529,7 +529,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 24.748,
+          "bakeMs": 21.56,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -595,7 +595,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.411,
+          "bakeMs": 21.125,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -661,7 +661,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.365,
+          "bakeMs": 24.341,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -727,7 +727,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 10.575,
+          "bakeMs": 10.744,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -793,7 +793,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 10.584,
+          "bakeMs": 9.925,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -839,7 +839,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.695,
+          "bakeMs": 22.707,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -905,7 +905,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 24.228,
+          "bakeMs": 25.269,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -971,7 +971,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.09,
+          "bakeMs": 21.961,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1037,7 +1037,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.803,
+          "bakeMs": 25.874,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1103,7 +1103,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 21.276,
+          "bakeMs": 23.089,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1169,7 +1169,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.67,
+          "bakeMs": 25.52,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1235,7 +1235,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.678,
+          "bakeMs": 22,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1301,7 +1301,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.75,
+          "bakeMs": 22.153,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1367,7 +1367,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 21.563,
+          "bakeMs": 21.011,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1433,7 +1433,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 25.126,
+          "bakeMs": 25.231,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1499,7 +1499,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 21.335,
+          "bakeMs": 21.826,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1565,7 +1565,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.307,
+          "bakeMs": 25.08,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1631,7 +1631,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.56,
+          "bakeMs": 12.278,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1697,7 +1697,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.813,
+          "bakeMs": 13.451,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1763,7 +1763,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.447,
+          "bakeMs": 10.84,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1829,7 +1829,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 14.031,
+          "bakeMs": 13.739,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1895,7 +1895,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 15.152,
+          "bakeMs": 15.057,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -1961,7 +1961,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.909,
+          "bakeMs": 11.682,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2027,7 +2027,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.649,
+          "bakeMs": 14.064,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2093,7 +2093,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.322,
+          "bakeMs": 11.379,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2159,7 +2159,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 15.395,
+          "bakeMs": 13.693,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2225,7 +2225,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 14.758,
+          "bakeMs": 15.487,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2291,7 +2291,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.482,
+          "bakeMs": 18.238,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2426,7 +2426,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.721,
+          "bakeMs": 14.098,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2552,7 +2552,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 22.939,
+          "bakeMs": 16.817,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2678,7 +2678,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.568,
+          "bakeMs": 16.706,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2802,8 +2802,8 @@
       "allPassed": true,
       "summary": {
         "sampleCount": 38,
-        "medianBakeMs": 20.775,
-        "p95BakeMs": 24.748,
+        "medianBakeMs": 21.068,
+        "p95BakeMs": 25.52,
         "minUncompFracWithin1Lsb": 1,
         "maxBc5MeanDeg": 0.0001,
         "minBc7PsnrDb": 61.12,
@@ -2814,8 +2814,8 @@
     {
       "backend": "dx12",
       "cliPath": "native/build/Release/s6k-bake-native.exe",
-      "cliSha256": "c68bb0fb022ba92d2679fdeb7a886d8ceaab64e5d6079278428cf9880f60419a",
-      "cliBytes": 3023872,
+      "cliSha256": "c5dd04cb230bf70d31ec05208f7aa638a1fac82f3bfb98fd548c457b1d2085cc",
+      "cliBytes": 3033600,
       "software": false,
       "validate": true,
       "compareMode": "same-device",
@@ -2839,7 +2839,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.561,
+          "bakeMs": 17.93,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2905,7 +2905,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 35.067,
+          "bakeMs": 37.225,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -2971,7 +2971,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 19.37,
+          "bakeMs": 17.176,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3037,7 +3037,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 35.377,
+          "bakeMs": 34.267,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3103,7 +3103,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 19.384,
+          "bakeMs": 19.539,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3169,7 +3169,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 38.438,
+          "bakeMs": 37.506,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3235,7 +3235,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.805,
+          "bakeMs": 20.024,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3301,7 +3301,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.89,
+          "bakeMs": 37.207,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3367,7 +3367,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 19.948,
+          "bakeMs": 17.947,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3433,7 +3433,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.797,
+          "bakeMs": 36.042,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3499,7 +3499,7 @@
           "zone": "skin",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 10.131,
+          "bakeMs": 10.229,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3565,7 +3565,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.999,
+          "bakeMs": 11.043,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3611,7 +3611,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 23.533,
+          "bakeMs": 22.845,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3677,7 +3677,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 39.86,
+          "bakeMs": 36.737,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3743,7 +3743,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 28.291,
+          "bakeMs": 17.866,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3809,7 +3809,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 37.896,
+          "bakeMs": 35.74,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3875,7 +3875,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 20.14,
+          "bakeMs": 20.579,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -3941,7 +3941,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 35.483,
+          "bakeMs": 39.798,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4007,7 +4007,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 162.99,
+          "bakeMs": 18.967,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4073,7 +4073,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 190.727,
+          "bakeMs": 37.69,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4139,7 +4139,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.981,
+          "bakeMs": 20.502,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4205,7 +4205,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 38.826,
+          "bakeMs": 36.461,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4271,7 +4271,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 18.713,
+          "bakeMs": 17.756,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4337,7 +4337,7 @@
           "zone": "textile",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 36.301,
+          "bakeMs": 39.326,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4403,7 +4403,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 13.668,
+          "bakeMs": 13.592,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4469,7 +4469,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.925,
+          "bakeMs": 31.383,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4535,7 +4535,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 12.711,
+          "bakeMs": 14.79,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4601,7 +4601,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 28.21,
+          "bakeMs": 31.459,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4667,7 +4667,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 16.063,
+          "bakeMs": 16.585,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4733,7 +4733,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 12.359,
+          "bakeMs": 12.596,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4799,7 +4799,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 27.517,
+          "bakeMs": 27.687,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4865,7 +4865,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 11.995,
+          "bakeMs": 13.281,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4931,7 +4931,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 27.291,
+          "bakeMs": 28.878,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -4997,7 +4997,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 17.694,
+          "bakeMs": 18.671,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -5063,7 +5063,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 32.435,
+          "bakeMs": 33.058,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -5198,7 +5198,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 16.448,
+          "bakeMs": 15.974,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -5324,7 +5324,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 30.83,
+          "bakeMs": 31.4,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -5450,7 +5450,7 @@
           "zone": "none",
           "status": "PASS",
           "mode": "same-device",
-          "bakeMs": 31.847,
+          "bakeMs": 32.834,
           "postDisposeLiveBytes": 0,
           "validationErrorCount": 0,
           "inventory": {
@@ -5574,8 +5574,8 @@
       "allPassed": true,
       "summary": {
         "sampleCount": 38,
-        "medianBakeMs": 27.404,
-        "p95BakeMs": 162.99,
+        "medianBakeMs": 21.712,
+        "p95BakeMs": 39.326,
         "minUncompFracWithin1Lsb": 1,
         "maxBc5MeanDeg": 0.0001,
         "minBc7PsnrDb": 57.67,
