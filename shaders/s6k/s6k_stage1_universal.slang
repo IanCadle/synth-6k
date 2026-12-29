@@ -187,7 +187,8 @@ ScafOut eval_universal_stage1(float2 uv, float fullSz, uint seedOff, uint unb) {
         float gm = 1.0 - aa_step(edge_d - groove_w, cell_aa);
         float bev_t = clamp((edge_d - groove_w) / bevel_w, 0.0, 1.0);
         float dome_g = max(p_f32(79u), 0.35);
-        float bev_prof = pow(quintic_smooth(bev_t), dome_g) + p_f32(109u) * sin(bev_t * PI) * 0.15;
+        float bev_s = quintic_smooth(bev_t);
+        float bev_prof = (bev_s > 0.0 ? pow(bev_s, dome_g) : 0.0) + p_f32(109u) * sin(bev_t * PI) * 0.15;
         float h_cell = p_f32(104u)
                      - p_f32(77u) * gm
                      + p_f32(78u) * (bev_prof - 0.5) * (1.0 - gm)

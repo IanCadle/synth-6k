@@ -25,16 +25,13 @@ Texture2D<float4 > src0_0 : register(t0);
 
 RWStructuredBuffer<uint4 > astcOut1_0 : register(u3);
 
-static const float  ASTC_W2_0[4L] = { 0.0f, 21.0f, 43.0f, 64.0f };
-static const float  ASTC_W3_0[8L] = { 0.0f, 9.0f, 18.0f, 27.0f, 37.0f, 46.0f, 55.0f, 64.0f };
-static const float  ASTC_W4_0[16L] = { 0.0f, 4.0f, 8.0f, 12.0f, 17.0f, 21.0f, 25.0f, 29.0f, 35.0f, 39.0f, 43.0f, 47.0f, 52.0f, 56.0f, 60.0f, 64.0f };
 struct AstcCand_0
 {
     uint4 bits_0;
     float err_0;
 };
 
-AstcCand_0 astc_encode_void_extent_0(float4  px_0[16L], float4 chW_0)
+AstcCand_0 astc_encode_void_extent_0(inout float4  px_0[16L], float4 chW_0)
 {
     float4 _S1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     uint i_0 = 0U;
@@ -80,7 +77,78 @@ AstcCand_0 astc_encode_void_extent_0(float4  px_0[16L], float4 chW_0)
     return c_0;
 }
 
-void astc_pca_endpoints4_0(float4  px_1[16L], float4 chW_1, out float4 ep0_0, out float4 ep1_0)
+float astc_w4_0(uint q_0)
+{
+    switch(q_0)
+    {
+    case 0U:
+        {
+            return 0.0f;
+        }
+    case 1U:
+        {
+            return 4.0f;
+        }
+    case 2U:
+        {
+            return 8.0f;
+        }
+    case 3U:
+        {
+            return 12.0f;
+        }
+    case 4U:
+        {
+            return 17.0f;
+        }
+    case 5U:
+        {
+            return 21.0f;
+        }
+    case 6U:
+        {
+            return 25.0f;
+        }
+    case 7U:
+        {
+            return 29.0f;
+        }
+    case 8U:
+        {
+            return 35.0f;
+        }
+    case 9U:
+        {
+            return 39.0f;
+        }
+    case 10U:
+        {
+            return 43.0f;
+        }
+    case 11U:
+        {
+            return 47.0f;
+        }
+    case 12U:
+        {
+            return 52.0f;
+        }
+    case 13U:
+        {
+            return 56.0f;
+        }
+    case 14U:
+        {
+            return 60.0f;
+        }
+    default:
+        {
+            return 64.0f;
+        }
+    }
+}
+
+void astc_pca_endpoints4_0(inout float4  px_1[16L], float4 chW_1, out float4 ep0_0, out float4 ep1_0)
 {
     float4 acc_0;
     float4 _S3 = float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -213,7 +281,7 @@ void astc_pca_endpoints4_0(float4  px_1[16L], float4 chW_1, out float4 ep0_0, ou
             {
                 break;
             }
-            float w1_0 = ASTC_W4_0[uint(clamp(round(clamp(dot((px_1[i_1] - ep0_0) * chW_1, dSpan_0) * _S9, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f))] * 0.015625f;
+            float w1_0 = astc_w4_0(uint(clamp(round(clamp(dot((px_1[i_1] - ep0_0) * chW_1, dSpan_0) * _S9, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f))) * 0.015625f;
             float w0_0 = 1.0f - w1_0;
             float a00_1 = a00_0 + w0_0 * w0_0;
             float a01_1 = a01_0 + w0_0 * w1_0;
@@ -425,7 +493,7 @@ void astc_pack_bise6_192_0(inout uint4 blk_0, uint t0_1, uint m0_0, uint t1_1, u
     return;
 }
 
-AstcCand_0 astc_encode_rgb_4b_192_0(float4  px_2[16L], float4 ep0_1, float4 ep1_1, float4 chW_2)
+AstcCand_0 astc_encode_rgb_4b_192_0(inout float4  px_2[16L], float4 ep0_1, float4 ep1_1, float4 chW_2, out float4 resSq_0)
 {
     uint3 qr0_0 = astc_quant192_0(ep0_1.x);
     uint3 qr1_0 = astc_quant192_0(ep1_1.x);
@@ -471,8 +539,8 @@ AstcCand_0 astc_encode_rgb_4b_192_0(float4  px_2[16L], float4 ep0_1, float4 ep1_
     {
         _S16 = 0.0f;
     }
+    resSq_0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     uint i_2 = 0U;
-    float err_3 = 0.0f;
     uint ws0_0 = 0U;
     uint ws1_0 = 0U;
     for(;;)
@@ -484,28 +552,67 @@ AstcCand_0 astc_encode_rgb_4b_192_0(float4  px_2[16L], float4 ep0_1, float4 ep1_
         {
             break;
         }
-        uint q_0 = uint(clamp(round(clamp(dot((px_2[i_2].xyz - c0_0) * _S15, dSpan_1) * _S16, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f));
-        float4 diff_0 = (px_2[i_2] - float4(floor((c0_0 * (64.0f - ASTC_W4_0[q_0]) + c1_0 * ASTC_W4_0[q_0] + 32.0f) * 0.015625f), 255.0f)) * chW_2;
-        float err_4 = err_3 + dot(diff_0, diff_0);
+        uint q_1 = uint(clamp(round(clamp(dot((px_2[i_2].xyz - c0_0) * _S15, dSpan_1) * _S16, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f));
+        float w_2 = astc_w4_0(q_1);
+        float4 diff_0 = (px_2[i_2] - float4(floor((c0_0 * (64.0f - w_2) + c1_0 * w_2 + 32.0f) * 0.015625f), 255.0f)) * chW_2;
+        resSq_0 = resSq_0 + diff_0 * diff_0;
         if(i_2 < 8U)
         {
-            ws0_0 = ws0_0 | (q_0 << (i_2 * 4U));
+            ws0_0 = ws0_0 | (q_1 << (i_2 * 4U));
         }
         else
         {
-            ws1_0 = ws1_0 | (q_0 << ((i_2 - 8U) * 4U));
+            ws1_0 = ws1_0 | (q_1 << ((i_2 - 8U) * 4U));
         }
         i_2 = i_2 + 1U;
-        err_3 = err_4;
     }
-    uint4 blk_1 = uint4(66120U, 0U, 0U, 0U);
+    uint4 blk_1 = uint4(66114U, 0U, 0U, 0U);
     astc_pack_bise6_192_0(blk_1, qr0_1.x, qr0_1.y, qr1_1.x, qr1_1.y, qg0_1.x, qg0_1.y, qg1_1.x, qg1_1.y, qb0_1.x, qb0_1.y, qb1_1.x, qb1_1.y);
     blk_1[3L] = (blk_1[3L]) | (reversebits(ws0_0));
     blk_1[2L] = (blk_1[2L]) | (reversebits(ws1_0));
     AstcCand_0 outC_0;
     outC_0.bits_0 = blk_1;
-    outC_0.err_0 = err_3;
+    outC_0.err_0 = resSq_0.x + resSq_0.y + resSq_0.z + resSq_0.w;
     return outC_0;
+}
+
+float astc_w3_0(uint q_2)
+{
+    switch(q_2)
+    {
+    case 0U:
+        {
+            return 0.0f;
+        }
+    case 1U:
+        {
+            return 9.0f;
+        }
+    case 2U:
+        {
+            return 18.0f;
+        }
+    case 3U:
+        {
+            return 27.0f;
+        }
+    case 4U:
+        {
+            return 37.0f;
+        }
+    case 5U:
+        {
+            return 46.0f;
+        }
+    case 6U:
+        {
+            return 55.0f;
+        }
+    default:
+        {
+            return 64.0f;
+        }
+    }
 }
 
 void astc_pack_bise8_0(inout uint4 blk_2, uint b_1, uint t0_2, uint m0_1, uint t1_2, uint m1_1, uint t2_2, uint m2_1, uint t3_2, uint m3_1, uint t4_2, uint m4_1, uint t5_1, uint m5_1, uint t6_0, uint m6_1, uint t7_0, uint m7_0)
@@ -532,7 +639,7 @@ void astc_pack_bise8_0(inout uint4 blk_2, uint b_1, uint t0_2, uint m0_1, uint t
     return;
 }
 
-AstcCand_0 astc_encode_rgba_3b_192_0(float4  px_3[16L], float4 ep0_2, float4 ep1_2, float4 chW_3, out float4 resSq_0)
+AstcCand_0 astc_encode_rgba_3b_192_0(inout float4  px_3[16L], float4 ep0_2, float4 ep1_2, float4 chW_3, out float4 resSq_1)
 {
     uint3 qr0_2 = astc_quant192_0(ep0_2.x);
     uint3 qr1_2 = astc_quant192_0(ep1_2.x);
@@ -585,7 +692,7 @@ AstcCand_0 astc_encode_rgba_3b_192_0(float4  px_3[16L], float4 ep0_2, float4 ep1
     {
         _S17 = 0.0f;
     }
-    resSq_0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    resSq_1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     uint i_3 = 0U;
     uint ws0_1 = 0U;
     uint ws1_1 = 0U;
@@ -598,17 +705,18 @@ AstcCand_0 astc_encode_rgba_3b_192_0(float4  px_3[16L], float4 ep0_2, float4 ep1
         {
             break;
         }
-        uint q_1 = uint(clamp(round(clamp(dot((px_3[i_3] - c0_1) * chW_3, dSpan_2) * _S17, 0.0f, 1.0f) * 7.0f), 0.0f, 7.0f));
-        float4 diff_1 = (px_3[i_3] - floor((c0_1 * (64.0f - ASTC_W3_0[q_1]) + c1_1 * ASTC_W3_0[q_1] + 32.0f) * 0.015625f)) * chW_3;
-        resSq_0 = resSq_0 + diff_1 * diff_1;
+        uint q_3 = uint(clamp(round(clamp(dot((px_3[i_3] - c0_1) * chW_3, dSpan_2) * _S17, 0.0f, 1.0f) * 7.0f), 0.0f, 7.0f));
+        float w_3 = astc_w3_0(q_3);
+        float4 diff_1 = (px_3[i_3] - floor((c0_1 * (64.0f - w_3) + c1_1 * w_3 + 32.0f) * 0.015625f)) * chW_3;
+        resSq_1 = resSq_1 + diff_1 * diff_1;
         uint bitPos_0 = i_3 * 3U;
         if(bitPos_0 < 32U)
         {
-            uint ws0_2 = ws0_1 | (q_1 << bitPos_0);
+            uint ws0_2 = ws0_1 | (q_3 << bitPos_0);
             uint ws1_2;
             if((bitPos_0 + 3U) > 32U)
             {
-                ws1_2 = ws1_1 | (q_1 >> (32U - bitPos_0));
+                ws1_2 = ws1_1 | (q_3 >> (32U - bitPos_0));
             }
             else
             {
@@ -619,17 +727,17 @@ AstcCand_0 astc_encode_rgba_3b_192_0(float4  px_3[16L], float4 ep0_2, float4 ep1
         }
         else
         {
-            ws1_1 = ws1_1 | (q_1 << (bitPos_0 - 32U));
+            ws1_1 = ws1_1 | (q_3 << (bitPos_0 - 32U));
         }
         i_3 = i_3 + 1U;
     }
-    uint4 blk_3 = uint4(98396U, 0U, 0U, 0U);
+    uint4 blk_3 = uint4(98387U, 0U, 0U, 0U);
     astc_pack_bise8_0(blk_3, 6U, qr0_3.x, qr0_3.y, qr1_3.x, qr1_3.y, qg0_3.x, qg0_3.y, qg1_3.x, qg1_3.y, qb0_3.x, qb0_3.y, qb1_3.x, qb1_3.y, qa0_1.x, qa0_1.y, qa1_1.x, qa1_1.y);
     blk_3[3L] = (blk_3[3L]) | (reversebits(ws0_1));
     blk_3[2L] = (blk_3[2L]) | (reversebits(ws1_1));
     AstcCand_0 outC_1;
     outC_1.bits_0 = blk_3;
-    outC_1.err_0 = resSq_0.x + resSq_0.y + resSq_0.z + resSq_0.w;
+    outC_1.err_0 = resSq_1.x + resSq_1.y + resSq_1.z + resSq_1.w;
     return outC_1;
 }
 
@@ -710,7 +818,7 @@ uint3 astc_quant48_0(float xf_1)
     return uint3(bestT_1, bestM_1, bestU_1);
 }
 
-AstcCand_0 astc_encode_rgba_4b_48_0(float4  px_4[16L], float4 ep0_3, float4 ep1_3, float4 chW_4)
+AstcCand_0 astc_encode_rgba_4b_48_0(inout float4  px_4[16L], float4 ep0_3, float4 ep1_3, float4 chW_4)
 {
     uint3 qr0_4 = astc_quant48_0(ep0_3.x);
     uint3 qr1_4 = astc_quant48_0(ep1_3.x);
@@ -764,7 +872,7 @@ AstcCand_0 astc_encode_rgba_4b_48_0(float4  px_4[16L], float4 ep0_3, float4 ep1_
         _S20 = 0.0f;
     }
     uint i_4 = 0U;
-    float err_5 = 0.0f;
+    float err_3 = 0.0f;
     uint ws0_3 = 0U;
     uint ws1_3 = 0U;
     for(;;)
@@ -776,27 +884,28 @@ AstcCand_0 astc_encode_rgba_4b_48_0(float4  px_4[16L], float4 ep0_3, float4 ep1_
         {
             break;
         }
-        uint q_2 = uint(clamp(round(clamp(dot((px_4[i_4] - c0_2) * chW_4, dSpan_3) * _S20, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f));
-        float4 diff_2 = (px_4[i_4] - floor((c0_2 * (64.0f - ASTC_W4_0[q_2]) + c1_2 * ASTC_W4_0[q_2] + 32.0f) * 0.015625f)) * chW_4;
-        float err_6 = err_5 + dot(diff_2, diff_2);
+        uint q_4 = uint(clamp(round(clamp(dot((px_4[i_4] - c0_2) * chW_4, dSpan_3) * _S20, 0.0f, 1.0f) * 15.0f), 0.0f, 15.0f));
+        float w_4 = astc_w4_0(q_4);
+        float4 diff_2 = (px_4[i_4] - floor((c0_2 * (64.0f - w_4) + c1_2 * w_4 + 32.0f) * 0.015625f)) * chW_4;
+        float err_4 = err_3 + dot(diff_2, diff_2);
         if(i_4 < 8U)
         {
-            ws0_3 = ws0_3 | (q_2 << (i_4 * 4U));
+            ws0_3 = ws0_3 | (q_4 << (i_4 * 4U));
         }
         else
         {
-            ws1_3 = ws1_3 | (q_2 << ((i_4 - 8U) * 4U));
+            ws1_3 = ws1_3 | (q_4 << ((i_4 - 8U) * 4U));
         }
         i_4 = i_4 + 1U;
-        err_5 = err_6;
+        err_3 = err_4;
     }
-    uint4 blk_4 = uint4(98888U, 0U, 0U, 0U);
+    uint4 blk_4 = uint4(98882U, 0U, 0U, 0U);
     astc_pack_bise8_0(blk_4, 4U, qr0_5.x, qr0_5.y, qr1_5.x, qr1_5.y, qg0_5.x, qg0_5.y, qg1_5.x, qg1_5.y, qb0_5.x, qb0_5.y, qb1_5.x, qb1_5.y, qa0_3.x, qa0_3.y, qa1_3.x, qa1_3.y);
     blk_4[3L] = (blk_4[3L]) | (reversebits(ws0_3));
     blk_4[2L] = (blk_4[2L]) | (reversebits(ws1_3));
     AstcCand_0 outC_2;
     outC_2.bits_0 = blk_4;
-    outC_2.err_0 = err_5;
+    outC_2.err_0 = err_3;
     return outC_2;
 }
 
@@ -834,7 +943,30 @@ float astc_pick_ch_0(float4 v_2, uint ch_1)
     return v_2.w;
 }
 
-AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
+float astc_w2_0(uint q_5)
+{
+    switch(q_5)
+    {
+    case 0U:
+        {
+            return 0.0f;
+        }
+    case 1U:
+        {
+            return 21.0f;
+        }
+    case 2U:
+        {
+            return 43.0f;
+        }
+    default:
+        {
+            return 64.0f;
+        }
+    }
+}
+
+AstcCand_0 astc_encode_dual_2b_48_0(inout float4  px_5[16L], uint ccs_0, float4 chW_5)
 {
     float4 acc_2;
     float4 p0W_0 = astc_set_ch_0(chW_5, ccs_0, 0.0f);
@@ -957,14 +1089,14 @@ AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
     float4 ep1_4 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S21, _S28);
     float4 dRef_0 = (ep1_4 - ep0_4) * p0W_0;
     float dRef2_0 = dot(dRef_0, dRef_0);
-    float err_7;
+    float err_5;
     float4 ep0_5;
     float4 ep1_5;
     if(dRef2_0 > 9.9999997473787516e-05f)
     {
         float _S29 = 1.0f / dRef2_0;
         i_5 = 0U;
-        err_7 = 0.0f;
+        err_5 = 0.0f;
         float a01_2 = 0.0f;
         float a11_2 = 0.0f;
         acc_2 = _S21;
@@ -978,25 +1110,25 @@ AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
             {
                 break;
             }
-            float w1_1 = ASTC_W2_0[uint(clamp(round(clamp(dot((px_5[i_5] - ep0_4) * p0W_0, dRef_0) * _S29, 0.0f, 1.0f) * 3.0f), 0.0f, 3.0f))] * 0.015625f;
+            float w1_1 = astc_w2_0(uint(clamp(round(clamp(dot((px_5[i_5] - ep0_4) * p0W_0, dRef_0) * _S29, 0.0f, 1.0f) * 3.0f), 0.0f, 3.0f))) * 0.015625f;
             float w0_1 = 1.0f - w1_1;
-            float a00_2 = err_7 + w0_1 * w0_1;
+            float a00_2 = err_5 + w0_1 * w0_1;
             float a01_3 = a01_2 + w0_1 * w1_1;
             float a11_3 = a11_2 + w1_1 * w1_1;
             float4 b0_1 = acc_2 + px_5[i_5] * w0_1;
             float4 b1_3 = b1_2 + px_5[i_5] * w1_1;
             i_5 = i_5 + 1U;
-            err_7 = a00_2;
+            err_5 = a00_2;
             a01_2 = a01_3;
             a11_2 = a11_3;
             acc_2 = b0_1;
             b1_2 = b1_3;
         }
-        float det_1 = err_7 * a11_2 - a01_2 * a01_2;
+        float det_1 = err_5 * a11_2 - a01_2 * a01_2;
         if(det_1 > 9.9999997473787516e-05f)
         {
             float invD_1 = 1.0f / det_1;
-            float4 _S30 = clamp((b1_2 * err_7 - acc_2 * a01_2) * invD_1, _S21, _S28);
+            float4 _S30 = clamp((b1_2 * err_5 - acc_2 * a01_2) * invD_1, _S21, _S28);
             ep0_5 = clamp((acc_2 * a11_2 - b1_2 * a01_2) * invD_1, _S21, _S28);
             ep1_5 = _S30;
         }
@@ -1076,7 +1208,7 @@ AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
         sMax_0 = 0.0f;
     }
     i_5 = 0U;
-    err_7 = 0.0f;
+    err_5 = 0.0f;
     uint ws0_4 = 0U;
     uint ws1_4 = 0U;
     for(;;)
@@ -1089,11 +1221,13 @@ AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
             break;
         }
         uint q0_0 = uint(clamp(round(clamp(dot((px_5[i_5] - c0_3) * p0W_0, dSpan0_0) * sMin_0, 0.0f, 1.0f) * 3.0f), 0.0f, 3.0f));
-        float4 diff0_0 = (px_5[i_5] - floor((c0_3 * (64.0f - ASTC_W2_0[q0_0]) + c1_3 * ASTC_W2_0[q0_0] + 32.0f) * 0.015625f)) * p0W_0;
+        float w0_2 = astc_w2_0(q0_0);
+        float4 diff0_0 = (px_5[i_5] - floor((c0_3 * (64.0f - w0_2) + c1_3 * w0_2 + 32.0f) * 0.015625f)) * p0W_0;
         float sv_0 = astc_pick_ch_0(px_5[i_5], ccs_0);
         uint q1_0 = uint(clamp(round(clamp((sv_0 - s0_0) * sMax_0, 0.0f, 1.0f) * 3.0f), 0.0f, 3.0f));
-        float ds_0 = (sv_0 - floor((s0_0 * (64.0f - ASTC_W2_0[q1_0]) + s1_0 * ASTC_W2_0[q1_0] + 32.0f) * 0.015625f)) * _S31;
-        float err_8 = err_7 + (dot(diff0_0, diff0_0) + ds_0 * ds_0);
+        float w1_2 = astc_w2_0(q1_0);
+        float ds_0 = (sv_0 - floor((s0_0 * (64.0f - w1_2) + s1_0 * w1_2 + 32.0f) * 0.015625f)) * _S31;
+        float err_6 = err_5 + (dot(diff0_0, diff0_0) + ds_0 * ds_0);
         uint pair4_0 = q0_0 | (q1_0 << 2U);
         if(i_5 < 8U)
         {
@@ -1104,19 +1238,19 @@ AstcCand_0 astc_encode_dual_2b_48_0(float4  px_5[16L], uint ccs_0, float4 chW_5)
             ws1_4 = ws1_4 | (pair4_0 << ((i_5 - 8U) * 4U));
         }
         i_5 = i_5 + 1U;
-        err_7 = err_8;
+        err_5 = err_6;
     }
-    uint4 blk_5 = uint4(99400U, (ccs_0 & 3U) << 30U, 0U, 0U);
+    uint4 blk_5 = uint4(99394U, (ccs_0 & 3U) << 30U, 0U, 0U);
     astc_pack_bise8_0(blk_5, 4U, qr0_7.x, qr0_7.y, qr1_7.x, qr1_7.y, qg0_7.x, qg0_7.y, qg1_7.x, qg1_7.y, qb0_7.x, qb0_7.y, qb1_7.x, qb1_7.y, qa0_5.x, qa0_5.y, qa1_5.x, qa1_5.y);
     blk_5[3L] = (blk_5[3L]) | (reversebits(ws0_4));
     blk_5[2L] = (blk_5[2L]) | (reversebits(ws1_4));
     AstcCand_0 outC_3;
     outC_3.bits_0 = blk_5;
-    outC_3.err_0 = err_7;
+    outC_3.err_0 = err_5;
     return outC_3;
 }
 
-uint4 astc_encode_block_0(float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool tryDualB_0)
+uint4 astc_encode_block_0(inout float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool tryDualB_0)
 {
     AstcCand_0 best_0 = astc_encode_void_extent_0(px_6, chW_6);
     if((best_0.err_0) <= 9.9999997473787516e-05f)
@@ -1135,31 +1269,30 @@ uint4 astc_encode_block_0(float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool
         {
             break;
         }
-        float _S32 = px_6[i_6].w;
-        float _S33 = min(minA_0, _S32);
-        float _S34 = max(maxA_0, _S32);
-        uint _S35 = i_6 + 1U;
-        minA_0 = _S33;
-        maxA_0 = _S34;
-        i_6 = _S35;
+        float _S32 = min(minA_0, px_6[i_6].w);
+        float _S33 = max(maxA_0, px_6[i_6].w);
+        uint _S34 = i_6 + 1U;
+        minA_0 = _S32;
+        maxA_0 = _S33;
+        i_6 = _S34;
     }
     float4 ep0_7;
     float4 ep1_7;
     astc_pca_endpoints4_0(px_6, chW_6, ep0_7, ep1_7);
-    float4 resSq_1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    bool _S36;
+    float4 resSq_2 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    bool _S35;
     if(minA_0 >= 254.5f)
     {
-        _S36 = maxA_0 >= 254.5f;
+        _S35 = maxA_0 >= 254.5f;
     }
     else
     {
-        _S36 = false;
+        _S35 = false;
     }
     AstcCand_0 best_1;
-    if(_S36)
+    if(_S35)
     {
-        AstcCand_0 c1_4 = astc_encode_rgb_4b_192_0(px_6, ep0_7, ep1_7, chW_6);
+        AstcCand_0 c1_4 = astc_encode_rgb_4b_192_0(px_6, ep0_7, ep1_7, chW_6, resSq_2);
         if((c1_4.err_0) < (best_0.err_0))
         {
             best_1 = c1_4;
@@ -1171,7 +1304,7 @@ uint4 astc_encode_block_0(float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool
     }
     else
     {
-        AstcCand_0 c2_0 = astc_encode_rgba_3b_192_0(px_6, ep0_7, ep1_7, chW_6, resSq_1);
+        AstcCand_0 c2_0 = astc_encode_rgba_3b_192_0(px_6, ep0_7, ep1_7, chW_6, resSq_2);
         if((c2_0.err_0) < (best_0.err_0))
         {
             best_1 = c2_0;
@@ -1188,22 +1321,22 @@ uint4 astc_encode_block_0(float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool
     }
     if(tryDualA_0)
     {
-        _S36 = true;
+        _S35 = true;
     }
     else
     {
-        _S36 = tryDualB_0;
+        _S35 = tryDualB_0;
     }
-    if(_S36)
+    if(_S35)
     {
         uint ccs_1;
         if(tryDualB_0)
         {
-            float bestR_0 = resSq_1.w;
+            float bestR_0 = resSq_2.w;
             float bestR_1;
-            if((resSq_1.x) > bestR_0)
+            if((resSq_2.x) > bestR_0)
             {
-                bestR_1 = resSq_1.x;
+                bestR_1 = resSq_2.x;
                 ccs_1 = 0U;
             }
             else
@@ -1211,12 +1344,12 @@ uint4 astc_encode_block_0(float4  px_6[16L], float4 chW_6, bool tryDualA_0, bool
                 bestR_1 = bestR_0;
                 ccs_1 = 3U;
             }
-            if((resSq_1.y) > bestR_1)
+            if((resSq_2.y) > bestR_1)
             {
-                bestR_1 = resSq_1.y;
+                bestR_1 = resSq_2.y;
                 ccs_1 = 1U;
             }
-            if((resSq_1.z) > bestR_1)
+            if((resSq_2.z) > bestR_1)
             {
                 ccs_1 = 2U;
             }
@@ -1256,11 +1389,11 @@ void astc_sign_align_aniso_block_0(inout float4  px_7[16L])
         {
             break;
         }
-        uint _S37 = i_7;
-        if((dot(float2(px_7[_S37].x * 0.0078431377187371254f - 1.0f, px_7[_S37].y * 0.0078431377187371254f - 1.0f), refV_1)) < 0.0f)
+        uint _S36 = i_7;
+        if((dot(float2(px_7[_S36].x * 0.0078431377187371254f - 1.0f, px_7[_S36].y * 0.0078431377187371254f - 1.0f), refV_1)) < 0.0f)
         {
-            px_7[_S37][int(0)] = 255.0f - px_7[_S37].x;
-            px_7[_S37][1L] = 255.0f - px_7[_S37].y;
+            px_7[_S36][int(0)] = 255.0f - px_7[_S36].x;
+            px_7[_S36][1L] = 255.0f - px_7[_S36].y;
         }
         i_7 = i_7 + 1U;
     }
@@ -1272,7 +1405,7 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
 {
     uint srcW_0 = u_astc_0.dims_0.x;
     uint srcH_0 = u_astc_0.dims_0.y;
-    uint _S38 = max((srcH_0 + 3U) >> 2U, 1U);
+    uint _S37 = max((srcH_0 + 3U) >> 2U, 1U);
     bool tex0DualA_0;
     if((gid_0.x) >= (max((srcW_0 + 3U) >> 2U, 1U)))
     {
@@ -1280,7 +1413,7 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
     }
     else
     {
-        tex0DualA_0 = (gid_0.y) >= _S38;
+        tex0DualA_0 = (gid_0.y) >= _S37;
     }
     if(tex0DualA_0)
     {
@@ -1301,19 +1434,19 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
     {
         return;
     }
-    int2 _S39 = int2(int(srcW_0) - 1L, int(srcH_0) - 1L);
-    int2 _S40 = int2(gid_0.xy * 4U);
+    int2 _S38 = int2(int(srcW_0) - 1L, int(srcH_0) - 1L);
+    int2 _S39 = int2(gid_0.xy * 4U);
     uint outIdx_0 = gid_0.y * u_astc_0.dims_0.z + gid_0.x;
     bool uniW_0 = (flags_0 & 16U) != 0U;
     bool detailHybrid_0 = (flags_0 & 512U) != 0U;
     bool detailCompact_0 = (flags_0 & 1024U) != 0U;
-    bool _S41 = (flags_0 & 2048U) != 0U;
+    bool _S40 = (flags_0 & 2048U) != 0U;
+    float4  px_8[16L];
     uint dy_0;
     uint dx_0;
     float4 wS_0;
     if(!skipTex0_0)
     {
-        float4  px0_0[16L];
         if(detailHybrid_0)
         {
             dy_0 = 0U;
@@ -1336,8 +1469,8 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    float4 n_0 = clamp(src1_0.Load(int3(min(_S40 + int2(int(dx_0), int(dy_0)), _S39), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f));
-                    px0_0[dy_0 * 4U + dx_0] = round(float4(n_0.x, n_0.y, 1.0f, 1.0f) * 255.0f);
+                    float4 n_0 = clamp(src1_0.Load(int3(min(_S39 + int2(int(dx_0), int(dy_0)), _S38), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f));
+                    px_8[dy_0 * 4U + dx_0] = round(float4(n_0.x, n_0.y, 1.0f, 1.0f) * 255.0f);
                     dx_0 = dx_0 + 1U;
                 }
                 dy_0 = dy_0 + 1U;
@@ -1350,7 +1483,8 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
             {
                 wS_0 = float4(2.4000000953674316f, 2.4000000953674316f, 0.5f, 0.5f);
             }
-            astcOut0_0[outIdx_0] = astc_encode_block_0(px0_0, wS_0, true, true);
+            uint4 _S41 = astc_encode_block_0(px_8, wS_0, true, true);
+            astcOut0_0[outIdx_0] = _S41;
         }
         else
         {
@@ -1374,14 +1508,14 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    px0_0[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S40 + int2(int(dx_0), int(dy_0)), _S39), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                    px_8[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S39 + int2(int(dx_0), int(dy_0)), _S38), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
                     dx_0 = dx_0 + 1U;
                 }
                 dy_0 = dy_0 + 1U;
             }
             if((flags_0 & 128U) != 0U)
             {
-                astc_sign_align_aniso_block_0(px0_0);
+                astc_sign_align_aniso_block_0(px_8);
             }
             bool _S42 = (flags_0 & 32U) != 0U;
             if(_S42)
@@ -1407,12 +1541,12 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                     wS_0 = float4(1.0f, 1.25f, 0.85000002384185791f, 1.1499999761581421f);
                 }
             }
-            astcOut0_0[outIdx_0] = astc_encode_block_0(px0_0, wS_0, tex0DualA_0, false);
+            uint4 _S43 = astc_encode_block_0(px_8, wS_0, tex0DualA_0, false);
+            astcOut0_0[outIdx_0] = _S43;
         }
     }
     if(!skipTex1_0)
     {
-        float4  px1_0[16L];
         if(detailHybrid_0)
         {
             dy_0 = 0U;
@@ -1435,12 +1569,12 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    int3 _S43 = int3(min(_S40 + int2(int(dx_0), int(dy_0)), _S39), int(0));
-                    float4 _S44 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-                    float4 _S45 = float4(1.0f, 1.0f, 1.0f, 1.0f);
-                    float4 a_3 = clamp(src0_0.Load(_S43), _S44, _S45);
-                    float4 n_1 = clamp(src1_0.Load(_S43), _S44, _S45);
-                    px1_0[dy_0 * 4U + dx_0] = round(float4(a_3.w, n_1.z, n_1.w, dot(a_3.xyz, float3(0.29899999499320984f, 0.58700001239776611f, 0.11400000005960464f))) * 255.0f);
+                    int3 _S44 = int3(min(_S39 + int2(int(dx_0), int(dy_0)), _S38), int(0));
+                    float4 _S45 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+                    float4 _S46 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+                    float4 a_3 = clamp(src0_0.Load(_S44), _S45, _S46);
+                    float4 n_1 = clamp(src1_0.Load(_S44), _S45, _S46);
+                    px_8[dy_0 * 4U + dx_0] = round(float4(a_3.w, n_1.z, n_1.w, dot(a_3.xyz, float3(0.29899999499320984f, 0.58700001239776611f, 0.11400000005960464f))) * 255.0f);
                     dx_0 = dx_0 + 1U;
                 }
                 dy_0 = dy_0 + 1U;
@@ -1453,7 +1587,8 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
             {
                 wS_0 = float4(2.2000000476837158f, 1.1499999761581421f, 1.1499999761581421f, 0.89999997615814209f);
             }
-            astcOut1_0[outIdx_0] = astc_encode_block_0(px1_0, wS_0, true, true);
+            uint4 _S47 = astc_encode_block_0(px_8, wS_0, true, true);
+            astcOut1_0[outIdx_0] = _S47;
         }
         else
         {
@@ -1479,13 +1614,13 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             break;
                         }
-                        int3 _S46 = int3(min(_S40 + int2(int(dx_0), int(dy_0)), _S39), int(0));
-                        float4 _S47 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-                        float4 _S48 = float4(1.0f, 1.0f, 1.0f, 1.0f);
-                        float4 a_4 = clamp(src0_0.Load(_S46), _S47, _S48);
-                        float4 n_2 = clamp(src1_0.Load(_S46), _S47, _S48);
+                        int3 _S48 = int3(min(_S39 + int2(int(dx_0), int(dy_0)), _S38), int(0));
+                        float4 _S49 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+                        float4 _S50 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+                        float4 a_4 = clamp(src0_0.Load(_S48), _S49, _S50);
+                        float4 n_2 = clamp(src1_0.Load(_S48), _S49, _S50);
                         float alphaCh_0;
-                        if(_S41)
+                        if(_S40)
                         {
                             alphaCh_0 = n_2.z;
                         }
@@ -1493,7 +1628,7 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             alphaCh_0 = n_2.w;
                         }
-                        px1_0[dy_0 * 4U + dx_0] = round(float4(n_2.x, n_2.y, a_4.w, alphaCh_0) * 255.0f);
+                        px_8[dy_0 * 4U + dx_0] = round(float4(n_2.x, n_2.y, a_4.w, alphaCh_0) * 255.0f);
                         dx_0 = dx_0 + 1U;
                     }
                     dy_0 = dy_0 + 1U;
@@ -1506,7 +1641,8 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                 {
                     wS_0 = float4(2.4000000953674316f, 2.4000000953674316f, 1.3999999761581421f, 0.89999997615814209f);
                 }
-                astcOut1_0[outIdx_0] = astc_encode_block_0(px1_0, wS_0, true, true);
+                uint4 _S51 = astc_encode_block_0(px_8, wS_0, true, true);
+                astcOut1_0[outIdx_0] = _S51;
             }
             else
             {
@@ -1530,14 +1666,14 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             break;
                         }
-                        px1_0[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S40 + int2(int(dx_0), int(dy_0)), _S39), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                        px_8[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S39 + int2(int(dx_0), int(dy_0)), _S38), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
                         dx_0 = dx_0 + 1U;
                     }
                     dy_0 = dy_0 + 1U;
                 }
                 if((flags_0 & 64U) != 0U)
                 {
-                    astc_sign_align_aniso_block_0(px1_0);
+                    astc_sign_align_aniso_block_0(px_8);
                 }
                 bool dual1_0 = (flags_0 & 1U) != 0U;
                 if(uniW_0)
@@ -1548,7 +1684,8 @@ void cs_encode_astc_pair(uint3 gid_0 : SV_DispatchThreadID)
                 {
                     wS_0 = float4(1.4500000476837158f, 1.4500000476837158f, 1.0f, 0.85000002384185791f);
                 }
-                astcOut1_0[outIdx_0] = astc_encode_block_0(px1_0, wS_0, dual1_0, dual1_0);
+                uint4 _S52 = astc_encode_block_0(px_8, wS_0, dual1_0, dual1_0);
+                astcOut1_0[outIdx_0] = _S52;
             }
         }
     }

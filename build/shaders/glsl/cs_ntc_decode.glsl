@@ -111,6 +111,21 @@ vec4 ntc_l0_group_0(uint k_2, vec4 x0_0, vec4 x1_0, vec4 x2_0, vec4 x3_0, vec4 x
     return acc4_0;
 }
 
+void ntc_l12_accum_0(uint j_0, float b1_0, vec4 h1_0_0, vec4 h1_1_0, vec4 h1_2_0, vec4 h1_3_0, vec4 h1_4_0, vec4 h1_5_0, vec4 h1_6_0, vec4 h1_7_0, vec4 h1_8_0, vec4 h1_9_0, vec4 h1_10_0, vec4 h1_11_0, vec4 h1_12_0, vec4 h1_13_0, vec4 h1_14_0, vec4 h1_15_0, inout vec4 o0_0, inout vec4 o1_0, inout vec4 o2_0, inout vec4 o3_0)
+{
+    uint r1_0 = 928U + j_0 * 16U;
+    float a2_0 = ntc_hgelu_0(b1_0 + dot(u_ntc_0._data[uint(r1_0)], h1_0_0) + dot(u_ntc_0._data[uint(r1_0 + 1U)], h1_1_0) + dot(u_ntc_0._data[uint(r1_0 + 2U)], h1_2_0) + dot(u_ntc_0._data[uint(r1_0 + 3U)], h1_3_0) + dot(u_ntc_0._data[uint(r1_0 + 4U)], h1_4_0) + dot(u_ntc_0._data[uint(r1_0 + 5U)], h1_5_0) + dot(u_ntc_0._data[uint(r1_0 + 6U)], h1_6_0) + dot(u_ntc_0._data[uint(r1_0 + 7U)], h1_7_0) + dot(u_ntc_0._data[uint(r1_0 + 8U)], h1_8_0) + dot(u_ntc_0._data[uint(r1_0 + 9U)], h1_9_0) + dot(u_ntc_0._data[uint(r1_0 + 10U)], h1_10_0) + dot(u_ntc_0._data[uint(r1_0 + 11U)], h1_11_0) + dot(u_ntc_0._data[uint(r1_0 + 12U)], h1_12_0) + dot(u_ntc_0._data[uint(r1_0 + 13U)], h1_13_0) + dot(u_ntc_0._data[uint(r1_0 + 14U)], h1_14_0) + dot(u_ntc_0._data[uint(r1_0 + 15U)], h1_15_0));
+    if(a2_0 != 0.0)
+    {
+        uint r2_0 = 1968U + j_0 * 4U;
+        o0_0 = o0_0 + u_ntc_0._data[uint(r2_0)] * a2_0;
+        o1_0 = o1_0 + u_ntc_0._data[uint(r2_0 + 1U)] * a2_0;
+        o2_0 = o2_0 + u_ntc_0._data[uint(r2_0 + 2U)] * a2_0;
+        o3_0 = o3_0 + u_ntc_0._data[uint(r2_0 + 3U)] * a2_0;
+    }
+    return;
+}
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
@@ -198,46 +213,35 @@ void main()
     vec4 _S27 = ntc_l0_group_0(13U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
     vec4 _S28 = ntc_l0_group_0(14U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
     vec4 _S29 = ntc_l0_group_0(15U, x0_1, x1_1, x2_1, x3_1, x4_1, x5_1, x6_1, x7_1, x8_1, x9_1, x10_1, x11_1, x12_1, x13_1);
-    vec4 _S30 = u_ntc_0._data[uint(12U)];
-    vec4 _S31 = u_ntc_0._data[uint(13U)];
-    vec4 _S32 = u_ntc_0._data[uint(14U)];
-    vec4 _S33 = u_ntc_0._data[uint(15U)];
-    uint j_0 = 0U;
-    vec4 o0_0 = _S30;
-    vec4 o1_0 = _S31;
-    vec4 o2_0 = _S32;
-    vec4 o3_0 = _S33;
+    vec4 o0_1 = u_ntc_0._data[uint(12U)];
+    vec4 o1_1 = u_ntc_0._data[uint(13U)];
+    vec4 o2_1 = u_ntc_0._data[uint(14U)];
+    vec4 o3_1 = u_ntc_0._data[uint(15U)];
+    uint j4_0 = 0U;
     for(;;)
     {
-        if(j_0 < 64U)
+        if(j4_0 < 16U)
         {
         }
         else
         {
             break;
         }
-        uint r1_0 = 928U + j_0 * 16U;
-        float a2_0 = ntc_hgelu_0(ntc_pick4_0(u_ntc_0._data[uint(1952U + (j_0 >> 2U))], j_0 & 3U) + dot(u_ntc_0._data[uint(r1_0)], _S14) + dot(u_ntc_0._data[uint(r1_0 + 1U)], _S15) + dot(u_ntc_0._data[uint(r1_0 + 2U)], _S16) + dot(u_ntc_0._data[uint(r1_0 + 3U)], _S17) + dot(u_ntc_0._data[uint(r1_0 + 4U)], _S18) + dot(u_ntc_0._data[uint(r1_0 + 5U)], _S19) + dot(u_ntc_0._data[uint(r1_0 + 6U)], _S20) + dot(u_ntc_0._data[uint(r1_0 + 7U)], _S21) + dot(u_ntc_0._data[uint(r1_0 + 8U)], _S22) + dot(u_ntc_0._data[uint(r1_0 + 9U)], _S23) + dot(u_ntc_0._data[uint(r1_0 + 10U)], _S24) + dot(u_ntc_0._data[uint(r1_0 + 11U)], _S25) + dot(u_ntc_0._data[uint(r1_0 + 12U)], _S26) + dot(u_ntc_0._data[uint(r1_0 + 13U)], _S27) + dot(u_ntc_0._data[uint(r1_0 + 14U)], _S28) + dot(u_ntc_0._data[uint(r1_0 + 15U)], _S29));
-        if(a2_0 != 0.0)
-        {
-            uint r2_0 = 1968U + j_0 * 4U;
-            vec4 o1_1 = o1_0 + u_ntc_0._data[uint(r2_0 + 1U)] * a2_0;
-            vec4 o2_1 = o2_0 + u_ntc_0._data[uint(r2_0 + 2U)] * a2_0;
-            vec4 o3_1 = o3_0 + u_ntc_0._data[uint(r2_0 + 3U)] * a2_0;
-            o0_0 = o0_0 + u_ntc_0._data[uint(r2_0)] * a2_0;
-            o1_0 = o1_1;
-            o2_0 = o2_1;
-            o3_0 = o3_1;
-        }
-        j_0 = j_0 + 1U;
+        vec4 b1v_0 = u_ntc_0._data[uint(1952U + j4_0)];
+        uint jBase_0 = j4_0 << 2U;
+        ntc_l12_accum_0(jBase_0, b1v_0.x, _S14, _S15, _S16, _S17, _S18, _S19, _S20, _S21, _S22, _S23, _S24, _S25, _S26, _S27, _S28, _S29, o0_1, o1_1, o2_1, o3_1);
+        ntc_l12_accum_0(jBase_0 + 1U, b1v_0.y, _S14, _S15, _S16, _S17, _S18, _S19, _S20, _S21, _S22, _S23, _S24, _S25, _S26, _S27, _S28, _S29, o0_1, o1_1, o2_1, o3_1);
+        ntc_l12_accum_0(jBase_0 + 2U, b1v_0.z, _S14, _S15, _S16, _S17, _S18, _S19, _S20, _S21, _S22, _S23, _S24, _S25, _S26, _S27, _S28, _S29, o0_1, o1_1, o2_1, o3_1);
+        ntc_l12_accum_0(jBase_0 + 3U, b1v_0.w, _S14, _S15, _S16, _S17, _S18, _S19, _S20, _S21, _S22, _S23, _S24, _S25, _S26, _S27, _S28, _S29, o0_1, o1_1, o2_1, o3_1);
+        j4_0 = j4_0 + 1U;
     }
     uvec2 dstXY_0 = uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w));
     const vec4 lo_0 = vec4(-4.0, -4.0, -4.0, -4.0);
     const vec4 hi_0 = vec4(4.0, 4.0, 4.0, 4.0);
-    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 0U))), clamp(o0_0, lo_0, hi_0));
-    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 1U))), clamp(o1_0, lo_0, hi_0));
-    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 2U))), clamp(o2_0, lo_0, hi_0));
-    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 3U))), clamp(o3_0, lo_0, hi_0));
+    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 0U))), clamp(o0_1, lo_0, hi_0));
+    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 1U))), clamp(o1_1, lo_0, hi_0));
+    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 2U))), clamp(o2_1, lo_0, hi_0));
+    imageStore((dstState_0), (ivec3(uvec3(dstXY_0, 3U))), clamp(o3_1, lo_0, hi_0));
     return;
 }
 

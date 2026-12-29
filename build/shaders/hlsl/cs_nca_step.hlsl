@@ -123,6 +123,7 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
     uint _S10 = _S9 + level_0 * H4_0;
     uint _S11 = _S9 + _S6 * H4_0;
     float4 _S12 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float4 bias4_0 = _S12;
     uint h_0 = 0U;
     float4 d0_0 = _S12;
     float4 d1_0 = _S12;
@@ -137,9 +138,14 @@ void cs_nca_step(uint3 gid_0 : SV_DispatchThreadID)
         {
             break;
         }
-        uint h4_0 = h_0 >> 2U;
+        uint lane_0 = h_0 & 3U;
+        if(lane_0 == 0U)
+        {
+            uint h4_0 = h_0 >> 2U;
+            bias4_0 = u_weights_0.Load(_S10 + h4_0) + u_weights_0.Load(_S11 + h4_0) * _S7;
+        }
         uint row1_0 = 64U + h_0 * 16U;
-        float _S13 = max(pick_f4_0(u_weights_0.Load(_S10 + h4_0) + u_weights_0.Load(_S11 + h4_0) * _S7, h_0 & 3U) + dot(u_weights_0.Load(row1_0), p0_0) + dot(u_weights_0.Load(row1_0 + 1U), p1_0) + dot(u_weights_0.Load(row1_0 + 2U), p2_0) + dot(u_weights_0.Load(row1_0 + 3U), p3_0) + dot(u_weights_0.Load(row1_0 + 4U), p4_0) + dot(u_weights_0.Load(row1_0 + 5U), p5_0) + dot(u_weights_0.Load(row1_0 + 6U), p6_0) + dot(u_weights_0.Load(row1_0 + 7U), p7_0) + dot(u_weights_0.Load(row1_0 + 8U), p8_0) + dot(u_weights_0.Load(row1_0 + 9U), p9_0) + dot(u_weights_0.Load(row1_0 + 10U), p10_0) + dot(u_weights_0.Load(row1_0 + 11U), p11_0) + dot(u_weights_0.Load(row1_0 + 12U), p12_0) + dot(u_weights_0.Load(row1_0 + 13U), p13_0) + dot(u_weights_0.Load(row1_0 + 14U), p14_0) + dot(u_weights_0.Load(row1_0 + 15U), p15_0), 0.0f);
+        float _S13 = max(pick_f4_0(bias4_0, lane_0) + dot(u_weights_0.Load(row1_0), p0_0) + dot(u_weights_0.Load(row1_0 + 1U), p1_0) + dot(u_weights_0.Load(row1_0 + 2U), p2_0) + dot(u_weights_0.Load(row1_0 + 3U), p3_0) + dot(u_weights_0.Load(row1_0 + 4U), p4_0) + dot(u_weights_0.Load(row1_0 + 5U), p5_0) + dot(u_weights_0.Load(row1_0 + 6U), p6_0) + dot(u_weights_0.Load(row1_0 + 7U), p7_0) + dot(u_weights_0.Load(row1_0 + 8U), p8_0) + dot(u_weights_0.Load(row1_0 + 9U), p9_0) + dot(u_weights_0.Load(row1_0 + 10U), p10_0) + dot(u_weights_0.Load(row1_0 + 11U), p11_0) + dot(u_weights_0.Load(row1_0 + 12U), p12_0) + dot(u_weights_0.Load(row1_0 + 13U), p13_0) + dot(u_weights_0.Load(row1_0 + 14U), p14_0) + dot(u_weights_0.Load(row1_0 + 15U), p15_0), 0.0f);
         if(_S13 > 0.0f)
         {
             uint row2_0 = _S8 + h_0 * 4U;

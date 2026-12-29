@@ -348,9 +348,18 @@ export function decodeAstc4x4BlockSafe(bytes, off, stats = null) {
     return { rgba: out };
   }
 
+  // Decode 11-bit block mode per Khronos Data Format Spec Table C.2.7
   const bm = w0 & 0x7FF;
-  if ((bm & 3) !== 0) return { error: `Unsupported ASTC block mode row (bm=0x${bm.toString(16)})` };
-  const R = (((bm >>> 4) & 1) << 0) | (((bm >>> 2) & 1) << 1) | (((bm >>> 3) & 1) << 2);
+  const r21 = bm & 3;
+  const b32 = (bm >>> 2) & 3;
+  if (r21 === 0) {
+    const row6Grid = ((bm >>> 7) & 3) === 0 ? `12x${((bm >>> 5) & 3) + 2}` : 'non-4x4';
+    return { error: `Illegal ASTC 4x4 block mode (Table C.2.7 bits[1:0]==00, ${row6Grid} grid > 4x4, bm=0x${bm.toString(16)})` };
+  }
+  if (b32 !== 0) {
+    return { error: `Unsupported ASTC 4x4 block mode row (Table C.2.7 bits[3:2]=${b32}, bm=0x${bm.toString(16)})` };
+  }
+  const R = ((bm >>> 4) & 1) | (r21 << 1);
   const A = (bm >>> 5) & 3;
   const B = (bm >>> 7) & 3;
   const H = (bm >>> 9) & 1;
@@ -1260,15 +1269,38 @@ export function validateManifestInventory(manifest, expectedEntries = null, {
 // =============================================================================
 // 5. Dawn Hardware Decode & Live WebGPU Reference Runners
 // =============================================================================
-export async function createDawnReadbackHelper(device) {
+export function computeReadbackStripeRows(width, height, limits = null, maxStripeRows = 256) {
+  const w = Math.max(1, Number(width) || 1);
+  const h = Math.max(1, Number(height) || 1);
+  const maxBind = Number(limits?.maxStorageBufferBindingSize) || (128 * 1024 * 1024);
+  const maxBuf = Number(limits?.maxBufferSize) || (256 * 1024 * 1024);
+  const rowBytes = w * 16;
+  const budgetBytes = Math.min(maxBind, maxBuf);
+  if (rowBytes > budgetBytes) {
+    throw new RangeError(
+      `readTextureMipF32 row (${rowBytes} B for width=${w}) exceeds WebGPU storage binding/buffer limit (${budgetBytes} B)`,
+    );
+  }
+  const limitRows = Math.floor(budgetBytes / rowBytes);
+  const capRows = Math.max(1, Number(maxStripeRows) || 256);
+  return Math.max(1, Math.min(h, capRows, limitRows));
+}
+
+export async function createDawnReadbackHelper(device, { maxStripeRows: defaultMaxStripeRows = 256 } = {}) {
   const mod = device.createShaderModule({
     code: /* wgsl */ `
+struct ReadParams {
+  width: u32,
+  stripeH: u32,
+  yBase: u32,
+  _pad: u32,
+};
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> outBuf: array<vec4<f32>>;
+@group(0) @binding(2) var<uniform> params: ReadParams;
 @compute @workgroup_size(8, 8) fn cs_read_f32(@builtin(global_invocation_id) g: vec3<u32>) {
-  let d = textureDimensions(srcTex);
-  if (g.x >= d.x || g.y >= d.y) { return; }
-  outBuf[g.y * d.x + g.x] = textureLoad(srcTex, vec2<i32>(g.xy), 0);
+  if (g.x >= params.width || g.y >= params.stripeH) { return; }
+  outBuf[g.y * params.width + g.x] = textureLoad(srcTex, vec2<i32>(i32(g.x), i32(params.yBase + g.y)), 0);
 }`,
   });
   const pipe = await device.createComputePipelineAsync({
@@ -1276,12 +1308,14 @@ export async function createDawnReadbackHelper(device) {
     compute: { module: mod, entryPoint: 'cs_read_f32' },
   });
 
-  async function readTextureMipF32(tex, mip = 0, layer = 0) {
+  async function readTextureMipF32(tex, mip = 0, layer = 0, opts = {}) {
     const w = Math.max(1, tex.width >> mip);
     const h = Math.max(1, tex.height >> mip);
-    const byteSize = w * h * 16;
-    const gpuBuf = device.createBuffer({ size: byteSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const readBuf = device.createBuffer({ size: byteSize, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const stripeRows = computeReadbackStripeRows(w, h, device.limits, opts.maxStripeRows ?? defaultMaxStripeRows);
+    const maxStripeBytes = w * stripeRows * 16;
+    const gpuBuf = device.createBuffer({ size: maxStripeBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const readBuf = device.createBuffer({ size: maxStripeBytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const paramBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     try {
       const view = tex.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: mip, mipLevelCount: 1 });
       const bg = device.createBindGroup({
@@ -1289,24 +1323,39 @@ export async function createDawnReadbackHelper(device) {
         entries: [
           { binding: 0, resource: view },
           { binding: 1, resource: { buffer: gpuBuf } },
+          { binding: 2, resource: { buffer: paramBuf } },
         ],
       });
-      const enc = device.createCommandEncoder();
-      const pass = enc.beginComputePass();
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, bg);
-      pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8), 1);
-      pass.end();
-      enc.copyBufferToBuffer(gpuBuf, 0, readBuf, 0, byteSize);
-      device.queue.submit([enc.finish()]);
-      await readBuf.mapAsync(GPUMapMode.READ, 0, byteSize);
-      const rgbaF32 = new Float32Array(readBuf.getMappedRange(0, byteSize).slice(0));
-      readBuf.unmap();
+      const rgbaF32 = new Float32Array(w * h * 4);
+      const paramsCpu = new Uint32Array(4);
+      for (let yBase = 0; yBase < h; yBase += stripeRows) {
+        const stripeH = Math.min(stripeRows, h - yBase);
+        const stripeBytes = w * stripeH * 16;
+        paramsCpu[0] = w;
+        paramsCpu[1] = stripeH;
+        paramsCpu[2] = yBase;
+        paramsCpu[3] = 0;
+        device.queue.writeBuffer(paramBuf, 0, paramsCpu);
+
+        const enc = device.createCommandEncoder();
+        const pass = enc.beginComputePass();
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, bg);
+        pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(stripeH / 8), 1);
+        pass.end();
+        enc.copyBufferToBuffer(gpuBuf, 0, readBuf, 0, stripeBytes);
+        device.queue.submit([enc.finish()]);
+        await readBuf.mapAsync(GPUMapMode.READ, 0, stripeBytes);
+        const mapped = new Float32Array(readBuf.getMappedRange(0, stripeBytes));
+        rgbaF32.set(mapped.subarray(0, w * stripeH * 4), yBase * w * 4);
+        readBuf.unmap();
+      }
       return { width: w, height: h, rgbaF32 };
     } finally {
       try { readBuf.unmap(); } catch {}
       gpuBuf.destroy();
       readBuf.destroy();
+      paramBuf.destroy();
     }
   }
 
@@ -1758,9 +1807,12 @@ async function runSelfTest(outPath) {
       const bF = new Float32Array(64 * 64 * 4).fill(0.52);
       cpuCalib.blockPsnrFail = compareDecodedRgba(aF, bF).passed === false;
 
-      // 5. Corrupt ASTC block detection
-      const badAstc = new Uint8Array(16).fill(0xFF); // bm & 3 == 3 -> illegal!
-      cpuCalib.corruptAstcDetected = decodeAstc4x4Image(badAstc, 4, 4).invalidBlocks === 1;
+      // 5. Corrupt ASTC block detection (both all-0xFF and legacy swapped-bit Table C.2.7 Row-6 0x248)
+      const badAstc = new Uint8Array(16).fill(0xFF); // bits[3:2] == 3 -> unsupported block mode row!
+      const badRow6 = new Uint8Array(16);
+      new DataView(badRow6.buffer).setUint32(0, (8 << 13) | 0x248, true); // illegal 12x4 grid > 4x4!
+      cpuCalib.corruptAstcDetected = decodeAstc4x4Image(badAstc, 4, 4).invalidBlocks === 1
+        && decodeAstc4x4Image(badRow6, 4, 4).invalidBlocks === 1;
 
       // 6. Mip neutrality skin (0.004) vs textile (0.006) boundary
       const drift005 = [{ mip: 0, width: 4, rgbaF32: new Float32Array(4 * 4 * 4).fill(0.505) }];

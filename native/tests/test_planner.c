@@ -2527,6 +2527,237 @@ static int run_v71_hardening_regression_tests(const char* repo_root, const s6k_a
     }
     if (ok) printf("  [PASS] v7.1.3 Hardening (F4b NONE/90 0.25 snap + exact fmod +-2^56 mod 3, F4c UINT32_MAX layer reject)\n");
 
+    /* 16. v7.1.4 Hardening (Kit 2 8B ping-pong fuseTarget + Trap R-1 span0==span1 fallback + 8C2 FUSE_FLAG_PBR2TEX_ONLY) */
+    {
+        /* 16a. 4K Mode-Q pbr-2tex BC: 0 S6K_ROLE_NTC_STATE_OUT allocations, 3 distinct fuse textures,
+         * bit3 (8u) ONLY on terminal full-scale fuse (NEVER on half-scale), Stage-B VK & DX12 lower cleanly. */
+        {
+            s6k_bake_material_desc md4;
+            memset(&md4, 0, sizeof(md4));
+            md4.struct_size = (uint32_t)sizeof(md4);
+            md4.size = 4096u;
+            md4.output_profile = S6K_OUTPUT_PBR_2TEX;
+            md4.compression = S6K_COMPRESS_BC;
+            md4.generate_mips = 1u;
+            md4.supports_bc = 1u;
+            s6k_plan* p4 = NULL;
+            if (s6k_plan_bake_material(pr_bp, &md4, alloc, &p4) != S6K_OK || !p4) {
+                fprintf(stderr, "[FAIL] 16a 4K Mode-Q pbr-2tex plan failed\n");
+                ok = 0;
+            } else {
+                uint32_t ntc_out_cnt = 0u, half_fuses = 0u, full_fuses = 0u;
+                for (uint32_t ri = 0u; ri < p4->resource_count; ++ri) {
+                    if (p4->resources[ri].role == S6K_ROLE_NTC_STATE_OUT) ntc_out_cnt++;
+                }
+                if (ntc_out_cnt != 0u) {
+                    fprintf(stderr, "[FAIL] 16a expected 0 S6K_ROLE_NTC_STATE_OUT under 8B, got %u\n", ntc_out_cnt);
+                    ok = 0;
+                }
+                for (uint32_t oi = 0u; oi < p4->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &p4->ops[oi];
+                    if (op->kind != S6K_OP_DISPATCH || op->u.dispatch.kernel_id != S6K_KERNEL_NTC_FUSE_RESIDUAL) continue;
+                    uint32_t base_id = S6K_PLAN_INVALID_RES_ID;
+                    uint32_t nca_id  = S6K_PLAN_INVALID_RES_ID;
+                    uint32_t out_id  = S6K_PLAN_INVALID_RES_ID;
+                    for (uint32_t bi = 0u; bi < op->u.dispatch.binding_count; ++bi) {
+                        const s6k_plan_binding_t* b = &op->u.dispatch.bindings[bi];
+                        if (b->vk_binding == 2u) base_id = b->res_id;
+                        else if (b->vk_binding == 3u) nca_id = b->res_id;
+                        else if (b->vk_binding == 5u) out_id = b->res_id;
+                    }
+                    if (base_id == S6K_PLAN_INVALID_RES_ID || nca_id == S6K_PLAN_INVALID_RES_ID ||
+                        out_id == S6K_PLAN_INVALID_RES_ID || out_id == base_id || out_id == nca_id) {
+                        fprintf(stderr, "[FAIL] 16a fuse aliasing hazard: base=%u nca=%u out=%u\n", base_id, nca_id, out_id);
+                        ok = 0;
+                    } else {
+                        s6k_plan_res_role_t r = p4->resources[out_id].role;
+                        if (r != S6K_ROLE_NCA_STATE_A && r != S6K_ROLE_NCA_STATE_B) {
+                            fprintf(stderr, "[FAIL] 16a fuse out role=%d expected NCA_STATE_A/B\n", (int)r);
+                            ok = 0;
+                        }
+                    }
+                    uint32_t flags = op->u.dispatch.uniform_u32[3];
+                    if ((flags & 1u) != 0u) {
+                        half_fuses++;
+                        if ((flags & 8u) != 0u) {
+                            fprintf(stderr, "[FAIL] 16a half-scale fuse unexpectedly set bit3 (flags=0x%X)\n", flags);
+                            ok = 0;
+                        }
+                    } else {
+                        full_fuses++;
+                        if ((flags & 8u) != 8u) {
+                            fprintf(stderr, "[FAIL] 16a pbr-2tex full-scale fuse missing bit3 (flags=0x%X)\n", flags);
+                            ok = 0;
+                        }
+                    }
+                }
+                if (half_fuses != 16u || full_fuses != 16u) {
+                    fprintf(stderr, "[FAIL] 16a expected 16 half + 16 full fuses at 4K, got %u/%u\n", half_fuses, full_fuses);
+                    ok = 0;
+                }
+                /* Verify Stage-B physical lowering on BOTH VK & DX12 inserts barriers cleanly */
+                s6k_physical_plan* pp_vk = NULL;
+                s6k_physical_plan* pp_dx = NULL;
+                if (s6k_lower_physical_plan(p4, &vk_caps, alloc, &pp_vk) != S6K_OK || !pp_vk ||
+                    s6k_lower_physical_plan(p4, &dx_caps, alloc, &pp_dx) != S6K_OK || !pp_dx) {
+                    fprintf(stderr, "[FAIL] 16a Stage-B lowering failed under 8B\n");
+                    ok = 0;
+                }
+                s6k_physical_plan_free(pp_vk);
+                s6k_physical_plan_free(pp_dx);
+                s6k_plan_free(p4);
+            }
+        }
+
+        /* 16b. Trap R-1: synthetic span0 == span1 schedule (outW=64, steps0=18, steps1=2 -> span0=88 == span1)
+         * MUST fall back to S6K_ROLE_NTC_STATE_OUT for res_half while still reusing ping-pong for out_full! */
+        {
+            s6k_preset syn = *pr_bp;
+            syn.ncap.num_levels = 2u;
+            syn.ncap.level_steps[0] = 18u;
+            syn.ncap.level_steps[1] = 2u;
+
+            s6k_bake_material_desc md_eq;
+            memset(&md_eq, 0, sizeof(md_eq));
+            md_eq.struct_size = (uint32_t)sizeof(md_eq);
+            md_eq.size = 128u;
+            md_eq.bake_mode = S6K_BAKE_MODE_TILED;
+            md_eq.tile_size = 64u;
+            md_eq.output_profile = S6K_OUTPUT_PBR_2TEX;
+            md_eq.compression = S6K_COMPRESS_UNCOMPRESSED;
+            md_eq.generate_mips = 0u;
+            s6k_plan* peq = NULL;
+            if (s6k_plan_bake_material(&syn, &md_eq, alloc, &peq) != S6K_OK || !peq) {
+                fprintf(stderr, "[FAIL] 16b Trap R-1 span0==span1 plan failed\n");
+                ok = 0;
+            } else {
+                uint32_t ntc_out_cnt = 0u, half_used_out = 0u, full_used_pp = 0u;
+                for (uint32_t ri = 0u; ri < peq->resource_count; ++ri) {
+                    if (peq->resources[ri].role == S6K_ROLE_NTC_STATE_OUT) ntc_out_cnt++;
+                }
+                for (uint32_t oi = 0u; oi < peq->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &peq->ops[oi];
+                    if (op->kind != S6K_OP_DISPATCH || op->u.dispatch.kernel_id != S6K_KERNEL_NTC_FUSE_RESIDUAL) continue;
+                    uint32_t out_id = S6K_PLAN_INVALID_RES_ID;
+                    for (uint32_t bi = 0u; bi < op->u.dispatch.binding_count; ++bi) {
+                        if (op->u.dispatch.bindings[bi].vk_binding == 5u) out_id = op->u.dispatch.bindings[bi].res_id;
+                    }
+                    if (out_id == S6K_PLAN_INVALID_RES_ID) { ok = 0; continue; }
+                    s6k_plan_res_role_t r = peq->resources[out_id].role;
+                    if ((op->u.dispatch.uniform_u32[3] & 1u) != 0u) {
+                        if (r == S6K_ROLE_NTC_STATE_OUT) half_used_out++;
+                    } else {
+                        if (r == S6K_ROLE_NCA_STATE_A || r == S6K_ROLE_NCA_STATE_B) full_used_pp++;
+                    }
+                }
+                if (ntc_out_cnt != 1u || half_used_out != 4u || full_used_pp != 4u) {
+                    fprintf(stderr, "[FAIL] 16b Trap R-1 fallback mismatch: ntc_out=%u half_out=%u full_pp=%u\n",
+                        ntc_out_cnt, half_used_out, full_used_pp);
+                    ok = 0;
+                }
+                s6k_plan_free(peq);
+            }
+        }
+
+        /* 16c. Trap S-3: 8C2 bit3=8u MUST be 0 on detail-hybrid, detail-compact-1tex, pack_aux,
+         * and glTF with ext/emissive; and 1 on base-only glTF full-scale fuse. */
+        {
+            const s6k_output_profile_t det_profs[2] = { S6K_OUTPUT_DETAIL_HYBRID, S6K_OUTPUT_DETAIL_COMPACT_1TEX };
+            for (int di = 0; di < 2; ++di) {
+                s6k_bake_material_desc dm;
+                memset(&dm, 0, sizeof(dm));
+                dm.struct_size = (uint32_t)sizeof(dm);
+                dm.size = 256u;
+                dm.output_profile = det_profs[di];
+                dm.compression = S6K_COMPRESS_UNCOMPRESSED;
+                s6k_plan* dp = NULL;
+                if (s6k_plan_bake_material(pr_bp, &dm, alloc, &dp) != S6K_OK || !dp) {
+                    ok = 0;
+                } else {
+                    for (uint32_t oi = 0u; oi < dp->op_count; ++oi) {
+                        const s6k_plan_op_t* op = &dp->ops[oi];
+                        if (op->kind == S6K_OP_DISPATCH &&
+                            op->u.dispatch.kernel_id == S6K_KERNEL_NTC_FUSE_RESIDUAL &&
+                            (op->u.dispatch.uniform_u32[3] & 8u) != 0u) {
+                            fprintf(stderr, "[FAIL] 16c detail profile %d unexpectedly set bit3\n", di);
+                            ok = 0;
+                        }
+                    }
+                    s6k_plan_free(dp);
+                }
+            }
+
+            /* pack_aux reads layer 2 -> bit3 MUST be 0 */
+            s6k_pack_aux_desc pa;
+            memset(&pa, 0, sizeof(pa));
+            pa.struct_size = (uint32_t)sizeof(pa);
+            pa.size = 256u;
+            s6k_plan* pap = NULL;
+            if (s6k_plan_pack_aux(pr_bp, &pa, alloc, &pap) != S6K_OK || !pap) {
+                ok = 0;
+            } else {
+                for (uint32_t oi = 0u; oi < pap->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &pap->ops[oi];
+                    if (op->kind == S6K_OP_DISPATCH &&
+                        op->u.dispatch.kernel_id == S6K_KERNEL_NTC_FUSE_RESIDUAL &&
+                        (op->u.dispatch.uniform_u32[3] & 8u) != 0u) {
+                        fprintf(stderr, "[FAIL] 16c pack_aux unexpectedly set bit3\n");
+                        ok = 0;
+                    }
+                }
+                s6k_plan_free(pap);
+            }
+
+            /* glTF base-only (channel_mask=0) -> bit3=1 on full-scale; glTF with metallic ext -> bit3=0 everywhere */
+            s6k_bake_gltf_desc gd_base;
+            memset(&gd_base, 0, sizeof(gd_base));
+            gd_base.struct_size = (uint32_t)sizeof(gd_base);
+            gd_base.size = 256u;
+            gd_base.compression = S6K_COMPRESS_UNCOMPRESSED;
+            s6k_preset syn_base = *pr_bp;
+            syn_base.ntcb.channel_mask = 0u;
+            (void)s6k_resolve_channel_slots(0u, &syn_base.ntcb.slots);
+            s6k_plan* gpb = NULL;
+            if (s6k_plan_bake_gltf_pbr(&syn_base, &gd_base, alloc, &gpb) != S6K_OK || !gpb) {
+                ok = 0;
+            } else {
+                uint32_t full_b3 = 0u;
+                for (uint32_t oi = 0u; oi < gpb->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &gpb->ops[oi];
+                    if (op->kind != S6K_OP_DISPATCH || op->u.dispatch.kernel_id != S6K_KERNEL_NTC_FUSE_RESIDUAL) continue;
+                    uint32_t fl = op->u.dispatch.uniform_u32[3];
+                    if ((fl & 1u) != 0u && (fl & 8u) != 0u) ok = 0;
+                    if ((fl & 1u) == 0u && (fl & 8u) == 8u) full_b3++;
+                }
+                if (full_b3 == 0u) {
+                    fprintf(stderr, "[FAIL] 16c base-only glTF missing bit3 on full-scale fuse\n");
+                    ok = 0;
+                }
+                s6k_plan_free(gpb);
+            }
+
+            s6k_preset syn_ext = *pr_bp;
+            syn_ext.ntcb.channel_mask = S6K_CHANNEL_METALLIC;
+            (void)s6k_resolve_channel_slots(S6K_CHANNEL_METALLIC, &syn_ext.ntcb.slots);
+            s6k_plan* gpe = NULL;
+            if (s6k_plan_bake_gltf_pbr(&syn_ext, &gd_base, alloc, &gpe) != S6K_OK || !gpe) {
+                ok = 0;
+            } else {
+                for (uint32_t oi = 0u; oi < gpe->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &gpe->ops[oi];
+                    if (op->kind == S6K_OP_DISPATCH &&
+                        op->u.dispatch.kernel_id == S6K_KERNEL_NTC_FUSE_RESIDUAL &&
+                        (op->u.dispatch.uniform_u32[3] & 8u) != 0u) {
+                        fprintf(stderr, "[FAIL] 16c glTF with metallic ext unexpectedly set bit3\n");
+                        ok = 0;
+                    }
+                }
+                s6k_plan_free(gpe);
+            }
+        }
+    }
+    if (ok) printf("  [PASS] v7.1.4 Hardening (8B ping-pong fuseTarget, Trap R-1 span0==span1 fallback, 8C2/Trap S-3 bit3 gates)\n");
+
     s6k_preset_free(pr_bp);
     s6k_preset_free(pr_cut);
     return ok;

@@ -4,6 +4,7 @@
 // - Transfers decoded TypedArray ArrayBuffers zero-copy back to the main thread for bit-identical output.
 
 import { S6kFormatError, decodeS6k } from './s6k-codec.js';
+import { isArrayBuffer, isUint8Array } from './s6k-schema.js';
 
 function deserializeError(info) {
   const name = info?.name || 'Error';
@@ -24,7 +25,7 @@ function deserializeError(info) {
 }
 
 function toDecodeBytes(input, transferInput) {
-  if (input instanceof Uint8Array) {
+  if (isUint8Array(input)) {
     if (transferInput && input.byteOffset === 0 && input.byteLength === input.buffer.byteLength) {
       return { bytes: input, transfer: [input.buffer] };
     }
@@ -32,7 +33,7 @@ function toDecodeBytes(input, transferInput) {
     copy.set(input);
     return { bytes: copy, transfer: [copy.buffer] };
   }
-  if (input instanceof ArrayBuffer) {
+  if (isArrayBuffer(input)) {
     if (transferInput) return { bytes: new Uint8Array(input), transfer: [input] };
     const copy = new Uint8Array(input.byteLength);
     copy.set(new Uint8Array(input));
@@ -75,6 +76,7 @@ export class S6kDecodeWorkerPool {
     this._mode = 'uninitialized';
     this._wtModP = null;
     this._decodedCount = 0;
+    this._workerVerified = false;
   }
 
   _resolveJob(job, value) {
@@ -124,7 +126,13 @@ export class S6kDecodeWorkerPool {
     slot.current = job;
     if (slot.kind === 'node') slot.raw.ref?.();
     try {
-      slot.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
+      // Keep the very first worker probe buffer non-detached when fallbackMainThread is enabled
+      // so an async module-worker load error (CSP/MIME/Safari block) can cleanly fall back to JS.
+      if (job.fallbackMainThread && !this._workerVerified) {
+        slot.raw.postMessage({ id: job.id, bytes: job.bytes });
+      } else {
+        slot.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
+      }
     } catch (err) {
       if (slot.current === job) {
         slot.busy = false;
@@ -201,7 +209,12 @@ export class S6kDecodeWorkerPool {
             terminated: false,
           };
           w.onmessage = (ev) => this._onWorkerMessage(slot, ev?.data);
-          w.onerror = (ev) => this._onWorkerFatal(slot, new Error(ev?.message || 'Web Worker error'));
+          w.onerror = (ev) => {
+            const msg = typeof ev?.message === 'string' ? ev.message.trim() : '';
+            const isLoadError = !this._workerVerified
+              && (!msg || /\b(load|fetch|import|module|script|network|csp|security)\b/i.test(msg));
+            this._onWorkerFatal(slot, new Error(msg || 'Web Worker error'), { isLoadError });
+          };
         }
       } catch (err) {
         spawnErr = err;
@@ -277,6 +290,7 @@ export class S6kDecodeWorkerPool {
     if (this._terminated || slot.terminated) return;
     const job = slot.current;
     if (!job || !data || data.id !== job.id) return;
+    this._workerVerified = true;
     slot.current = null;
     slot.busy = false;
     if (slot.kind === 'node') slot.raw.unref?.();
@@ -291,7 +305,7 @@ export class S6kDecodeWorkerPool {
     this._pump();
   }
 
-  _onWorkerFatal(slot, err) {
+  _onWorkerFatal(slot, err, { isLoadError = false } = {}) {
     if (slot.terminated) return;
     slot.terminated = true;
     const job = slot.current;
@@ -301,7 +315,13 @@ export class S6kDecodeWorkerPool {
     const idx = this._workers.indexOf(slot);
     if (idx >= 0) this._workers.splice(idx, 1);
     try { slot.raw.terminate?.(); } catch {}
-    if (job) this._rejectJob(job, err instanceof Error ? err : new Error(String(err)));
+    if (job) {
+      if (isLoadError && job.fallbackMainThread && !this._terminated && job.bytes && job.bytes.byteLength > 0) {
+        this._runMainThreadFallback(job);
+      } else {
+        this._rejectJob(job, err instanceof Error ? err : new Error(String(err)));
+      }
+    }
     if (!this._terminated) this._pump();
   }
 

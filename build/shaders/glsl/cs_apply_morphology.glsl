@@ -48,18 +48,27 @@ vec2 unpack2f16_0(uint p_0)
 
 float cbrt_safe_0(float x_0)
 {
-    return pow(max(x_0, 0.0), 0.3333333432674408);
+    float _S1;
+    if(x_0 > 0.0)
+    {
+        _S1 = pow(x_0, 0.3333333432674408);
+    }
+    else
+    {
+        _S1 = 0.0;
+    }
+    return _S1;
 }
 
 vec3 linear_to_oklab_0(vec3 rgb_in_0)
 {
     vec3 rgb_0 = clamp(rgb_in_0, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0));
-    float _S1 = rgb_0.x;
-    float _S2 = rgb_0.y;
-    float _S3 = rgb_0.z;
-    float l_0 = cbrt_safe_0(0.41222146153450012 * _S1 + 0.53633254766464233 * _S2 + 0.051445994526147842 * _S3);
-    float m_0 = cbrt_safe_0(0.21190349757671356 * _S1 + 0.68069952726364136 * _S2 + 0.10739696025848389 * _S3);
-    float s_0 = cbrt_safe_0(0.088302463293075562 * _S1 + 0.28171885013580322 * _S2 + 0.6299787163734436 * _S3);
+    float _S2 = rgb_0.x;
+    float _S3 = rgb_0.y;
+    float _S4 = rgb_0.z;
+    float l_0 = cbrt_safe_0(0.41222146153450012 * _S2 + 0.53633254766464233 * _S3 + 0.051445994526147842 * _S4);
+    float m_0 = cbrt_safe_0(0.21190349757671356 * _S2 + 0.68069952726364136 * _S3 + 0.10739696025848389 * _S4);
+    float s_0 = cbrt_safe_0(0.088302463293075562 * _S2 + 0.28171885013580322 * _S3 + 0.6299787163734436 * _S4);
     return vec3(0.21045425534248352 * l_0 + 0.79361778497695923 * m_0 - 0.0040720468387007713 * s_0, 1.9779984951019287 * l_0 - 2.4285922050476074 * m_0 + 0.45059370994567871 * s_0, 0.025904037058353424 * l_0 + 0.7827717661857605 * m_0 - 0.80867576599121094 * s_0);
 }
 
@@ -71,26 +80,26 @@ float p_f32_0(uint idx_0)
 int pmod_i32_0(int v_0, int p_1)
 {
     int r_0 = v_0 % p_1;
-    int _S4;
+    int _S5;
     if(r_0 < 0)
     {
-        _S4 = r_0 + p_1;
+        _S5 = r_0 + p_1;
     }
     else
     {
-        _S4 = r_0;
+        _S5 = r_0;
     }
-    return _S4;
+    return _S5;
 }
 
 vec3 oklab_to_linear_0(vec3 lab_0)
 {
-    float _S5 = lab_0.x;
-    float _S6 = lab_0.y;
-    float _S7 = lab_0.z;
-    float l_1 = _S5 + 0.39633777737617493 * _S6 + 0.21580375730991364 * _S7;
-    float m_1 = _S5 - 0.10556134581565857 * _S6 - 0.063854172825813293 * _S7;
-    float s_1 = _S5 - 0.089484177529811859 * _S6 - 1.2914855480194092 * _S7;
+    float _S6 = lab_0.x;
+    float _S7 = lab_0.y;
+    float _S8 = lab_0.z;
+    float l_1 = _S6 + 0.39633777737617493 * _S7 + 0.21580375730991364 * _S8;
+    float m_1 = _S6 - 0.10556134581565857 * _S7 - 0.063854172825813293 * _S8;
+    float s_1 = _S6 - 0.089484177529811859 * _S7 - 1.2914855480194092 * _S8;
     float l_2 = l_1 * l_1 * l_1;
     float m_2 = m_1 * m_1 * m_1;
     float s_2 = s_1 * s_1 * s_1;
@@ -106,16 +115,16 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
     uint tileW_0 = uint(u_mac_0.origin_0.z);
-    bool _S8;
+    bool _S9;
     if((gl_GlobalInvocationID.x) >= tileW_0)
     {
-        _S8 = true;
+        _S9 = true;
     }
     else
     {
-        _S8 = (gl_GlobalInvocationID.y) >= tileW_0;
+        _S9 = (gl_GlobalInvocationID.y) >= tileW_0;
     }
-    if(_S8)
+    if(_S9)
     {
         return;
     }
@@ -126,14 +135,14 @@ void main()
     vec2 ext_0 = unpack2f16_0(tileExtra_0._data[uint(idx_1)]);
     vec3 lab_1 = linear_to_oklab_0(vec3(ar0_0.x, ar0_0.y, ar1_0.x));
     float rgh_0 = ar1_0.y;
-    float _S9 = max(p_f32_0(15U), 0.0);
+    float _S10 = max(p_f32_0(15U), 0.0);
     float c_th_0 = p_f32_0(656U);
     float s_th_0 = p_f32_0(657U);
-    lab_1[0] = lab_1[0] + _S9 * p_f32_0(669U) * coarseMac_0._data[uint(idx_1)].x;
-    float _S10 = _S9 * p_f32_0(670U) * coarseMac_0._data[uint(idx_1)].y;
-    lab_1[1] = lab_1[1] + _S10 * c_th_0;
-    lab_1[2] = lab_1[2] + _S10 * s_th_0;
-    float rgh_1 = rgh_0 + _S9 * p_f32_0(671U) * coarseMac_0._data[uint(idx_1)].z;
+    lab_1[0] = lab_1[0] + _S10 * p_f32_0(669U) * coarseMac_0._data[uint(idx_1)].x;
+    float _S11 = _S10 * p_f32_0(670U) * coarseMac_0._data[uint(idx_1)].y;
+    lab_1[1] = lab_1[1] + _S11 * c_th_0;
+    lab_1[2] = lab_1[2] + _S11 * s_th_0;
+    float rgh_1 = rgh_0 + _S10 * p_f32_0(671U) * coarseMac_0._data[uint(idx_1)].z;
     float morphGain_0 = clamp(p_f32_0(2150U), 0.0, 1.0);
     float rgh_2;
     if(morphGain_0 > 9.9999997473787516e-05)
@@ -145,8 +154,8 @@ void main()
         int xm1_0;
         if(wrap_0)
         {
-            int _S11 = pmod_i32_0(tx_0 - 1, tw_0);
-            xm1_0 = _S11;
+            int _S12 = pmod_i32_0(tx_0 - 1, tw_0);
+            xm1_0 = _S12;
         }
         else
         {
@@ -155,8 +164,8 @@ void main()
         int xp1_0;
         if(wrap_0)
         {
-            int _S12 = pmod_i32_0(tx_0 + 1, tw_0);
-            xp1_0 = _S12;
+            int _S13 = pmod_i32_0(tx_0 + 1, tw_0);
+            xp1_0 = _S13;
         }
         else
         {
@@ -165,8 +174,8 @@ void main()
         int ym1_0;
         if(wrap_0)
         {
-            int _S13 = pmod_i32_0(ty_0 - 1, tw_0);
-            ym1_0 = _S13;
+            int _S14 = pmod_i32_0(ty_0 - 1, tw_0);
+            ym1_0 = _S14;
         }
         else
         {
@@ -175,8 +184,8 @@ void main()
         int yp1_0;
         if(wrap_0)
         {
-            int _S14 = pmod_i32_0(ty_0 + 1, tw_0);
-            yp1_0 = _S14;
+            int _S15 = pmod_i32_0(ty_0 + 1, tw_0);
+            yp1_0 = _S15;
         }
         else
         {
@@ -185,8 +194,8 @@ void main()
         int xm4_0;
         if(wrap_0)
         {
-            int _S15 = pmod_i32_0(tx_0 - 4, tw_0);
-            xm4_0 = _S15;
+            int _S16 = pmod_i32_0(tx_0 - 4, tw_0);
+            xm4_0 = _S16;
         }
         else
         {
@@ -195,8 +204,8 @@ void main()
         int xp4_0;
         if(wrap_0)
         {
-            int _S16 = pmod_i32_0(tx_0 + 4, tw_0);
-            xp4_0 = _S16;
+            int _S17 = pmod_i32_0(tx_0 + 4, tw_0);
+            xp4_0 = _S17;
         }
         else
         {
@@ -205,8 +214,8 @@ void main()
         int ym4_0;
         if(wrap_0)
         {
-            int _S17 = pmod_i32_0(ty_0 - 4, tw_0);
-            ym4_0 = _S17;
+            int _S18 = pmod_i32_0(ty_0 - 4, tw_0);
+            ym4_0 = _S18;
         }
         else
         {
@@ -215,8 +224,8 @@ void main()
         int yp4_0;
         if(wrap_0)
         {
-            int _S18 = pmod_i32_0(ty_0 + 4, tw_0);
-            yp4_0 = _S18;
+            int _S19 = pmod_i32_0(ty_0 + 4, tw_0);
+            yp4_0 = _S19;
         }
         else
         {
@@ -224,20 +233,20 @@ void main()
         }
         float inv_sc_0 = u_mac_0.faux_0.y;
         float hc_0 = tileH_0._data[uint(idx_1)] * inv_sc_0;
-        uint _S19 = uint(ty_0) * tileW_0;
-        float hl1_0 = tileH_0._data[uint(_S19 + uint(xm1_0))] * inv_sc_0;
-        float hr1_0 = tileH_0._data[uint(_S19 + uint(xp1_0))] * inv_sc_0;
-        uint _S20 = uint(tx_0);
-        float hu1_0 = tileH_0._data[uint(uint(ym1_0) * tileW_0 + _S20)] * inv_sc_0;
-        float hd1_0 = tileH_0._data[uint(uint(yp1_0) * tileW_0 + _S20)] * inv_sc_0;
-        float _S21 = max(p_f32_0(5U), 0.004999999888241291);
-        float hx_0 = clamp((hr1_0 - hl1_0) * 0.5 * _S21 * 6.0, -3.0, 3.0);
-        float hy_0 = clamp((hd1_0 - hu1_0) * 0.5 * _S21 * 6.0, -3.0, 3.0);
-        float _S22 = hx_0 * hx_0;
-        float _S23 = hy_0 * hy_0;
-        float gradMag_0 = sqrt(_S22 + _S23 + 9.99999997475242708e-07);
-        float lap1_0 = clamp((0.25 * (hl1_0 + hr1_0 + hu1_0 + hd1_0) - hc_0) * _S21 * 12.0, -3.0, 3.0);
-        float lap4_0 = clamp((0.25 * (tileH_0._data[uint(_S19 + uint(xm4_0))] * inv_sc_0 + tileH_0._data[uint(_S19 + uint(xp4_0))] * inv_sc_0 + tileH_0._data[uint(uint(ym4_0) * tileW_0 + _S20)] * inv_sc_0 + tileH_0._data[uint(uint(yp4_0) * tileW_0 + _S20)] * inv_sc_0) - hc_0) * _S21 * 6.0, -3.0, 3.0);
+        uint _S20 = uint(ty_0) * tileW_0;
+        float hl1_0 = tileH_0._data[uint(_S20 + uint(xm1_0))] * inv_sc_0;
+        float hr1_0 = tileH_0._data[uint(_S20 + uint(xp1_0))] * inv_sc_0;
+        uint _S21 = uint(tx_0);
+        float hu1_0 = tileH_0._data[uint(uint(ym1_0) * tileW_0 + _S21)] * inv_sc_0;
+        float hd1_0 = tileH_0._data[uint(uint(yp1_0) * tileW_0 + _S21)] * inv_sc_0;
+        float _S22 = max(p_f32_0(5U), 0.004999999888241291);
+        float hx_0 = clamp((hr1_0 - hl1_0) * 0.5 * _S22 * 6.0, -3.0, 3.0);
+        float hy_0 = clamp((hd1_0 - hu1_0) * 0.5 * _S22 * 6.0, -3.0, 3.0);
+        float _S23 = hx_0 * hx_0;
+        float _S24 = hy_0 * hy_0;
+        float gradMag_0 = sqrt(_S23 + _S24 + 9.99999997475242708e-07);
+        float lap1_0 = clamp((0.25 * (hl1_0 + hr1_0 + hu1_0 + hd1_0) - hc_0) * _S22 * 12.0, -3.0, 3.0);
+        float lap4_0 = clamp((0.25 * (tileH_0._data[uint(_S20 + uint(xm4_0))] * inv_sc_0 + tileH_0._data[uint(_S20 + uint(xp4_0))] * inv_sc_0 + tileH_0._data[uint(uint(ym4_0) * tileW_0 + _S21)] * inv_sc_0 + tileH_0._data[uint(uint(yp4_0) * tileW_0 + _S21)] * inv_sc_0) - hc_0) * _S22 * 6.0, -3.0, 3.0);
         float hNorm_0 = clamp(hc_0, -3.0, 3.0);
         float  phi_0[16];
         phi_0[0] = 1.0;
@@ -251,14 +260,14 @@ void main()
         phi_0[8] = max(- lap4_0, 0.0);
         phi_0[9] = hx_0;
         phi_0[10] = hy_0;
-        phi_0[11] = _S22 - _S23;
+        phi_0[11] = _S23 - _S24;
         phi_0[12] = 2.0 * hx_0 * hy_0;
         phi_0[13] = tanh(2.0 * hNorm_0);
         phi_0[14] = ext_0.x;
         phi_0[15] = ext_0.y;
-        const vec4 _S24 = vec4(0.0, 0.0, 0.0, 0.0);
+        const vec4 _S25 = vec4(0.0, 0.0, 0.0, 0.0);
         uint b_0 = 0U;
-        vec4 delta_0 = _S24;
+        vec4 delta_0 = _S25;
         for(;;)
         {
             if(b_0 < 16U)

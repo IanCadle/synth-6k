@@ -357,6 +357,7 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var _S40 : u32 = _S39 + level_3 * H4_0;
     var _S41 : u32 = _S39 + _S35 * H4_0;
     const _S42 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f);
+    var bias4_0 : vec4<f32> = _S42;
     var h_3 : u32 = u32(0);
     var d0_0 : vec4<f32> = _S42;
     var d1_0 : vec4<f32> = _S42;
@@ -371,9 +372,14 @@ fn cs_nca_step(@builtin(global_invocation_id) gid_1 : vec3<u32>)
         {
             break;
         }
-        var h4_0 : u32 = (h_3 >> (u32(2)));
+        var lane_0 : u32 = (h_3 & (u32(3)));
+        if(lane_0 == u32(0))
+        {
+            var h4_0 : u32 = (h_3 >> (u32(2)));
+            bias4_0 = u_weights_0[_S40 + h4_0] + u_weights_0[_S41 + h4_0] * vec4<f32>(_S36);
+        }
         var row1_0 : u32 = u32(64) + h_3 * u32(16);
-        var _S43 : f32 = max(pick_f4_0(u_weights_0[_S40 + h4_0] + u_weights_0[_S41 + h4_0] * vec4<f32>(_S36), (h_3 & (u32(3)))) + dot(u_weights_0[row1_0], p0_0) + dot(u_weights_0[row1_0 + u32(1)], p1_0) + dot(u_weights_0[row1_0 + u32(2)], p2_0) + dot(u_weights_0[row1_0 + u32(3)], p3_0) + dot(u_weights_0[row1_0 + u32(4)], p4_0) + dot(u_weights_0[row1_0 + u32(5)], p5_0) + dot(u_weights_0[row1_0 + u32(6)], p6_0) + dot(u_weights_0[row1_0 + u32(7)], p7_0) + dot(u_weights_0[row1_0 + u32(8)], p8_0) + dot(u_weights_0[row1_0 + u32(9)], p9_0) + dot(u_weights_0[row1_0 + u32(10)], p10_0) + dot(u_weights_0[row1_0 + u32(11)], p11_0) + dot(u_weights_0[row1_0 + u32(12)], p12_0) + dot(u_weights_0[row1_0 + u32(13)], p13_0) + dot(u_weights_0[row1_0 + u32(14)], p14_0) + dot(u_weights_0[row1_0 + u32(15)], p15_0), 0.0f);
+        var _S43 : f32 = max(pick_f4_0(bias4_0, lane_0) + dot(u_weights_0[row1_0], p0_0) + dot(u_weights_0[row1_0 + u32(1)], p1_0) + dot(u_weights_0[row1_0 + u32(2)], p2_0) + dot(u_weights_0[row1_0 + u32(3)], p3_0) + dot(u_weights_0[row1_0 + u32(4)], p4_0) + dot(u_weights_0[row1_0 + u32(5)], p5_0) + dot(u_weights_0[row1_0 + u32(6)], p6_0) + dot(u_weights_0[row1_0 + u32(7)], p7_0) + dot(u_weights_0[row1_0 + u32(8)], p8_0) + dot(u_weights_0[row1_0 + u32(9)], p9_0) + dot(u_weights_0[row1_0 + u32(10)], p10_0) + dot(u_weights_0[row1_0 + u32(11)], p11_0) + dot(u_weights_0[row1_0 + u32(12)], p12_0) + dot(u_weights_0[row1_0 + u32(13)], p13_0) + dot(u_weights_0[row1_0 + u32(14)], p14_0) + dot(u_weights_0[row1_0 + u32(15)], p15_0), 0.0f);
         if((_S43 > 0.0f))
         {
             var row2_0 : u32 = _S38 + h_3 * u32(4);

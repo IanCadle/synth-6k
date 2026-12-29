@@ -27,6 +27,9 @@ import {
   SHARED_FILTER_F32,
   VIRTUAL_APRON,
   W,
+  isArrayBuffer,
+  isFloat32Array,
+  isUint8Array,
   mipChainBytesBC,
   mipChainBytesRGBA8,
   resolveChannelSlots,
@@ -408,11 +411,12 @@ export function resolveAntiRepeatParams(ar = {}) {
 }
 
 export class S6kBakeError extends Error {
-  constructor(message, { code = 'BAKE_ERROR', gpuErrors = null, cause = null } = {}) {
+  constructor(message, { code = 'BAKE_ERROR', gpuErrors = null, cause = null, stage = null } = {}) {
     super(message, cause ? { cause } : undefined);
     this.name = 'S6kBakeError';
     this.code = code;
     if (gpuErrors) this.gpuErrors = gpuErrors;
+    if (stage) this.stage = stage;
   }
 }
 
@@ -427,14 +431,31 @@ export class S6kSizeError extends S6kBakeError {
 }
 
 export class S6kDeviceLostError extends S6kBakeError {
-  constructor(info = null) {
+  constructor(info = null, { stage = null } = {}) {
     const reason = info?.reason || 'unknown';
     const lostMessage = info?.message || 'WebGPU GPUDevice was lost';
-    super(`WebGPU device lost (${reason}): ${lostMessage}`, { code: 'DEVICE_LOST' });
+    const stageSuffix = stage ? ` [stage=${stage}]` : '';
+    super(`WebGPU device lost (${reason})${stageSuffix}: ${lostMessage}`, { code: 'DEVICE_LOST', stage });
     this.name = 'S6kDeviceLostError';
     this.reason = reason;
     this.lostMessage = lostMessage;
   }
+}
+
+function resolveTilePaceEvery(raw, quadCount, wait) {
+  if (raw !== undefined && raw !== null) {
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n) || n < 0) {
+      throw new S6kBakeError(
+        `Invalid tilePaceEvery=${raw}: must be a non-negative integer (0 disables pacing)`,
+        { code: 'INVALID_TILE_PACE' },
+      );
+    }
+    if (!wait || quadCount < 2) return 0;
+    return n;
+  }
+  if (!wait || quadCount < 4) return 0;
+  return 4;
 }
 
 /**
@@ -776,6 +797,7 @@ export class Synth6kBaker {
 
     this._deviceLost = false;
     this._deviceLostInfo = null;
+    this._activeStage = null;
     this._pendingRejectors = new Set();
     this._opChain = Promise.resolve();
     this._disposed = false;
@@ -784,7 +806,7 @@ export class Synth6kBaker {
       device.lost.then((info) => {
         this._deviceLost = true;
         this._deviceLostInfo = info ?? { reason: 'unknown', message: 'GPUDevice lost' };
-        const err = new S6kDeviceLostError(this._deviceLostInfo);
+        const err = new S6kDeviceLostError(this._deviceLostInfo, { stage: this._activeStage });
         for (const rej of [...this._pendingRejectors]) {
           try { rej(err); } catch {}
         }
@@ -804,6 +826,7 @@ export class Synth6kBaker {
     this._uRingCpu = null;
     this._uRingOff = 0;
     this._uRingFlushed = 0;
+    this._uRingHasUnwaited = false;
     this._dummyStorageR = null;
     this._dummyStorageW0 = null;
     this._dummyStorageW1 = null;
@@ -864,17 +887,17 @@ export class Synth6kBaker {
 
   _assertNotLost() {
     if (this._deviceLost) {
-      throw new S6kDeviceLostError(this._deviceLostInfo);
+      throw new S6kDeviceLostError(this._deviceLostInfo, { stage: this._activeStage });
     }
     if (this._disposed) {
-      throw new S6kBakeError('Synth6kBaker has been disposed', { code: 'BAKER_DISPOSED' });
+      throw new S6kBakeError('Synth6kBaker has been disposed', { code: 'BAKER_DISPOSED', stage: this._activeStage });
     }
   }
 
   _raceLost(promise) {
     if (this._deviceLost) {
       promise?.catch?.(() => {});
-      return Promise.reject(new S6kDeviceLostError(this._deviceLostInfo));
+      return Promise.reject(new S6kDeviceLostError(this._deviceLostInfo, { stage: this._activeStage }));
     }
     let rejectLost = null;
     const lostP = new Promise((_, reject) => {
@@ -1027,9 +1050,10 @@ export class Synth6kBaker {
             const errs = [];
             if (oomErr) errs.push(`out-of-memory: ${oomErr.message || String(oomErr)}`);
             if (valErr) errs.push(`validation: ${valErr.message || String(valErr)}`);
+            const stageSuffix = this._activeStage ? ` [stage=${this._activeStage}]` : '';
             throw new S6kBakeError(
-              `WebGPU bake failed (${errs.join('; ')})`,
-              { code: oomErr ? 'GPU_OOM' : 'GPU_VALIDATION', gpuErrors: errs },
+              `WebGPU bake failed${stageSuffix} (${errs.join('; ')})`,
+              { code: oomErr ? 'GPU_OOM' : 'GPU_VALIDATION', gpuErrors: errs, stage: this._activeStage },
             );
           }
         }
@@ -1045,16 +1069,22 @@ export class Synth6kBaker {
         }
         try { this._flushDeferredDestroy(); } catch {}
         if (this._deviceLost && !(err instanceof S6kDeviceLostError)) {
-          throw new S6kDeviceLostError(this._deviceLostInfo);
+          throw new S6kDeviceLostError(this._deviceLostInfo, { stage: this._activeStage });
+        }
+        if (err instanceof S6kBakeError && !err.stage && this._activeStage) {
+          err.stage = this._activeStage;
         }
         if (this._disposed) {
           this._destroyAllInternalResources();
           if (!(err instanceof S6kBakeError)) {
-            throw new S6kBakeError('Synth6kBaker was disposed while operation was in flight', { code: 'BAKER_DISPOSED', cause: err });
+            throw new S6kBakeError('Synth6kBaker was disposed while operation was in flight', { code: 'BAKER_DISPOSED', cause: err, stage: this._activeStage });
           }
         }
         throw err;
       } finally {
+        if (!reentrant) {
+          this._activeStage = null;
+        }
         if (this._disposed) {
           destroyOwned();
           this._destroyAllInternalResources();
@@ -1191,10 +1221,35 @@ export class Synth6kBaker {
     this._uRingFlushed = 0;
   }
 
-  _beginURingBatch(wait = true) {
-    if (wait || this._uRingOff > 1536 * 1024) {
-      this._resetURing();
+  _rotateURingBuf() {
+    const oldBuf = this._uRingBuf;
+    if (oldBuf) {
+      this._retireTransientsAfterSubmit([oldBuf], false, true);
     }
+    const size = this._uRingCpu ? this._uRingCpu.byteLength : (2 * 1024 * 1024);
+    this._uRingBuf = this._createBuf({
+      label: 's6k-uring',
+      size,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    }, 'materials-scratch');
+    this._resetURing();
+  }
+
+  _beginURingBatch(wait = true) {
+    if (!wait) {
+      this._uRingHasUnwaited = true;
+      if (this._uRingOff > 1536 * 1024) {
+        this._rotateURingBuf();
+      }
+      return;
+    }
+    if (this._uRingHasUnwaited) {
+      if (this._uRingOff > 1536 * 1024) {
+        this._rotateURingBuf();
+      }
+      return;
+    }
+    this._resetURing();
   }
 
   _pushUniform(data) {
@@ -1202,7 +1257,7 @@ export class Synth6kBaker {
       throw new Error('Uniform ring overflow');
     }
     const off = this._uRingOff;
-    const src = data instanceof ArrayBuffer
+    const src = isArrayBuffer(data)
       ? new Uint8Array(data)
       : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     this._uRingCpu.set(src, off);
@@ -1243,6 +1298,7 @@ export class Synth6kBaker {
   }
 
   _flushDeferredDestroy() {
+    this._uRingHasUnwaited = false;
     if (this._deferredDestroy.length > 0) {
       for (const r of this._deferredDestroy) {
         try { r?.destroy?.(); } catch {}
@@ -1335,8 +1391,7 @@ export class Synth6kBaker {
       return this._workPairCache;
     }
     if (this._workPairCache) {
-      this._workPairCache.tex0.destroy();
-      this._workPairCache.tex1.destroy();
+      this._retireTransientsAfterSubmit([this._workPairCache.tex0, this._workPairCache.tex1], false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
       | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST
@@ -1356,8 +1411,7 @@ export class Synth6kBaker {
       return this._coarsePairCache;
     }
     if (this._coarsePairCache) {
-      this._coarsePairCache.tex0.destroy();
-      this._coarsePairCache.tex1.destroy();
+      this._retireTransientsAfterSubmit([this._coarsePairCache.tex0, this._coarsePairCache.tex1], false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
       | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1375,8 +1429,7 @@ export class Synth6kBaker {
       return this._auxWorkCache;
     }
     if (this._auxWorkCache) {
-      this._auxWorkCache.texA.destroy();
-      this._auxWorkCache.texB.destroy();
+      this._retireTransientsAfterSubmit([this._auxWorkCache.texA, this._auxWorkCache.texB], false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
       | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1394,7 +1447,7 @@ export class Synth6kBaker {
       return this._emissiveWorkCache.tex;
     }
     if (this._emissiveWorkCache) {
-      this._emissiveWorkCache.tex.destroy();
+      this._retireTransientsAfterSubmit([this._emissiveWorkCache.tex], false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
       | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1408,9 +1461,7 @@ export class Synth6kBaker {
       return this._gltfWorkCache;
     }
     if (this._gltfWorkCache) {
-      this._gltfWorkCache.tex0.destroy();
-      this._gltfWorkCache.tex1.destroy();
-      this._gltfWorkCache.tex2.destroy();
+      this._retireTransientsAfterSubmit([this._gltfWorkCache.tex0, this._gltfWorkCache.tex1, this._gltfWorkCache.tex2], false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
       | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1453,7 +1504,14 @@ export class Synth6kBaker {
     const existing = this._pools.get(key);
     if (existing) return existing;
     // Keep only 1 active scratch pool at a time so switching tile sizes never stacks transient VRAM!
-    this._destroyPool();
+    if (this._pools.size > 0) {
+      const oldPoolBufs = [];
+      for (const p of this._pools.values()) {
+        for (const b of p.bufs) oldPoolBufs.push(b);
+      }
+      this._pools.clear();
+      if (oldPoolBufs.length > 0) this._retireTransientsAfterSubmit(oldPoolBufs, false, true);
+    }
 
     const S = GPUBufferUsage.STORAGE;
     const CS = GPUBufferUsage.COPY_SRC;
@@ -1546,15 +1604,17 @@ export class Synth6kBaker {
     // Evict previous non-pow2 tile sizes for the same role so transient VRAM never stacks!
     if ((w & (w - 1)) !== 0) {
       const prefix = `${role}:`;
+      const evicted = [];
       for (const [k, oldTex] of [...this._ntcStatePool.entries()]) {
         if (k.startsWith(prefix) && k !== key) {
           const oldW = Number(k.slice(prefix.length));
           if ((oldW & (oldW - 1)) !== 0 && Math.abs(oldW - w) <= 64) {
-            oldTex.destroy();
+            evicted.push(oldTex);
             this._ntcStatePool.delete(k);
           }
         }
       }
+      if (evicted.length > 0) this._retireTransientsAfterSubmit(evicted, false, true);
     }
     tex = this._createTex({
       label: `s6k-ntc-${role}-${w}`,
@@ -1572,13 +1632,14 @@ export class Synth6kBaker {
     if (pair) return pair;
     // Evict any previous non-power-of-two high-res tile pair (e.g. 1040 vs 1048) so transient VRAM never stacks!
     if ((w & (w - 1)) !== 0) {
+      const evicted = [];
       for (const [k, oldPair] of [...this._ncaOctavePool.entries()]) {
         if ((k & (k - 1)) !== 0 && k !== w && Math.abs(k - w) <= 64) {
-          oldPair[0].destroy();
-          oldPair[1].destroy();
+          evicted.push(oldPair[0], oldPair[1]);
           this._ncaOctavePool.delete(k);
         }
       }
+      if (evicted.length > 0) this._retireTransientsAfterSubmit(evicted, false, true);
     }
     const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
     const a = this._createTex({ label: `s6k-nca-sA-${w}`, size: [w, w, 4], mipLevelCount: 1, format: 'rgba16float', usage }, 'materials-scratch');
@@ -1591,7 +1652,9 @@ export class Synth6kBaker {
   _ensureNcaWeights(minBytes) {
     const aligned = Math.max(4096, Math.ceil(minBytes / 256) * 256);
     if (!this._ncaWeightsBuf || this._ncaWeightsCap < aligned) {
-      this._ncaWeightsBuf?.destroy();
+      if (this._ncaWeightsBuf) {
+        this._retireTransientsAfterSubmit([this._ncaWeightsBuf], false, true);
+      }
       this._ncaWeightsCap = aligned;
       this._ncaWeightsBuf = this._createBuf({
         label: 's6k-nca-weights',
@@ -2320,15 +2383,15 @@ export class Synth6kBaker {
   }
 
   _resolvePreset(input) {
-    if (input instanceof Uint8Array) return decodeS6k(input);
-    if (input instanceof ArrayBuffer) return decodeS6k(new Uint8Array(input));
-    if (input instanceof Float32Array) {
+    if (isUint8Array(input)) return decodeS6k(input);
+    if (isArrayBuffer(input)) return decodeS6k(new Uint8Array(input));
+    if (isFloat32Array(input)) {
       return { coreF32: input, sections: {}, slug: 'raw', totalBytes: input.byteLength };
     }
     if (ArrayBuffer.isView(input)) {
       return decodeS6k(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
     }
-    if (input?.coreF32 instanceof Float32Array) return input;
+    if (isFloat32Array(input?.coreF32)) return input;
     throw new Error('Invalid Synth-6K v2 preset input (expected Uint8Array/ArrayBuffer .s6k, decoded preset, or Float32Array)');
   }
 
@@ -2949,9 +3012,11 @@ export class Synth6kBaker {
       if (width < 1 || height < 1) {
         throw new S6kSizeError(`Invalid flowTex dimensions: ${width}x${height}`);
       }
-      const raw = flowTex.data instanceof Uint8Array
+      const raw = isUint8Array(flowTex.data)
         ? flowTex.data
-        : new Uint8Array(flowTex.data.buffer, flowTex.data.byteOffset || 0, flowTex.data.byteLength);
+        : (isArrayBuffer(flowTex.data)
+          ? new Uint8Array(flowTex.data)
+          : new Uint8Array(flowTex.data.buffer, flowTex.data.byteOffset || 0, flowTex.data.byteLength));
       const pxCount = width * height;
       const channels = flowTex.channels ?? (raw.byteLength === pxCount * 2 ? 2 : 4);
       let rgba;
@@ -2995,7 +3060,7 @@ export class Synth6kBaker {
 
   _uploadMesoTexture(decoded, owned = null) {
     const meso = decoded?.sections?.MESO;
-    if (!meso || !(meso.rgba instanceof Uint8Array) || !Number.isSafeInteger(meso.width) || !Number.isSafeInteger(meso.height) || meso.width < 1 || meso.height < 1) {
+    if (!meso || !isUint8Array(meso.rgba) || !Number.isSafeInteger(meso.width) || !Number.isSafeInteger(meso.height) || meso.width < 1 || meso.height < 1) {
       return null;
     }
     const { width, height, rgba } = meso;
@@ -3777,6 +3842,7 @@ export class Synth6kBaker {
       targetLayer = 0,
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
+      tilePaceEvery = null,
       wait = true,
       auxPack = null,
       _owned = null,
@@ -3830,6 +3896,8 @@ export class Synth6kBaker {
     const useQuads = size > 1024;
     const coreW = useQuads ? 1024 : size;
     const quadCount = useQuads ? (size / coreW) : 1;
+    const paceEvery = resolveTilePaceEvery(tilePaceEvery, quadCount, wait);
+    const totalTiles = quadCount * quadCount;
 
     const auxDstView = auxPack?.dstTex
       ? auxPack.dstTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 })
@@ -3891,8 +3959,11 @@ export class Synth6kBaker {
         this._flushURing();
         device.queue.submit([enc.finish()]);
       } else {
+        const hasCoarseTail = Boolean(generateMips && mipCountNormal > 1);
+        let tileIdx = 0;
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
+            this._activeStage = `nca:tile(${qx},${qy}/${quadCount}x${quadCount})`;
             const enc = device.createCommandEncoder();
             this._encodeNcaHighResTile(enc, ncap, weightsBuf, stateGlobal, v0, v1, {
               size, coreW, outW: coreW, apron: 0, qx, qy, dstOrgX: qx * coreW, dstOrgY: qy * coreW, seed,
@@ -3903,9 +3974,15 @@ export class Synth6kBaker {
             });
             this._flushURing();
             device.queue.submit([enc.finish()]);
+            tileIdx++;
+            if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || hasCoarseTail)) {
+              this._activeStage = `nca:pace(${tileIdx}/${totalTiles})`;
+              await this._raceLost(device.queue.onSubmittedWorkDone());
+            }
           }
         }
         if (generateMips && mipCountNormal > 1) {
+          this._activeStage = 'nca:coarse-tail';
           const encM = device.createCommandEncoder();
           const passM = encM.beginComputePass();
           this._encodeMipChainRGBA8(passM, bakeDst0, bakeDst1, bakeLayer0, bakeLayer1, size, 0, mipCountNormal - 1, mipOpts);
@@ -3930,7 +4007,9 @@ export class Synth6kBaker {
       }
 
       if (wait || captureDiagnostics) {
+        this._activeStage = 'nca:queue-wait';
         await this._raceLost(device.queue.onSubmittedWorkDone());
+        this._flushDeferredDestroy();
       }
 
       if (captureDiagnostics && size >= 512 && generateMips) {
@@ -3975,8 +4054,10 @@ export class Synth6kBaker {
       const wv0 = work0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
       const wv1 = work1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
 
+      let tileIdx = 0;
       for (let qy = 0; qy < quadCount; qy++) {
         for (let qx = 0; qx < quadCount; qx++) {
+          this._activeStage = `nca:tile(${qx},${qy}/${quadCount}x${quadCount})`;
           const enc = device.createCommandEncoder();
           let tileState = stateGlobal;
           let tileSox = 0;
@@ -4029,10 +4110,16 @@ export class Synth6kBaker {
           }
           this._flushURing();
           device.queue.submit([enc.finish()]);
+          tileIdx++;
+          if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || coarseStartMip >= 0)) {
+            this._activeStage = `nca:pace(${tileIdx}/${totalTiles})`;
+            await this._raceLost(device.queue.onSubmittedWorkDone());
+          }
         }
       }
 
       if (coarseStartMip >= 0) {
+        this._activeStage = 'nca:coarse-tail';
         const cw = size >> coarseStartMip;
         const cMips = workMipsNeeded - coarseStartMip;
         const encC = device.createCommandEncoder();
@@ -4061,7 +4148,9 @@ export class Synth6kBaker {
         device.queue.submit([encC.finish()]);
       }
       if (wait) {
+        this._activeStage = 'nca:queue-wait';
         await this._raceLost(device.queue.onSubmittedWorkDone());
+        this._flushDeferredDestroy();
       }
     }
 
@@ -4301,7 +4390,7 @@ export class Synth6kBaker {
       device.queue.writeBuffer(fineWeightsBuf, 0, fineNcap.gpuWeightsF32);
     }
 
-    const cachedEntry = this._ntcGridCache.get(ntcb);
+    const cachedEntry = cacheGrid ? this._ntcGridCache.get(ntcb) : null;
     if (cachedEntry) {
       this._ntcGridCache.delete(ntcb);
       this._ntcGridCache.set(ntcb, cachedEntry);
@@ -4404,6 +4493,7 @@ export class Synth6kBaker {
     detailSeed = null,
     detailStrength = 1.0,
     maxResidual = null,
+    pbr2texOnly = false,
   }) {
     const { ntcb, fineNcap, fineWeightsBuf, vG0, vG1 } = ntcRes;
     const viewArr = (t) => t.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: 4, baseMipLevel: 0, mipLevelCount: 1 });
@@ -4476,7 +4566,6 @@ export class Synth6kBaker {
 
       const baseHalf = this._getNtcStateTex('base', span0);
       const pairHalf = this._getNcaStatePair(span0);
-      resHalf = this._getNtcStateTex('out', span0);
       const wg0 = Math.ceil(span0 / 8);
 
       // 1. Decode continuous NTC blueprint at W/2
@@ -4507,6 +4596,8 @@ export class Synth6kBaker {
       });
 
       // 4. High-pass orthogonal projection (r=1) + sigmoid(g3.w) gate -> resHalf (outResOnly = 1)
+      // Kit 2 8B + Trap R-1: reuse inactive ping-pong slot when span0 !== span1 (0-byte diff, -9.19 MiB at 4K)
+      resHalf = (span0 !== span1) ? pairHalf[1 - (steps0 & 1)] : this._getNtcStateTex('out', span0);
       {
         const pass = enc.beginComputePass();
         pass.setPipeline(this._pNtcFuseResidual);
@@ -4520,7 +4611,6 @@ export class Synth6kBaker {
 
     const baseFull = this._getNtcStateTex('base', span1);
     const pairFull = this._getNcaStatePair(span1);
-    const outFull = this._getNtcStateTex('out', span1);
     const wg1 = Math.ceil(span1 / 8);
     const lv1 = hasTwoOctaves ? 1 : 0;
 
@@ -4552,12 +4642,16 @@ export class Synth6kBaker {
     });
 
     // 8. High-pass orthogonal projection (r=2 at W, r=1 if single-octave) + gate -> outFull = baseFull + gatedHp
+    // Kit 2 8B: reuse inactive ping-pong slot (-35.15 MiB at 4K; 3 distinct GPUTexture bindings)
+    // Kit 2 8C2 + Trap S-3: bit3 (8) skips dead g=2,3 writes ONLY when pbr2texOnly is true
+    const outFull = pairFull[1 - (steps1 & 1)];
+    const terminalFuseFlags = fuseClampBits | (pbr2texOnly ? 8 : 0);
     {
       const pass = enc.beginComputePass();
       pass.setPipeline(this._pNtcFuseResidual);
       pass.setBindGroup(0, this._bg(this._ntcBgl, [
         this._uRingBuf, this._ntcPbrBuf, viewArr(baseFull), viewArr(ncaFull), smpLocal, viewArr(outFull),
-      ]), [this._mkNtcOff(span1, span1, hasTwoOctaves ? 2 : 1, fuseClampBits, size, size, 0, 0, detailStrength, maxRes, 0, 0, 0, 0, 0, 0)]);
+      ]), [this._mkNtcOff(span1, span1, hasTwoOctaves ? 2 : 1, terminalFuseFlags, size, size, 0, 0, detailStrength, maxRes, 0, 0, 0, 0, 0, 0)]);
       pass.dispatchWorkgroups(wg1, wg1, 1);
       pass.end();
     }
@@ -4582,6 +4676,7 @@ export class Synth6kBaker {
       targetLayer = 0,
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
+      tilePaceEvery = null,
       wait = true,
       auxPack = null,
       _owned = null,
@@ -4609,6 +4704,7 @@ export class Synth6kBaker {
     }
 
     const ntcb = decoded.sections.NTCB;
+    this._activeStage = 'ntcb:prepare';
     this._beginURingBatch(wait);
     const ntcRes = this._prepareNtcResources(decoded, { cacheGrid: Boolean(_cacheNtcGrid) });
 
@@ -4633,6 +4729,8 @@ export class Synth6kBaker {
     const useQuads = mode === 'tiled' ? (size >= 512) : (mode === 'monolithic' ? false : (size > QUAD_CORE));
     const coreW = useQuads ? Math.min(QUAD_CORE, size >> 1) : size;
     const quadCount = useQuads ? (size / coreW) : 1;
+    const paceEvery = resolveTilePaceEvery(tilePaceEvery, quadCount, wait);
+    const totalTiles = quadCount * quadCount;
 
     const auxDstView = auxPack?.dstTex
       ? auxPack.dstTex.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 })
@@ -4671,13 +4769,17 @@ export class Synth6kBaker {
         const v0 = bakeDst0.createView({ dimension: '2d', baseArrayLayer: bakeLayer0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
         const v1 = bakeDst1.createView({ dimension: '2d', baseArrayLayer: bakeLayer1, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
 
+        const hasCoarseTail = Boolean(generateMips && mipCountNormal > 1);
+        let tileIdx = 0;
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
+            this._activeStage = `ntcb:tile(${qx},${qy}/${quadCount}x${quadCount})`;
             const enc = device.createCommandEncoder();
             const dstX = qx * coreW;
             const dstY = qy * coreW;
             const { stateTex, srcOffX, srcOffY } = this._encodeNtcTileState(enc, decoded, ntcRes, {
               size, outW: coreW, orgX: dstX, orgY: dstY, useQuads, seed, detailSeed, detailStrength, maxResidual,
+              pbr2texOnly: !auxDstView,
             });
             this._encodeNcaPack(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, v0, v1, {
               outW: coreW, srcOffX, srcOffY, dstOffX: dstX, dstOffY: dstY, normalRange: detailOpts.normalRange,
@@ -4694,10 +4796,16 @@ export class Synth6kBaker {
             this._flushURing();
             device.queue.submit([enc.finish()]);
             submitted = true;
+            tileIdx++;
+            if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || hasCoarseTail)) {
+              this._activeStage = `ntcb:pace(${tileIdx}/${totalTiles})`;
+              await this._raceLost(device.queue.onSubmittedWorkDone());
+            }
           }
         }
 
         if (generateMips && mipCountNormal > 1) {
+          this._activeStage = 'ntcb:coarse-tail';
           const encM = device.createCommandEncoder();
           const passM = encM.beginComputePass();
           this._encodeMipChainRGBA8(passM, bakeDst0, bakeDst1, bakeLayer0, bakeLayer1, size, 0, mipCountNormal - 1, mipOpts);
@@ -4721,6 +4829,7 @@ export class Synth6kBaker {
         }
 
         if (wait || captureDiagnostics) {
+          this._activeStage = 'ntcb:queue-wait';
           await this._raceLost(device.queue.onSubmittedWorkDone());
           this._flushDeferredDestroy();
         }
@@ -4766,13 +4875,16 @@ export class Synth6kBaker {
         const wv0 = work0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
         const wv1 = work1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
 
+        let tileIdx = 0;
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
+            this._activeStage = `ntcb:tile(${qx},${qy}/${quadCount}x${quadCount})`;
             const enc = device.createCommandEncoder();
             const dstX = qx * coreW;
             const dstY = qy * coreW;
             const { stateTex, srcOffX, srcOffY } = this._encodeNtcTileState(enc, decoded, ntcRes, {
               size, outW: coreW, orgX: dstX, orgY: dstY, useQuads, seed, detailSeed, detailStrength, maxResidual,
+              pbr2texOnly: !isDetailProfile && !auxDstView,
             });
             this._encodeNcaPack(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, wv0, wv1, {
               outW: coreW, srcOffX, srcOffY, dstOffX: 0, dstOffY: 0, normalRange: detailOpts.normalRange,
@@ -4820,10 +4932,16 @@ export class Synth6kBaker {
             this._flushURing();
             device.queue.submit([enc.finish()]);
             submitted = true;
+            tileIdx++;
+            if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || coarseStartMip >= 0)) {
+              this._activeStage = `ntcb:pace(${tileIdx}/${totalTiles})`;
+              await this._raceLost(device.queue.onSubmittedWorkDone());
+            }
           }
         }
 
         if (coarseStartMip >= 0) {
+          this._activeStage = 'ntcb:coarse-tail';
           const cw = size >> coarseStartMip;
           const cMips = workMipsNeeded - coarseStartMip;
           const encC = device.createCommandEncoder();
@@ -4852,6 +4970,7 @@ export class Synth6kBaker {
           device.queue.submit([encC.finish()]);
         }
         if (wait) {
+          this._activeStage = 'ntcb:queue-wait';
           await this._raceLost(device.queue.onSubmittedWorkDone());
           this._flushDeferredDestroy();
         }
@@ -4929,6 +5048,7 @@ export class Synth6kBaker {
         detailSeed,
         detailStrength,
         maxResidual,
+        pbr2texOnly: detailOpts.outputProfile === 'pbr-2tex',
       });
       this._encodeNcaPack(
         enc, NTC_PACK_META, this._ntcPbrBuf, stateTex,
@@ -5051,6 +5171,7 @@ export class Synth6kBaker {
             const dstY = qy * coreW;
             const { stateTex, srcOffX, srcOffY } = this._encodeNtcTileState(enc, decoded, ntcRes, {
               size: targetSize, outW: coreW, orgX: dstX, orgY: dstY, useQuads, seed, detailSeed, detailStrength, maxResidual,
+              pbr2texOnly: false,
             });
             this._encodeNcaPackAux(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, prevView, outView, {
               outW: coreW,
@@ -5205,6 +5326,7 @@ export class Synth6kBaker {
       normalRange = 1.0,
       linearAlbedoMips = false,
       label = null,
+      tilePaceEvery = null,
       wait = true,
       _cacheNtcGrid = undefined,
     } = opts;
@@ -5282,6 +5404,8 @@ export class Synth6kBaker {
     const useQuads = size > 1024;
     const coreW = useQuads ? 1024 : size;
     const quadCount = useQuads ? (size / coreW) : 1;
+    const paceEvery = resolveTilePaceEvery(tilePaceEvery, quadCount, wait);
+    const totalTiles = quadCount * quadCount;
     // M08 [m08-cutout-contract]: for tiled cutout bakes, run Pass 1 box-only 0->1 (no local Castano),
     // assemble global mip 1 across all tiles into coarse*, then run global Castano on mips 1..N!
     const tiledCutout = Boolean(useQuads && generateMips && hasOpacity && mipCount > 1);
@@ -5442,6 +5566,7 @@ export class Synth6kBaker {
     let legacyRescaleTmp = null;
     let submitted = false;
     try {
+      this._activeStage = 'gltf:prepare';
       this._beginURingBatch(wait);
       let weightsBuf = null;
       let stateGlobal = null;
@@ -5479,12 +5604,15 @@ export class Synth6kBaker {
       const wvExt = rawExtBox ? rawExtBox.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
       const wvEm = rawEmissive ? rawEmissive.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : null;
 
+      let tileIdx = 0;
       for (let qy = 0; qy < quadCount; qy++) {
         for (let qx = 0; qx < quadCount; qx++) {
+          this._activeStage = `gltf:tile(${qx},${qy}/${quadCount}x${quadCount})`;
           const enc = device.createCommandEncoder();
           if (ntcb) {
             const { stateTex, srcOffX, srcOffY } = this._encodeNtcTileState(enc, decoded, ntcRes, {
               size, outW: coreW, orgX: qx * coreW, orgY: qy * coreW, useQuads, seed, detailSeed, detailStrength, maxResidual,
+              pbr2texOnly: !needExtLinear && !wantEmissive,
             });
             this._encodeNcaPack(enc, NTC_PACK_META, this._ntcPbrBuf, stateTex, wv0, wv1, {
               outW: coreW, srcOffX, srcOffY, dstOffX: 0, dstOffY: 0, normalRange: clampedNr,
@@ -5570,10 +5698,16 @@ export class Synth6kBaker {
           this._flushURing();
           device.queue.submit([enc.finish()]);
           submitted = true;
+          tileIdx++;
+          if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || coarseStartMip >= 0)) {
+            this._activeStage = `gltf:pace(${tileIdx}/${totalTiles})`;
+            await this._raceLost(device.queue.onSubmittedWorkDone());
+          }
         }
       }
 
       if (coarseStartMip >= 0) {
+        this._activeStage = 'gltf:coarse-tail';
         const cw = size >> coarseStartMip;
         const cMips = mipCount - coarseStartMip;
         const encC = device.createCommandEncoder();
@@ -5604,6 +5738,7 @@ export class Synth6kBaker {
       }
 
       if (wait) {
+        this._activeStage = 'gltf:queue-wait';
         await this._raceLost(device.queue.onSubmittedWorkDone());
         this._flushDeferredDestroy();
       }
@@ -6038,6 +6173,7 @@ export class Synth6kBaker {
       targetLayer = 0,
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
+      tilePaceEvery = null,
       wait = true,
       _owned = null,
       _skipMeso = false,
@@ -6069,7 +6205,7 @@ export class Synth6kBaker {
       overrideDtcwtJ,
       overrideUnbounded: unbounded ? true : null,
     });
-    this._resetURing();
+    this._beginURingBatch(wait);
 
     const useBC = fmt.isCompressed;
     const bc5Normals = fmt.bc5Normals;
@@ -6094,7 +6230,10 @@ export class Synth6kBaker {
     const halo = useQuads ? HALO_PX : 0;
     const tileW = coreW + 2 * halo;
     const quadCount = useQuads ? (size / coreW) : 1;
+    const paceEvery = resolveTilePaceEvery(tilePaceEvery, quadCount, wait);
+    const totalTiles = quadCount * quadCount;
 
+    this._activeStage = 'legacy:prepare';
     const fineSchedule = buildFineCascadeSchedule(pData);
     const pool = this._getPool(tileW, dtcwtJ);
     const pre = this._runGlobalPrepasses(pData, pool, { size, seedOffset, ultraS1Flags });
@@ -6132,8 +6271,11 @@ export class Synth6kBaker {
         const v0 = bakeDst0.createView({ dimension: '2d', baseArrayLayer: bakeLayer0, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
         const v1 = bakeDst1.createView({ dimension: '2d', baseArrayLayer: bakeLayer1, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 });
 
+        const hasCoarseTail = Boolean(generateMips && mipCountNormal > 1);
+        let tileIdx = 0;
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
+            this._activeStage = `legacy:tile(${qx},${qy}/${quadCount}x${quadCount})`;
             const enc = device.createCommandEncoder();
             this._encodeTileStages(enc, pData, pool, pre, fineSchedule, v0, v1, {
               size, tileW, outW: coreW, srcStart: halo,
@@ -6145,6 +6287,11 @@ export class Synth6kBaker {
             this._flushURing();
             device.queue.submit([enc.finish()]);
             submitted = true;
+            tileIdx++;
+            if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || hasCoarseTail)) {
+              this._activeStage = `legacy:pace(${tileIdx}/${totalTiles})`;
+              await this._raceLost(device.queue.onSubmittedWorkDone());
+            }
           }
         }
 
@@ -6190,7 +6337,9 @@ export class Synth6kBaker {
           submitted = true;
         }
         if (wait || captureDiagnostics) {
+          this._activeStage = 'legacy:queue-wait';
           await this._raceLost(device.queue.onSubmittedWorkDone());
+          this._flushDeferredDestroy();
         }
       } finally {
         const transients = [];
@@ -6242,8 +6391,10 @@ export class Synth6kBaker {
         const wv0 = work0.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
         const wv1 = work1.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
 
+        let tileIdx = 0;
         for (let qy = 0; qy < quadCount; qy++) {
           for (let qx = 0; qx < quadCount; qx++) {
+            this._activeStage = `legacy:tile(${qx},${qy}/${quadCount}x${quadCount})`;
             const enc = device.createCommandEncoder();
             this._encodeTileStages(enc, pData, pool, pre, fineSchedule, wv0, wv1, {
               size, tileW, outW: coreW, srcStart: halo,
@@ -6299,10 +6450,16 @@ export class Synth6kBaker {
             this._flushURing();
             device.queue.submit([enc.finish()]);
             submitted = true;
+            tileIdx++;
+            if (paceEvery > 0 && (tileIdx % paceEvery === 0) && (tileIdx < totalTiles || coarseStartMip >= 0)) {
+              this._activeStage = `legacy:pace(${tileIdx}/${totalTiles})`;
+              await this._raceLost(device.queue.onSubmittedWorkDone());
+            }
           }
         }
 
         if (coarseStartMip >= 0) {
+          this._activeStage = 'legacy:coarse-tail';
           const cw = size >> coarseStartMip;
           const cMips = workMipsNeeded - coarseStartMip;
           const encC = device.createCommandEncoder();
@@ -6332,7 +6489,9 @@ export class Synth6kBaker {
           submitted = true;
         }
         if (wait || captureDiagnostics) {
+          this._activeStage = 'legacy:queue-wait';
           await this._raceLost(device.queue.onSubmittedWorkDone());
+          this._flushDeferredDestroy();
         }
       } finally {
         const transients = [work0, work1];
@@ -6500,10 +6659,10 @@ export class Synth6kBaker {
         resampleSrc = source;
         resampleLayer = srcLayer;
       }
-    } else if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
-      const bytes = source instanceof Uint8Array
+    } else if (ArrayBuffer.isView(source) || isArrayBuffer(source)) {
+      const bytes = isUint8Array(source)
         ? source
-        : (source instanceof ArrayBuffer ? new Uint8Array(source) : new Uint8Array(source.buffer, source.byteOffset, source.byteLength));
+        : (isArrayBuffer(source) ? new Uint8Array(source) : new Uint8Array(source.buffer, source.byteOffset, source.byteLength));
       sw = srcWidth ?? targetWidth;
       sh = srcHeight ?? targetHeight;
       if (bytes.byteLength < sw * sh * 4) {
@@ -6822,7 +6981,7 @@ export class Synth6kBaker {
       }
       return;
     }
-    if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
+    if (ArrayBuffer.isView(source) || isArrayBuffer(source)) {
       const sw = srcWidth ?? targetWidth;
       const sh = srcHeight ?? targetHeight;
       if (!Number.isSafeInteger(sw) || sw < 1 || !Number.isSafeInteger(sh) || sh < 1) {
@@ -7292,9 +7451,11 @@ export class Synth6kBaker {
       let uploadTex = null;
       let srcTex = srcRgbaOrTex;
       if (!isGpuTex) {
-        const bytes = srcRgbaOrTex instanceof Uint8Array
+        const bytes = isUint8Array(srcRgbaOrTex)
           ? srcRgbaOrTex
-          : new Uint8Array(srcRgbaOrTex.buffer, srcRgbaOrTex.byteOffset || 0, srcRgbaOrTex.byteLength);
+          : (isArrayBuffer(srcRgbaOrTex)
+            ? new Uint8Array(srcRgbaOrTex)
+            : new Uint8Array(srcRgbaOrTex.buffer, srcRgbaOrTex.byteOffset || 0, srcRgbaOrTex.byteLength));
         if (bytes.byteLength < width * height * 4) {
           throw new S6kBakeError(`ASTC source buffer too small: ${bytes.byteLength} B < ${width * height * 4} B`);
         }
@@ -7906,6 +8067,8 @@ export class Synth6kBaker {
 
   async readTextureMipRGBA8(texture, mip, w, layer = 0, h = w) {
     this._assertNotLost();
+    const prevStage = this._activeStage;
+    this._activeStage = `readback(rgba8:mip=${mip},layer=${layer},${w}x${h})`;
     const bpr = Math.ceil((w * 4) / 256) * 256;
     const total = bpr * h;
     const stage = this._createTempReadStage(total);
@@ -7926,6 +8089,7 @@ export class Synth6kBaker {
       stage.unmap();
       return tight;
     } finally {
+      this._activeStage = prevStage;
       try { stage.unmap(); } catch {}
       stage.destroy();
     }
@@ -7938,6 +8102,8 @@ export class Synth6kBaker {
       if (bpp === 4 && (!texture?.format || texture.format === 'rgba8unorm')) {
         return this.readTextureMipRGBA8(texture, mip, w, layer, h);
       }
+      const prevStage = this._activeStage;
+      this._activeStage = `readback(raw:mip=${mip},layer=${layer},${w}x${h})`;
       const rowBytes = w * bpp;
       const bpr = Math.ceil(rowBytes / 256) * 256;
       const total = bpr * h;
@@ -7959,10 +8125,13 @@ export class Synth6kBaker {
         stage.unmap();
         return tight;
       } finally {
+        this._activeStage = prevStage;
         try { stage.unmap(); } catch {}
         stage.destroy();
       }
     }
+    const prevStage = this._activeStage;
+    this._activeStage = `readback(bc:mip=${mip},layer=${layer},${w}x${h})`;
     const blocksX = Math.max(1, (w + 3) >> 2);
     const blocksY = Math.max(1, (h + 3) >> 2);
     const physW = blocksX << 2;
@@ -7988,6 +8157,7 @@ export class Synth6kBaker {
       stage.unmap();
       return tight;
     } finally {
+      this._activeStage = prevStage;
       try { stage.unmap(); } catch {}
       stage.destroy();
     }

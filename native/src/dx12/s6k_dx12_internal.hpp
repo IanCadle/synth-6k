@@ -662,6 +662,10 @@ struct s6k_dx12_context {
     std::mutex                                   standalone_mutex;
 
     s6k_dx12_caps                                caps{};
+    s6k_dx12_adapter_identity                    identity{};
+    mutable std::mutex                           fault_mutex;
+    char                                         last_fault_info[2048]{};
+    uint32_t                                     last_removed_hr        = 0u;
     s6k::dx12::VramLedger                        ledger;
 
     // Immutable thread-safe root signatures & all 33/33 compute PSOs

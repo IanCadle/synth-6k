@@ -120,6 +120,7 @@ void main()
     uint fuseFlags_0 = u_cfg_0.dims_0.w;
     bool outResOnly_0 = (fuseFlags_0 & 1U) != 0U;
     bool doClamp_1 = (fuseFlags_0 & 6U) != 0U;
+    bool pbr2texOnly_0 = (fuseFlags_0 & 8U) != 0U;
     float _S3 = max(u_cfg_0.aux_0.y, 0.0);
     int ix_0 = int(gl_GlobalInvocationID.x);
     int iy_0 = int(gl_GlobalInvocationID.y);
@@ -161,6 +162,18 @@ void main()
         }
         imageStore((dstState_0), (ivec3(_S6)), g2Gate_0);
         g_1 = g_1 + 1;
+    }
+    if(pbr2texOnly_0)
+    {
+        _S2 = !outResOnly_0;
+    }
+    else
+    {
+        _S2 = false;
+    }
+    if(_S2)
+    {
+        return;
     }
     ivec4 _S7 = ivec4(ix_0, iy_0, 2, 0);
     vec4 base2_0 = (texelFetch((texG0_0), ((_S7)).xyz, ((_S7)).w));

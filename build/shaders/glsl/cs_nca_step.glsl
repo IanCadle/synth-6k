@@ -129,6 +129,7 @@ void main()
     uint _S11 = _S10 + level_0 * H4_0;
     uint _S12 = _S10 + _S7 * H4_0;
     const vec4 _S13 = vec4(0.0, 0.0, 0.0, 0.0);
+    vec4 bias4_0 = _S13;
     uint h_0 = 0U;
     vec4 d0_0 = _S13;
     vec4 d1_0 = _S13;
@@ -143,9 +144,14 @@ void main()
         {
             break;
         }
-        uint h4_0 = h_0 >> 2U;
+        uint lane_0 = h_0 & 3U;
+        if(lane_0 == 0U)
+        {
+            uint h4_0 = h_0 >> 2U;
+            bias4_0 = u_weights_0._data[uint(_S11 + h4_0)] + u_weights_0._data[uint(_S12 + h4_0)] * _S8;
+        }
         uint row1_0 = 64U + h_0 * 16U;
-        float _S14 = max(pick_f4_0(u_weights_0._data[uint(_S11 + h4_0)] + u_weights_0._data[uint(_S12 + h4_0)] * _S8, h_0 & 3U) + dot(u_weights_0._data[uint(row1_0)], p0_0) + dot(u_weights_0._data[uint(row1_0 + 1U)], p1_0) + dot(u_weights_0._data[uint(row1_0 + 2U)], p2_0) + dot(u_weights_0._data[uint(row1_0 + 3U)], p3_0) + dot(u_weights_0._data[uint(row1_0 + 4U)], p4_0) + dot(u_weights_0._data[uint(row1_0 + 5U)], p5_0) + dot(u_weights_0._data[uint(row1_0 + 6U)], p6_0) + dot(u_weights_0._data[uint(row1_0 + 7U)], p7_0) + dot(u_weights_0._data[uint(row1_0 + 8U)], p8_0) + dot(u_weights_0._data[uint(row1_0 + 9U)], p9_0) + dot(u_weights_0._data[uint(row1_0 + 10U)], p10_0) + dot(u_weights_0._data[uint(row1_0 + 11U)], p11_0) + dot(u_weights_0._data[uint(row1_0 + 12U)], p12_0) + dot(u_weights_0._data[uint(row1_0 + 13U)], p13_0) + dot(u_weights_0._data[uint(row1_0 + 14U)], p14_0) + dot(u_weights_0._data[uint(row1_0 + 15U)], p15_0), 0.0);
+        float _S14 = max(pick_f4_0(bias4_0, lane_0) + dot(u_weights_0._data[uint(row1_0)], p0_0) + dot(u_weights_0._data[uint(row1_0 + 1U)], p1_0) + dot(u_weights_0._data[uint(row1_0 + 2U)], p2_0) + dot(u_weights_0._data[uint(row1_0 + 3U)], p3_0) + dot(u_weights_0._data[uint(row1_0 + 4U)], p4_0) + dot(u_weights_0._data[uint(row1_0 + 5U)], p5_0) + dot(u_weights_0._data[uint(row1_0 + 6U)], p6_0) + dot(u_weights_0._data[uint(row1_0 + 7U)], p7_0) + dot(u_weights_0._data[uint(row1_0 + 8U)], p8_0) + dot(u_weights_0._data[uint(row1_0 + 9U)], p9_0) + dot(u_weights_0._data[uint(row1_0 + 10U)], p10_0) + dot(u_weights_0._data[uint(row1_0 + 11U)], p11_0) + dot(u_weights_0._data[uint(row1_0 + 12U)], p12_0) + dot(u_weights_0._data[uint(row1_0 + 13U)], p13_0) + dot(u_weights_0._data[uint(row1_0 + 14U)], p14_0) + dot(u_weights_0._data[uint(row1_0 + 15U)], p15_0), 0.0);
         if(_S14 > 0.0)
         {
             uint row2_0 = _S9 + h_0 * 4U;

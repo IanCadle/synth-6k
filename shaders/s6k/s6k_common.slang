@@ -242,7 +242,7 @@ float3 srgb_to_linear(float3 s_in) {
 }
 
 float cbrt_safe(float x) {
-    return pow(max(x, 0.0), 1.0 / 3.0);
+    return x > 0.0 ? pow(x, 1.0 / 3.0) : 0.0;
 }
 
 float3 linear_to_oklab(float3 rgb_in) {

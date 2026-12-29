@@ -6,7 +6,7 @@
 
 import { decodeS6k } from './s6k-codec.js';
 import { S6K_MICRO_DETAIL_WGSL } from './s6k-micro-detail-wgsl.js';
-import { W } from './s6k-schema.js';
+import { W, isArrayBuffer, isFloat32Array, isUint8Array } from './s6k-schema.js';
 
 export const S6K_MICRO_DETAIL_MODE = Object.freeze({
   OFF: 0,
@@ -157,11 +157,11 @@ function extractMeanRoughness(decodedOrMeta) {
   if (typeof decodedOrMeta === 'number') {
     return Number.isFinite(decodedOrMeta) ? decodedOrMeta : null;
   }
-  if (decodedOrMeta instanceof Float32Array) {
+  if (isFloat32Array(decodedOrMeta)) {
     const v = decodedOrMeta.length > W.MEAN_RGH ? decodedOrMeta[W.MEAN_RGH] : NaN;
     return Number.isFinite(v) ? v : null;
   }
-  if (decodedOrMeta instanceof Uint8Array || decodedOrMeta instanceof ArrayBuffer || ArrayBuffer.isView(decodedOrMeta)) {
+  if (isUint8Array(decodedOrMeta) || isArrayBuffer(decodedOrMeta) || ArrayBuffer.isView(decodedOrMeta)) {
     const decoded = decodeS6k(decodedOrMeta);
     return extractMeanRoughness(decoded);
   }
@@ -246,9 +246,9 @@ export function packMicroDetailUniform(params = null, out = null, byteOffset = 0
   let view;
   if (out === null || out === undefined) {
     view = new Float32Array(8);
-  } else if (out instanceof Float32Array && off === 0 && out.length === 8) {
+  } else if (isFloat32Array(out) && off === 0 && out.length === 8) {
     view = out;
-  } else if (out instanceof ArrayBuffer) {
+  } else if (isArrayBuffer(out)) {
     if (off + 32 > out.byteLength) {
       throw new RangeError(`[synth-6k/micro-detail] Output ArrayBuffer too small (${out.byteLength} B for offset ${off} + 32 B)`);
     }
@@ -285,7 +285,7 @@ function unpackParamsPair(params0OrUniform, params1Opt = null) {
   if (params1Opt !== null && params1Opt !== undefined) {
     return [params0OrUniform, params1Opt];
   }
-  if (params0OrUniform instanceof Float32Array || Array.isArray(params0OrUniform)) {
+  if (isFloat32Array(params0OrUniform) || Array.isArray(params0OrUniform)) {
     if (params0OrUniform.length >= 8) {
       return [
         [params0OrUniform[0], params0OrUniform[1], params0OrUniform[2], params0OrUniform[3]],
@@ -477,7 +477,7 @@ export function evalMicroDetailEdgeMaskCpu(c0, cE, cW, cS, cN) {
 }
 
 function normalizeFpVec4(fp) {
-  if (fp instanceof Float32Array || Array.isArray(fp)) {
+  if (isFloat32Array(fp) || Array.isArray(fp)) {
     return [fp[0], fp[1], fp[2], fp[3]];
   }
   if (fp && typeof fp === 'object') {

@@ -68,8 +68,8 @@ jobs:
           cp -r viewer/. _site/viewer/
           cp -r src/. _site/src/
 
-          # Only .s6k preset binaries across the 6 showcase tiers
-          for tier in classic ultra blueprint ntc ntc-4k uw-v6; do
+          # Only .s6k preset binaries across all 8 showcase tiers (incl. MIT skin & textiles)
+          for tier in classic ultra blueprint ntc ntc-4k uw-v6 skin textiles; do
             files=(presets/"$tier"/*.s6k)
             if (( ${#files[@]} > 0 )); then
               mkdir -p "_site/presets/$tier"

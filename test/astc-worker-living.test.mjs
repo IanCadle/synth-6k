@@ -221,10 +221,13 @@ function decodeAstc4x4Block(bytes, off, stats = null) {
     return out;
   }
 
-  // Decode 11-bit block mode (Khronos Table C.2.7 Row 1: b1..0 == 00)
+  // Decode 11-bit block mode (Khronos Table C.2.7 Row 1: bits[3:2] == 00, bits[1:0] = R2 R1 != 00)
   const bm = w0 & 0x7FF;
-  assert.equal(bm & 3, 0, `Unexpected ASTC block mode row (bm=0x${bm.toString(16)})`);
-  const R = (((bm >>> 4) & 1) << 0) | (((bm >>> 2) & 1) << 1) | (((bm >>> 3) & 1) << 2);
+  const r21 = bm & 3;
+  const b32 = (bm >>> 2) & 3;
+  assert.notEqual(r21, 0, `Illegal ASTC 4x4 block mode (Table C.2.7 bits[1:0]==00, grid > 4x4, bm=0x${bm.toString(16)})`);
+  assert.equal(b32, 0, `Unexpected ASTC block mode row (Table C.2.7 bits[3:2]=${b32}, bm=0x${bm.toString(16)})`);
+  const R = ((bm >>> 4) & 1) | (r21 << 1);
   const A = (bm >>> 5) & 3;
   const B = (bm >>> 7) & 3;
   const H = (bm >>> 9) & 1;

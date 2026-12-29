@@ -1,7 +1,7 @@
 // Synth-6K v2 Universal Material Schema (Single Source of Truth)
 // Shared across JS codec, Dawn/Browser WebGPU baker, Slang shaders, Python/Node extractor, and Godot/Unity adapters.
 
-export const S6K_SDK_VERSION = '7.1.3'; // Package / SDK release version (independent of S6K2 wire format 2.0)
+export const S6K_SDK_VERSION = '7.1.4'; // Package / SDK release version (independent of S6K2 wire format 2.0)
 
 export const S6K_MAGIC = 0x324B3653; // "S6K2" little-endian
 export const S6K_VERSION_MAJOR = 2;
@@ -515,4 +515,26 @@ export function mipChainBytesBC(size, bytesPerBlock = 16) {
     if (w === 1) break;
   }
   return total;
+}
+
+const _objToString = Object.prototype.toString;
+
+/** Fast-path + cross-realm ArrayBuffer check (safe across Firefox/iframe/Worker structured clones). */
+export function isArrayBuffer(v) {
+  return v instanceof ArrayBuffer || (v != null && typeof v === 'object' && _objToString.call(v) === '[object ArrayBuffer]');
+}
+
+/** Fast-path + cross-realm Uint8Array check (safe across Firefox/iframe/Worker structured clones). */
+export function isUint8Array(v) {
+  return v instanceof Uint8Array || (ArrayBuffer.isView(v) && _objToString.call(v) === '[object Uint8Array]');
+}
+
+/** Fast-path + cross-realm Int8Array check (safe across Firefox/iframe/Worker structured clones). */
+export function isInt8Array(v) {
+  return v instanceof Int8Array || (ArrayBuffer.isView(v) && _objToString.call(v) === '[object Int8Array]');
+}
+
+/** Fast-path + cross-realm Float32Array check (safe across Firefox/iframe/Worker structured clones). */
+export function isFloat32Array(v) {
+  return v instanceof Float32Array || (ArrayBuffer.isView(v) && _objToString.call(v) === '[object Float32Array]');
 }

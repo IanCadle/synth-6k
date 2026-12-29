@@ -115,6 +115,7 @@ void cs_ntc_fuse_residual(uint3 gid_0 : SV_DispatchThreadID)
     uint fuseFlags_0 = u_cfg_0.dims_0.w;
     bool outResOnly_0 = (fuseFlags_0 & 1U) != 0U;
     bool doClamp_1 = (fuseFlags_0 & 6U) != 0U;
+    bool pbr2texOnly_0 = (fuseFlags_0 & 8U) != 0U;
     float _S3 = max(u_cfg_0.aux_0.y, 0.0f);
     int ix_0 = int(gid_0.x);
     int iy_0 = int(gid_0.y);
@@ -154,6 +155,18 @@ void cs_ntc_fuse_residual(uint3 gid_0 : SV_DispatchThreadID)
         }
         dstState_0[_S4] = g2Gate_0;
         g_1 = g_1 + 1L;
+    }
+    if(pbr2texOnly_0)
+    {
+        _S2 = !outResOnly_0;
+    }
+    else
+    {
+        _S2 = false;
+    }
+    if(_S2)
+    {
+        return;
     }
     float4 base2_0 = texG0_0.Load(int4(ix_0, iy_0, 2L, int(0)));
     float4 hp2_0 = clamp(load_delta_0(ix_0, iy_0, 2L) - 0.25f * (load_delta_0(xm_0, iy_0, 2L) + load_delta_0(xp_0, iy_0, 2L) + load_delta_0(ix_0, ym_0, 2L) + load_delta_0(ix_0, yp_0, 2L)), minV_0, maxV_0);

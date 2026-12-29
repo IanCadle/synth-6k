@@ -47,6 +47,7 @@ import {
   S6kFormatError,
   ULTRA_MAX_BYTES,
   W,
+  isFloat32Array,
   mipChainBytesBC,
   mipChainBytesRGBA8,
   resolveChannelSlots,
@@ -195,7 +196,7 @@ export function packLiveUniform({
   nonTileBlend = 0.0,
   preset = null,
 } = {}, out = new Float32Array(16)) {
-  const core = preset?.coreF32 instanceof Float32Array ? preset.coreF32 : (preset instanceof Float32Array ? preset : null);
+  const core = isFloat32Array(preset?.coreF32) ? preset.coreF32 : (isFloat32Array(preset) ? preset : null);
   const kc = coatKc ?? (core ? [core[W.LIVE_MOSS_KC], core[W.LIVE_MOSS_KC + 1], core[W.LIVE_MOSS_KC + 2]] : [2.6, 1.1, 3.2]);
   const sc = coatSc ?? (core ? [core[W.LIVE_MOSS_SC], core[W.LIVE_MOSS_SC + 1], core[W.LIVE_MOSS_SC + 2]] : [0.9, 1.3, 0.7]);
   const mR = meanRough ?? (core && core[W.MEAN_RGH] > 0 ? core[W.MEAN_RGH] : 0.65);
@@ -317,11 +318,15 @@ export function createGelatinSynth6k(deviceOrCtx, {
     normalRange = 1.0,
     linearAlbedoMips = false,
     label: matLabel = null,
+    tilePaceEvery = null,
     wait = true,
+    _cacheNtcGrid = undefined,
   } = {}) {
     baker._assertNotLost();
     validateBakeSize(device, size, { min: 64, max: 4096, label: 'size' });
-    const cacheNtcGrid = Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
+    const cacheNtcGrid = _cacheNtcGrid !== undefined
+      ? Boolean(_cacheNtcGrid)
+      : Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const decoded = baker._resolvePreset(presetInput);
     const mat = await baker.bakeGltfPbr(decoded, {
       size,
@@ -338,6 +343,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
       normalRange,
       linearAlbedoMips,
       label: matLabel,
+      tilePaceEvery,
       wait,
       _cacheNtcGrid: cacheNtcGrid,
     });

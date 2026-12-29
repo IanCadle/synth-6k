@@ -47,7 +47,6 @@
 /* =========================================================================
  * Cross-Platform Helpers (Timing, Directory Creation, File I/O, JSON Escape)
  * ========================================================================= */
-#if defined(S6K_CLI_HAS_DX12) && S6K_CLI_HAS_DX12
 static double cli_now_ms(void) {
 #if defined(_WIN32)
     LARGE_INTEGER freq, ctr;
@@ -60,7 +59,6 @@ static double cli_now_ms(void) {
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec * 1e-6;
 #endif
 }
-#endif
 
 static int cli_mkdir_one(const char* path) {
 #if defined(_WIN32)
@@ -156,7 +154,9 @@ typedef struct cli_options {
     const char*            out_dir;
     const char*            json_out;
     const char*            mode_override; /* NULL => auto */
+    const char*            adapter_sel;   /* NULL => default or S6K_ADAPTER env */
     uint32_t               size;
+    uint32_t               decode_threads;/* 0 = auto, 1..6 (default 2u per Kit 2) */
     s6k_output_profile_t   profile;
     s6k_compression_mode_t compression;
     s6k_detail_alpha_t     detail_alpha;
@@ -171,6 +171,9 @@ typedef struct cli_options {
     uint8_t                emit_occlusion;
     uint8_t                software;
     uint8_t                validate;
+    uint8_t                dred;
+    uint8_t                gbv;
+    uint8_t                vk_sync_val;
 } cli_options;
 
 static int cli_parse_u32(const char* s, uint32_t* out) {
@@ -229,12 +232,23 @@ typedef struct cli_run_report {
     char           adapter_name[256];
     char           api_version[64];
     char           driver_version[64];
+    char           device_type[32];
+    uint32_t       vendor_id;
+    uint32_t       device_id;
+    uint32_t       luid_low;
+    int32_t        luid_high;
+    uint8_t        has_luid;
+    uint8_t        dred_enabled;
+    uint8_t        gbv_enabled;
+    uint8_t        device_fault_enabled;
     uint8_t        is_software;
     uint8_t        validation_enabled;
     uint8_t        supports_bc;
     uint8_t        supports_astc;
     uint8_t        supports_unorm16;
     uint32_t       pso_count;
+    double         decode_ms;
+    uint32_t       decode_threads;
     double         bake_ms;
     uint64_t       resident_textures_bytes;
     uint64_t       retained_scratch_bytes;
@@ -341,6 +355,20 @@ static int cli_write_report_json(
     fputs("    \"apiVersion\": ", f); cli_write_json_str(f, rep->api_version); fputs(",\n", f);
     fputs("    \"driver\": ", f); cli_write_json_str(f, rep->driver_version); fputs(",\n", f);
     fputs("    \"driverVersion\": ", f); cli_write_json_str(f, rep->driver_version); fputs(",\n", f);
+    fprintf(f, "    \"vendorId\": %u,\n", rep->vendor_id);
+    fprintf(f, "    \"vendorIdHex\": \"0x%04x\",\n", rep->vendor_id);
+    fprintf(f, "    \"deviceId\": %u,\n", rep->device_id);
+    fprintf(f, "    \"deviceIdHex\": \"0x%04x\",\n", rep->device_id);
+    if (rep->has_luid) {
+        fprintf(f, "    \"luid\": \"%08x:%08x\",\n",
+            (unsigned int)(uint32_t)rep->luid_high, (unsigned int)rep->luid_low);
+        fprintf(f, "    \"dredEnabled\": %s,\n", rep->dred_enabled ? "true" : "false");
+        fprintf(f, "    \"gbvEnabled\": %s,\n", rep->gbv_enabled ? "true" : "false");
+    }
+    if (rep->device_type[0] != '\0') {
+        fputs("    \"deviceType\": ", f); cli_write_json_str(f, rep->device_type); fputs(",\n", f);
+        fprintf(f, "    \"deviceFaultEnabled\": %s,\n", rep->device_fault_enabled ? "true" : "false");
+    }
     fprintf(f, "    \"isSoftware\": %s,\n", rep->is_software ? "true" : "false");
     fprintf(f, "    \"validationEnabled\": %s,\n", rep->validation_enabled ? "true" : "false");
     fprintf(f, "    \"psoCount\": %u,\n", rep->pso_count);
@@ -358,6 +386,8 @@ static int cli_write_report_json(
     fputs("  },\n", f);
 
     fprintf(f, "  \"validationErrors\": %u,\n", rep->validation_errors + rep->corruption_errors);
+    fprintf(f, "  \"decodeMs\": %.3f,\n", cli_safe_json_num(rep->decode_ms));
+    fprintf(f, "  \"decodeThreads\": %u,\n", rep->decode_threads);
     fprintf(f, "  \"bakeMs\": %.3f,\n", cli_safe_json_num(rep->bake_ms));
 
     fputs("  \"vram\": {\n", f);
@@ -476,6 +506,9 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
     sdesc.struct_size             = (uint32_t)sizeof(sdesc);
     sdesc.enable_validation       = opts->validate;
     sdesc.prefer_software_adapter = prefer_sw;
+    sdesc.adapter_selector        = opts->adapter_sel;
+    sdesc.enable_sync_validation  = opts->vk_sync_val;
+    sdesc.enable_device_fault     = (opts->dred || opts->validate) ? 1u : 0u;
 
     s6k_vk_context* ctx = NULL;
     s6k_status st = s6k_vk_context_create_standalone(&sdesc, &ctx);
@@ -495,6 +528,17 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         VK_API_VERSION_MINOR(ainfo.api_version),
         VK_API_VERSION_PATCH(ainfo.api_version));
     snprintf(rep->driver_version, sizeof(rep->driver_version), "0x%08x", ainfo.driver_version);
+    rep->vendor_id            = ainfo.vendor_id;
+    rep->device_id            = ainfo.device_id;
+    rep->device_fault_enabled = s6k_vk_context_is_device_fault_enabled(ctx);
+    {
+        const char* dt = "other";
+        if (ainfo.device_type == (uint32_t)VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)        dt = "discrete";
+        else if (ainfo.device_type == (uint32_t)VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) dt = "integrated";
+        else if (ainfo.device_type == (uint32_t)VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU)    dt = "virtual";
+        else if (ainfo.device_type == (uint32_t)VK_PHYSICAL_DEVICE_TYPE_CPU)            dt = "cpu";
+        snprintf(rep->device_type, sizeof(rep->device_type), "%s", dt);
+    }
     rep->is_software        = ainfo.is_software_adapter;
     rep->validation_enabled = ainfo.validation_enabled;
     rep->supports_bc        = ainfo.supports_bc;
@@ -554,7 +598,13 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
     }
 
     if (st != S6K_OK) {
-        fprintf(stderr, "[s6k-bake-native] Vulkan bake failed: %s\n", s6k_status_name(st));
+        char fault_buf[1024];
+        fault_buf[0] = '\0';
+        (void)s6k_vk_context_get_last_fault_info(ctx, fault_buf, sizeof(fault_buf));
+        fprintf(stderr, "[s6k-bake-native] Vulkan bake failed: %s%s%s\n",
+            s6k_status_name(st),
+            fault_buf[0] ? " | " : "",
+            fault_buf);
         s6k_vk_frame_scratch_destroy(scratch);
         s6k_vk_context_destroy(ctx);
         return 1;
@@ -705,9 +755,12 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
 
     s6k_dx12_context_desc cdesc;
     memset(&cdesc, 0, sizeof(cdesc));
-    cdesc.struct_size        = (uint32_t)sizeof(cdesc);
-    cdesc.enable_debug_layer = opts->validate ? 1u : 0u;
-    cdesc.prefer_warp        = opts->software ? 1u : 0u;
+    cdesc.struct_size          = (uint32_t)sizeof(cdesc);
+    cdesc.enable_debug_layer   = (opts->validate || opts->gbv) ? 1u : 0u;
+    cdesc.gpu_based_validation = opts->gbv ? 1u : 0u;
+    cdesc.prefer_warp          = opts->software ? 1u : 0u;
+    cdesc.enable_dred          = (opts->dred || opts->validate || opts->gbv) ? 1u : 0u;
+    cdesc.adapter_selector     = opts->adapter_sel;
 
     s6k_dx12_context* ctx = NULL;
     s6k_status st = s6k_dx12_context_create(&cdesc, &ctx);
@@ -721,9 +774,22 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
     caps.struct_size = (uint32_t)sizeof(caps);
     s6k_dx12_context_get_caps(ctx, &caps);
 
+    s6k_dx12_adapter_identity aid;
+    memset(&aid, 0, sizeof(aid));
+    aid.struct_size = (uint32_t)sizeof(aid);
+    (void)s6k_dx12_context_get_adapter_identity(ctx, &aid);
+
     snprintf(rep->adapter_name, sizeof(rep->adapter_name), "%s", caps.adapter_name);
     snprintf(rep->api_version, sizeof(rep->api_version), "D3D12 SM 6.0");
-    snprintf(rep->driver_version, sizeof(rep->driver_version), "%s", caps.is_warp ? "WARP" : "WDDM");
+    snprintf(rep->driver_version, sizeof(rep->driver_version), "%s",
+        aid.driver_version[0] ? aid.driver_version : (caps.is_warp ? "WARP" : "WDDM"));
+    rep->vendor_id          = aid.vendor_id;
+    rep->device_id          = aid.device_id;
+    rep->luid_low           = aid.luid_low;
+    rep->luid_high          = aid.luid_high;
+    rep->has_luid           = 1u;
+    rep->dred_enabled       = aid.dred_enabled ? 1u : 0u;
+    rep->gbv_enabled        = aid.gbv_enabled ? 1u : 0u;
     rep->is_software        = caps.is_warp ? 1u : 0u;
     rep->validation_enabled = caps.debug_layer_active ? 1u : 0u;
     rep->supports_bc        = caps.supports_bc ? 1u : 0u;
@@ -790,7 +856,14 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
     rep->bake_ms = cli_now_ms() - t0;
 
     if (st != S6K_OK || !mat) {
-        fprintf(stderr, "[s6k-bake-native] DX12 bake failed: %s\n", s6k_status_name(st));
+        char fault_buf[1024];
+        uint32_t rem_hr = 0u;
+        fault_buf[0] = '\0';
+        (void)s6k_dx12_context_get_last_fault_info(ctx, fault_buf, sizeof(fault_buf), &rem_hr);
+        fprintf(stderr, "[s6k-bake-native] DX12 bake failed: %s%s%s\n",
+            s6k_status_name(st),
+            fault_buf[0] ? " | " : "",
+            fault_buf);
         s6k_dx12_frame_scratch_destroy(scratch);
         s6k_dx12_context_destroy(ctx);
         return 1;
@@ -993,8 +1066,13 @@ static void cli_print_usage(void) {
         "  --emit-occlusion                    Emit separate glTF occlusion map (packMode=2)\n"
         "  --alpha-cutoff <f>                  Override cutout alpha threshold (0 < f < 1)\n"
         "  --mode same-device|hw-vs-sw         Comparator mode field in dump.json\n"
+        "  --threads <N>                       Parallel preset decode workers (0=auto, 1..6, default 2)\n"
+        "  --adapter <idx|VVVV:DDDD|substr>    Select specific GPU adapter (or S6K_ADAPTER env)\n"
         "  --software | --warp                 Prefer software adapter (Lavapipe / WARP)\n"
-        "  --validate                          Enable Vulkan validation / DX12 Debug Layer\n"
+        "  --validate                          Enable Vulkan validation (+ device fault) / DX12 Debug Layer (+ DRED)\n"
+        "  --dred                              Enable DX12 DRED / Vulkan VK_EXT_device_fault diagnostics\n"
+        "  --gbv                               Enable DX12 GPU-based validation (implies --validate)\n"
+        "  --vk-sync-val                       Enable Vulkan synchronization validation under --validate\n"
         "  --help | -h                         Print this help message\n",
 #if defined(S6K_CLI_HAS_VK) && S6K_CLI_HAS_VK
         1,
@@ -1019,8 +1097,9 @@ int main(int argc, char** argv) {
 #else
     opts.backend = "none";
 #endif
-    opts.size          = 1024u;
-    opts.profile       = S6K_OUTPUT_PBR_2TEX;
+    opts.size           = 1024u;
+    opts.decode_threads = 2u;
+    opts.profile        = S6K_OUTPUT_PBR_2TEX;
     opts.compression   = S6K_COMPRESS_AUTO;
     opts.detail_alpha  = S6K_DETAIL_ALPHA_HEIGHT;
     opts.normal_precision = S6K_NORMAL_PREC_8BIT;
@@ -1090,6 +1169,14 @@ int main(int argc, char** argv) {
             }
         } else if (strcmp(a, "--mode") == 0 && i + 1 < argc) {
             opts.mode_override = argv[++i];
+        } else if (strcmp(a, "--threads") == 0 && i + 1 < argc) {
+            const char* v = argv[++i];
+            if (!cli_parse_u32(v, &opts.decode_threads) || opts.decode_threads > 6u) {
+                fprintf(stderr, "[s6k-bake-native] Invalid --threads '%s' (expected integer in 0..6)\n", v);
+                return 2;
+            }
+        } else if (strcmp(a, "--adapter") == 0 && i + 1 < argc) {
+            opts.adapter_sel = argv[++i];
         } else if (strcmp(a, "--linear-albedo-mips") == 0) {
             opts.linear_albedo_mips = 1u;
         } else if (strcmp(a, "--no-mips") == 0) {
@@ -1104,6 +1191,13 @@ int main(int argc, char** argv) {
             opts.software = 1u;
         } else if (strcmp(a, "--validate") == 0) {
             opts.validate = 1u;
+        } else if (strcmp(a, "--dred") == 0) {
+            opts.dred = 1u;
+        } else if (strcmp(a, "--gbv") == 0) {
+            opts.gbv = 1u;
+            opts.validate = 1u;
+        } else if (strcmp(a, "--vk-sync-val") == 0) {
+            opts.vk_sync_val = 1u;
         } else {
             fprintf(stderr, "[s6k-bake-native] Unknown or incomplete argument: '%s'\n", a);
             cli_print_usage();
@@ -1124,17 +1218,28 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (!s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset))) {
+        fprintf(stderr, "[s6k-bake-native] Core ABI mismatch (header=%zu lib=%u)\n",
+            sizeof(s6k_preset), s6k_preset_struct_size());
+        free(preset_bytes);
+        return 1;
+    }
+
     s6k_preset* preset = NULL;
-    s6k_status dec_st = s6k_decode(preset_bytes, preset_bytes_sz, NULL, &preset);
+    double dec_t0 = cli_now_ms();
+    s6k_status dec_st = s6k_decode_parallel(preset_bytes, preset_bytes_sz, NULL, opts.decode_threads, &preset);
+    double dec_ms = cli_now_ms() - dec_t0;
     free(preset_bytes);
     if (dec_st != S6K_OK || !preset) {
-        fprintf(stderr, "[s6k-bake-native] s6k_decode('%s') failed: %s\n",
-            opts.preset_path, s6k_status_name(dec_st));
+        fprintf(stderr, "[s6k-bake-native] s6k_decode_parallel('%s', threads=%u) failed: %s\n",
+            opts.preset_path, opts.decode_threads, s6k_status_name(dec_st));
         return 1;
     }
 
     cli_run_report rep;
     memset(&rep, 0, sizeof(rep));
+    rep.decode_ms      = dec_ms;
+    rep.decode_threads = opts.decode_threads;
     if (preset->has_meso) {
         rep.has_meso          = 1u;
         rep.meso_codec        = preset->meso.payload_codec;
@@ -1182,10 +1287,11 @@ int main(int argc, char** argv) {
         }
     }
 
-    printf("[s6k-bake-native] PASS backend=%s adapter=\"%s\" sw=%u val=%u size=%u profile=%s comp=%s tex=%u bakeMs=%.2f peakVRAM=%lluB live=%lluB err=%u\n",
-        rep.backend, rep.adapter_name, (unsigned int)rep.is_software, (unsigned int)rep.validation_enabled,
+    printf("[s6k-bake-native] PASS backend=%s adapter=\"%s\" drv=\"%s\" sw=%u val=%u size=%u profile=%s comp=%s tex=%u decodeMs=%.2f(t=%u) bakeMs=%.2f peakVRAM=%lluB live=%lluB err=%u\n",
+        rep.backend, rep.adapter_name, rep.driver_version,
+        (unsigned int)rep.is_software, (unsigned int)rep.validation_enabled,
         opts.size, cli_profile_str(opts.profile), cli_comp_str(opts.compression),
-        rep.texture_count, rep.bake_ms,
+        rep.texture_count, rep.decode_ms, rep.decode_threads, rep.bake_ms,
         (unsigned long long)rep.transient_peak_bytes,
         (unsigned long long)rep.post_dispose_live_bytes,
         rep.validation_errors + rep.corruption_errors);
