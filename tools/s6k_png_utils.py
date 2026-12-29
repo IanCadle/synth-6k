@@ -5,7 +5,11 @@ Used by tools/verify-s6k-worker.py and tools/s6k-train-ntc.py with zero PyTorch/
 """
 import struct
 import zlib
-import numpy as np
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 
 def compute_tall_rect_overlap(h: int, w: int, max_overlap: int = 384) -> int:
@@ -25,6 +29,8 @@ def read_png16_stdlib(path: str):
     """Pure-stdlib lossless 16-bit PNG decoder (color types 0=Gray, 2=RGB, 4=GA, 6=RGBA; filters 0..4).
     Fast 33-byte signature + IHDR peek avoids reading non-16-bit files. Returns uint16 HxWxC or None.
     """
+    if np is None:
+        raise RuntimeError("numpy is required for read_png16_stdlib")
     with open(path, "rb") as f:
         head = f.read(33)
         if len(head) < 33 or head[:8] != b"\x89PNG\r\n\x1a\n":
