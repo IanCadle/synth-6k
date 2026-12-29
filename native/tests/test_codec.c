@@ -401,7 +401,7 @@ static int test_crc32c_slots_and_api_guards(void) {
 
     /* A5: SDK Version macros, append-only v7.0.0 prefix ABI layout, and s6k_decode_checked() */
     {
-        const uint32_t exp_ver = (7u << 16) | (1u << 8) | 1u;
+        const uint32_t exp_ver = (7u << 16) | (1u << 8) | 2u;
         const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
                                | (S6K_SDK_VERSION_MINOR << 8)
                                | S6K_SDK_VERSION_PATCH;
@@ -428,6 +428,7 @@ static int test_crc32c_slots_and_api_guards(void) {
         }
         if (!s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset)) ||
             !s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end + 1u) ||
             s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 1u) ||
             s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end - 1u) ||
             s6k_abi_compatible(S6K_CORE_ABI_VERSION, 0u) ||
@@ -507,7 +508,7 @@ static int test_crc32c_slots_and_api_guards(void) {
         return 0;
     }
 
-    printf("[PASS] CRC32C (0xE3069283 + 1,032 align/len + 1 MiB hw-vs-scalar), A5 ABI (7.1.1 tail MESO), 256 channelMask (%u valid) & guards\n", valid_count);
+    printf("[PASS] CRC32C (0xE3069283 + 1,032 align/len + 1 MiB hw-vs-scalar), A5/N2 ABI (7.1.2 exact layout), 256 channelMask (%u valid) & guards\n", valid_count);
     return 1;
 }
 

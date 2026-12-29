@@ -43,6 +43,24 @@ float pick_ch4_0(vec4 v_0, uint ch_0)
     return v_0.x;
 }
 
+uint bayer8_0(uint x_0, uint y_0)
+{
+    uint y0_0 = y_0 & 1U;
+    uint y1_0 = (y_0 >> 1U) & 1U;
+    uint y2_0 = (y_0 >> 2U) & 1U;
+    uint y3_0 = (y_0 >> 3U) & 1U;
+    return (((0U | (((((x_0 & 1U) ^ y0_0) << 1U) | y0_0) << 6U)) | ((((((x_0 >> 1U) & 1U) ^ y1_0) << 1U) | y1_0) << 4U)) | ((((((x_0 >> 2U) & 1U) ^ y2_0) << 1U) | y2_0) << 2U)) | (((((x_0 >> 3U) & 1U) ^ y3_0) << 1U) | y3_0);
+}
+
+uint feistel16_0(uint x_1)
+{
+    uint R_0 = x_1 & 255U;
+    uint t_0 = ((x_1 >> 8U) & 255U) ^ (((R_0 * 173U + 165U) ^ (R_0 >> 3U)) & 255U);
+    uint t_1 = R_0 ^ (((t_0 * 197U + 90U) ^ (t_0 >> 4U)) & 255U);
+    uint t_2 = t_0 ^ (((t_1 * 227U + 60U) ^ (t_1 >> 3U)) & 255U);
+    return (t_2 << 8U) | (t_1 ^ (((t_2 * 251U + 195U) ^ (t_2 >> 4U)) & 255U));
+}
+
 vec4 set_ch4_0(vec4 v_1, uint ch_1, float val_0)
 {
     if(ch_1 == 0U)
@@ -63,9 +81,10 @@ vec4 set_ch4_0(vec4 v_1, uint ch_1, float val_0)
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
+    uint w_0 = u_bcn_0.dims_0.x;
     uint h_0 = u_bcn_0.dims_0.y;
     bool _S1;
-    if((gl_GlobalInvocationID.x) >= (u_bcn_0.dims_0.x))
+    if((gl_GlobalInvocationID.x) >= w_0)
     {
         _S1 = true;
     }
@@ -78,13 +97,12 @@ void main()
         return;
     }
     uint alphaSlot_0 = (u_bcn_0.dims_0.z) & 3U;
-    float packedTie_0 = alphaScale_0._data[uint(0)].w;
     ivec3 _S2 = ivec3(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y), 0);
     vec4 v_2 = (texelFetch((srcExt_0), ((_S2)).xy, ((_S2)).z));
     float a_0 = clamp(pick_ch4_0(v_2, alphaSlot_0), 0.0, 1.0);
     float aScaled_0 = clamp(a_0 * alphaScale_0._data[uint(0)].x, 0.0, 1.0);
     float aScaled_1;
-    if(packedTie_0 > 0.5)
+    if((alphaScale_0._data[uint(0)].w) > 0.5)
     {
         float cutoff_0;
         if((u_bcn_0.meta_0.x) > 0.0)
@@ -97,9 +115,9 @@ void main()
         }
         float _S3 = min(cutoff_0 + 0.033333335071802139, 1.0);
         float _S4 = max(cutoff_0 - 0.033333335071802139, 0.0);
-        float bFloor_0 = floor(packedTie_0);
-        uint bCut_0 = uint(bFloor_0) - 1U;
-        float tieFrac_0 = packedTie_0 - bFloor_0;
+        uint bCut_0 = uint(round(alphaScale_0._data[uint(1)].x));
+        uint sCut_0 = uint(round(alphaScale_0._data[uint(1)].y));
+        uint rem_0 = uint(round(alphaScale_0._data[uint(1)].z));
         uint _S5 = min(uint(floor(a_0 * 255.0 + 0.5)), 255U);
         if(_S5 > bCut_0)
         {
@@ -113,15 +131,82 @@ void main()
             }
             else
             {
-                if((fract(0.5 + 0.75487768650054932 * float(gl_GlobalInvocationID.x) + 0.56984031200408936 * float(gl_GlobalInvocationID.y))) < tieFrac_0)
+                uint s_0 = bayer8_0((gl_GlobalInvocationID.x) & 15U, (gl_GlobalInvocationID.y) & 15U);
+                if(s_0 < sCut_0)
                 {
-                    cutoff_0 = _S3;
+                    aScaled_1 = _S3;
                 }
                 else
                 {
-                    cutoff_0 = _S4;
+                    if(s_0 > sCut_0)
+                    {
+                        _S1 = true;
+                    }
+                    else
+                    {
+                        _S1 = rem_0 == 0U;
+                    }
+                    if(_S1)
+                    {
+                        aScaled_1 = _S4;
+                    }
+                    else
+                    {
+                        uint _S6 = (gl_GlobalInvocationID.x) & 15U;
+                        uint _S7 = feistel16_0((((gl_GlobalInvocationID.y) >> 4U) << 8U) | ((gl_GlobalInvocationID.x) >> 4U));
+                        uint py_0 = (gl_GlobalInvocationID.y) & 15U;
+                        uint rank_0 = 0U;
+                        for(;;)
+                        {
+                            if(py_0 < h_0)
+                            {
+                            }
+                            else
+                            {
+                                break;
+                            }
+                            uint _S8 = py_0 >> 4U;
+                            uint px_0 = _S6;
+                            uint rank_1 = rank_0;
+                            for(;;)
+                            {
+                                if(px_0 < w_0)
+                                {
+                                }
+                                else
+                                {
+                                    break;
+                                }
+                                if((feistel16_0((_S8 << 8U) | (px_0 >> 4U))) < _S7)
+                                {
+                                    ivec3 _S9 = ivec3(int(px_0), int(py_0), 0);
+                                    uint rank_2;
+                                    if((min(uint(floor(clamp(pick_ch4_0((texelFetch((srcExt_0), ((_S9)).xy, ((_S9)).z)), alphaSlot_0), 0.0, 1.0) * 255.0 + 0.5)), 255U)) == bCut_0)
+                                    {
+                                        rank_2 = rank_1 + 1U;
+                                    }
+                                    else
+                                    {
+                                        rank_2 = rank_1;
+                                    }
+                                    rank_1 = rank_2;
+                                }
+                                px_0 = px_0 + 16U;
+                            }
+                            py_0 = py_0 + 16U;
+                            rank_0 = rank_1;
+                        }
+                        if(rank_0 < rem_0)
+                        {
+                            cutoff_0 = _S3;
+                        }
+                        else
+                        {
+                            cutoff_0 = _S4;
+                        }
+                        aScaled_1 = cutoff_0;
+                    }
                 }
-                aScaled_1 = cutoff_0;
             }
         }
     }

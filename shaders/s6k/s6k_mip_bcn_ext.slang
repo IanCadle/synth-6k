@@ -33,8 +33,32 @@ struct BcnExtCfg {
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint4> bcOut1;
 [[vk::binding(7, 0)]] Texture2D<float4> srcExt;
 [[vk::binding(8, 0)]] [[vk::image_format("rgba8")]] WTexture2D<float4> dstExt;
-[[vk::binding(9, 0)]] RWStructuredBuffer<Atomic<uint>> alphaHist; // [0..255] mip bins, [256] mip0 passCount, [257] mip0 totalCount
-[[vk::binding(10, 0)]] RWStructuredBuffer<float4> alphaScale;     // [0] = float4(scale_m, C_0, a_q, 0)
+[[vk::binding(9, 0)]] RWStructuredBuffer<Atomic<uint>> alphaHist; // [0..255] mip bins, [256] mip0 passCount, [257] mip0 totalCount, [258..263] pad, [264..65799] 256x256 Bayer sub-hist
+[[vk::binding(10, 0)]] RWStructuredBuffer<float4> alphaScale;     // [0] = float4(scale_m, C_0, a_q, tieActive), [1] = float4(bCut, sCut, rem, 0)
+
+uint bayer8(uint x, uint y) {
+    uint x0 = x & 1u, y0 = y & 1u;
+    uint x1 = (x >> 1u) & 1u, y1 = (y >> 1u) & 1u;
+    uint x2 = (x >> 2u) & 1u, y2 = (y >> 2u) & 1u;
+    uint x3 = (x >> 3u) & 1u, y3 = (y >> 3u) & 1u;
+    uint v = 0u;
+    v |= (((x0 ^ y0) << 1u) | y0) << 6u;
+    v |= (((x1 ^ y1) << 1u) | y1) << 4u;
+    v |= (((x2 ^ y2) << 1u) | y2) << 2u;
+    v |= (((x3 ^ y3) << 1u) | y3);
+    return v;
+}
+
+uint feistel16(uint x) {
+    uint L = (x >> 8u) & 0xFFu;
+    uint R = x & 0xFFu;
+    uint t;
+    t = L ^ (((R * 173u + 0xA5u) ^ (R >> 3u)) & 0xFFu); L = R; R = t;
+    t = L ^ (((R * 197u + 0x5Au) ^ (R >> 4u)) & 0xFFu); L = R; R = t;
+    t = L ^ (((R * 227u + 0x3Cu) ^ (R >> 3u)) & 0xFFu); L = R; R = t;
+    t = L ^ (((R * 251u + 0xC3u) ^ (R >> 4u)) & 0xFFu); L = R; R = t;
+    return (L << 8u) | R;
+}
 
 float pick_ch4(float4 v, uint ch) {
     if (ch == 1u) return v.y;
@@ -247,7 +271,9 @@ void cs_alpha_hist(uint3 gid : SV_DispatchThreadID) {
         }
     } else {
         uint bucket = min(uint(floor(a * 255.0 + 0.5)), 255u);
+        uint s = bayer8(gid.x & 15u, gid.y & 15u);
         alphaHist[bucket].add(1u);
+        alphaHist[264u + bucket * 256u + s].add(1u);
     }
 }
 
@@ -270,24 +296,29 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
 
     float s_m = 1.0;
     float a_q = cutoff;
-    float packedTie = 0.0;
+    float tieActive = 0.0;
+    uint bCutOut = 0u;
+    uint sCutOut = 0u;
+    uint remOut  = 0u;
     if (totalN >= 16u && c0 > 1e-4 && c0 < 0.9999) {
         float target = c0 * float(totalN);
-        float cum = 0.0;
+        uint targetInt = uint(clamp(floor(target + 0.5), 0.0, float(totalN)));
+        uint countAbove = 0u;
         bool found = false;
         for (int b = 255; b >= 1; b--) {
             uint cnt = alphaHist[uint(b)].load();
-            float prevCum = cum;
-            cum += float(cnt);
-            if (cum >= target) {
+            uint prevCumU = countAbove;
+            uint cumU = countAbove + cnt;
+            if (float(cumU) >= target) {
+                float prevCum = float(prevCumU);
+                float cum = float(cumU);
                 float frac = (cnt > 0u) ? clamp((target - prevCum) / float(cnt), 0.0, 1.0) : 0.5;
                 float binPos = (float(b) + 0.5) - frac;
                 a_q = clamp(binPos / 255.0, 1.0 / 255.0, 1.0);
                 s_m = clamp(cutoff / a_q, minSc, maxSc);
                 // When a single quantized alpha bin spans > 1.5 pp around target coverage OR > 4%
-                // of mip texels cluster inside the BC7 knife-edge zone around cutoff (e.g. periodic
-                // cutout meshes at coarse 16^2/8^2 mips, single-bucket OR split-bucket), encode
-                // exact 10-bit dyadic tie-break metadata into .w: float(b + 1) + qFrac (0.0 = off).
+                // of mip texels cluster inside the BC7 knife-edge zone around cutoff, solve exact-quota
+                // deterministic 2D Bayer (16x16) + Feistel16 strided-peer tie-break inside alphaScale[1].
                 float bestDiscErr = min(abs(prevCum - target), abs(cum - target));
                 uint dangerCnt = 0u;
                 for (uint k = 1u; k <= 255u; k++) {
@@ -296,21 +327,51 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
                         dangerCnt += alphaHist[k].load();
                     }
                 }
-                if ((cnt > 1u && bestDiscErr > 0.015 * float(totalN)) || (float(dangerCnt) > 0.04 * float(totalN))) {
-                    float qFrac = floor(clamp(frac, 0.0, 1023.0 / 1024.0) * 1024.0 + 0.5) * (1.0 / 1024.0);
-                    qFrac = min(qFrac, 1023.0 / 1024.0);
-                    packedTie = float(uint(b) + 1u) + qFrac;
+                bool reachable = (((float(b) + 0.5) * (1.0 / 255.0) * maxSc) >= cutoff)
+                              && (((float(b) - 0.5) * (1.0 / 255.0) * minSc) <= cutoff);
+                if (reachable && ((cnt > 1u && bestDiscErr > 0.015 * float(totalN)) || (float(dangerCnt) > 0.04 * float(totalN)))) {
+                    uint quota = (targetInt > prevCumU) ? min(targetInt - prevCumU, cnt) : 0u;
+                    bCutOut = uint(b);
+                    tieActive = 1.0;
+                    if (quota == 0u) {
+                        sCutOut = 0u;
+                        remOut = 0u;
+                    } else if (quota >= cnt) {
+                        sCutOut = 256u;
+                        remOut = 0u;
+                    } else {
+                        uint subBase = 264u + uint(b) * 256u;
+                        uint subAcc = 0u;
+                        sCutOut = 256u;
+                        remOut = 0u;
+                        for (uint s = 0u; s < 256u; s++) {
+                            uint sc = alphaHist[subBase + s].load();
+                            if (subAcc + sc >= quota) {
+                                if (subAcc + sc == quota) {
+                                    sCutOut = s + 1u;
+                                    remOut = 0u;
+                                } else {
+                                    sCutOut = s;
+                                    remOut = quota - subAcc;
+                                }
+                                break;
+                            }
+                            subAcc += sc;
+                        }
+                    }
                 }
                 found = true;
                 break;
             }
+            countAbove = cumU;
         }
         if (!found) {
             a_q = 1.0 / 255.0;
             s_m = maxSc;
         }
     }
-    alphaScale[0] = float4(s_m, c0, a_q, packedTie);
+    alphaScale[0] = float4(s_m, c0, a_q, tieActive);
+    alphaScale[1] = float4(float(bCutOut), float(sCutOut), float(remOut), 0.0);
 }
 
 // -----------------------------------------------------------------------------
@@ -324,31 +385,58 @@ void cs_alpha_apply(uint3 gid : SV_DispatchThreadID) {
     if (gid.x >= w || gid.y >= h) return;
 
     uint alphaSlot = u_bcn.dims.z & 3u;
-    float4 sc = alphaScale[0];
-    float s_m = sc.x;
-    float packedTie = sc.w;
+    float4 sc0 = alphaScale[0];
+    float s_m = sc0.x;
+    float tieActive = sc0.w;
     float4 v = srcExt.Load(int3(int(gid.x), int(gid.y), 0));
     float a = clamp(pick_ch4(v, alphaSlot), 0.0, 1.0);
     float aScaled = clamp(a * s_m, 0.0, 1.0);
 
-    if (packedTie > 0.5) {
+    if (tieActive > 0.5) {
         float cutoff = u_bcn.meta.x > 0.0 ? u_bcn.meta.x : 0.5;
         float margin = 8.5 / 255.0;
         float hiVal = min(cutoff + margin, 1.0);
         float loVal = max(cutoff - margin, 0.0);
-        float bFloor = floor(packedTie);
-        uint bCut = uint(bFloor) - 1u;
-        float tieFrac = packedTie - bFloor;
+        float4 sc1 = alphaScale[1];
+        uint bCut = uint(round(sc1.x));
+        uint sCut = uint(round(sc1.y));
+        uint rem  = uint(round(sc1.z));
         uint bucket = min(uint(floor(a * 255.0 + 0.5)), 255u);
         if (bucket > bCut) {
             aScaled = max(aScaled, hiVal);
         } else if (bucket < bCut) {
             aScaled = min(aScaled, loVal);
         } else {
-            // Deterministic global-coord R2 quasi-random rank (plastic constant 1/phi2, 1/phi2^2):
-            // zero aliasing on periodic POT meshes, camera-stable static mip, tile-order-independent.
-            float r2 = frac(0.5 + 0.7548776662 * float(gid.x) + 0.5698402910 * float(gid.y));
-            aScaled = (r2 < tieFrac) ? hiVal : loVal;
+            // Exact-quota deterministic 2D Bayer (16x16) + Feistel16 strided-peer ranking:
+            // 0 extra loads for 100% of <=16^2 mips and >99.6% of >=32^2 pixels; exact quota for ALL masks & phases!
+            uint s = bayer8(gid.x & 15u, gid.y & 15u);
+            if (s < sCut) {
+                aScaled = hiVal;
+            } else if (s > sCut || rem == 0u) {
+                aScaled = loVal;
+            } else {
+                uint rx = gid.x & 15u;
+                uint ry = gid.y & 15u;
+                uint myQx = gid.x >> 4u;
+                uint myQy = gid.y >> 4u;
+                uint myKey = feistel16((myQy << 8u) | myQx);
+                uint rank = 0u;
+                for (uint py = ry; py < h; py += 16u) {
+                    uint qy = py >> 4u;
+                    for (uint px = rx; px < w; px += 16u) {
+                        uint qx = px >> 4u;
+                        uint peerKey = feistel16((qy << 8u) | qx);
+                        if (peerKey < myKey) {
+                            float pa = clamp(pick_ch4(srcExt.Load(int3(int(px), int(py), 0)), alphaSlot), 0.0, 1.0);
+                            uint pb = min(uint(floor(pa * 255.0 + 0.5)), 255u);
+                            if (pb == bCut) {
+                                rank += 1u;
+                            }
+                        }
+                    }
+                }
+                aScaled = (rank < rem) ? hiVal : loVal;
+            }
         }
     }
     dstExt.Store(gid.xy, set_ch4(v, alphaSlot, aScaled));

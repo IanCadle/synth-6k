@@ -1,5 +1,5 @@
 {
-  "version": "7.1.1",
+  "version": "7.1.2",
   "meso": [
     {
       "name": "meso_synthetic_raw_16x16",
@@ -230,10 +230,10 @@
       "flowTurnsX": 4,
       "flowStrength": 0.5,
       "seed": 42,
-      "tex0Crc32cHex": "259633c8",
-      "tex0Sha256": "c7d1b29e32013bd55c485a41531574a7ef7fbdf7bdce3123360a4426531e1f25",
-      "tex1Crc32cHex": "72009747",
-      "tex1Sha256": "24fba2efc910f71c54979c3ba933960b105d72cf8c541810e92fc9a51b1790d4",
+      "tex0Crc32cHex": "22741ed1",
+      "tex0Sha256": "945c5bbec6b37de4651af7acf5e225e5c26a012df7e47a60d01fe00d3ee275c9",
+      "tex1Crc32cHex": "6d0397fb",
+      "tex1Sha256": "715cb92736bff847bd4281f4490b65834aa28ab3a103d5e0226f098043068c0f",
       "maxAdjLumaStep": 0.235294,
       "seamXMeanDiff": 0.027466,
       "seamYMeanDiff": 0.022181
@@ -246,40 +246,40 @@
         "alphaCutoff": 0.5,
         "mipCoverage0To6": [
           0.362221,
-          0.362457,
+          0.362228,
           0.362,
           0.362305,
+          0.362305,
           0.363281,
-          0.355469,
-          0.390625
+          0.359375
         ],
-        "maxAbsDriftPp": 2.8404,
+        "maxAbsDriftPp": 0.2846,
         "mip0AlphaCrc32cHex": "af4d4982",
         "mip0AlphaSha256": "e4a86e6336689a9ee880cf5d4be70d00fbe927d4106f02dbc2e73e4241e6d475",
-        "mip3AlphaCrc32cHex": "06c24418",
-        "mip3AlphaSha256": "7e0cdbb9983ba42a5853dc9398318c4346120723b1e07e71a90f1fa98c467d16",
-        "mip6AlphaCrc32cHex": "3749d975",
-        "mip6AlphaSha256": "4874e3a9df59ca0f7991a151c364f3b41936c431fb4ff6726216ae789f8ad810"
+        "mip3AlphaCrc32cHex": "19a7ae6c",
+        "mip3AlphaSha256": "c834453e911c2e4e442e192b64a1e3f7fc8fb853254fca332c6acedbbae17b06",
+        "mip6AlphaCrc32cHex": "ac2fc484",
+        "mip6AlphaSha256": "51b918e1b77576eb3e4dff51c2b8c0c42f0916b1daab2eba1566aa82bf081e7b"
       },
       "bc7": {
         "format": "bc7",
         "alphaCutoff": 0.5,
         "mipCoverage0To6": [
           0.362167,
-          0.362289,
+          0.362381,
           0.364868,
           0.362305,
+          0.362305,
           0.363281,
-          0.355469,
-          0.390625
+          0.359375
         ],
-        "maxAbsDriftPp": 2.8458,
+        "maxAbsDriftPp": 0.2792,
         "mip0AlphaCrc32cHex": "a5eede6a",
         "mip0AlphaSha256": "ffb46534e42db3fd91554ee4da0d90db3eba3904da754e86afc1b5685497df62",
-        "mip3AlphaCrc32cHex": "75f67589",
-        "mip3AlphaSha256": "6864406faf3f8ecdd89cad6e1e77e03826653953b5df2642a5cdf321753ad4c2",
-        "mip6AlphaCrc32cHex": "3749d975",
-        "mip6AlphaSha256": "4874e3a9df59ca0f7991a151c364f3b41936c431fb4ff6726216ae789f8ad810"
+        "mip3AlphaCrc32cHex": "9013a91b",
+        "mip3AlphaSha256": "154f6a13a4479bc0611a181a6aca560ae4dbeb2af36dcc5402e0dff9dbc2855c",
+        "mip6AlphaCrc32cHex": "ac2fc484",
+        "mip6AlphaSha256": "51b918e1b77576eb3e4dff51c2b8c0c42f0916b1daab2eba1566aa82bf081e7b"
       }
     }
   }

@@ -24,18 +24,23 @@ int main(void) {
     const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
                            | (S6K_SDK_VERSION_MINOR << 8)
                            | S6K_SDK_VERSION_PATCH;
-    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070101u) {
+    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070102u) {
         fprintf(stderr, "[FAIL] SDK version mismatch: lib=0x%06X hdr=0x%06X\n",
             s6k_sdk_version_packed(), hdr_ver);
         return 1;
     }
-    if (s6k_preset_struct_size() != (uint32_t)sizeof(s6k_preset) ||
-        !s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset)) ||
-        s6k_abi_compatible(S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset)) ||
-        s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 8u) ||
-        offsetof(s6k_preset, allocator) >= offsetof(s6k_preset, has_meso)) {
-        fprintf(stderr, "[FAIL] Core ABI contract check failed\n");
-        return 1;
+    {
+        const size_t v70_end = offsetof(s6k_preset, allocator) + sizeof(s6k_allocator);
+        if (s6k_preset_struct_size() != (uint32_t)sizeof(s6k_preset) ||
+            !s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset)) ||
+            !s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, v70_end + 1u) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION + 1u, sizeof(s6k_preset)) ||
+            s6k_abi_compatible(S6K_CORE_ABI_VERSION, sizeof(s6k_preset) + 8u) ||
+            offsetof(s6k_preset, allocator) >= offsetof(s6k_preset, has_meso)) {
+            fprintf(stderr, "[FAIL] Core ABI contract check failed\n");
+            return 1;
+        }
     }
     {
         s6k_preset* p = NULL;
@@ -75,6 +80,25 @@ int main(void) {
         return 1;
     }
 
+    /* N2 ABI layout locks (compile-time C11 _Static_assert + runtime init check) */
+    {
+        _Static_assert(sizeof(s6k_antirepeat_desc) == 232u, "s6k_antirepeat_desc must remain 232 B");
+#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
+        _Static_assert(sizeof(s6k_surface_edit_desc) == 160u, "s6k_surface_edit_desc must remain 160 B on 64-bit");
+#endif
+        s6k_antirepeat_desc ar_init;
+        s6k_antirepeat_desc_init(&ar_init);
+        if (ar_init.struct_size != 232u ||
+            ar_init.value_mask != (uint8_t)(S6K_AR_VAL_FLOW_STRENGTH
+                                          | S6K_AR_VAL_CONTRAST_PRESERVE
+                                          | S6K_AR_VAL_HEIGHT_SHARPEN
+                                          | S6K_AR_VAL_MEAN_ROUGH)) {
+            fprintf(stderr, "[FAIL] s6k_antirepeat_desc_init lock failed (size=%u mask=0x%02X)\n",
+                ar_init.struct_size, (unsigned)ar_init.value_mask);
+            return 1;
+        }
+    }
+
     /* 3. Optional Synth6K::vk */
     int has_vk = 0;
 #if defined(S6K_TEST_HAS_VK) && S6K_TEST_HAS_VK
@@ -93,6 +117,28 @@ int main(void) {
     if (opts.struct_size != (uint32_t)sizeof(opts) || opts.size != 1024u) {
         fprintf(stderr, "[FAIL] s6k_dx12_bake_options_default mismatch\n");
         return 1;
+    }
+    {
+        _Static_assert(sizeof(s6k_dx12_bake_options) == 68u, "s6k_dx12_bake_options must remain 68 B");
+        _Static_assert(sizeof(s6k_dx12_antirepeat_desc) == 92u, "s6k_dx12_antirepeat_desc must be 92 B");
+        _Static_assert(offsetof(s6k_dx12_antirepeat_desc, value_mask) == 88u, "value_mask must sit at offset 88");
+#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
+        _Static_assert(sizeof(s6k_dx12_detail_atlas_slot) == 160u, "s6k_dx12_detail_atlas_slot must remain 160 B");
+        _Static_assert(offsetof(s6k_dx12_detail_atlas_slot, flow_tex) == 120u, "flow_tex must remain at offset 120");
+        _Static_assert(sizeof(s6k_dx12_material_info) == 176u, "s6k_dx12_material_info must remain 176 B");
+        _Static_assert(sizeof(s6k_dx12_gltf_material_info) == 328u, "s6k_dx12_gltf_material_info must remain 328 B");
+#endif
+        s6k_dx12_antirepeat_desc ard;
+        s6k_dx12_antirepeat_desc_default(&ard);
+        if (ard.struct_size != 92u ||
+            ard.value_mask != (S6K_DX12_AR_VAL_FLOW_STRENGTH
+                             | S6K_DX12_AR_VAL_CONTRAST_PRESERVE
+                             | S6K_DX12_AR_VAL_HEIGHT_SHARPEN
+                             | S6K_DX12_AR_VAL_MEAN_ROUGH)) {
+            fprintf(stderr, "[FAIL] DX12 N2/Q2-B init lock failed (size=%u mask=0x%X)\n",
+                ard.struct_size, (unsigned)ard.value_mask);
+            return 1;
+        }
     }
     has_dx12 = 1;
 #endif

@@ -36,7 +36,18 @@ RWTexture2D<float4 > outTex1_0 : register(u1);
 
 int ar_wrap_i_0(int v_0, uint p_0)
 {
-    return v_0 - int(floor(float(v_0) / float(p_0))) * int(p_0);
+    int pi_0 = int(p_0);
+    int r_0 = v_0 % pi_0;
+    int _S1;
+    if(r_0 < int(0))
+    {
+        _S1 = r_0 + pi_0;
+    }
+    else
+    {
+        _S1 = r_0;
+    }
+    return _S1;
 }
 
 float3 ar_hash3_0(int2 cell_0, uint seed_0)
@@ -45,12 +56,6 @@ float3 ar_hash3_0(int2 cell_0, uint seed_0)
     uint hx_1 = (hx_0 ^ (hx_0 >> 13U)) * 1274126177U;
     uint hy_0 = (hx_1 ^ (hx_1 >> 16U)) * 2246822519U;
     return float3(float(hx_1 & 65535U) / 6.5536e+04f, float(hy_0 & 65535U) / 6.5536e+04f, float(((hy_0 ^ (hy_0 >> 15U)) * 3266489917U) & 65535U) / 6.5536e+04f);
-}
-
-float2 ar_hex_center_uv_0(int2 vUnwrapped_0, float hexScale_0)
-{
-    float _S1 = float(vUnwrapped_0.y);
-    return float2(float(vUnwrapped_0.x) + 0.5f * _S1, _S1) / hexScale_0;
 }
 
 float2 ar_rot_uv_0(float2 uv_0, uint rotMode_0)
@@ -261,7 +266,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     int wrapPeriod_0 = int(round(max(u_live_0.p3_0.z, 0.0f)));
     float heightSharp_0 = clamp(u_live_0.p3_0.w, 0.0f, 1.0f);
     float uvRepeat_0;
-    if((u_live_0.p4_0.x) > 9.9999997473787516e-05f)
+    if((u_live_0.p4_0.x) >= 9.9990000308025628e-05f)
     {
         uvRepeat_0 = u_live_0.p4_0.x;
     }
@@ -288,15 +293,16 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float2 f_0 = skewed_0 - _S18;
     float _S20 = f_0.x;
     float _S21 = f_0.y;
-    int2 v1_u_0;
+    int2 e1_0;
     if(_S20 > _S21)
     {
-        v1_u_0 = _S19 + int2(1L, int(0));
+        e1_0 = int2(1L, int(0));
     }
     else
     {
-        v1_u_0 = _S19 + int2(int(0), 1L);
+        e1_0 = int2(int(0), 1L);
     }
+    int2 v1_u_0 = _S19 + e1_0;
     int2 v2_u_0 = _S19 + int2(1L, 1L);
     float w0_0 = 1.0f - max(_S20, _S21);
     float w1_0 = abs(_S20 - _S21);
@@ -308,11 +314,18 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     {
         uint wpX_0 = uint(wrapPeriod_0);
         uint wpY_0 = wpX_0 * 2U;
-        int2 _S23 = int2(ar_wrap_i_0(v1_u_0.x, wpX_0), ar_wrap_i_0(v1_u_0.y, wpY_0));
-        int2 _S24 = int2(ar_wrap_i_0(v2_u_0.x, wpX_0), ar_wrap_i_0(v2_u_0.y, wpY_0));
-        v0_0 = int2(ar_wrap_i_0(_S19.x, wpX_0), ar_wrap_i_0(_S19.y, wpY_0));
-        v1_0 = _S23;
-        v2_0 = _S24;
+        int _S23 = ar_wrap_i_0(_S19.x, wpX_0);
+        int _S24 = ar_wrap_i_0(_S19.y, wpY_0);
+        int2 _S25 = int2(_S23, _S24);
+        int _S26 = ar_wrap_i_0(v1_u_0.x, wpX_0);
+        int _S27 = ar_wrap_i_0(v1_u_0.y, wpY_0);
+        int2 _S28 = int2(_S26, _S27);
+        int _S29 = ar_wrap_i_0(v2_u_0.x, wpX_0);
+        int _S30 = ar_wrap_i_0(v2_u_0.y, wpY_0);
+        int2 _S31 = int2(_S29, _S30);
+        v0_0 = _S25;
+        v1_0 = _S28;
+        v2_0 = _S31;
     }
     else
     {
@@ -324,9 +337,9 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float3 h1_0 = ar_hash3_0(v1_0, seed_1);
     float3 h2_0 = ar_hash3_0(v2_0, seed_1);
     bool isFree_0 = rotFlags_0 == 3U;
-    bool _S25 = rotFlags_0 == 2U;
+    bool _S32 = rotFlags_0 == 2U;
     uint r0_0;
-    if(_S25)
+    if(_S32)
     {
         r0_0 = uint(h0_0.z * 4.0f) & 3U;
     }
@@ -349,7 +362,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
         }
     }
     uint r1_0;
-    if(_S25)
+    if(_S32)
     {
         r1_0 = uint(h1_0.z * 4.0f) & 3U;
     }
@@ -372,7 +385,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
         }
     }
     uint r2_0;
-    if(_S25)
+    if(_S32)
     {
         r2_0 = uint(h2_0.z * 4.0f) & 3U;
     }
@@ -414,20 +427,24 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
         float s1a_1 = sin(a1f_0);
         float c2_1 = cos(a2f_0);
         float s2a_1 = sin(a2f_0);
-        float2 d0_0 = uv_2 - ar_hex_center_uv_0(_S19, _S16);
-        float2 d1_0 = uv_2 - ar_hex_center_uv_0(v1_u_0, _S16);
-        float2 d2_0 = uv_2 - ar_hex_center_uv_0(v2_u_0, _S16);
-        float _S26 = d0_0.x;
-        float _S27 = d0_0.y;
-        float _S28 = d1_0.x;
-        float _S29 = d1_0.y;
-        float2 _S30 = float2(c1_1 * _S28 + s1a_1 * _S29, - s1a_1 * _S28 + c1_1 * _S29) + h1_0.xy;
-        float _S31 = d2_0.x;
-        float _S32 = d2_0.y;
-        float2 _S33 = float2(c2_1 * _S31 + s2a_1 * _S32, - s2a_1 * _S31 + c2_1 * _S32) + h2_0.xy;
-        uv0_0 = float2(c0_1 * _S26 + s0a_1 * _S27, - s0a_1 * _S26 + c0_1 * _S27) + h0_0.xy;
-        uv1_0 = _S30;
-        uv2_0 = _S33;
+        float2 f1_0 = f_0 - float2(float(e1_0.x), float(e1_0.y));
+        float2 f2_0 = f_0 - float2(1.0f, 1.0f);
+        float2 d0_0 = float2(_S20 + 0.5f * _S21, _S21) / _S16;
+        float _S33 = f1_0.y;
+        float2 d1_0 = float2(f1_0.x + 0.5f * _S33, _S33) / _S16;
+        float _S34 = f2_0.y;
+        float2 d2_0 = float2(f2_0.x + 0.5f * _S34, _S34) / _S16;
+        float _S35 = d0_0.x;
+        float _S36 = d0_0.y;
+        float _S37 = d1_0.x;
+        float _S38 = d1_0.y;
+        float2 _S39 = float2(c1_1 * _S37 + s1a_1 * _S38, - s1a_1 * _S37 + c1_1 * _S38) + h1_0.xy;
+        float _S40 = d2_0.x;
+        float _S41 = d2_0.y;
+        float2 _S42 = float2(c2_1 * _S40 + s2a_1 * _S41, - s2a_1 * _S40 + c2_1 * _S41) + h2_0.xy;
+        uv0_0 = float2(c0_1 * _S35 + s0a_1 * _S36, - s0a_1 * _S35 + c0_1 * _S36) + h0_0.xy;
+        uv1_0 = _S39;
+        uv2_0 = _S42;
         c0_0 = c0_1;
         s0a_0 = s0a_1;
         c1_0 = c1_1;
@@ -437,11 +454,11 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     }
     else
     {
-        float2 _S34 = ar_rot_uv_0(uv_2, r1_0) + h1_0.xy;
-        float2 _S35 = ar_rot_uv_0(uv_2, r2_0) + h2_0.xy;
+        float2 _S43 = ar_rot_uv_0(uv_2, r1_0) + h1_0.xy;
+        float2 _S44 = ar_rot_uv_0(uv_2, r2_0) + h2_0.xy;
         uv0_0 = ar_rot_uv_0(uv_2, r0_0) + h0_0.xy;
-        uv1_0 = _S34;
-        uv2_0 = _S35;
+        uv1_0 = _S43;
+        uv2_0 = _S44;
         c0_0 = 1.0f;
         s0a_0 = 0.0f;
         c1_0 = 1.0f;
@@ -455,13 +472,13 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float4 n0_0 = ar_bilerp_tex_0(inTex1_0, uv0_0, srcW_0, srcH_0);
     float4 n1_0 = ar_bilerp_tex_0(inTex1_0, uv1_0, srcW_0, srcH_0);
     float4 n2_0 = ar_bilerp_tex_0(inTex1_0, uv2_0, srcW_0, srcH_0);
-    float _S36 = heightSharp_0 * 1.5f;
-    float _S37 = n0_0.w;
-    float s0_0 = w0_0 * max(1.0f + _S36 * (_S37 - 0.5f), 0.15000000596046448f);
-    float _S38 = n1_0.w;
-    float s1_0 = w1_0 * max(1.0f + _S36 * (_S38 - 0.5f), 0.15000000596046448f);
-    float _S39 = n2_0.w;
-    float s2_0 = _S22 * max(1.0f + _S36 * (_S39 - 0.5f), 0.15000000596046448f);
+    float _S45 = heightSharp_0 * 1.5f;
+    float _S46 = n0_0.w;
+    float s0_0 = w0_0 * max(1.0f + _S45 * (_S46 - 0.5f), 0.15000000596046448f);
+    float _S47 = n1_0.w;
+    float s1_0 = w1_0 * max(1.0f + _S45 * (_S47 - 0.5f), 0.15000000596046448f);
+    float _S48 = n2_0.w;
+    float s2_0 = _S22 * max(1.0f + _S45 * (_S48 - 0.5f), 0.15000000596046448f);
     float p0_1 = s0_0 * s0_0 * s0_0;
     float p1_1 = s1_0 * s1_0 * s1_0;
     float p2_1 = s2_0 * s2_0 * s2_0;
@@ -485,22 +502,22 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
     float3 N2_0;
     if(isFree_0)
     {
-        float3 _S40 = ar_covariant_normal_gl_0(n1_0.xy, nr_1, float2(c1_0, - s1a_0), float2(s1a_0, c1_0));
-        float3 _S41 = ar_covariant_normal_gl_0(n2_0.xy, nr_1, float2(c2_0, - s2a_0), float2(s2a_0, c2_0));
+        float3 _S49 = ar_covariant_normal_gl_0(n1_0.xy, nr_1, float2(c1_0, - s1a_0), float2(s1a_0, c1_0));
+        float3 _S50 = ar_covariant_normal_gl_0(n2_0.xy, nr_1, float2(c2_0, - s2a_0), float2(s2a_0, c2_0));
         N0_0 = ar_covariant_normal_gl_0(n0_0.xy, nr_1, float2(c0_0, - s0a_0), float2(s0a_0, c0_0));
-        N1_0 = _S40;
-        N2_0 = _S41;
+        N1_0 = _S49;
+        N2_0 = _S50;
     }
     else
     {
         float2 nx0_0 = ar_rot_nxy_0((n0_0.xy * 2.0f - 1.0f) * nr_1, r0_0);
         float2 nx1_0 = ar_rot_nxy_0((n1_0.xy * 2.0f - 1.0f) * nr_1, r1_0);
         float2 nx2_0 = ar_rot_nxy_0((n2_0.xy * 2.0f - 1.0f) * nr_1, r2_0);
-        float3 _S42 = normalize(float3(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.0099999997764825821f))));
-        float3 _S43 = normalize(float3(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.0099999997764825821f))));
+        float3 _S51 = normalize(float3(nx1_0, sqrt(max(1.0f - dot(nx1_0, nx1_0), 0.0099999997764825821f))));
+        float3 _S52 = normalize(float3(nx2_0, sqrt(max(1.0f - dot(nx2_0, nx2_0), 0.0099999997764825821f))));
         N0_0 = normalize(float3(nx0_0, sqrt(max(1.0f - dot(nx0_0, nx0_0), 0.0099999997764825821f))));
-        N1_0 = _S42;
-        N2_0 = _S43;
+        N1_0 = _S51;
+        N2_0 = _S52;
     }
     float3 Nout_0 = normalize(W0_0 * N0_0 + W1_0 * N1_0 + W2_0 * N2_0);
     float2 nEnc_0;
@@ -513,7 +530,7 @@ void cs_antirepeat_blend(uint3 gid_0 : SV_DispatchThreadID)
         nEnc_0 = Nout_0.xy;
     }
     float aoOut_0 = clamp(W0_0 * n0_0.z + W1_0 * n1_0.z + W2_0 * n2_0.z, 0.0f, 1.0f);
-    float hOut_0 = clamp(W0_0 * _S37 + W1_0 * _S38 + W2_0 * _S39, 0.0f, 1.0f);
+    float hOut_0 = clamp(W0_0 * _S46 + W1_0 * _S47 + W2_0 * _S48, 0.0f, 1.0f);
     outTex0_0[gid_0.xy] = float4(albOut_0, rghOut_0);
     outTex1_0[gid_0.xy] = float4(0.5f + 0.5f * nEnc_0.x, 0.5f + 0.5f * nEnc_0.y, aoOut_0, hOut_0);
     return;

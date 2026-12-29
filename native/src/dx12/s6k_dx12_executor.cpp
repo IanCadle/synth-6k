@@ -207,12 +207,12 @@ static void fill_planner_ext_target(
     if (src && src->resource) {
         dst.resource_key   = reinterpret_cast<uint64_t>(src->resource);
         dst.layer          = src->target_layer;
-        dst.array_layers   = std::max<uint32_t>(1u, src->array_size);
+        dst.array_layers   = src->array_size;
         dst.mip_levels     = src->mip_levels;
         dst.initial_access = dx12_state_to_access(src->initial_state);
     } else {
         dst.layer        = fallback_layer;
-        dst.array_layers = std::max<uint32_t>(1u, fallback_array_layers);
+        dst.array_layers = fallback_array_layers;
     }
 }
 
@@ -231,10 +231,18 @@ static s6k_status build_dx12_physical_plan_for_bake(
     if (!is_power_of_two(size) || size < 64u || size > 4096u) {
         return S6K_ERR_INVALID_ARG;
     }
-    // N03: Reject NaN / +-Inf and invalid negative domains (never coerce NaN -> 1.0f!)
+    // N4c: Reject unknown enum values before planner translation
+    if (opts->use_mode_q > S6K_DX12_BAKE_MODE_MONOLITHIC ||
+        static_cast<uint32_t>(opts->output_profile) > static_cast<uint32_t>(S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX) ||
+        static_cast<uint32_t>(opts->compression) > static_cast<uint32_t>(S6K_DX12_COMPRESSION_ASTC) ||
+        static_cast<uint32_t>(opts->detail_alpha) > static_cast<uint32_t>(S6K_DX12_DETAIL_ALPHA_AO) ||
+        static_cast<uint32_t>(opts->normal_precision) > static_cast<uint32_t>(S6K_DX12_NORMAL_16BIT)) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    // N03 + N4b: Reject NaN / +-Inf, invalid negative domains, and alpha_cutoff >= 1.0f
     if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->scalar_scale) || !is_finite_f32(opts->alpha_cutoff) ||
         opts->normal_range < 0.0f || opts->scalar_scale < 0.0f ||
-        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff > 1.0f) {
+        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff >= 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -320,11 +328,15 @@ static s6k_status build_dx12_physical_plan_for_gltf(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (opts->bake_mode > S6K_DX12_BAKE_MODE_MONOLITHIC ||
+        static_cast<uint32_t>(opts->compression) > static_cast<uint32_t>(S6K_DX12_COMPRESSION_ASTC)) {
+        return S6K_ERR_INVALID_ARG;
+    }
     if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->alpha_cutoff_override) ||
         !is_finite_f32(opts->fallback_metallic) || !is_finite_f32(opts->fallback_thickness) ||
         !is_finite_f32(opts->detail_strength) ||
         opts->normal_range < 0.0f ||
-        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override > 1.0f) {
+        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override >= 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -464,7 +476,19 @@ static s6k_status build_dx12_physical_plan_for_antirepeat(
 ) {
     if (!ctx || !desc || !src0 || !src1 || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
-    if (desc->struct_size != sizeof(s6k_dx12_antirepeat_desc)) return S6K_ERR_INVALID_ARG;
+    const size_t v711_ar_size = offsetof(s6k_dx12_antirepeat_desc, value_mask);
+    if (desc->struct_size != sizeof(s6k_dx12_antirepeat_desc) && desc->struct_size != v711_ar_size) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (static_cast<uint32_t>(desc->rotate_mode) > static_cast<uint32_t>(S6K_DX12_AR_ROT_FLOW)) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const uint32_t value_mask = (desc->struct_size == sizeof(s6k_dx12_antirepeat_desc))
+        ? desc->value_mask
+        : 0u;
+    if ((value_mask & ~S6K_DX12_AR_VAL_ALL) != 0u) {
+        return S6K_ERR_INVALID_ARG;
+    }
     if (!is_finite_f32(desc->scale) || !is_finite_f32(desc->seed) ||
         !is_finite_f32(desc->tile_offset[0]) || !is_finite_f32(desc->tile_offset[1]) ||
         !is_finite_f32_3(desc->mean_alb) || !is_finite_f32(desc->contrast_preserve) ||
@@ -505,6 +529,7 @@ static s6k_status build_dx12_physical_plan_for_antirepeat(
     ad.seed_u32           = desc->seed_u32;
     ad.has_seed_u32       = desc->has_seed_u32 ? 1u : 0u;
     ad.seamless           = desc->seamless ? 1u : 0u;
+    ad.value_mask         = static_cast<uint8_t>(value_mask);
 
     fill_planner_ext_target(src0, 0u, 1u, ad.src0);
     fill_planner_ext_target(src1, 0u, 1u, ad.src1);
@@ -686,13 +711,13 @@ static s6k_status build_dx12_physical_plan_for_surface_edit(
 
     sd.target0.resource_key   = reinterpret_cast<uint64_t>(tex0->resource);
     sd.target0.layer          = tex0->target_layer;
-    sd.target0.array_layers   = std::max<uint32_t>(1u, tex0->array_size);
+    sd.target0.array_layers   = tex0->array_size;
     sd.target0.mip_levels     = tex0->mip_levels;
     sd.target0.initial_access = dx12_state_to_access(tex0->initial_state);
 
     sd.target1.resource_key   = reinterpret_cast<uint64_t>(tex1->resource);
     sd.target1.layer          = tex1->target_layer;
-    sd.target1.array_layers   = std::max<uint32_t>(1u, tex1->array_size);
+    sd.target1.array_layers   = tex1->array_size;
     sd.target1.mip_levels     = tex1->mip_levels;
     sd.target1.initial_access = dx12_state_to_access(tex1->initial_state);
 
@@ -1161,6 +1186,24 @@ S6K_API void s6k_dx12_bake_options_default(s6k_dx12_bake_options* out_opts) {
     out_opts->tile_size          = 0u;
 }
 
+S6K_API void s6k_dx12_antirepeat_desc_default(s6k_dx12_antirepeat_desc* out_desc) {
+    if (!out_desc) return;
+    std::memset(out_desc, 0, sizeof(*out_desc));
+    out_desc->struct_size       = sizeof(s6k_dx12_antirepeat_desc);
+    out_desc->rotate_mode       = S6K_DX12_AR_ROT_NONE;
+    out_desc->scale             = 4.0f;
+    out_desc->contrast_preserve = 0.85f;
+    out_desc->mean_rough        = 0.65f;
+    out_desc->height_sharpen    = 0.85f;
+    out_desc->uv_repeat         = 1.0f;
+    out_desc->normal_range      = 1.0f;
+    out_desc->flow_strength     = 1.0f;
+    out_desc->value_mask        = S6K_DX12_AR_VAL_FLOW_STRENGTH
+                                | S6K_DX12_AR_VAL_CONTRAST_PRESERVE
+                                | S6K_DX12_AR_VAL_HEIGHT_SHARPEN
+                                | S6K_DX12_AR_VAL_MEAN_ROUGH;
+}
+
 S6K_API s6k_status s6k_dx12_required_descriptor_slots(
     const s6k_dx12_context*      ctx,
     const s6k_preset*            preset,
@@ -1409,7 +1452,7 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
             // (never inflate each buffer to the aggregate sum plan->required_staging_bytes!)
             uint64_t min_bytes = std::max<uint64_t>(pr.byte_size, 256u);
             if (pr.role == S6K_ROLE_ALPHA_HIST) {
-                min_bytes = std::max<uint64_t>(min_bytes, 2048u);
+                min_bytes = std::max<uint64_t>(min_bytes, 263200u);
             }
             TrackedResource* buf = nullptr;
             st = scratch_acquire_buffer(scratch, bkey, min_bytes, bflags, L"s6k_dx12_scratch_buf", &buf);
@@ -1888,9 +1931,19 @@ S6K_API s6k_status s6k_dx12_create_material_targets(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (opts->use_mode_q > S6K_DX12_BAKE_MODE_MONOLITHIC ||
+        static_cast<uint32_t>(opts->output_profile) > static_cast<uint32_t>(S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX) ||
+        static_cast<uint32_t>(opts->compression) > static_cast<uint32_t>(S6K_DX12_COMPRESSION_ASTC) ||
+        static_cast<uint32_t>(opts->detail_alpha) > static_cast<uint32_t>(S6K_DX12_DETAIL_ALPHA_AO) ||
+        static_cast<uint32_t>(opts->normal_precision) > static_cast<uint32_t>(S6K_DX12_NORMAL_16BIT)) {
+        return S6K_ERR_INVALID_ARG;
+    }
     if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->scalar_scale) || !is_finite_f32(opts->alpha_cutoff) ||
         opts->normal_range < 0.0f || opts->scalar_scale < 0.0f ||
-        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff > 1.0f) {
+        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff >= 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (opts->array_layers > 0u && opts->target_layer >= opts->array_layers) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -2413,7 +2466,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
     if (!is_power_of_two(full_size) || !is_power_of_two(tile_size) || tile_size > full_size || tile_size < 64u) {
         return S6K_ERR_INVALID_ARG;
     }
-    if (!is_finite_f32(alpha_cutoff) || alpha_cutoff < 0.0f || alpha_cutoff > 1.0f) {
+    if (!is_finite_f32(alpha_cutoff) || alpha_cutoff < 0.0f || alpha_cutoff >= 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
     const uint32_t tiles_per_axis = full_size / tile_size;
@@ -2439,7 +2492,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
     if (st == S6K_OK) st = create_tex2d_resource(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, tile_size, tile_size, tile_mips, 1u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_tile_nrm", t_nrm);
     if (st == S6K_OK) st = create_tex2d_resource(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, tile_size, tile_size, tile_mips, 1u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_tile_extBox", t_ext_box);
     if (st == S6K_OK) st = create_tex2d_resource(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, tile_size, tile_size, tile_mips, 1u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_tile_extSc", t_ext_sc);
-    if (st == S6K_OK) st = create_buffer_resource(ctx, D3D12_HEAP_TYPE_DEFAULT, 2048u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_alphaHist", alpha_hist);
+    if (st == S6K_OK) st = create_buffer_resource(ctx, D3D12_HEAP_TYPE_DEFAULT, 266240u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_alphaHist", alpha_hist);
     if (st == S6K_OK) st = create_buffer_resource(ctx, D3D12_HEAP_TYPE_DEFAULT, 256u, rw_flags, D3D12_RESOURCE_STATE_COMMON, VramBucket::Transient, L"s6k_cut_alphaScale", alpha_scale);
     if (st != S6K_OK) return st;
 
@@ -2488,14 +2541,14 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
     auto cpu_slot = [&](uint32_t s) { D3D12_CPU_DESCRIPTOR_HANDLE h = cpu_h0; h.ptr += static_cast<SIZE_T>(s) * inc; return h; };
     auto gpu_slot = [&](uint32_t s) { D3D12_GPU_DESCRIPTOR_HANDLE h = gpu_h0; h.ptr += static_cast<UINT64>(s) * inc; return h; };
 
-    // Step 1: Clear full alphaHist (1,032 B = 258 uints) ONCE via CopyBufferRegion (ZERO second CPU UAV heap!)
+    // Step 1: Clear full alphaHist (263,200 B: bins[0..255] + ref[256..257] + Bayer sub-hist) ONCE via CopyBufferRegion
     {
         std::lock_guard<std::mutex> lock(ctx->standalone_mutex);
         ID3D12GraphicsCommandList* cmd = nullptr;
         st = standalone_begin_cmd(ctx, &cmd);
         if (st != S6K_OK) return st;
         BarrierBatch bb;
-        record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 0u, 1032u);
+        record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 0u, 263200u);
         bb.flush(cmd);
         st = standalone_end_and_wait(ctx);
         if (st != S6K_OK) return st;
@@ -2561,7 +2614,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                 const uint32_t t_hist0 = dcur; dcur += 2u;
                 write_srv_tex2d(ctx->device.get(), cpu_slot(t_hist0 + 0u), t_ext_box.get(), DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 1u);
-                write_uav_buffer(ctx->device.get(), cpu_slot(t_hist0 + 1u), alpha_hist.get(), 0u, 1032u, 4u);
+                write_uav_buffer(ctx->device.get(), cpu_slot(t_hist0 + 1u), alpha_hist.get(), 0u, 263200u, 4u);
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_hist].get());
                 cmd->SetPipelineState(ctx->psos[pso_hist].get());
@@ -2599,8 +2652,9 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                     cmd->SetComputeRootDescriptorTable(1u, gpu_slot(t_mip));
                     cmd->Dispatch(div_ceil_u32(dst_w, 8u), div_ceil_u32(dst_w, 8u), 1u);
 
-                    // PARTIAL 1,024 B CLEAR via CopyBufferRegion — preserves bins[256..257] intact!
+                    // TWO-RANGE PARTIAL CLEAR via CopyBufferRegion — clears bins[0..255] & Bayer sub-hist while preserving bins[256..257]!
                     record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 0u, 1024u);
+                    record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 1056u, 262144u);
 
                     // cs_alpha_hist on mip m+1 (isRefMip0 = 0)
                     bb.transition(t_ext_box, m + 1u, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -2609,7 +2663,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                     const uint32_t t_h = dcur; dcur += 2u;
                     write_srv_tex2d(ctx->device.get(), cpu_slot(t_h + 0u), t_ext_box.get(), DXGI_FORMAT_R8G8B8A8_UNORM, m + 1u, 1u);
-                    write_uav_buffer(ctx->device.get(), cpu_slot(t_h + 1u), alpha_hist.get(), 0u, 1032u, 4u);
+                    write_uav_buffer(ctx->device.get(), cpu_slot(t_h + 1u), alpha_hist.get(), 0u, 263200u, 4u);
 
                     cmd->SetComputeRootSignature(ctx->root_sigs[pso_hist].get());
                     cmd->SetPipelineState(ctx->psos[pso_hist].get());
@@ -2623,8 +2677,8 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                     bb.flush(cmd);
 
                     const uint32_t t_s = dcur; dcur += 2u;
-                    write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 0u), alpha_hist.get(), 0u, 1032u, 4u);
-                    write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 1u), alpha_scale.get(), 0u, 16u, 16u);
+                    write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 0u), alpha_hist.get(), 0u, 263200u, 4u);
+                    write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 1u), alpha_scale.get(), 0u, 32u, 16u);
 
                     cmd->SetComputeRootSignature(ctx->root_sigs[pso_solve].get());
                     cmd->SetPipelineState(ctx->psos[pso_solve].get());
@@ -2640,7 +2694,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                     const uint32_t t_a = dcur; dcur += 3u;
                     write_srv_tex2d(ctx->device.get(), cpu_slot(t_a + 0u), t_ext_box.get(), DXGI_FORMAT_R8G8B8A8_UNORM, m + 1u, 1u);
                     write_uav_tex2d(ctx->device.get(), cpu_slot(t_a + 1u), t_ext_sc.get(), DXGI_FORMAT_R8G8B8A8_UNORM, m + 1u);
-                    write_uav_buffer(ctx->device.get(), cpu_slot(t_a + 2u), alpha_scale.get(), 0u, 16u, 16u);
+                    write_uav_buffer(ctx->device.get(), cpu_slot(t_a + 2u), alpha_scale.get(), 0u, 32u, 16u);
 
                     cmd->SetComputeRootSignature(ctx->root_sigs[pso_apply].get());
                     cmd->SetPipelineState(ctx->psos[pso_apply].get());
@@ -2733,8 +2787,9 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                     cmd->Dispatch(div_ceil_u32(w, 8u), div_ceil_u32(w, 8u), 1u);
                 }
 
-                // Partial 1,024 B clear via CopyBufferRegion (bins[256..257] preserved!)
+                // Two-range partial clear via CopyBufferRegion (bins[256..257] preserved!)
                 record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 0u, 1024u);
+                record_zero_clear_buffer(cmd, scratch, bb, alpha_hist, 1056u, 262144u);
 
                 bb.transition(c_ext_box, cm, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 bb.transition(alpha_hist, 0u, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -2742,7 +2797,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
 
                 const uint32_t t_h = dcur; dcur += 2u;
                 write_srv_tex2d(ctx->device.get(), cpu_slot(t_h + 0u), c_ext_box.get(), DXGI_FORMAT_R8G8B8A8_UNORM, cm, 1u);
-                write_uav_buffer(ctx->device.get(), cpu_slot(t_h + 1u), alpha_hist.get(), 0u, 1032u, 4u);
+                write_uav_buffer(ctx->device.get(), cpu_slot(t_h + 1u), alpha_hist.get(), 0u, 263200u, 4u);
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_hist].get());
                 cmd->SetPipelineState(ctx->psos[pso_hist].get());
@@ -2755,8 +2810,8 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                 bb.flush(cmd);
 
                 const uint32_t t_s = dcur; dcur += 2u;
-                write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 0u), alpha_hist.get(), 0u, 1032u, 4u);
-                write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 1u), alpha_scale.get(), 0u, 16u, 16u);
+                write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 0u), alpha_hist.get(), 0u, 263200u, 4u);
+                write_uav_buffer(ctx->device.get(), cpu_slot(t_s + 1u), alpha_scale.get(), 0u, 32u, 16u);
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_solve].get());
                 cmd->SetPipelineState(ctx->psos[pso_solve].get());
@@ -2771,7 +2826,7 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
                 const uint32_t t_a = dcur; dcur += 3u;
                 write_srv_tex2d(ctx->device.get(), cpu_slot(t_a + 0u), c_ext_box.get(), DXGI_FORMAT_R8G8B8A8_UNORM, cm, 1u);
                 write_uav_tex2d(ctx->device.get(), cpu_slot(t_a + 1u), c_ext_sc.get(), DXGI_FORMAT_R8G8B8A8_UNORM, cm);
-                write_uav_buffer(ctx->device.get(), cpu_slot(t_a + 2u), alpha_scale.get(), 0u, 16u, 16u);
+                write_uav_buffer(ctx->device.get(), cpu_slot(t_a + 2u), alpha_scale.get(), 0u, 32u, 16u);
 
                 cmd->SetComputeRootSignature(ctx->root_sigs[pso_apply].get());
                 cmd->SetPipelineState(ctx->psos[pso_apply].get());
@@ -3021,11 +3076,18 @@ S6K_API s6k_status s6k_dx12_create_gltf_material_targets(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (opts->bake_mode > S6K_DX12_BAKE_MODE_MONOLITHIC ||
+        static_cast<uint32_t>(opts->compression) > static_cast<uint32_t>(S6K_DX12_COMPRESSION_ASTC)) {
+        return S6K_ERR_INVALID_ARG;
+    }
     if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->alpha_cutoff_override) ||
         !is_finite_f32(opts->fallback_metallic) || !is_finite_f32(opts->fallback_thickness) ||
         !is_finite_f32(opts->detail_strength) ||
         opts->normal_range < 0.0f ||
-        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override > 1.0f) {
+        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override >= 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (opts->array_layers > 0u && opts->target_layer >= opts->array_layers) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -4084,7 +4146,18 @@ S6K_API s6k_status s6k_dx12_bake_detail_atlas_sync(
             dst_ar0.resource = ar0.get(); dst_ar0.format = DXGI_FORMAT_R8G8B8A8_UNORM; dst_ar0.width = size; dst_ar0.height = size; dst_ar0.mip_levels = work_mips; dst_ar0.array_size = 1u; dst_ar0.initial_state = D3D12_RESOURCE_STATE_COMMON; dst_ar0.final_state = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
             dst_ar1.resource = ar1.get(); dst_ar1.format = DXGI_FORMAT_R8G8B8A8_UNORM; dst_ar1.width = size; dst_ar1.height = size; dst_ar1.mip_levels = work_mips; dst_ar1.array_size = 1u; dst_ar1.initial_state = D3D12_RESOURCE_STATE_COMMON; dst_ar1.final_state = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
+            const size_t v711_ar_size = offsetof(s6k_dx12_antirepeat_desc, value_mask);
+            if (slot.anti_repeat.struct_size != 0u &&
+                slot.anti_repeat.struct_size != v711_ar_size &&
+                slot.anti_repeat.struct_size != sizeof(s6k_dx12_antirepeat_desc)) {
+                s6k_dx12_material_destroy(raw_mat);
+                s6k_dx12_material_destroy(atlas);
+                return S6K_ERR_INVALID_ARG;
+            }
             s6k_dx12_antirepeat_desc ar_desc = slot.anti_repeat;
+            if (slot.anti_repeat.struct_size == v711_ar_size) {
+                ar_desc.value_mask = 0u;
+            }
             ar_desc.struct_size        = sizeof(s6k_dx12_antirepeat_desc);
             ar_desc.out_w              = size;
             ar_desc.out_h              = size;

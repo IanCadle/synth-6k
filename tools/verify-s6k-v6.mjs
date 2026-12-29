@@ -345,6 +345,7 @@ async function main() {
       const auditRgba8 = await py.call({
         op: 'audit_v6_multires',
         size: r,
+        borderMode: mat.borderMode || 'wrap',
         diffPath: paths.diffPath,
         norPath: paths.norPath,
         armPath: paths.armPath,
@@ -374,6 +375,7 @@ async function main() {
         auditBc7 = await py.call({
           op: 'audit_v6_multires',
           size: r,
+          borderMode: mat.borderMode || 'wrap',
           diffPath: paths.diffPath,
           norPath: paths.norPath,
           armPath: paths.armPath,
@@ -424,6 +426,7 @@ async function main() {
     await py.call({
       op: 'save_gt_rgba',
       size,
+      borderMode: mat.borderMode || 'wrap',
       diffPath,
       norPath,
       armPath,
@@ -518,6 +521,7 @@ async function main() {
         id,
         tag: `${id}_${tier.key}`,
         size,
+        borderMode: mat.borderMode || 'wrap',
         category: mat.category || '',
         diffPath,
         norPath,

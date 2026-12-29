@@ -626,20 +626,32 @@ export function compareNormalAngularDeg(rgA, rgB, normalRange = 1.0) {
   let maxDeg = 0;
   const RAD2DEG = 180.0 / Math.PI;
   for (let i = 0; i < count; i++) {
-    let ax = (rgA[i * 2] * 2.0 - 1.0) * normalRange;
-    let ay = (rgA[i * 2 + 1] * 2.0 - 1.0) * normalRange;
-    const ar2 = ax * ax + ay * ay;
-    let az = Math.sqrt(Math.max(0.0, 1.0 - Math.min(1.0, ar2)));
-    if (ar2 > 1.0) { const inv = 1.0 / Math.sqrt(ar2); ax *= inv; ay *= inv; az = 0.0; }
+    const rawAx = rgA[i * 2];
+    const rawAy = rgA[i * 2 + 1];
+    const rawBx = rgB[i * 2];
+    const rawBy = rgB[i * 2 + 1];
+    if (!Number.isFinite(rawAx) || !Number.isFinite(rawAy) || !Number.isFinite(rawBx) || !Number.isFinite(rawBy)) {
+      throw new RangeError(`compareNormalAngularDeg: non-finite normal sample at pixel ${i}`);
+    }
+    let ax = (rawAx * 2.0 - 1.0) * normalRange;
+    let ay = (rawAy * 2.0 - 1.0) * normalRange;
+    const ar = Math.hypot(ax, ay);
+    let az;
+    if (ar > 1.0) { ax /= ar; ay /= ar; az = 0.0; }
+    else { az = Math.sqrt(Math.max(0.0, 1.0 - ax * ax - ay * ay)); }
 
-    let bx = (rgB[i * 2] * 2.0 - 1.0) * normalRange;
-    let by = (rgB[i * 2 + 1] * 2.0 - 1.0) * normalRange;
-    const br2 = bx * bx + by * by;
-    let bz = Math.sqrt(Math.max(0.0, 1.0 - Math.min(1.0, br2)));
-    if (br2 > 1.0) { const inv = 1.0 / Math.sqrt(br2); bx *= inv; by *= inv; bz = 0.0; }
+    let bx = (rawBx * 2.0 - 1.0) * normalRange;
+    let by = (rawBy * 2.0 - 1.0) * normalRange;
+    const br = Math.hypot(bx, by);
+    let bz;
+    if (br > 1.0) { bx /= br; by /= br; bz = 0.0; }
+    else { bz = Math.sqrt(Math.max(0.0, 1.0 - bx * bx - by * by)); }
 
-    const dot = Math.max(-1.0, Math.min(1.0, ax * bx + ay * by + az * bz));
-    const deg = Math.acos(dot) * RAD2DEG;
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    const dot = ax * bx + ay * by + az * bz;
+    const deg = Math.atan2(Math.hypot(cx, cy, cz), dot) * RAD2DEG;
     errs[i] = deg;
     sum += deg;
     if (deg > maxDeg) maxDeg = deg;
@@ -770,7 +782,7 @@ export function evaluateMipNeutrality(mipEntries, { zone = 'skin', channelMode =
   };
 }
 
-function validateCutoutMipList(mips, label) {
+function validateCutoutMipList(mips, label, { allowSparseMips = false } = {}) {
   if (!Array.isArray(mips) || mips.length === 0) {
     throw new RangeError(`evaluateCutoutMips: ${label} must be a non-empty array`);
   }
@@ -806,6 +818,16 @@ function validateCutoutMipList(mips, label) {
   if (!byMip.has(0)) {
     throw new RangeError(`evaluateCutoutMips: ${label} requires mip 0`);
   }
+  if (!allowSparseMips) {
+    const sortedMips = [...byMip.keys()].sort((a, b) => a - b);
+    for (let k = 0; k < sortedMips.length; k++) {
+      if (sortedMips[k] !== k) {
+        throw new RangeError(
+          `evaluateCutoutMips: ${label} missing contiguous mip ${k} (got [${sortedMips.join(', ')}]; pass allowSparseMips: true for sparse subsets)`,
+        );
+      }
+    }
+  }
   return byMip;
 }
 
@@ -818,17 +840,24 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   natVsRefLimit = REV3_GATES.CUTOUT_NAT_VS_REF_MAX,
   cutoutMode = 'parity-and-fidelity',
   requireSmallMipScales = false,
+  allowSparseMips = false,
 } = {}) {
+  if (typeof alphaCutoff !== 'number' || !Number.isFinite(alphaCutoff) || !(alphaCutoff > 0 && alphaCutoff < 1)) {
+    throw new RangeError(`evaluateCutoutMips: invalid alphaCutoff=${alphaCutoff} (expected finite number strictly in (0, 1))`);
+  }
+  if (typeof alphaChannel !== 'number' || !Number.isSafeInteger(alphaChannel) || alphaChannel < 0 || alphaChannel > 3) {
+    throw new RangeError(`evaluateCutoutMips: invalid alphaChannel=${alphaChannel} (expected integer in 0..3)`);
+  }
   if (cutoutMode !== 'parity-and-fidelity' && cutoutMode !== 'parity-only') {
     throw new RangeError(`Invalid cutoutMode="${cutoutMode}" (expected 'parity-and-fidelity' or 'parity-only')`);
   }
   if (cutoutMode === 'parity-only' && (!Array.isArray(refMips) || refMips.length === 0)) {
     throw new RangeError(`evaluateCutoutMips cutoutMode='parity-only' requires non-empty refMips`);
   }
-  const byMip = validateCutoutMipList(nativeMips, 'nativeMips');
+  const byMip = validateCutoutMipList(nativeMips, 'nativeMips', { allowSparseMips });
   let refByMip = null;
   if (refMips !== null && refMips !== undefined) {
-    refByMip = validateCutoutMipList(refMips, 'refMips');
+    refByMip = validateCutoutMipList(refMips, 'refMips', { allowSparseMips });
     if (byMip.size !== refByMip.size) {
       throw new RangeError(
         `evaluateCutoutMips: nativeMips count (${byMip.size}) != refMips count (${refByMip.size})`,
@@ -848,20 +877,24 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   }
   const m0 = byMip.get(0);
 
-  const countPass = (rgbaF32) => {
+  const countPass = (rgbaF32, label, mip) => {
     const px = rgbaF32.length >> 2;
     let pass = 0;
     // Match u8 >= 128 at alphaCutoff=0.5 (128/255 = 0.50196; cutoff-1e-6 catches exact >= cutoff in f32)
     const thresh = alphaCutoff === 0.5 ? (127.5 / 255.0) : (alphaCutoff - 1e-6);
     for (let i = 0; i < px; i++) {
-      if (rgbaF32[i * 4 + alphaChannel] >= thresh) pass++;
+      const v = rgbaF32[i * 4 + alphaChannel];
+      if (!Number.isFinite(v)) {
+        throw new RangeError(`evaluateCutoutMips: non-finite alpha value ${v} in ${label} mip ${mip} pixel ${i}`);
+      }
+      if (v >= thresh) pass++;
     }
     return { pass, total: px, cov: pass / Math.max(1, px) };
   };
 
-  const c0 = countPass(m0.rgbaF32);
+  const c0 = countPass(m0.rgbaF32, 'nativeMips', 0);
   const refM0 = refByMip?.get(0) || null;
-  const refC0 = refM0 ? countPass(refM0.rgbaF32) : null;
+  const refC0 = refM0 ? countPass(refM0.rgbaF32, 'refMips', 0) : null;
   let maxDriftM0To6 = 0;
   let maxRefDriftM0To6 = 0;
   let maxNatVsRefDiffM0To6 = 0;
@@ -872,9 +905,9 @@ export function evaluateCutoutMips(nativeMips, refMips = null, {
   const mipsReport = [];
 
   for (const m of [...byMip.values()].sort((a, b) => a.mip - b.mip)) {
-    const natC = countPass(m.rgbaF32);
+    const natC = countPass(m.rgbaF32, 'nativeMips', m.mip);
     const refEntry = refByMip?.get(m.mip) || null;
-    const refC = refEntry ? countPass(refEntry.rgbaF32) : null;
+    const refC = refEntry ? countPass(refEntry.rgbaF32, 'refMips', m.mip) : null;
     const driftFrom0 = Math.abs(natC.cov - c0.cov);
     const refDriftFrom0 = refC ? Math.abs(refC.cov - (refC0 ? refC0.cov : c0.cov)) : null;
     const natVsRefDiff = refC ? Math.abs(natC.cov - refC.cov) : null;
@@ -1952,7 +1985,7 @@ async function runSelfTest(outPath) {
         const slots = resolveChannelSlots(S6K_CHANNEL_MASK.METALLIC | S6K_CHANNEL_MASK.OPACITY);
         s6k.baker._resetURing();
         const enc0 = device.createCommandEncoder();
-        enc0.clearBuffer(s6k.baker._alphaHistBuf, 0, 258 * 4);
+        enc0.clearBuffer(s6k.baker._alphaHistBuf, 0, s6k.baker._alphaHistBuf.size);
         s6k.baker._encodeAlphaRefMip0(enc0, tExtBox, N, N, slots.opacitySlot, 0.5);
         s6k.baker._flushURing();
         device.queue.submit([enc0.finish()]);

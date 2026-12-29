@@ -17,6 +17,7 @@
 
 #include "synth6k/synth6k.h"
 #include "s6k_shader_abi.h"
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -515,7 +516,7 @@ typedef struct s6k_bake_gltf_desc {
     float                  fallback_thickness;
     float                  normal_range;
     float                  detail_strength;
-    float                  alpha_cutoff_override; /* <= 0 -> use preset alpha_cutoff */
+    float                  alpha_cutoff_override; /* 0.0f -> use preset alpha_cutoff; must be finite in [0, 1) */
     /* Slot order: 0=baseColor, 1=normal, 2=orm, 3=occlusion, 4=height, 5=thickness, 6=emissive, 7=aniso */
     s6k_external_target    targets[S6K_PLAN_GLTF_MAX_OUTS];
 } s6k_bake_gltf_desc;
@@ -525,10 +526,10 @@ typedef struct s6k_cutout_mip_chain_desc {
     uint32_t            size;        /* Full texture size, e.g. 2048 */
     uint32_t            core_w;      /* Tile core width, e.g. 1024 */
     uint32_t            alpha_slot;  /* Channel slot in ext texture (0..3) */
-    float               alpha_cutoff; /* <= 0 -> 0.5f; must be finite and < 1.0f */
-    float               fallback_c0;  /* <= 0 -> 0.5f; must be finite and <= 1.0f */
-    float               scale_min;    /* <= 0 -> 0.5f; must be finite and <= scale_max */
-    float               scale_max;    /* <= 0 -> 4.0f; must be finite and >= scale_min */
+    float               alpha_cutoff; /* 0.0f -> 0.5f; must be finite in [0, 1) */
+    float               fallback_c0;  /* 0.0f -> 0.5f; must be finite in [0, 1] */
+    float               scale_min;    /* 0.0f -> 0.5f; must be finite >= 0 and <= scale_max */
+    float               scale_max;    /* 0.0f -> 4.0f; must be finite >= 0 and >= scale_min */
     s6k_external_target coarse_alb_target;
     s6k_external_target coarse_nrm_target;
     s6k_external_target coarse_ext_box_target;
@@ -585,6 +586,16 @@ typedef struct s6k_encode_astc_desc {
     s6k_external_target dst1;
 } s6k_encode_astc_desc;
 
+/* Explicit-value bitmask for s6k_antirepeat_desc::value_mask.
+ * When a bit is set, the corresponding field is honored verbatim (including 0.0f);
+ * when clear, legacy v7.0/v7.1 sentinel coercion (<= 0 -> default) applies. */
+#define S6K_AR_VAL_FLOW_STRENGTH     (1u << 0)
+#define S6K_AR_VAL_CONTRAST_PRESERVE (1u << 1)
+#define S6K_AR_VAL_HEIGHT_SHARPEN    (1u << 2)
+#define S6K_AR_VAL_MEAN_ROUGH        (1u << 3)
+#define S6K_AR_VAL_MEAN_ALB          (1u << 4)
+#define S6K_AR_VAL_ALL               0x1Fu
+
 typedef struct s6k_antirepeat_desc {
     uint32_t                struct_size; /* Must equal sizeof(s6k_antirepeat_desc) */
     uint32_t                out_w;
@@ -619,7 +630,8 @@ typedef struct s6k_antirepeat_desc {
     uint32_t                seed_u32;      /* Raw 32-bit seed bits when has_seed_u32 != 0 (avoids f32 precision loss >= 2^24) */
     uint8_t                 has_seed_u32;  /* 1 = write seed_u32 bits directly to u[5]; 0 = convert float seed to uint32 */
     uint8_t                 seamless;      /* 1 = snap wrap_period and scale to even hex-lattice period for seamless tiling */
-    uint8_t                 _pad_ar[2];
+    uint8_t                 value_mask;    /* S6K_AR_VAL_* bits: fields to honor verbatim (incl. 0.0f) */
+    uint8_t                 _pad_ar;
 } s6k_antirepeat_desc;
 
 typedef struct s6k_spot_segment {
@@ -725,6 +737,28 @@ static inline void s6k_backend_caps_init_dx12(s6k_backend_caps* out_caps) {
     out_caps->final_output_access  = S6K_ACCESS_SHADER_READ;
 }
 
+/**
+ * Initialize s6k_antirepeat_desc with standard defaults and explicit value_mask bits
+ * so setting flow_strength / contrast_preserve / height_sharpen / mean_rough to 0.0f
+ * is honored verbatim without legacy zero-sentinel coercion.
+ */
+static inline void s6k_antirepeat_desc_init(s6k_antirepeat_desc* out_desc) {
+    if (!out_desc) return;
+    memset(out_desc, 0, sizeof(*out_desc));
+    out_desc->struct_size       = (uint32_t)sizeof(s6k_antirepeat_desc);
+    out_desc->scale             = 4.0f;
+    out_desc->contrast_preserve = 0.85f;
+    out_desc->mean_rough        = 0.65f;
+    out_desc->height_sharpen    = 0.85f;
+    out_desc->uv_repeat         = 1.0f;
+    out_desc->normal_range      = 1.0f;
+    out_desc->flow_strength     = 1.0f;
+    out_desc->value_mask        = (uint8_t)(S6K_AR_VAL_FLOW_STRENGTH
+                                          | S6K_AR_VAL_CONTRAST_PRESERVE
+                                          | S6K_AR_VAL_HEIGHT_SHARPEN
+                                          | S6K_AR_VAL_MEAN_ROUGH);
+}
+
 /* =========================================================================
  * Planner API Functions
  * ========================================================================= */
@@ -754,7 +788,24 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
     s6k_plan**                out_plan
 );
 
+/**
+ * 2-pass global cutout mip chain over repeated core_w x core_w external inputs
+ * (IN0/IN1/IN2 sized core_w x core_w, repeated across quadrants when core_w < size).
+ * For distinct full-size (size x size, mip 0) external inputs, use s6k_plan_cutout_mip_chain_full().
+ */
 S6K_API s6k_status s6k_plan_cutout_mip_chain(
+    const s6k_cutout_mip_chain_desc* desc,
+    const s6k_allocator*             allocator,
+    s6k_plan**                       out_plan
+);
+
+/**
+ * 2-pass global cutout mip chain over full-size (size x size, mip 0) external inputs
+ * (IN0/IN1/IN2 sized size x size). When core_w < size, crops each quadrant into internal
+ * core_w x core_w tile work textures, accumulates global mip-0 reference coverage in Pass 1,
+ * and solves global Castano coverage preservation across mips 1..N in Pass 2.
+ */
+S6K_API s6k_status s6k_plan_cutout_mip_chain_full(
     const s6k_cutout_mip_chain_desc* desc,
     const s6k_allocator*             allocator,
     s6k_plan**                       out_plan

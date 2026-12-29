@@ -40,7 +40,7 @@ extern "C" {
 
 #define S6K_SDK_VERSION_MAJOR 7u
 #define S6K_SDK_VERSION_MINOR 1u
-#define S6K_SDK_VERSION_PATCH 1u
+#define S6K_SDK_VERSION_PATCH 2u
 
 /** Core struct/ABI contract version (bumped only on breaking binary layout changes). */
 #define S6K_CORE_ABI_VERSION  1u
@@ -466,8 +466,8 @@ S6K_API uint32_t s6k_preset_struct_size(void);
 
 /**
  * Returns 1 if a caller compiled against (header_abi_version, header_preset_size)
- * is binary-compatible with this linked library (append-only s6k_preset prefix rule),
- * or 0 on ABI mismatch.
+ * matches an exact supported Synth-6K v7.x core layout (v7.0 prefix or current
+ * sizeof(s6k_preset)), or 0 on ABI mismatch.
  */
 S6K_API int s6k_abi_compatible(uint32_t header_abi_version, size_t header_preset_size);
 

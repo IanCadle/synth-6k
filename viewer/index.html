@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Synth-6K v7.1.1 — WebGPU Neural PBR Material Studio</title>
+  <title>Synth-6K v7.1.2 — WebGPU Neural PBR Material Studio</title>
   <style>
     :root {
       --bg: #090c12;
@@ -463,7 +463,7 @@
   <aside id="sidebar">
     <div class="brand-bar">
       <div class="brand-top">
-        <h1>SYNTH-6K <span id="sdkVersionBadge">v7.1.1</span></h1>
+        <h1>SYNTH-6K <span id="sdkVersionBadge">v7.1.2</span></h1>
         <div class="cap-pills" id="capPills">
           <span class="cap-pill" id="capGpu">WebGPU</span>
           <span class="cap-pill" id="capBc7">BC7</span>
@@ -1458,8 +1458,9 @@ fn shade_pbr(
 
       let slotA = null;
       let slotB = null;
-      let droppedS6k = null;     // { name, bytes } when user drops a custom .s6k
-      let droppedSource = null;  // Slot built from dropped PNG/JPG/WebP image(s)
+      let droppedS6k = null;          // { name, fileName, bytes, seq, _pending } active or pending custom .s6k
+      let committedDroppedS6k = null; // Last custom .s6k whose rebakeAll() committed (or null for catalog preset)
+      let droppedSource = null;       // Slot built from dropped PNG/JPG/WebP image(s)
       let bindGroup = null;
       let detailSeed = 101;
       let splitX = 0.5;
@@ -1893,6 +1894,7 @@ fn shade_pbr(
         let nextA = null;
         let nextB = null;
         let committed = false;
+        const bakedDrop = droppedS6k;
         try {
           const slotAKey = desiredSlotAKey();
           const sz = Number(sizeSel.value);
@@ -1902,13 +1904,13 @@ fn shade_pbr(
           const paintOn = document.getElementById('chkPaintMode').checked;
 
           let bytesA, titleA, tierA;
-          if (droppedS6k) {
-            bytesA = droppedS6k.bytes;
-            titleA = droppedS6k.name;
+          if (bakedDrop) {
+            bytesA = bakedDrop.bytes;
+            titleA = bakedDrop.name;
             tierA = 'DROPPED .S6K';
           } else {
             const opt = matSel.selectedOptions[0];
-            if (!opt) return;
+            if (!opt) return false;
             const p = presetLookup.get(`${tierSel.value}/${opt.value}`);
             titleA = p ? p.id : opt.value;
             tierA = presetsByTier[tierSel.value]?.shortName || tierSel.value.toUpperCase();
@@ -1928,10 +1930,10 @@ fn shade_pbr(
             paintOn,
           });
           nextA.slotKey = slotAKey;
-          if (gen !== bakeGen) return;
+          if (gen !== bakeGen) return false;
 
           const splitMode = splitModeSel.value;
-          if (splitMode === 'tier' && !droppedS6k) {
+          if (splitMode === 'tier' && !bakedDrop) {
             const tidB = splitTierBSel.value;
             const pB = tidB ? presetLookup.get(`${tidB}/${matSel.value}`) : null;
             if (pB) {
@@ -1964,13 +1966,19 @@ fn shade_pbr(
             });
           }
 
-          if (gen !== bakeGen) return;
+          if (gen !== bakeGen) return false;
 
           const oldA = slotA;
           const oldB = (slotB && slotB !== slotA) ? slotB : null;
           slotA = nextA;
           slotB = nextB;
           committed = true;
+          if (bakedDrop) {
+            bakedDrop._pending = false;
+            if (droppedS6k === bakedDrop) committedDroppedS6k = bakedDrop;
+          } else if (droppedS6k === null) {
+            committedDroppedS6k = null;
+          }
           paintStampCount = 0;
           camera.setBakedSize(slotA.bakedW, slotA.bakedH, slotA.isClamp);
           syncZoomUi();
@@ -2001,6 +2009,15 @@ fn shade_pbr(
             bakeMs: slotA.bakeMs,
             uncapturedErrors,
           };
+          return true;
+        } catch (err) {
+          if (gen === bakeGen && bakedDrop && bakedDrop._pending && droppedS6k === bakedDrop) {
+            droppedS6k = (committedDroppedS6k && !committedDroppedS6k._pending)
+              ? committedDroppedS6k
+              : null;
+            syncDropStatusUi();
+          }
+          throw err;
         } finally {
           if (!committed) {
             disposeSlot(nextA);
@@ -2265,22 +2282,31 @@ fn shade_pbr(
         const s6kGen = s6kFile ? ++s6kDropGen : null;
         const imgGen = imgFiles.length > 0 ? ++sourceDropGen : null;
         if (s6kFile) {
-          const prevDropped = droppedS6k;
           const bytes = new Uint8Array(await s6kFile.arrayBuffer());
           if (s6kGen === s6kDropGen) {
+            if (!droppedS6k || !droppedS6k._pending) {
+              committedDroppedS6k = droppedS6k;
+            }
             const candidate = {
               name: s6kFile.name.replace(/\.s6k$/i, ''),
               fileName: s6kFile.name,
               bytes,
               seq: ++droppedS6kSeq,
+              _pending: true,
             };
             droppedS6k = candidate;
             syncDropStatusUi();
             try {
-              await rebakeAll();
+              const didCommit = await rebakeAll();
+              if (didCommit && s6kGen === s6kDropGen && droppedS6k === candidate) {
+                candidate._pending = false;
+                committedDroppedS6k = candidate;
+              }
             } catch (err) {
-              if (droppedS6k === candidate) {
-                droppedS6k = prevDropped;
+              if (droppedS6k === candidate && !pendingBake) {
+                droppedS6k = (committedDroppedS6k && !committedDroppedS6k._pending)
+                  ? committedDroppedS6k
+                  : null;
                 syncDropStatusUi();
               }
               throw err;
@@ -2315,9 +2341,10 @@ fn shade_pbr(
       document.getElementById('btnClearDrop').addEventListener('click', () => {
         sourceDropGen++;
         s6kDropGen++;
-        const hadS6k = Boolean(droppedS6k);
+        const hadS6k = Boolean(droppedS6k || committedDroppedS6k);
         const oldSource = droppedSource;
         droppedS6k = null;
+        committedDroppedS6k = null;
         droppedSource = null;
         syncDropStatusUi();
         if (splitModeSel.value === 'source') { splitModeSel.value = 'off'; syncSplitUi(); }
@@ -2576,6 +2603,7 @@ fn shade_pbr(
 
       tierSel.addEventListener('change', () => {
         droppedS6k = null;
+        committedDroppedS6k = null;
         syncDropStatusUi();
         s6kDropGen++;
         populateMaterials(matSel.value);
@@ -2583,6 +2611,7 @@ fn shade_pbr(
       });
       matSel.addEventListener('change', () => {
         droppedS6k = null;
+        committedDroppedS6k = null;
         syncDropStatusUi();
         s6kDropGen++;
         populateSplitTierBOptions();
@@ -2700,6 +2729,7 @@ fn shade_pbr(
             btn.title = `Click to load ${sel.id} (${sel.tier.toUpperCase()}) in viewport`;
             btn.addEventListener('click', () => {
               droppedS6k = null;
+              committedDroppedS6k = null;
               syncDropStatusUi();
               s6kDropGen++;
               tierSel.value = sel.tier;

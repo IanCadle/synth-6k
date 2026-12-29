@@ -396,16 +396,18 @@ static int test_gate3_cutout(
         s6k_plan_free(logical);
         REQUIRE(st == S6K_OK && phys != NULL, "cutout lower failed: %s", s6k_status_name(st));
 
-        /* Count exact 1032 vs 1024 clears in the physical plan */
-        uint32_t c1032 = 0u, c1024 = 0u;
+        /* Count exact 263,200 B initial + (1,024 B + 262,144 B) per-mip clears in the physical plan */
+        uint32_t c263200 = 0u, c1024 = 0u, c262144 = 0u;
         for (uint32_t i = 0u; i < phys->op_count; ++i) {
             if (phys->ops[i].kind == S6K_OP_CLEAR_BUFFER) {
-                if (phys->ops[i].u.clear_buf.size == 1032u) c1032++;
-                else if (phys->ops[i].u.clear_buf.size == 1024u) c1024++;
+                if (phys->ops[i].u.clear_buf.offset == 0u && phys->ops[i].u.clear_buf.size == 263200u) c263200++;
+                else if (phys->ops[i].u.clear_buf.offset == 0u && phys->ops[i].u.clear_buf.size == 1024u) c1024++;
+                else if (phys->ops[i].u.clear_buf.offset == 1056u && phys->ops[i].u.clear_buf.size == 262144u) c262144++;
             }
         }
-        CHECK(c1032 == 1u && c1024 == 11u,
-              "Expected 1x1032 + 11x1024 cutout clears at 2048^2 (2-pass M08), got %ux1032 + %ux1024", c1032, c1024);
+        CHECK(c263200 == 1u && c1024 == 11u && c262144 == 11u,
+              "Expected 1x263200 + 11x(1024+262144) cutout clears at 2048^2 (S1), got %u + %u/%u",
+              c263200, c1024, c262144);
 
         /* Prepare synthetic 2048^2 asymmetric 4-tile input if planner uses external inputs */
         s6k_vk_texture in_alb = {0}, in_nrm = {0}, in_ext = {0};
@@ -514,8 +516,8 @@ static int test_gate3_cutout(
                   "alphaHist[256] passed_pixels corrupted across 18 partial clears: got %u vs %u", hist[256], expected_pass);
             CHECK(fabsf(scale[0] - 1.0f) < 1e-5f,
                   "1x1 (<16 texel) final cutout alphaScale.x must be 1.0, got %.6f", scale[0]);
-            printf("  2048^2 asymmetric 4-tile cutout: clears=%ux1032+%ux1024, bins[256]=%u/%u (exact!), mip11 scale=%.4f\n",
-                   c1032, c1024, hist[256], hist[257], scale[0]);
+            printf("  2048^2 asymmetric 4-tile cutout: clears=%ux263200+%ux(1024+262144), bins[256]=%u/%u (exact!), mip11 scale=%.4f\n",
+                   c263200, c1024, hist[256], hist[257], scale[0]);
         }
 
         s6k_physical_plan_free(phys);
@@ -766,7 +768,8 @@ static int test_gate3_cutout(
                 CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "a4 mono reset");
             }
 
-            /* 4-distinct-tile Forward [0,1,2,3] vs Reversed [3,2,1,0] built from s6k_plan_cutout_mip_chain(256, 128) */
+            /* 4-distinct-tile Forward [0,1,2,3] via public s6k_plan_cutout_mip_chain_full(256, 128) (N3)
+             * vs Reversed [3,2,1,0] quadrant order invariance check! */
             s6k_vk_texture ord_t[2][4];
             for (int dir = 0; dir < 2; ++dir) {
                 for (uint32_t k = 0u; k < 4u; ++k) {
@@ -777,74 +780,34 @@ static int test_gate3_cutout(
                 td.struct_size = (uint32_t)sizeof(td);
                 td.size = sz; td.core_w = tile_w; td.alpha_slot = 0u; td.alpha_cutoff = 0.5f; td.fallback_c0 = 0.5f;
                 s6k_plan* base_p = NULL;
-                REQUIRE(s6k_plan_cutout_mip_chain(&td, &ctx->host_alloc, &base_p) == S6K_OK, "a4 base plan");
-
-                /* Clone base_p, convert raw_* (0..2) to internal scratch, append 3 external 256^2 inputs
-                 * (ids base_res+0..2), and prepend 3 quadrant-crop copies before each quadrant block in
-                 * forward [0,1,2,3] (dir=0) or reversed [3,2,1,0] (dir=1) order! */
-                s6k_plan mod = *base_p;
-                uint32_t orig_rc = base_p->resource_count;
-                s6k_plan_resource_t* mres = (s6k_plan_resource_t*)calloc((size_t)orig_rc + 3u, sizeof(s6k_plan_resource_t));
-                s6k_plan_op_t* mops = (s6k_plan_op_t*)calloc((size_t)base_p->op_count + 12u, sizeof(s6k_plan_op_t));
-                REQUIRE(mres && mops, "a4 mod OOM");
-                memcpy(mres, base_p->resources, (size_t)orig_rc * sizeof(s6k_plan_resource_t));
-                for (uint32_t r = 0u; r < 3u; ++r) {
-                    mres[r].is_external = 0u;
-                    mres[r].external_slot = S6K_EXT_SLOT_NONE;
-                    mres[r].initial_access = S6K_ACCESS_UNDEFINED;
-                    mres[r].final_access = S6K_ACCESS_UNDEFINED;
-                }
-                const uint32_t ext_slots[3] = { S6K_EXT_SLOT_IN0, S6K_EXT_SLOT_IN1, S6K_EXT_SLOT_IN2 };
-                const s6k_plan_res_role_t ext_roles[3] = { S6K_ROLE_INPUT_TEX0, S6K_ROLE_INPUT_TEX1, S6K_ROLE_AUX_BOX };
-                for (uint32_t r = 0u; r < 3u; ++r) {
-                    s6k_plan_resource_t* er = &mres[orig_rc + r];
-                    er->id = orig_rc + r;
-                    er->kind = S6K_PLAN_RES_TEX2D;
-                    er->role = ext_roles[r];
-                    er->format = S6K_TEX_FMT_RGBA8_UNORM;
-                    er->width = sz; er->height = sz; er->layers = 1u; er->mip_levels = 1u;
-                    er->usage_flags = S6K_RES_USAGE_SRV | S6K_RES_USAGE_COPY_SRC;
-                    er->is_external = 1u; er->is_external_out = 0u;
-                    er->external_slot = (uint8_t)ext_slots[r];
-                    er->initial_access = S6K_ACCESS_SHADER_READ;
-                    er->final_access = S6K_ACCESS_SHADER_READ;
-                }
-                mod.resources = mres;
-                mod.resource_count = orig_rc + 3u;
-
-                /* Op 0 is clear_buf(1032), ops [1..20] are 4 quadrants x 5 ops, ops [21..] are Pass 2 */
-                uint32_t out_oc = 0u;
-                mops[out_oc++] = base_p->ops[0];
-                const uint32_t q_order[2][4] = { { 0u, 1u, 2u, 3u }, { 3u, 2u, 1u, 0u } };
-                for (uint32_t qi = 0u; qi < 4u; ++qi) {
-                    uint32_t q = q_order[dir][qi];
-                    uint32_t qx = q & 1u, qy = q >> 1u;
-                    for (uint32_t r = 0u; r < 3u; ++r) {
-                        s6k_plan_op_t cp;
-                        memset(&cp, 0, sizeof(cp));
-                        cp.kind = S6K_OP_COPY_TEX_TO_TEX;
-                        cp.u.copy_t2t.src_res_id = orig_rc + r;
-                        cp.u.copy_t2t.dst_res_id = r;
-                        cp.u.copy_t2t.src_x = qx * tile_w;
-                        cp.u.copy_t2t.src_y = qy * tile_w;
-                        cp.u.copy_t2t.logical_w = tile_w;
-                        cp.u.copy_t2t.logical_h = tile_w;
-                        mops[out_oc++] = cp;
-                    }
-                    uint32_t q_base = 1u + q * 5u;
-                    for (uint32_t oi = 0u; oi < 5u; ++oi) {
-                        mops[out_oc++] = base_p->ops[q_base + oi];
-                    }
-                }
-                for (uint32_t oi = 21u; oi < base_p->op_count; ++oi) {
-                    mops[out_oc++] = base_p->ops[oi];
-                }
-                mod.ops = mops;
-                mod.op_count = out_oc;
+                REQUIRE(s6k_plan_cutout_mip_chain_full(&td, &ctx->host_alloc, &base_p) == S6K_OK, "a4/n3 full plan");
 
                 s6k_physical_plan* pp = NULL;
-                REQUIRE(s6k_lower_physical_plan(&mod, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a4 dir %d lower", dir);
-                free(mres); free(mops);
+                if (dir == 0) {
+                    /* Forward [0,1,2,3]: lower public s6k_plan_cutout_mip_chain_full() directly! */
+                    REQUIRE(s6k_lower_physical_plan(base_p, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a4/n3 dir 0 lower");
+                } else {
+                    /* Reversed [3,2,1,0]: permute the 4 quadrant blocks (8 ops each: 3 crops + 5 ops) at ops [1..32]. */
+                    s6k_plan mod = *base_p;
+                    s6k_plan_op_t* mops = (s6k_plan_op_t*)calloc((size_t)base_p->op_count, sizeof(s6k_plan_op_t));
+                    REQUIRE(mops != NULL && base_p->op_count > 33u, "a4/n3 mod OOM");
+                    uint32_t out_oc = 0u;
+                    mops[out_oc++] = base_p->ops[0];
+                    const uint32_t rev_q[4] = { 3u, 2u, 1u, 0u };
+                    for (uint32_t qi = 0u; qi < 4u; ++qi) {
+                        uint32_t q_base = 1u + rev_q[qi] * 8u;
+                        for (uint32_t oi = 0u; oi < 8u; ++oi) {
+                            mops[out_oc++] = base_p->ops[q_base + oi];
+                        }
+                    }
+                    for (uint32_t oi = 33u; oi < base_p->op_count; ++oi) {
+                        mops[out_oc++] = base_p->ops[oi];
+                    }
+                    mod.ops = mops;
+                    mod.op_count = out_oc;
+                    REQUIRE(s6k_lower_physical_plan(&mod, &caps, &ctx->host_alloc, &pp) == S6K_OK, "a4/n3 dir 1 lower");
+                    free(mops);
+                }
                 s6k_plan_free(base_p);
 
                 s6k_vk_output_binding outs4[4];

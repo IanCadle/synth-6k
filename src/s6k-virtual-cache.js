@@ -376,8 +376,10 @@ export class S6kVirtualTileCache {
 
         this.baker._assertNotLost?.();
         if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
-        // If a newer concurrent registerMaterial() superseded us while awaiting, abort without clobbering!
-        if (this._regToken[matId] !== myToken) {
+        // Only abort for supersession BEFORE live coarseTex[matId] has been written!
+        // When !canStageCoarse, bakeMaterial already wrote directly to live coarseTex[matId],
+        // so live GPU submission is the atomic commit point (Design Q1 / W3).
+        if (canStageCoarse && this._regToken[matId] !== myToken) {
           return { matId, coarseBakeMs: res.bakeMs, stale: true };
         }
 
@@ -405,13 +407,13 @@ export class S6kVirtualTileCache {
             const doneP = this.device.queue.onSubmittedWorkDone();
             await (this.baker._raceLost ? this.baker._raceLost(doneP) : doneP);
           }
-          // Re-check disposal and supersession IMMEDIATELY after onSubmittedWorkDone()
-          // so dispose() during queue flush can NEVER resurrect presets[matId] or materialCount!
+          // Re-check device loss and disposal IMMEDIATELY after onSubmittedWorkDone()
+          // so dispose() during queue flush can NEVER resurrect presets[matId] or materialCount.
+          // Do NOT bail on _regToken mismatch here: the GPU copy to live coarseTex[matId] was
+          // already submitted, so we MUST commit metadata/matGen/page-eviction atomically before
+          // releasing _regChain[matId] to any newer queued registration (prevents torn coarse pixels).
           this.baker._assertNotLost?.();
           if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
-          if (this._regToken[matId] !== myToken) {
-            return { matId, coarseBakeMs: res.bakeMs, stale: true };
-          }
         }
 
         // Commit atomically ONLY after coarse bake (and staged copy) succeeded and cache is still live!

@@ -38,9 +38,9 @@ function toUint8View(input, label) {
 }
 
 function validateChannelMaskStrict(channelMask, context) {
-  if (!Number.isInteger(channelMask) || channelMask < 0 || (channelMask & ~0x3f) !== 0) {
+  if (typeof channelMask !== 'number' || !Number.isSafeInteger(channelMask) || channelMask < 0 || channelMask > 0x3f) {
     throw new S6kFormatError(
-      `Invalid ${context} channelMask 0x${(channelMask >>> 0).toString(16)}: reserved bits set`,
+      `Invalid ${context} channelMask ${channelMask}: must be an integer in 0..0x3f`,
       'INVALID_CHANNEL_MASK',
     );
   }
@@ -55,6 +55,31 @@ function validateChannelMaskStrict(channelMask, context) {
   } catch (err) {
     throw new S6kFormatError(`Invalid ${context} channelMask: ${err.message}`, 'INVALID_CHANNEL_MASK');
   }
+}
+
+function validateAlphaMetaValues(alphaCutoff, alphaSlope, alphaCoverage0, context) {
+  const cutoff = alphaCutoff !== undefined ? alphaCutoff : 0.5;
+  const slope = alphaSlope !== undefined ? alphaSlope : 2.5;
+  const cov0 = alphaCoverage0 !== undefined ? alphaCoverage0 : 1.0;
+  if (typeof cutoff !== 'number' || !Number.isFinite(cutoff)) {
+    throw new S6kFormatError(`Invalid ${context} non-finite alphaCutoff: ${cutoff}`, 'NON_FINITE_FLOAT');
+  }
+  if (!(cutoff > 0.0 && cutoff < 1.0)) {
+    throw new S6kFormatError(`Invalid ${context} alphaCutoff=${cutoff}: must be strictly in (0, 1)`, 'INVALID_ALPHA_META');
+  }
+  if (typeof slope !== 'number' || !Number.isFinite(slope)) {
+    throw new S6kFormatError(`Invalid ${context} non-finite alphaSlope: ${slope}`, 'NON_FINITE_FLOAT');
+  }
+  if (!(slope > 0.0)) {
+    throw new S6kFormatError(`Invalid ${context} alphaSlope=${slope}: must be > 0`, 'INVALID_ALPHA_META');
+  }
+  if (typeof cov0 !== 'number' || !Number.isFinite(cov0)) {
+    throw new S6kFormatError(`Invalid ${context} non-finite alphaCoverage0: ${cov0}`, 'NON_FINITE_FLOAT');
+  }
+  if (!(cov0 >= 0.0 && cov0 <= 1.0)) {
+    throw new S6kFormatError(`Invalid ${context} alphaCoverage0=${cov0}: must be in [0, 1]`, 'INVALID_ALPHA_META');
+  }
+  return { cutoff, slope, cov0 };
 }
 
 // -----------------------------------------------------------------------------
@@ -900,14 +925,28 @@ function buildUnifiedGpuWeightsF32({
 }
 
 export function encodeNcapSection(ncap) {
-  const H = ncap.hiddenH | 0;
-  const L = ncap.numLevels | 0;
-  if (H < 8 || H > 256 || (H & 3) !== 0 || L < 1 || L > 8) {
+  if (!ncap || typeof ncap !== 'object') {
+    throw new S6kFormatError('Invalid NCAP section input', 'INVALID_NCAP_CONFIG');
+  }
+  const H = ncap.hiddenH;
+  const L = ncap.numLevels;
+  if (typeof H !== 'number' || !Number.isSafeInteger(H) || H < 8 || H > 256 || (H & 3) !== 0
+    || typeof L !== 'number' || !Number.isSafeInteger(L) || L < 1 || L > 8) {
     throw new RangeError(`Invalid NCAP dimensions: hiddenH=${H} (must be multiple of 4 in 8..256), numLevels=${L}`);
   }
   const wBits = ncap.weightBits ?? 7;
   if (wBits !== 6 && wBits !== 7 && wBits !== 8) {
     throw new RangeError(`Invalid NCAP weightBits=${wBits} (expected 6, 7, or 8)`);
+  }
+  const rawFlags = ncap.flags ?? 0;
+  if (typeof rawFlags !== 'number' || !Number.isSafeInteger(rawFlags) || rawFlags < 0 || rawFlags > 0xff) {
+    throw new S6kFormatError(`Invalid NCAP flags: ${rawFlags}`, 'INVALID_NCAP_FLAGS');
+  }
+  if (ncap.auxType !== undefined && (typeof ncap.auxType !== 'number' || !Number.isSafeInteger(ncap.auxType) || ncap.auxType < 0 || ncap.auxType > S6K_AUX_TYPE.TRANSLUCENCY)) {
+    throw new S6kFormatError(`Invalid NCAP auxType: ${ncap.auxType}`, 'INVALID_NCAP_FLAGS');
+  }
+  if (ncap.version !== undefined && (typeof ncap.version !== 'number' || !Number.isSafeInteger(ncap.version) || ncap.version < 0)) {
+    throw new S6kFormatError(`Invalid NCAP version: ${ncap.version}`, 'INVALID_NCAP_CONFIG');
   }
 
   const useV5 = Boolean(
@@ -918,16 +957,18 @@ export function encodeNcapSection(ncap) {
     || ncap.harmonics !== undefined
     || ncap.harmonicK !== undefined
     || ncap.alphaCutoff !== undefined
+    || ncap.alphaSlope !== undefined
+    || ncap.alphaCoverage0 !== undefined
     || ncap.emissiveIntensity !== undefined
-    || ((ncap.flags ?? 0) & S6K_NCAP_FLAG.V5) !== 0,
+    || (rawFlags & S6K_NCAP_FLAG.V5) !== 0,
   );
 
   const gpuWords = S6K_NCA_HEADER_WORDS + H * (80 + L + 1);
 
   if (!useV5) {
     // Legacy v3.1/v4.0 NCAP wire format (100% bit-compatible with existing tests & presets!)
-    const auxType = (ncap.auxType ?? 0) & 3;
-    const flags = ((ncap.flags ?? 0) & 0x78) | (wBits === 7 ? 1 : 0) | (auxType << 1);
+    const auxType = ncap.auxType ?? 0;
+    const flags = (rawFlags & 0x78) | (wBits === 7 ? 1 : 0) | (auxType << 1);
     const f16Count = 16 + 8 + H + 16 + L + (auxType > 0 ? 2 : 0);
     const headBytes = 20 + f16Count * 2;
     const head = new Uint8Array(headBytes);
@@ -974,18 +1015,39 @@ export function encodeNcapSection(ncap) {
   }
 
   // Synth-6K v5.0 Extended NCAP Binary Layout (flags & 0x80 == 0x80)
+  const validV5Flags = S6K_NCAP_FLAG.V5
+    | S6K_NCAP_FLAG.WBITS_MASK
+    | S6K_NCAP_FLAG.MULTI_HARMONIC
+    | S6K_NCAP_FLAG.ALPHA_META
+    | S6K_NCAP_FLAG.EMISSIVE_HDR;
+  if ((rawFlags & ~validV5Flags) !== 0) {
+    throw new S6kFormatError(`Invalid NCAP v5 flags: ${rawFlags}`, 'INVALID_NCAP_FLAGS');
+  }
   let channelMask = ncap.channelMask;
   if (channelMask === undefined) {
-    const auxType = (ncap.auxType ?? 0) & 3;
+    const auxType = ncap.auxType ?? 0;
     channelMask = auxType === 1 ? S6K_CHANNEL_MASK.METALLIC : (auxType === 2 ? S6K_CHANNEL_MASK.THICKNESS : 0);
   }
-  const slots = resolveChannelSlots(channelMask);
+  const slots = validateChannelMaskStrict(channelMask, 'NCAP');
   const K_ext = slots.extCount;
 
   const harm = normalizeHarmonicsInput(ncap);
   const hasMultiHarmonic = harm.hasMultiHarmonic;
-  const hasAlphaMeta = Boolean((slots.channelMask & S6K_CHANNEL_MASK.OPACITY) || ncap.alphaCutoff !== undefined || ncap.alphaSlope !== undefined);
-  const hasEmissiveHdr = Boolean(slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE || ncap.emissiveIntensity !== undefined);
+  const hasAlphaMeta = Boolean(
+    (slots.channelMask & S6K_CHANNEL_MASK.OPACITY)
+    || ncap.alphaCutoff !== undefined
+    || ncap.alphaSlope !== undefined
+    || ncap.alphaCoverage0 !== undefined
+    || (rawFlags & S6K_NCAP_FLAG.ALPHA_META),
+  );
+  const alphaMeta = hasAlphaMeta
+    ? validateAlphaMetaValues(ncap.alphaCutoff, ncap.alphaSlope, ncap.alphaCoverage0, 'NCAP')
+    : null;
+  const hasEmissiveHdr = Boolean(
+    slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE
+    || ncap.emissiveIntensity !== undefined
+    || (rawFlags & S6K_NCAP_FLAG.EMISSIVE_HDR),
+  );
   const hasEmissiveRamp = Boolean(slots.channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP);
 
   const wBitsCode = wBits === 8 ? 2 : (wBits === 7 ? 1 : 0);
@@ -1038,9 +1100,9 @@ export function encodeNcapSection(ncap) {
   }
 
   if (hasAlphaMeta) {
-    dv.setUint16(pos, f32ToF16(ncap.alphaCutoff ?? 0.5), true); pos += 2;
-    dv.setUint16(pos, f32ToF16(ncap.alphaSlope ?? 2.5), true); pos += 2;
-    dv.setUint16(pos, f32ToF16(ncap.alphaCoverage0 ?? 1.0), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.cutoff), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.slope), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.cov0), true); pos += 2;
   }
 
   if (hasEmissiveHdr) {
@@ -2356,7 +2418,7 @@ export function encodeNtcbSection(ntcb) {
     | S6K_NTCB_FLAG.EMISSIVE_HDR
     | S6K_NTCB_FLAG.RAW_GRIDS
     | S6K_NTCB_FLAG.LZ4_GRIDS;
-  if (typeof rawFlags !== 'number' || !Number.isSafeInteger(rawFlags) || rawFlags < 0 || (rawFlags & ~validNtcbFlags) !== 0) {
+  if (typeof rawFlags !== 'number' || !Number.isSafeInteger(rawFlags) || rawFlags < 0 || rawFlags > 0xff || (rawFlags & ~validNtcbFlags) !== 0) {
     throw new S6kFormatError(`Invalid NTCB flags: ${rawFlags}`, 'INVALID_NTCB_FLAGS');
   }
 
@@ -2372,7 +2434,16 @@ export function encodeNtcbSection(ntcb) {
   const K_ext = slots.extCount;
   const borderClamp = Boolean(ntcb.borderClamp || (rawFlags & S6K_NTCB_FLAG.BORDER_CLAMP));
   const hasFineNca = Boolean(ntcb.hasFineNca || (rawFlags & S6K_NTCB_FLAG.HAS_FINE_NCA));
-  const hasAlphaMeta = Boolean((slots.channelMask & S6K_CHANNEL_MASK.OPACITY) || ntcb.alphaCutoff !== undefined || (rawFlags & S6K_NTCB_FLAG.ALPHA_META));
+  const hasAlphaMeta = Boolean(
+    (slots.channelMask & S6K_CHANNEL_MASK.OPACITY)
+    || ntcb.alphaCutoff !== undefined
+    || ntcb.alphaSlope !== undefined
+    || ntcb.alphaCoverage0 !== undefined
+    || (rawFlags & S6K_NTCB_FLAG.ALPHA_META),
+  );
+  const alphaMeta = hasAlphaMeta
+    ? validateAlphaMetaValues(ntcb.alphaCutoff, ntcb.alphaSlope, ntcb.alphaCoverage0, 'NTCB')
+    : null;
   const hasEmissiveHdr = Boolean(slots.emissiveMode !== S6K_EMISSIVE_MODE.NONE || ntcb.emissiveIntensity !== undefined || (rawFlags & S6K_NTCB_FLAG.EMISSIVE_HDR));
   const hasEmissiveRamp = Boolean(slots.channelMask & S6K_CHANNEL_MASK.EMISSIVE_RAMP);
 
@@ -2537,9 +2608,9 @@ export function encodeNtcbSection(ntcb) {
     writeF16Arr(ntcb.extStd ?? [0, 0, 0, 0], K_ext);
   }
   if (hasAlphaMeta) {
-    dv.setUint16(pos, f32ToF16(ntcb.alphaCutoff ?? 0.5), true); pos += 2;
-    dv.setUint16(pos, f32ToF16(ntcb.alphaSlope ?? 2.5), true); pos += 2;
-    dv.setUint16(pos, f32ToF16(ntcb.alphaCoverage0 ?? 1.0), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.cutoff), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.slope), true); pos += 2;
+    dv.setUint16(pos, f32ToF16(alphaMeta.cov0), true); pos += 2;
   }
   if (hasEmissiveHdr) {
     dv.setUint16(pos, f32ToF16(ntcb.emissiveIntensity ?? 1.0), true); pos += 2;
