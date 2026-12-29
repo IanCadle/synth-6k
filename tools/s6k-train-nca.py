@@ -36,6 +36,11 @@ import torch.nn.functional as F
 import torchvision
 import torchvision.io as tvio
 
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+from s6k_png_utils import compute_exclusive_phase_timings
+
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 torch.backends.cudnn.benchmark = False
@@ -2087,7 +2092,7 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
             sorted_rigs = vgg_loss.precompute_sorted_ref_batch(view_batches, max_layer=max_l)
             fast_ref_cache[sz] = [(*m_r, s_r, max_l) for m_r, s_r in zip(meta_rigs, sorted_rigs)]
 
-    t_prep = time.perf_counter() - t0
+    t_prep_end = time.perf_counter()
 
     if mode == "fast":
         base_max_lr = (8.4e-3 if is_ultra else 1.18e-2) if used_prior else (1.05e-2 if is_ultra else 1.45e-2)
@@ -2348,7 +2353,7 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
     exported["usedMetaPrior"] = used_prior
     exported["finalLoss"] = float(loss.item())
     exported["tier1SuitabilityWarning"] = tier1_warning
-    train_sec = time.perf_counter() - t0
+    t_train_end = time.perf_counter()
 
     raw_path = None
     s6k_path = None
@@ -2366,10 +2371,7 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
         )
         s6k_bytes = os.path.getsize(s6k_path)
 
-    encode_sec = time.perf_counter() - t0
-    exported["prepSec"] = round(t_prep, 3)
-    exported["trainSec"] = round(train_sec, 3)
-    exported["encodeSec"] = round(encode_sec, 3)
+    t_pack_end = time.perf_counter()
     exported["s6kBytes"] = s6k_bytes
 
     if save_preview and out_dir is not None:
@@ -2383,6 +2385,15 @@ def train_material_v5(mat_meta: dict, bench_dir: str, vgg_loss: VggSwdLossV5,
             t1_u8 = torch.cat([0.5 + 0.5 * dec["nxy"], dec["ao"], dec["h"]], dim=1)[0].permute(1, 2, 0).mul(255.0).round().clamp(0, 255).to(torch.uint8).cpu().numpy()
             t0_u8.tofile(os.path.join(out_dir, f"{mat_meta['id']}_t0.raw"))
             t1_u8.tofile(os.path.join(out_dir, f"{mat_meta['id']}_t1.raw"))
+
+    t_end = time.perf_counter()
+    timings = compute_exclusive_phase_timings(t0, t_prep_end, t_train_end, t_pack_end, t_end)
+    exported["prepSec"] = timings["prepSec"]
+    exported["trainSec"] = timings["trainSec"]
+    exported["encodeSec"] = timings["encodeSec"]
+    exported["auditSec"] = timings["auditSec"]
+    exported["totalSec"] = timings["totalSec"]
+    exported["timings"] = timings
 
     return exported
 
@@ -2466,7 +2477,7 @@ def main():
         b_str = f" {exp['s6kBytes']:5d} B |" if exp["s6kBytes"] else ""
         print(
             f"[{i+1:2d}/{len(man)}] {m['id']:18s} |{b_str} mask=0x{exp['channelMask']:02x} K={len(active_h)} {active_h} "
-            f"| loss={exp['finalLoss']:.4f} | prep={exp['prepSec']:.2f}s encode={exp['encodeSec']:.2f}s",
+            f"| loss={exp['finalLoss']:.4f} | prep={exp['prepSec']:.2f}s train={exp['trainSec']:.2f}s pack={exp['encodeSec']:.2f}s total={exp['totalSec']:.2f}s",
             flush=True,
         )
         reports.append({
@@ -2482,6 +2493,9 @@ def main():
             "prepSec": exp["prepSec"],
             "trainSec": exp["trainSec"],
             "encodeSec": exp["encodeSec"],
+            "auditSec": exp["auditSec"],
+            "totalSec": exp["totalSec"],
+            "timings": exp["timings"],
             "finalLoss": exp["finalLoss"],
             "usedMetaPrior": exp["usedMetaPrior"],
             "tier1SuitabilityWarning": exp.get("tier1SuitabilityWarning", ""),

@@ -150,6 +150,15 @@ export interface S6kBakeAuxPackTarget {
   forceAlphaOne?: boolean;
 }
 
+/**
+ * Options for `Synth6kBaker.bakeMaterial()` / `createGelatinSynth6k().bakeMaterial()`.
+ *
+ * Per-slot output channel packing & transfer-function contract (`outputProfile: 'pbr-2tex'`):
+ * - `tex0` (`bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm`): **sRGB** Albedo (`RGB`) + **linear** Roughness (`A`).
+ *   GPU format stays UNORM (not `-srgb`) because channel `A` is linear; sample shaders decode `srgb_to_linear(tex0.rgb)` and keep `tex0.a` linear.
+ * - `tex1` (`bc7-rgba-unorm` / `bc5-rg-unorm` / `astc-4x4-unorm` / `rgba8unorm`): **linear** Normal XY (`RG`) + **linear** AO (`B`) + **linear** Height (`A`).
+ * - `linearAlbedoMips`: default `false` linearizes sRGB albedo before 2x2 box downsampling and re-encodes sRGB (photographic energy-preserving mips); `true` averages directly in UNORM space (for 0.500-neutral recolorable micro-detail packs).
+ */
 export interface S6kBakeMaterialOptions {
   size?: number;
   mode?: 'auto' | 'tiled' | 'monolithic';
@@ -160,7 +169,10 @@ export interface S6kBakeMaterialOptions {
   detailAlpha?: S6kDetailAlpha;
   normalPrecision?: S6kNormalPrecision;
   normalRange?: number;
+  /** Default `false` = sRGB-linearized albedo mip averaging; `true` = direct linear UNORM averaging. */
   linearAlbedoMips?: boolean;
+  /** Opt-in (`false` default): enable BC7 Mode 5 + Mode 4 (`rot = 0`, independent roughness/alpha indices via `cs_encode_bcn_ext`) on `tex0` color+roughness slots. */
+  bc7ColorAlpha?: boolean;
   generateMips?: boolean;
   mipCount?: number | null;
   seedOffset?: number;
@@ -245,14 +257,19 @@ export interface S6kEncodeLayerOptions {
   size?: number | null;
   width?: number | null;
   height?: number | null;
+  /** Default `true`: generate mipmaps from mip 0 (or from the coarsest provided source mip). */
   generateMips?: boolean;
   mipCount?: number | null;
   srcLayer?: number;
   srcWidth?: number | null;
   srcHeight?: number | null;
+  /** Default `false`: set `true` if `source` is a `GPUTexture` that already provides prebuilt mips. */
   hasMips?: boolean;
+  /** Default `'linear'`: `'srgb'` enables sRGB-linearized mip/resample filtering on RGB channels. */
   colorSpace?: S6kColorSpace;
   bcMode?: S6kBcMode | null;
+  /** Opt-in (`false` default): enable BC7 Mode 5 + Mode 4 (`rot = 0`) independent alpha/roughness indices on `'color'` BC7 slices (equivalent to `bcMode: 'color-alpha'`). */
+  bc7ColorAlpha?: boolean;
   enableMode5?: boolean;
   uniformWeights?: boolean;
   wrap?: boolean;
@@ -269,11 +286,16 @@ export interface S6kEncodeLayerResult {
   format: GPUTextureFormat;
 }
 
+/**
+ * Options for atomic dual-slice encoding via `Synth6kBaker.encodeRGBA8LayerPair()`.
+ * Defaults: `generateMips = true`, `hasMips = false`, `colorSpace = 'linear'`, `bcModeA = 'color'`, `bcModeB = 'data'`.
+ */
 export interface S6kEncodeLayerPairOptions {
   dstTexB?: GPUTexture;
   size?: number | null;
   width?: number | null;
   height?: number | null;
+  /** Default `true`. */
   generateMips?: boolean;
   mipCount?: number | null;
   srcLayerA?: number;
@@ -282,14 +304,22 @@ export interface S6kEncodeLayerPairOptions {
   srcHeightA?: number | null;
   srcWidthB?: number | null;
   srcHeightB?: number | null;
+  /** Default `false`. */
   hasMips?: boolean;
   hasMipsA?: boolean;
   hasMipsB?: boolean;
+  /** Default `'linear'`. */
   colorSpace?: S6kColorSpace;
   colorSpaceA?: S6kColorSpace;
   colorSpaceB?: S6kColorSpace;
+  /** Default `'color'` (BC7 Mode 6). Set `'color-alpha'` for opt-in BC7 Mode 5+4 independent alpha/roughness indices. */
   bcModeA?: S6kBcMode;
+  /** Default `'data'` (adaptive BC7 Mode 6+5+4). */
   bcModeB?: S6kBcMode;
+  /** Opt-in (`false` default): enable BC7 Mode 5+4 independent alpha indices on `'color'` slice(s). */
+  bc7ColorAlpha?: boolean;
+  bc7ColorAlphaA?: boolean;
+  bc7ColorAlphaB?: boolean;
   enableMode5?: boolean;
   uniformWeights?: boolean;
   wrap?: boolean;
@@ -346,7 +376,10 @@ export interface S6kBakeGelatinMaterialOptions {
   fallbackMetallic?: number;
   fallbackThickness?: number;
   normalRange?: number;
+  /** Default `false` = sRGB-linearized `baseColorTexture` mip averaging; `true` = direct linear UNORM averaging. */
   linearAlbedoMips?: boolean;
+  /** Opt-in (`false` default): enable BC7 Mode 5+4 (`rot = 0`, independent alpha indices) on non-cutout `baseColorTexture`. */
+  bc7ColorAlpha?: boolean;
   label?: string | null;
   tilePaceEvery?: number | null;
   wait?: boolean;

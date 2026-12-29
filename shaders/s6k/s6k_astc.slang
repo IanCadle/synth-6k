@@ -14,7 +14,8 @@
 struct AstcCfg {
     uint4 dims; // (srcW, srcH, rowStrideVec4, flags: bit0=enableDualPlaneTex1, bit2=skipTex0, bit3=skipTex1,
                 //  bit4=uniformWeights, bit5=tex0DualPlaneAlpha, bit6=anisoSignAlignTex1, bit7=anisoSignAlignTex0,
-                //  bit9=FLAG_DETAIL_HYBRID, bit10=FLAG_DETAIL_COMPACT_1TEX, bit11=FLAG_DETAIL_ALPHA_AO)
+                //  bit9=FLAG_DETAIL_HYBRID, bit10=FLAG_DETAIL_COMPACT_1TEX, bit11=FLAG_DETAIL_ALPHA_AO,
+                //  bit12=FLAG_TEX0_COLOR_ALPHA)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<AstcCfg> u_astc;
@@ -713,7 +714,7 @@ void cs_encode_astc_pair(uint3 gid : SV_DispatchThreadID) {
                 }
             }
             if ((flags & 128u) != 0u) astc_sign_align_aniso_block(px);
-            bool tex0DualA = (flags & 32u) != 0u || !uniW;
+            bool tex0DualA = (flags & 32u) != 0u || (flags & 4096u) != 0u || !uniW;
             float4 w0 = uniW ? float4(1.0, 1.0, 1.0, 1.0) : ((flags & 32u) != 0u ? float4(1.0, 1.25, 0.85, 2.2) : float4(1.0, 1.25, 0.85, 1.15));
             astcOut0[outIdx] = astc_encode_block(px, w0, tex0DualA, false);
         }

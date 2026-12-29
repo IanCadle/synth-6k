@@ -1526,6 +1526,14 @@ void main()
             }
             else
             {
+                tex0DualA_0 = (flags_0 & 4096U) != 0U;
+            }
+            if(tex0DualA_0)
+            {
+                tex0DualA_0 = true;
+            }
+            else
+            {
                 tex0DualA_0 = !uniW_0;
             }
             if(uniW_0)

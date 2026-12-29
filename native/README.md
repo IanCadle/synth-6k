@@ -31,12 +31,14 @@ Exported targets (via `find_package(Synth6K 7.0 REQUIRED)`):
   - Prefer `S6K_DECODE_CHECKED(data, size, allocator, out_preset)` when dynamically linking `Synth6K::core` so mismatched headers fail fast with `S6K_ERR_ABI_MISMATCH`.
 - **Planner, Vulkan, and DX12 (`Synth6K::planner`, `Synth6K::vk`, `Synth6K::dx12`):**
   - Descriptor structs validate `struct_size` at entry.
-  - `v7.1.1` -> `v7.1.4` preserves `sizeof(s6k_antirepeat_desc)` (`232 B`, reusing prior tail padding byte 230 `_pad_ar[0]` for `value_mask`), `sizeof(s6k_surface_edit_desc)` (`160 B`), and `sizeof(s6k_dx12_detail_atlas_slot)` (`160 B`, with `flow_tex` fixed at offset `120`).
+  - `v7.1.1` -> `v7.1.5` preserves `sizeof(s6k_antirepeat_desc)` (`232 B`, reusing prior tail padding byte 230 `_pad_ar[0]` for `value_mask`), `sizeof(s6k_surface_edit_desc)` (`160 B`), `sizeof(s6k_dx12_detail_atlas_slot)` (`160 B`, with `flow_tex` fixed at offset `120`), and `sizeof(s6k_dx12_vram_stats)` (`56 B`).
   - **`s6k_antirepeat_desc` byte 230 (`value_mask`) zero-init caveat:** Un-recompiled `v7.1.0`/`v7.1.1` callers MUST ensure their `s6k_antirepeat_desc` structs were zero-initialized (`memset(&d, 0, sizeof(d))` or `{0}`); non-zero garbage in byte 230 either switches fields from legacy defaults to explicit-zero mode (bits `0x1F`) or triggers `S6K_ERR_INVALID_ARG` (unknown bits `0xE0`). Rebuilding and calling `s6k_antirepeat_desc_init()` is recommended.
   - `s6k_dx12_antirepeat_desc` grew additively from `88 B` (`v7.1.1`) to `92 B` (`v7.1.2+`, trailing `uint32_t value_mask`); DX12 entry points accept both `88 B` (legacy coercion) and `92 B` (`value_mask` honored).
-  - `v7.1.4` dual-`struct_size` context descriptors (binary-compatible with `v7.0`–`v7.1.3` callers):
-    - `s6k_dx12_context_desc`: accepts both `S6K_DX12_CONTEXT_DESC_SIZE_V70` (`40 B` on 64-bit) and current `sizeof(s6k_dx12_context_desc)` (`56 B` on 64-bit; appends `enable_dred`, `adapter_selector`).
-    - `s6k_vk_standalone_desc`: accepts both `S6K_VK_STANDALONE_DESC_SIZE_V70` (`16 B` on 64-bit) and current `sizeof(s6k_vk_standalone_desc)` (`32 B` on 64-bit; appends `adapter_selector`, `enable_sync_validation`, `enable_device_fault`).
+  - `v7.1.4` / `v7.1.5` dual-`struct_size` descriptors (binary-compatible with `v7.0`–`v7.1.4` callers):
+    - `s6k_dx12_context_desc`: accepts both `S6K_DX12_CONTEXT_DESC_SIZE_V70` (`40 B` on 64-bit) and `sizeof` (`56 B`; appends `enable_dred`, `adapter_selector`).
+    - `s6k_vk_standalone_desc`: accepts both `S6K_VK_STANDALONE_DESC_SIZE_V70` (`16 B` on 64-bit) and `sizeof` (`32 B`; appends `adapter_selector`, `enable_sync_validation`, `enable_device_fault`).
+    - `s6k_dx12_bake_options` (`68 B` / `72 B`), `s6k_dx12_gltf_options` (`88 B` / `92 B`), `s6k_dx12_encode_rgba8_desc` (`40 B` / `44 B`), and `s6k_encode_rgba8_desc` (`S6K_ENCODE_RGBA8_DESC_SIZE_V70` / `sizeof`): append opt-in `bc7_color_alpha` / `bc7_color_alpha_tex0` while accepting prior `struct_size` prefixes verbatim.
+    - `s6k_bake_material_desc` & `s6k_bake_gltf_desc`: reuse internal padding byte for `uint8_t bc7_color_alpha` (`0 B` struct-size change).
   - **Clean rebuild required** when upgrading from `v7.0.x` or `v7.1.0` GPU backend binaries (`Synth6K::vk` / `Synth6K::dx12` / `Synth6K::planner`) to `v7.1.1+`, as `v7.1` added `meso` outputs on `s6k_vk_bake_result` / `s6k_dx12_material_info` / `s6k_dx12_gltf_material_info` and `seed_u32` / `seamless` tail fields on runtime descriptors.
   - Use `s6k_antirepeat_desc_init()` (C11/Vulkan) or `s6k_dx12_antirepeat_desc_default()` (DX12) when zero values such as `flow_strength = 0.0f` must be honored verbatim.
 
@@ -53,6 +55,28 @@ Exported targets (via `find_package(Synth6K 7.0 REQUIRED)`):
   - `--adapter <idx|VVVV:DDDD|substr>`: Select standalone GPU adapter (overrides `S6K_ADAPTER`).
   - `--validate`, `--dred`, `--gbv` (DX12 GPU-based validation, implies `--validate`), and `--vk-sync-val` (Vulkan synchronization validation under `--validate`).
   - Additive `adapter: {}` JSON report fields: `vendorId`, `vendorIdHex`, `deviceId`, `deviceIdHex`, plus DX12 `luid` / `dredEnabled` / `gbvEnabled` (with real UMD `driverVersion`) and Vulkan `deviceType` / `deviceFaultEnabled`.
+
+## `v7.1.5` Unified VRAM Peaks, Channel Semantics & Opt-In BC7 Color-Alpha
+
+- **Unified DX12 / Vulkan VRAM Peak Accounting (`synth6k_dx12.h`, `synth6k_vk.h`, `s6k-bake-native`):**
+  - `transient_peak_bytes` / JSON `"transientPeakBytes"` now measures **peak non-resident GPU allocations** (`retained_scratch + transient`) identically on both DX12 and Vulkan (`sizeof(s6k_dx12_vram_stats)` remains locked at `56 B`).
+  - **Total live peak** (`resident + retained_scratch + transient`) is exposed via `s6k_vk_memory_report::peak_bytes` (Vulkan), `s6k_dx12_context_get_total_peak_vram_bytes()` / `s6k_dx12_get_global_total_peak_vram_bytes()` (DX12), and JSON `"totalPeakBytes"` on both backends.
+- **Opt-In Independent Roughness Indices for BC7 Color (`--bc7-color-alpha` / `bc7_color_alpha`):**
+  - Default `0` leaves the lean `cs_encode_bcn_pair` hot path untouched (zero overhead, bit-exact with `v7.1.4`).
+  - Setting `bc7_color_alpha = 1` (or CLI `--bc7-color-alpha`) sets `bit12 (4096u)` and routes color+roughness BC7 blocks through `cs_encode_bcn_ext`, evaluating BC7 Mode 5 + Mode 4 (`rot = 0`) alongside Mode 6 with perceptual color weights so alpha/roughness uses independent index bits (e.g. high-contrast albedo + uncorrelated roughness).
+- **Per-Channel Transfer Functions & `--linear-albedo-mips` (`dump.json`):**
+  - Every `textures[i]` entry in `dump.json` / `--json-out` now emits additive `"colorSpace"`, `"sampleAsSrgb"`, `"channels"`, and `"mipFilterSpace"` metadata alongside its UNORM storage `"format"`.
+  - Default mip downsampling (`--linear-albedo-mips` **off**) decodes sRGB albedo to linear before 2×2 box averaging and re-encodes sRGB (`"mipFilterSpace": "srgb-linearized"`). Pass `--linear-albedo-mips` only when albedo RGB is already encoded linearly (e.g. `0.500`-neutral recolorable detail packs).
+
+| Profile / Mode | Slot | Storage Format | Sampling View | Channel Semantics |
+| --- | --- | --- | --- | --- |
+| `pbr-2tex` | `tex0` | `bc7-rgba-unorm` / `rgba8unorm` | **sRGB** (`sampleAsSrgb: true`) | `albedo_srgb.rgb`, `roughness_linear.a` |
+| `pbr-2tex` | `tex1` | `bc7-rgba-unorm` / `bc5-rg-unorm` / `rgba8unorm` | **Linear** (`false`) | `normal_xy_linear.rg`, `ao_linear.b`, `height_linear.a` |
+| `detail-hybrid` | `tex0` | `bc5-rg-unorm` / `rg8unorm` / `rg16unorm` | **Linear** (`false`) | `normal_xy_linear.rg` |
+| `detail-hybrid` | `tex1` | `bc7-rgba-unorm` / `rgba8unorm` | **Linear** (`false`) | `roughness_linear.r`, `ao_linear.g`, `height_linear.b`, `micro_luma_linear.a` |
+| `detail-compact-1tex` | `tex0` | `bc7-rgba-unorm` / `rgba8unorm` | **Linear** (`false`) | `normal_xy_linear.rg`, `roughness_linear.b`, `height_linear.a` (or `ao_linear.a`) |
+| `--gltf` | `baseColor` / `emissive` | `bc7-rgba-unorm` / `rgba8unorm` | **sRGB** (`true`) | `albedo_srgb.rgb, opacity_linear.a` / `emissive_srgb.rgb` |
+| `--gltf` | `normal` / `orm` / aux | `bc7` / `bc5` / `rgba8unorm` | **Linear** (`false`) | Linear normals, `ao/rough/metal` ORM, height, thickness, anisotropy |
 
 ## Cutout Mip Chain Builders
 

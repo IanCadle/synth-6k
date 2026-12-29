@@ -1406,6 +1406,7 @@ typedef struct s6k_bcn_upload_opts {
     int              enable_mode5;
     int              uniform_weights;
     int              tex0_mode5_alpha;
+    int              tex0_color_alpha;
     int              aniso_sign_align;
     int              aniso_sign_align_tex0;
     int              normal_weighted;
@@ -1444,11 +1445,12 @@ static s6k_status s6k_emit_bcn_upload(s6k_plan_builder* b, const s6k_bcn_upload_
         | (use_normal_weighted ? 256u : 0u)
         | (o->detail_hybrid ? 512u : 0u)
         | (o->detail_compact ? 1024u : 0u)
-        | ((o->detail_compact && o->detail_alpha_ao) ? 2048u : 0u);
+        | ((o->detail_compact && o->detail_alpha_ao) ? 2048u : 0u)
+        | (o->tex0_color_alpha ? 4096u : 0u);
 
     int use_astc = ((write0 && s6k_fmt_is_astc(o->dst0_fmt)) || (write1 && s6k_fmt_is_astc(o->dst1_fmt)));
     int use_ext = (!use_astc && !o->detail_hybrid && !o->detail_compact &&
-        (o->tex0_mode5_alpha || o->aniso_sign_align || o->aniso_sign_align_tex0));
+        (o->tex0_mode5_alpha || o->tex0_color_alpha || o->aniso_sign_align || o->aniso_sign_align_tex0));
     s6k_kernel_id_t kid = use_astc ? S6K_KERNEL_ENCODE_ASTC_PAIR
         : (use_ext ? S6K_KERNEL_ENCODE_BCN_EXT : S6K_KERNEL_ENCODE_BCN_PAIR);
 
@@ -2176,9 +2178,10 @@ S6K_API s6k_status s6k_plan_bake_material(
                         bo.src_h           = mw;
                         bo.dst_x           = qx * mw;
                         bo.dst_y           = qy * mw;
-                        bo.bc5_normals     = fmt.bc5_normals;
-                        bo.enable_mode5    = 1;
-                        bo.normal_weighted = !fmt.bc5_normals;
+                        bo.bc5_normals      = fmt.bc5_normals;
+                        bo.enable_mode5     = 1;
+                        bo.tex0_color_alpha = desc->bc7_color_alpha ? 1 : 0;
+                        bo.normal_weighted  = !fmt.bc5_normals;
                         st = s6k_emit_bcn_upload(&b, &bo);
                         if (st != S6K_OK) goto fail;
                     }
@@ -2232,9 +2235,10 @@ S6K_API s6k_status s6k_plan_bake_material(
                     bo.src_h           = mw;
                     bo.dst_x           = 0u;
                     bo.dst_y           = 0u;
-                    bo.bc5_normals     = fmt.bc5_normals;
-                    bo.enable_mode5    = 1;
-                    bo.normal_weighted = !fmt.bc5_normals;
+                    bo.bc5_normals      = fmt.bc5_normals;
+                    bo.enable_mode5     = 1;
+                    bo.tex0_color_alpha = desc->bc7_color_alpha ? 1 : 0;
+                    bo.normal_weighted  = !fmt.bc5_normals;
                     st = s6k_emit_bcn_upload(&b, &bo);
                     if (st != S6K_OK) goto fail;
                 }
@@ -2276,6 +2280,7 @@ typedef struct s6k_gltf_ctx {
     s6k_tex_format_t         gpu_fmt;
     s6k_tex_format_t         nrm_fmt;
     int                      bc5_normals;
+    int                      bc7_color_alpha;
     int                      has_opacity;
     int                      want_occlusion;
     int                      want_height;
@@ -2410,6 +2415,7 @@ static s6k_status s6k_emit_gltf_mip(
         bo.bc5_normals      = g->bc5_normals;
         bo.enable_mode5     = 1;
         bo.tex0_mode5_alpha = g->has_opacity;
+        bo.tex0_color_alpha = (g->bc7_color_alpha && !g->has_opacity) ? 1 : 0;
         bo.normal_weighted  = !g->bc5_normals;
         st = s6k_emit_bcn_upload(g->b, &bo);
         if (st != S6K_OK) return st;
@@ -2668,6 +2674,7 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
     g.gpu_fmt            = fmt.fmt0;
     g.nrm_fmt            = fmt.fmt1;
     g.bc5_normals        = fmt.bc5_normals;
+    g.bc7_color_alpha    = desc->bc7_color_alpha ? 1 : 0;
     g.has_opacity        = has_opacity;
     g.want_occlusion     = want_occlusion;
     g.want_height        = want_height;
@@ -3313,7 +3320,16 @@ S6K_API s6k_status s6k_plan_encode_rgba8(
 ) {
     if (!out_plan) return S6K_ERR_INVALID_ARG;
     *out_plan = NULL;
-    if (!desc || desc->struct_size != (uint32_t)sizeof(s6k_encode_rgba8_desc)) return S6K_ERR_INVALID_ARG;
+    if (!desc ||
+        (desc->struct_size != (uint32_t)sizeof(s6k_encode_rgba8_desc) &&
+         desc->struct_size != S6K_ENCODE_RGBA8_DESC_SIZE_V70)) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    s6k_encode_rgba8_desc local_desc;
+    memset(&local_desc, 0, sizeof(local_desc));
+    memcpy(&local_desc, desc, desc->struct_size);
+    local_desc.struct_size = (uint32_t)sizeof(s6k_encode_rgba8_desc);
+    desc = &local_desc;
     if (desc->width < 4u || desc->height < 4u) return S6K_ERR_INVALID_ARG;
 
     if (desc->is_pair) {
@@ -3394,10 +3410,11 @@ S6K_API s6k_status s6k_plan_encode_rgba8(
             bo.dst1_fmt        = fmt1;
             bo.src_w           = mw;
             bo.src_h           = mh;
-            bo.bc5_normals     = desc->bc5_tex1;
-            bo.enable_mode5    = desc->enable_mode5_tex1;
-            bo.uniform_weights = desc->uniform_weights;
-            bo.normal_weighted = desc->normal_weighted_tex1;
+            bo.bc5_normals      = desc->bc5_tex1;
+            bo.enable_mode5     = desc->enable_mode5_tex1;
+            bo.tex0_color_alpha = desc->bc7_color_alpha_tex0 ? 1 : 0;
+            bo.uniform_weights  = desc->uniform_weights;
+            bo.normal_weighted  = desc->normal_weighted_tex1;
             st = s6k_emit_bcn_upload(&b, &bo);
             if (st != S6K_OK) goto fail;
         } else {

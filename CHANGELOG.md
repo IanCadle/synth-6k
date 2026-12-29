@@ -2,6 +2,35 @@
 
 All notable changes to Synth-6K are documented in this file.
 
+## [7.1.5] - 2026-12-29
+
+### Added
+- **Opt-In Independent Roughness BC7 Dual-Index Encoding (`bc7ColorAlpha` / `--bc7-color-alpha` — `shaders/s6k/s6k_mip_bcn_ext.slang`, `shaders/s6k/s6k_astc.slang`, `src/s6k-baker.js`, `src/gelatin-synth6k.js`, `types/*.d.ts`, `native/src/planner/s6k_planner_logical.c`, `native/include/synth6k/`, `native/tools/s6k_bake_native.c`, 52-Artifact Rebuild):**
+  - Added free flag `bit12 = 4096u` (`FLAG_TEX0_COLOR_ALPHA`) routed strictly through `cs_encode_bcn_ext` (leaving `cs_encode_bcn_pair` 100% untouched for guaranteed `0.00 ms` default 4K hot-path overhead and `E = 0` bit-exact backward parity with `v7.1.4` and all 26 Dawn traces).
+  - When enabled (`bc7ColorAlpha: true`, `bcMode: 'color-alpha'`, or `--bc7-color-alpha`), `Tex0` (`Albedo RGB + Roughness A`) evaluates BC7 Mode 5 and Mode 4 (`idxMode=0,1`, `rot=0`) alongside Mode 6 using perceptual color weights `(1.0, 1.25, 0.85, 1.15)` (and enables dual-plane alpha in `s6k_astc.slang` even under `uniformWeights`), improving RGB + roughness accuracy on high-contrast rough materials with zero extra texture bytes.
+  - Wired ABI-safely across native C11/C++20 descriptors (reusing `_pad` on `s6k_bake_material_desc`/`s6k_bake_gltf_desc` + dual-`struct_size` tails on `s6k_encode_rgba8_desc`/`s6k_dx12_bake_options`/`s6k_dx12_gltf_options`/`s6k_dx12_encode_rgba8_desc`, `_Static_assert`-locked in `test_find_package/main.c`).
+- **Stage-1 vs. Fine-NCA Checkpoint Comparison & `--fidelity` Mode (`tools/s6k-train-ntc.py`, `test/v715-trainer-hardening.test.mjs`):**
+  - Added `--fidelity {balanced,fidelity,sharp}` (default `balanced` preserves existing behavior) and pure-Python `compare_stage1_vs_fine_checkpoints(m_base, m_fine, mode)` emitting `checkpointComparison` (contrast ratio alongside pointwise 4K PSNR, normal angular error, and roughness MAE) whenever Fine-NCA is trained; `--fidelity fidelity` evaluates before final export/pack and retains the Stage-1 base checkpoint if Fine-NCA regresses 4K PSNR `> 0.5 dB` or normal error `> 0.25°`.
+- **Machine-Readable Per-Slot Transfer-Function Metadata & Contract Docs (`native/tools/s6k_bake_native.c`, `native/README.md`, `docs/FORMAT.md`, `README.md`, `src/s6k-baker.js`, `types/baker.d.ts`):**
+  - Emitted additive `colorSpace` (`srgb-rgb-linear-a` vs. `linear`), `sampleAsSrgb`, `channels`, and `mipFilterSpace` (`srgb-linearized` vs. `linear-direct` vs. `linear`) per texture in native CLI `dump.json`, clarified `--linear-albedo-mips` / `encodeRGBA8LayerPair` JSDoc & TypeScript docs, and added an **Output Channel Packing & Transfer-Function Contract** table to `README.md`, `docs/FORMAT.md` §8.5, and `native/README.md`.
+- **Unified Native Peak VRAM Query (`native/include/synth6k/synth6k_dx12.h`, `native/src/dx12/s6k_dx12_context.cpp`, `native/tools/s6k_bake_native.c`):**
+  - Added `s6k_dx12_context_get_total_peak_vram_bytes()` and `s6k_dx12_get_global_total_peak_vram_bytes()` (keeping `sizeof(s6k_dx12_vram_stats) == 56 B` strictly unchanged) and emitted both `transientPeakBytes` (peak non-resident) and `totalPeakBytes` (peak all-live) consistently across Vulkan, DirectX 12, CLI JSON, and `tools/verify-native-parity.mjs`.
+
+### Fixed
+- **Unified `ntc-4k` Budget Cap & Hard Pre-Move Enforcement (`tools/s6k-import-material.mjs`, `tools/s6k-pack-nca.mjs`, `docs/FORMAT.md`, `README.md`):**
+  - Unified the default `ntc-4k` hard cap to **`4,608 KiB` (`4,718,592 B` = `4.5 MiB`)** across importer, trainer, packer, and docs; always forwards `--max-kb <effectiveCapKb>` on non-NCA tiers (while passing `--target-kb` strictly when `--budget-kb` is explicitly specified so calibrated defaults never bloat); and enforces `statSync(stagedS6k).size <= effectiveCapBytes` (`ImportValidationError('BUDGET_EXCEEDED')`) before moving the staged file to the output path.
+- **Authored 4K Height Forwarding in Importer (`tools/s6k-import-material.mjs`, `test/import-material.test.mjs`):**
+  - Forwarded discovered / `--height` displacement PNGs into the generated training manifest (`manifestFiles.height`) and exposed `plan.explicitHeight` so `blueprint`/`ntc`/`ntc-4k` training uses authored 4K height directly instead of falling back to 2K Frankot-Chellappa integration.
+- **Fast 16-Bit PNG Loading Discoverability, Vectorization & Reader Logging (`requirements.txt`, `tools/s6k-train-ntc.py`, `tools/s6k_png_utils.py`, `tools/s6k-import-material.mjs`):**
+  - Added `opencv-python-headless>=4.9.0` to `requirements.txt` (with advisory warning in `checkImportPrerequisites()` if absent), vectorized PNG Filter 1 (`Sub`) via `np.cumsum` in both `tools/s6k_png_utils.py` and self-contained `tools/s6k-train-ntc.py`, tried `torchvision.io.read_image(..., UNCHANGED)` strictly on `torch.uint16` before stdlib fallback, and logged the exact selected PNG16 reader deterministically on the main thread.
+- **Exclusive Per-Phase & End-to-End Training/Import Timers (`tools/s6k-train-ntc.py`, `tools/s6k-train-nca.py`, `tools/s6k-import-material.mjs`):**
+  - Fixed shared-`t0` cumulative phase timers in both trainers to report true exclusive `prepSec`, `trainSec`, `encodeSec` (`packSec`), `auditSec`, and end-to-end `totalSec` (plus `timings` sub-object), and added exclusive `timings: { preprocessSec, trainSec, stageSec, totalSec }` to `runImport()`.
+- **DX12 vs. Vulkan `transientPeakBytes` Accounting Parity (`native/src/dx12/s6k_dx12_internal.hpp`, `native/src/dx12/s6k_dx12_context.cpp`):**
+  - Fixed DX12 `VramLedger::transient_peak_bytes` to track peak non-resident (`RetainedScratch + Transient`) allocations matching Vulkan 1:1 while tracking total all-live peak separately in `total_peak_bytes`.
+- **Stale 32-Byte-Short 4K BC7 Pair Size (`evidence/f2-4k-grid-sweep.json`, pure-CPU regression test):**
+  - Fixed `evidence/f2-4k-grid-sweep.json:3` `baseline4kBc7PairMipBytes` from `44739264` to exact **`44739296`** (`2 × 22,369,648 B` incl. `16 B` each at `4²`, `2²`, `1²` mips) and locked `mipChainBytesBC(4096, 16)` + `evidence/f2-4k-grid-sweep.json` in a pure-CPU unit test.
+- **6-Way `v7.1.5` Version Sync:** Synchronized `7.1.5` across `package.json`, `package-lock.json`, `src/s6k-schema.js` + `types/schema.d.ts`, `viewer/index.html`, `native/CMakeLists.txt`, and `native/include/synth6k/synth6k.h`.
+
 ## [7.1.4] - 2026-12-29
 
 ### Added

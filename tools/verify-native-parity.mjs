@@ -346,6 +346,8 @@ export function normalizeNativeCliReport(raw) {
       enabledFeatures: {},
       validationErrors: null,
       postDisposeLiveBytes: null,
+      transientPeakBytes: null,
+      totalPeakBytes: null,
       corruptionErrors: null,
       isSoftware: null,
       validationEnabled: null,
@@ -384,6 +386,12 @@ export function normalizeNativeCliReport(raw) {
   const postDisposeLiveBytes = (typeof rawLiveBytes === 'number' && Number.isFinite(rawLiveBytes)) ? rawLiveBytes : null;
   if (postDisposeLiveBytes === null) missingFields.push('vram.postDisposeLiveBytes');
 
+  const rawTransientPeak = raw.vram?.transientPeakBytes ?? raw.transientPeakBytes;
+  const transientPeakBytes = (typeof rawTransientPeak === 'number' && Number.isFinite(rawTransientPeak)) ? rawTransientPeak : null;
+
+  const rawTotalPeak = raw.vram?.totalPeakBytes ?? raw.totalPeakBytes;
+  const totalPeakBytes = (typeof rawTotalPeak === 'number' && Number.isFinite(rawTotalPeak)) ? rawTotalPeak : null;
+
   const rawCorrupt = raw.vram?.corruptionErrors ?? raw.corruptionErrors;
   const corruptionErrors = (typeof rawCorrupt === 'number' && Number.isFinite(rawCorrupt)) ? rawCorrupt : null;
   if (corruptionErrors === null) missingFields.push('vram.corruptionErrors');
@@ -414,6 +422,8 @@ export function normalizeNativeCliReport(raw) {
     enabledFeatures,
     validationErrors,
     postDisposeLiveBytes,
+    transientPeakBytes,
+    totalPeakBytes,
     corruptionErrors,
     isSoftware,
     validationEnabled,
@@ -864,6 +874,8 @@ async function main() {
           bakeMs: meta.bakeMs,
           ...(meta.decodeMs !== null ? { decodeMs: meta.decodeMs } : null),
           postDisposeLiveBytes: meta.postDisposeLiveBytes,
+          ...(meta.transientPeakBytes !== null ? { transientPeakBytes: meta.transientPeakBytes } : null),
+          ...(meta.totalPeakBytes !== null ? { totalPeakBytes: meta.totalPeakBytes } : null),
           validationErrorCount: meta.validationErrors,
           corruptionErrors: meta.corruptionErrors,
           ...(meta.missingFields.length > 0 ? { missingReportFields: meta.missingFields } : null),

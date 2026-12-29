@@ -2758,6 +2758,172 @@ static int run_v71_hardening_regression_tests(const char* repo_root, const s6k_a
     }
     if (ok) printf("  [PASS] v7.1.4 Hardening (8B ping-pong fuseTarget, Trap R-1 span0==span1 fallback, 8C2/Trap S-3 bit3 gates)\n");
 
+    /* 17. v7.1.5 Hardening (Item 4 / Trap C-1: Opt-in bc7_color_alpha bit12=4096u routed to ENCODE_BCN_EXT,
+     * leaving default ENCODE_BCN_PAIR untouched, + dual-struct_size s6k_encode_rgba8_desc!) */
+    {
+        /* 17a. pbr-2tex BC7: default bc7_color_alpha=0 -> ENCODE_BCN_PAIR (bit12=0);
+         * opt-in bc7_color_alpha=1 -> ENCODE_BCN_EXT (bit12=4096u, bit5=0) + Stage-B VK/DX12 lower cleanly. */
+        s6k_bake_material_desc md_ca;
+        memset(&md_ca, 0, sizeof(md_ca));
+        md_ca.struct_size = (uint32_t)sizeof(md_ca);
+        md_ca.size = 256u;
+        md_ca.output_profile = S6K_OUTPUT_PBR_2TEX;
+        md_ca.compression = S6K_COMPRESS_BC;
+        md_ca.generate_mips = 1u;
+        md_ca.supports_bc = 1u;
+
+        s6k_plan* p_def = NULL;
+        if (s6k_plan_bake_material(pr_bp, &md_ca, alloc, &p_def) != S6K_OK || !p_def) {
+            fprintf(stderr, "[FAIL] 17a default pbr-2tex plan failed\n");
+            ok = 0;
+        } else {
+            uint32_t pair_cnt = 0u, ext_cnt = 0u;
+            for (uint32_t oi = 0u; oi < p_def->op_count; ++oi) {
+                const s6k_plan_op_t* op = &p_def->ops[oi];
+                if (op->kind != S6K_OP_DISPATCH) continue;
+                if (op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_PAIR) {
+                    pair_cnt++;
+                    if ((op->u.dispatch.uniform_u32[3] & 4096u) != 0u) ok = 0;
+                } else if (op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_EXT) {
+                    ext_cnt++;
+                }
+            }
+            if (pair_cnt != 9u || ext_cnt != 0u) {
+                fprintf(stderr, "[FAIL] 17a default expected 9 BCN_PAIR / 0 BCN_EXT, got %u/%u\n", pair_cnt, ext_cnt);
+                ok = 0;
+            }
+            s6k_plan_free(p_def);
+        }
+
+        md_ca.bc7_color_alpha = 1u;
+        s6k_plan* p_ca = NULL;
+        if (s6k_plan_bake_material(pr_bp, &md_ca, alloc, &p_ca) != S6K_OK || !p_ca) {
+            fprintf(stderr, "[FAIL] 17a opt-in bc7_color_alpha plan failed\n");
+            ok = 0;
+        } else {
+            uint32_t pair_cnt = 0u, ext_cnt = 0u;
+            for (uint32_t oi = 0u; oi < p_ca->op_count; ++oi) {
+                const s6k_plan_op_t* op = &p_ca->ops[oi];
+                if (op->kind != S6K_OP_DISPATCH) continue;
+                if (op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_PAIR) {
+                    pair_cnt++;
+                } else if (op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_EXT) {
+                    ext_cnt++;
+                    uint32_t fl = op->u.dispatch.uniform_u32[3];
+                    if ((fl & 4096u) != 4096u || (fl & 32u) != 0u) {
+                        fprintf(stderr, "[FAIL] 17a BCN_EXT flags mismatch: 0x%X (exp bit12=1, bit5=0)\n", fl);
+                        ok = 0;
+                    }
+                }
+            }
+            if (pair_cnt != 0u || ext_cnt != 9u) {
+                fprintf(stderr, "[FAIL] 17a opt-in expected 0 BCN_PAIR / 9 BCN_EXT, got %u/%u\n", pair_cnt, ext_cnt);
+                ok = 0;
+            }
+            s6k_physical_plan* pp_vk = NULL;
+            s6k_physical_plan* pp_dx = NULL;
+            if (s6k_lower_physical_plan(p_ca, &vk_caps, alloc, &pp_vk) != S6K_OK || !pp_vk ||
+                s6k_lower_physical_plan(p_ca, &dx_caps, alloc, &pp_dx) != S6K_OK || !pp_dx) {
+                fprintf(stderr, "[FAIL] 17a Stage-B lowering failed under bc7_color_alpha\n");
+                ok = 0;
+            }
+            s6k_physical_plan_free(pp_vk);
+            s6k_physical_plan_free(pp_dx);
+            s6k_plan_free(p_ca);
+        }
+
+        /* 17b. s6k_plan_encode_rgba8: dual-struct_size (v7.0 prefix vs v7.1.5 bc7_color_alpha_tex0=1) */
+        {
+            s6k_encode_rgba8_desc ed;
+            memset(&ed, 0, sizeof(ed));
+            ed.struct_size = S6K_ENCODE_RGBA8_DESC_SIZE_V70;
+            ed.width = 64u;
+            ed.height = 64u;
+            ed.is_pair = 1u;
+            ed.generate_mips = 0u;
+            ed.enable_mode5_tex1 = 1u;
+            ed.normal_weighted_tex1 = 1u;
+            ed.dst_format0 = S6K_TEX_FMT_BC7_RGBA_UNORM;
+            ed.dst_format1 = S6K_TEX_FMT_BC7_RGBA_UNORM;
+            ed.dst0.resource_key = 101u;
+            ed.dst1.resource_key = 102u;
+            ed.bc7_color_alpha_tex0 = 1u; /* MUST be ignored when struct_size == V70 prefix! */
+
+            s6k_plan* pv70 = NULL;
+            if (s6k_plan_encode_rgba8(&ed, alloc, &pv70) != S6K_OK || !pv70 ||
+                pv70->op_count != 3u ||
+                pv70->ops[0].u.dispatch.kernel_id != S6K_KERNEL_ENCODE_BCN_PAIR ||
+                (pv70->ops[0].u.dispatch.uniform_u32[3] & 4096u) != 0u) {
+                fprintf(stderr, "[FAIL] 17b legacy V70 s6k_encode_rgba8_desc did not ignore tail bc7_color_alpha_tex0\n");
+                ok = 0;
+            }
+            s6k_plan_free(pv70);
+
+            ed.struct_size = (uint32_t)sizeof(ed);
+            s6k_plan* pv715 = NULL;
+            if (s6k_plan_encode_rgba8(&ed, alloc, &pv715) != S6K_OK || !pv715 ||
+                pv715->op_count != 3u ||
+                pv715->ops[0].u.dispatch.kernel_id != S6K_KERNEL_ENCODE_BCN_EXT ||
+                (pv715->ops[0].u.dispatch.uniform_u32[3] & 4096u) != 4096u) {
+                fprintf(stderr, "[FAIL] 17b v7.1.5 s6k_encode_rgba8_desc did not route bc7_color_alpha_tex0 to BCN_EXT bit12\n");
+                ok = 0;
+            }
+            s6k_plan_free(pv715);
+        }
+
+        /* 17c. glTF PBR: opaque bc7_color_alpha=1 sets bit12 (bit5=0); cutout opacity keeps bit5=32u (bit12=0) */
+        {
+            s6k_bake_gltf_desc gd_ca;
+            memset(&gd_ca, 0, sizeof(gd_ca));
+            gd_ca.struct_size = (uint32_t)sizeof(gd_ca);
+            gd_ca.size = 128u;
+            gd_ca.compression = S6K_COMPRESS_BC;
+            gd_ca.supports_bc = 1u;
+            gd_ca.generate_mips = 0u;
+            gd_ca.bc7_color_alpha = 1u;
+
+            s6k_plan* gp_op = NULL;
+            if (s6k_plan_bake_gltf_pbr(pr_bp, &gd_ca, alloc, &gp_op) != S6K_OK || !gp_op) {
+                ok = 0;
+            } else {
+                uint32_t found_b12 = 0u;
+                for (uint32_t oi = 0u; oi < gp_op->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &gp_op->ops[oi];
+                    if (op->kind == S6K_OP_DISPATCH && op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_EXT) {
+                        uint32_t fl = op->u.dispatch.uniform_u32[3];
+                        if ((fl & 4096u) == 4096u && (fl & 32u) == 0u) found_b12++;
+                    }
+                }
+                if (found_b12 == 0u) {
+                    fprintf(stderr, "[FAIL] 17c opaque glTF bc7_color_alpha=1 missing BCN_EXT bit12\n");
+                    ok = 0;
+                }
+                s6k_plan_free(gp_op);
+            }
+
+            s6k_plan* gp_cut = NULL;
+            if (s6k_plan_bake_gltf_pbr(pr_cut, &gd_ca, alloc, &gp_cut) != S6K_OK || !gp_cut) {
+                ok = 0;
+            } else {
+                uint32_t found_b5 = 0u;
+                for (uint32_t oi = 0u; oi < gp_cut->op_count; ++oi) {
+                    const s6k_plan_op_t* op = &gp_cut->ops[oi];
+                    if (op->kind == S6K_OP_DISPATCH && op->u.dispatch.kernel_id == S6K_KERNEL_ENCODE_BCN_EXT) {
+                        uint32_t fl = op->u.dispatch.uniform_u32[3];
+                        if ((fl & 32u) == 32u && (fl & 4096u) == 0u) found_b5++;
+                        if ((fl & 4096u) != 0u) ok = 0;
+                    }
+                }
+                if (found_b5 == 0u) {
+                    fprintf(stderr, "[FAIL] 17c cutout glTF did not preserve bit5 tex0_mode5_alpha over bit12\n");
+                    ok = 0;
+                }
+                s6k_plan_free(gp_cut);
+            }
+        }
+    }
+    if (ok) printf("  [PASS] v7.1.5 Hardening (Item 4 / Trap C-1: bc7_color_alpha bit12->BCN_EXT, default BCN_PAIR untouched, dual-size encode_rgba8)\n");
+
     s6k_preset_free(pr_bp);
     s6k_preset_free(pr_cut);
     return ok;

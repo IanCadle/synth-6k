@@ -3288,16 +3288,22 @@ static void run_suite_for_adapter(
 
     s6k_dx12_vram_stats gstats{};
     CHECK(s6k_dx12_get_global_vram_stats(&gstats) == S6K_OK, "get_global_vram_stats");
+    const uint64_t gtotal_peak = s6k_dx12_get_global_total_peak_vram_bytes();
+    CHECK(gtotal_peak >= gstats.transient_peak_bytes && gtotal_peak > 0u,
+          "DX12 VRAM peak invariant violated: total_peak=%llu transient_peak=%llu",
+          static_cast<unsigned long long>(gtotal_peak),
+          static_cast<unsigned long long>(gstats.transient_peak_bytes));
     CHECK(gstats.post_dispose_live_bytes == 0u && gstats.live_allocation_count == 0u,
           "VRAM leak detected! post_dispose_live_bytes=%llu live_allocs=%llu",
           static_cast<unsigned long long>(gstats.post_dispose_live_bytes),
           static_cast<unsigned long long>(gstats.live_allocation_count));
 
     const double total_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
-    std::printf("[DX12 Full Parity] %s complete in %.2fs | peak_vram=%.1f MiB | post_dispose_live_bytes=%llu\n",
+    std::printf("[DX12 Full Parity] %s complete in %.2fs | transient_peak=%.1f MiB | total_peak=%.1f MiB | post_dispose_live_bytes=%llu\n",
                 use_warp ? "WARP" : "HW",
                 total_s,
                 static_cast<double>(gstats.transient_peak_bytes) / (1024.0 * 1024.0),
+                static_cast<double>(gtotal_peak) / (1024.0 * 1024.0),
                 static_cast<unsigned long long>(gstats.post_dispose_live_bytes));
 }
 
