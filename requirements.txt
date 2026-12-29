@@ -5,3 +5,5 @@ torchvision>=0.18.0
 numpy>=1.26.0
 pillow>=10.0.0
 scipy>=1.12.0
+# Fast C++ 16-bit PNG loader/writer (~67x faster than pure-Python stdlib fallback on 4K RGBA16 PNGs)
+opencv-python-headless>=4.9.0

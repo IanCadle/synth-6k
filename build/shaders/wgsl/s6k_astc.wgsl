@@ -1515,6 +1515,14 @@ fn cs_encode_astc_pair(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             }
             else
             {
+                tex0DualA_0 = ((flags_0 & (u32(4096)))) != u32(0);
+            }
+            if(tex0DualA_0)
+            {
+                tex0DualA_0 = true;
+            }
+            else
+            {
                 tex0DualA_0 = !uniW_0;
             }
             if(uniW_0)

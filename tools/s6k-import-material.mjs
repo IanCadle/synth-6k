@@ -39,7 +39,7 @@ const DEFAULT_TIER_CAPS_KB = Object.freeze({
   ultra: 16,
   blueprint: 160,
   ntc: 1536,
-  'ntc-4k': 4096,
+  'ntc-4k': 4608,
 });
 
 const EXT_PRIORITY = Object.freeze({
@@ -684,6 +684,9 @@ export function resolveImportPlan(options = {}) {
   if (discovery.maps.emissive) {
     manifestFiles.emit = { name: discovery.maps.emissive };
   }
+  if (discovery.maps.height) {
+    manifestFiles.height = { name: discovery.maps.height };
+  }
 
   const manifest = {
     name: `Synth-6K Custom Import (${slug})`,
@@ -780,24 +783,31 @@ export function resolveImportPlan(options = {}) {
   if (needsNormalFlipY && normalFlipReason) {
     notes.push(normalFlipReason);
   }
+  const isNcaTier = resolvedTier === 'classic' || resolvedTier === 'ultra';
+  const explicitHeight = Boolean(discovery.maps.height && !isNcaTier);
   if (discovery.maps.height) {
-    notes.push(
-      `Detected height/displacement map (${path.basename(discovery.maps.height)}); Synth-6K trainers automatically integrate consistent Frankot-Chellappa height from Normal + AO.`,
-    );
+    if (isNcaTier) {
+      notes.push(
+        `Detected height/displacement map (${path.basename(discovery.maps.height)}); Tier 1 ${resolvedTier} integrates Frankot-Chellappa height from Normal + AO (authored height is used by blueprint/ntc/ntc-4k).`,
+      );
+    } else {
+      notes.push(
+        `Using authored height/displacement map (${path.basename(discovery.maps.height)}) in manifest for full-resolution training (explicitHeight=true).`,
+      );
+    }
   }
-  if ((resolvedTier === 'classic' || resolvedTier === 'ultra') && border === 'clamp') {
+  if (isNcaTier && border === 'clamp') {
     warnings.push(
       `Tier 1 (${resolvedTier}) is periodic stochastic synthesis and does not support non-tiling --border clamp; consider --tier blueprint or --tier ntc.`,
     );
   }
-  if ((resolvedTier === 'classic' || resolvedTier === 'ultra') && budgetKb !== null) {
+  if (isNcaTier && budgetKb !== null) {
     warnings.push(
       `--budget-kb (${budgetKb} KiB) is ignored by Tier 1 ${resolvedTier} (fixed ~${DEFAULT_TIER_CAPS_KB[resolvedTier]} KiB NCA profile).`,
     );
   }
 
   const pythonExe = options.pythonExe || process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-  const isNcaTier = resolvedTier === 'classic' || resolvedTier === 'ultra';
   const trainerScript = path.join(repoRoot, 'tools', isNcaTier ? 's6k-train-nca.py' : 's6k-train-ntc.py');
   const packerScript = path.join(repoRoot, 'tools', 's6k-pack-nca.mjs');
   const effectiveCapKb = isNcaTier
@@ -825,8 +835,9 @@ export function resolveImportPlan(options = {}) {
         '--suite', 'all',
         '--only', slug,
         ...(resolvedTier === 'ntc-4k' ? ['--train-4k'] : []),
+        '--max-kb', String(effectiveCapKb),
         ...(budgetKb !== null
-          ? ['--max-kb', String(budgetKb), '--target-kb', String(Number((budgetKb * 0.85).toFixed(1)))]
+          ? ['--target-kb', String(Number((budgetKb * 0.85).toFixed(1)))]
           : []),
       ];
 
@@ -856,6 +867,7 @@ export function resolveImportPlan(options = {}) {
     budgetKb,
     effectiveCapKb,
     effectiveCapBytes,
+    explicitHeight,
     outputFile,
     sourceDir: discovery.sourceDir,
     maps: discovery.maps,
@@ -1000,7 +1012,7 @@ function formatBytes(bytes) {
 
 const PYTHON_PREREQ_PROBE = `
 import json, platform
-info = {"python": platform.python_version(), "missing": [], "cudaAvailable": False, "torchVersion": None, "cudaDevice": None}
+info = {"python": platform.python_version(), "missing": [], "cudaAvailable": False, "torchVersion": None, "cudaDevice": None, "cv2Available": False}
 for mod, pkg in (("PIL", "Pillow"), ("numpy", "numpy"), ("torch", "torch")):
     try:
         m = __import__(mod)
@@ -1014,6 +1026,11 @@ for mod, pkg in (("PIL", "Pillow"), ("numpy", "numpy"), ("torch", "torch")):
                     pass
     except Exception:
         info["missing"].append(pkg)
+try:
+    __import__("cv2")
+    info["cv2Available"] = True
+except Exception:
+    info["cv2Available"] = False
 print(json.dumps(info))
 `;
 
@@ -1064,6 +1081,7 @@ export function checkImportPrerequisites({
   }
 
   const cudaAvailable = Boolean(probe.cudaAvailable);
+  const cv2Available = probe.cv2Available !== undefined ? Boolean(probe.cv2Available) : null;
   const warnings = [];
   if (!cudaAvailable) {
     if (!allowCpu) {
@@ -1079,6 +1097,11 @@ export function checkImportPrerequisites({
       `WARNING: CUDA is unavailable in "${pythonExe}" (PyTorch ${probe.torchVersion || 'unknown'}); proceeding on CPU because --allow-cpu was passed (training may take hours).`,
     );
   }
+  if (cv2Available === false) {
+    warnings.push(
+      `Advisory: opencv-python-headless (cv2) is not installed in "${pythonExe}"; 16-bit PNG loading falls back to slower decoders (~67x slower on 4K RGBA16 PNGs). Install via \`pip install opencv-python-headless\` (or \`pip install -r requirements.txt\`).`,
+    );
+  }
 
   return {
     ok: true,
@@ -1087,6 +1110,7 @@ export function checkImportPrerequisites({
     torchVersion: probe.torchVersion ?? null,
     cudaAvailable,
     cudaDevice: probe.cudaDevice ?? null,
+    cv2Available,
     allowCpu: Boolean(allowCpu),
     warnings,
   };
@@ -1173,6 +1197,7 @@ export function runImport(options = {}) {
     }
   }
 
+  const tStart = performance.now();
   const workDir = mkdtempSync(path.join(os.tmpdir(), 's6k-import-'));
   try {
     const plan = resolveImportPlan({ ...options, workDir });
@@ -1184,20 +1209,23 @@ export function runImport(options = {}) {
     mkdirSync(rawDir, { recursive: true });
     mkdirSync(packStageDir, { recursive: true });
 
-    // 1. Write self-contained temporary manifest
+    // 1. Write self-contained temporary manifest & preprocess PBR maps
+    const tPre0 = performance.now();
     const manifestPath = path.join(workDir, 'manifest.json');
     writeFileSync(manifestPath, JSON.stringify(plan.manifest, null, 2), 'utf8');
-
-    // 2. Preprocess maps (ARM synthesis and/or DirectX->OpenGL normal green flip)
     preprocessPbrMaps(plan, workDir);
+    const preprocessSec = +((performance.now() - tPre0) / 1000).toFixed(3);
 
-    // 3. Run trainer (which also runs tools/s6k-pack-nca.mjs to produce staged .s6k)
+    // 2. Run trainer (which also runs tools/s6k-pack-nca.mjs to produce staged .s6k)
+    const tTrain0 = performance.now();
     const stdio = options.json ? ['ignore', 'pipe', 'pipe'] : 'inherit';
-    const trainRes = spawnSync(
+    const trainerRunner = options.trainerRunner || spawnSync;
+    const trainRes = trainerRunner(
       plan.commands.trainer.executable,
       plan.commands.trainer.args,
       { encoding: 'utf8', stdio },
     );
+    const trainSec = +((performance.now() - tTrain0) / 1000).toFixed(3);
     if (trainRes.error) {
       throw new Error(`Failed to spawn trainer (${plan.commands.trainer.executable}): ${trainRes.error.message}`);
     }
@@ -1206,10 +1234,24 @@ export function runImport(options = {}) {
       throw new Error(`Synth-6K trainer exited with code ${trainRes.status}.${detail}`);
     }
 
-    // 4. Move staged .s6k to final requested output path
+    // 3. Enforce strict pre-move byte cap BEFORE moving staged .s6k to final output path
+    const tStage0 = performance.now();
     const stagedS6k = path.join(packStageDir, `${plan.slug}.s6k`);
     if (!existsSync(stagedS6k)) {
       throw new Error(`Trainer finished without writing expected output: ${stagedS6k}`);
+    }
+    const stagedBytes = statSync(stagedS6k).size;
+    if (stagedBytes > plan.effectiveCapBytes) {
+      throw new ImportValidationError(
+        `Packed preset "${plan.slug}.s6k" (${stagedBytes} B) exceeded ${plan.tier} budget cap (${plan.effectiveCapBytes} B = ${plan.effectiveCapKb} KiB); refusing to move to ${plan.outputFile}.`,
+        {
+          code: 'BUDGET_EXCEEDED',
+          actualBytes: stagedBytes,
+          maxBytes: plan.effectiveCapBytes,
+          tier: plan.tier,
+          outputFile: plan.outputFile,
+        },
+      );
     }
     mkdirSync(path.dirname(plan.outputFile), { recursive: true });
     try {
@@ -1223,12 +1265,20 @@ export function runImport(options = {}) {
       }
     }
     const outputBytes = statSync(plan.outputFile).size;
+    const stageSec = +((performance.now() - tStage0) / 1000).toFixed(3);
+    const totalSec = +((performance.now() - tStart) / 1000).toFixed(3);
 
     return {
       ok: true,
       dryRun: false,
       outputFile: plan.outputFile,
       outputBytes,
+      timings: {
+        preprocessSec,
+        trainSec,
+        stageSec,
+        totalSec,
+      },
       plan,
     };
   } finally {
@@ -1359,7 +1409,7 @@ Options:
   --roughness <file>          Explicit Roughness map (auto-packed into ARM)
   --ao <file>                 Explicit Ambient Occlusion map (auto-packed into ARM)
   --metallic <file>           Explicit Metallic map (auto-packed into ARM)
-  --height <file>             Optional Height / Displacement map (noted; trainers integrate Frankot-Chellappa height)
+  --height <file>             Optional Height / Displacement map (forwarded to manifest for blueprint/ntc/ntc-4k full-res training)
   --opacity <file>            Optional Cutout Opacity / Alpha map
   --emissive <file>           Optional HDR Emissive color map
   --name, -n <slug>           Material slug (defaults to sanitized input folder name)
@@ -1410,7 +1460,11 @@ function printHumanResult(result) {
     console.log(`\nTarget Output: ${plan.outputFile} (cap <= ${plan.effectiveCapKb} KiB)`);
   } else {
     console.log(`\nOutput .s6k: ${result.outputFile}`);
-    console.log(`File Size:   ${formatBytes(result.outputBytes)}`);
+    console.log(`File Size:   ${formatBytes(result.outputBytes)} (cap <= ${plan.effectiveCapKb} KiB)`);
+    if (result.timings) {
+      const t = result.timings;
+      console.log(`Timings:     preprocess=${t.preprocessSec.toFixed(3)}s, train=${t.trainSec.toFixed(3)}s, stage=${t.stageSec.toFixed(3)}s, total=${t.totalSec.toFixed(3)}s`);
+    }
   }
 
   console.log('\nWebGPU Usage Snippet:');

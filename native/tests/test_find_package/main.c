@@ -24,7 +24,7 @@ int main(void) {
     const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
                            | (S6K_SDK_VERSION_MINOR << 8)
                            | S6K_SDK_VERSION_PATCH;
-    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070104u) {
+    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070105u) {
         fprintf(stderr, "[FAIL] SDK version mismatch: lib=0x%06X hdr=0x%06X\n",
             s6k_sdk_version_packed(), hdr_ver);
         return 1;
@@ -84,11 +84,13 @@ int main(void) {
         return 1;
     }
 
-    /* N2 ABI layout locks (compile-time C11 _Static_assert + runtime init check) */
+    /* N2 + v7.1.5 ABI layout locks (compile-time C11 _Static_assert + runtime init check) */
     {
         _Static_assert(sizeof(s6k_antirepeat_desc) == 232u, "s6k_antirepeat_desc must remain 232 B");
 #if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
         _Static_assert(sizeof(s6k_surface_edit_desc) == 160u, "s6k_surface_edit_desc must remain 160 B on 64-bit");
+        _Static_assert(S6K_ENCODE_RGBA8_DESC_SIZE_V70 == 128u, "s6k_encode_rgba8_desc v7.0 prefix must remain 128 B on 64-bit");
+        _Static_assert(sizeof(s6k_encode_rgba8_desc) == 136u, "s6k_encode_rgba8_desc v7.1.5 size must be 136 B on 64-bit");
 #endif
         s6k_antirepeat_desc ar_init;
         s6k_antirepeat_desc_init(&ar_init);
@@ -127,7 +129,13 @@ int main(void) {
         return 1;
     }
     {
-        _Static_assert(sizeof(s6k_dx12_bake_options) == 68u, "s6k_dx12_bake_options must remain 68 B");
+        _Static_assert(sizeof(s6k_dx12_vram_stats) == 56u, "s6k_dx12_vram_stats must remain 56 B");
+        _Static_assert(S6K_DX12_BAKE_OPTIONS_SIZE_V70 == 68u, "s6k_dx12_bake_options v7.0 prefix must remain 68 B");
+        _Static_assert(sizeof(s6k_dx12_bake_options) == 72u, "s6k_dx12_bake_options v7.1.5 size must be 72 B");
+        _Static_assert(S6K_DX12_GLTF_OPTIONS_SIZE_V70 == 88u, "s6k_dx12_gltf_options v7.0 prefix must remain 88 B");
+        _Static_assert(sizeof(s6k_dx12_gltf_options) == 92u, "s6k_dx12_gltf_options v7.1.5 size must be 92 B");
+        _Static_assert(S6K_DX12_ENCODE_RGBA8_DESC_SIZE_V70 == 40u, "s6k_dx12_encode_rgba8_desc v7.0 prefix must remain 40 B");
+        _Static_assert(sizeof(s6k_dx12_encode_rgba8_desc) == 44u, "s6k_dx12_encode_rgba8_desc v7.1.5 size must be 44 B");
         _Static_assert(sizeof(s6k_dx12_antirepeat_desc) == 92u, "s6k_dx12_antirepeat_desc must be 92 B");
         _Static_assert(offsetof(s6k_dx12_antirepeat_desc, value_mask) == 88u, "value_mask must sit at offset 88");
 #if defined(_WIN64) || defined(__LP64__) || defined(__x86_64__) || defined(__aarch64__)
@@ -139,6 +147,7 @@ int main(void) {
         _Static_assert(sizeof(s6k_dx12_material_info) == 176u, "s6k_dx12_material_info must remain 176 B");
         _Static_assert(sizeof(s6k_dx12_gltf_material_info) == 328u, "s6k_dx12_gltf_material_info must remain 328 B");
 #endif
+        (void)s6k_dx12_get_global_total_peak_vram_bytes();
         s6k_dx12_antirepeat_desc ard;
         s6k_dx12_antirepeat_desc_default(&ard);
         if (ard.struct_size != 92u ||

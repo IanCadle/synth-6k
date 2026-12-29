@@ -1616,11 +1616,52 @@ fn bcn_w2_0( q_1 : u32) -> f32
     }
 }
 
-fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 : u32,  chW_1 : vec4<f32>) -> Bc7Cand_0
+fn bcn_w3_0( q_2 : u32) -> f32
+{
+    switch(q_2)
+    {
+    case u32(0):
+        {
+            return 0.0f;
+        }
+    case u32(1):
+        {
+            return 9.0f;
+        }
+    case u32(2):
+        {
+            return 18.0f;
+        }
+    case u32(3):
+        {
+            return 27.0f;
+        }
+    case u32(4):
+        {
+            return 37.0f;
+        }
+    case u32(5):
+        {
+            return 46.0f;
+        }
+    case u32(6):
+        {
+            return 55.0f;
+        }
+    default :
+        {
+            return 64.0f;
+        }
+    }
+}
+
+fn encode_bc7_rot_m5_m4_all_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 : u32,  chW_1 : vec4<f32>,  outM5_0 : ptr<function, Bc7Cand_0>,  outM4a_0 : ptr<function, Bc7Cand_0>,  outM4b_0 : ptr<function, Bc7Cand_0>)
 {
     var acc_2 : vec3<f32>;
     var bestC_0 : u32;
     var qc_1 : u32;
+    var bestA_0 : u32;
+    var qa_0 : u32;
     var rgb_0 : array<vec3<f32>, i32(16)>;
     var alp_0 : array<f32, i32(16)>;
     var i_2 : u32;
@@ -1809,23 +1850,26 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
     }
     var invW_3 : vec3<f32> = vec3<f32>(1.0f, 1.0f, 1.0f) / max(wRgb_0, vec3<f32>(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
     const _S120 : vec3<f32> = vec3<f32>(255.0f, 255.0f, 255.0f);
-    var ep0_2 : vec3<f32> = clamp(mu_5 + dir_3 * vec3<f32>(tMin_1) * invW_3, _S113, _S120);
-    var ep1_2 : vec3<f32> = clamp(mu_5 + dir_3 * vec3<f32>(tMax_1) * invW_3, _S113, _S120);
-    var dSpan_1 : vec3<f32> = (ep1_2 - ep0_2) * wRgb_0;
+    var ep0_pca_0 : vec3<f32> = clamp(mu_5 + dir_3 * vec3<f32>(tMin_1) * invW_3, _S113, _S120);
+    var ep1_pca_0 : vec3<f32> = clamp(mu_5 + dir_3 * vec3<f32>(tMax_1) * invW_3, _S113, _S120);
+    var dSpan_1 : vec3<f32> = (ep1_pca_0 - ep0_pca_0) * wRgb_0;
     var dLen2_1 : f32 = dot(dSpan_1, dSpan_1);
-    var ep0_3 : vec3<f32>;
-    var ep1_3 : vec3<f32>;
+    var aSpan_0 : f32 = aMax_0 - aMin_0;
+    var _S121 : bool = (dLen2_1 > 9.9999997473787516e-05f);
+    var b1_2 : vec3<f32>;
+    var ep0_2_0 : vec3<f32>;
+    var ep1_2_0 : vec3<f32>;
     var totErr_2 : f32;
     var eBestC_0 : f32;
     var eBestA_0 : f32;
-    if((dLen2_1 > 9.9999997473787516e-05f))
+    if(_S121)
     {
         i_2 = u32(0);
         totErr_2 = 0.0f;
         eBestC_0 = 0.0f;
         eBestA_0 = 0.0f;
         acc_2 = _S113;
-        var b1_2 : vec3<f32> = _S113;
+        b1_2 = _S113;
         loop
         {
             if((i_2 < u32(16)))
@@ -1835,7 +1879,7 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
             {
                 break;
             }
-            var w_6 : f32 = bcn_w2_0(u32(round(clamp(dot((rgb_0[i_2] - ep0_2) * wRgb_0, dSpan_1) / dLen2_1, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
+            var w_6 : f32 = bcn_w2_0(u32(round(clamp(dot((rgb_0[i_2] - ep0_pca_0) * wRgb_0, dSpan_1) / dLen2_1, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
             var omw_1 : f32 = 1.0f - w_6;
             var a00_2 : f32 = totErr_2 + omw_1 * omw_1;
             var a01_2 : f32 = eBestC_0 + omw_1 * w_6;
@@ -1852,34 +1896,36 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
         var det_1 : f32 = totErr_2 * eBestA_0 - eBestC_0 * eBestC_0;
         if((det_1 > 9.9999997473787516e-05f))
         {
-            var _S121 : vec3<f32> = vec3<f32>((1.0f / det_1));
-            var _S122 : vec3<f32> = clamp((vec3<f32>(totErr_2) * b1_2 - vec3<f32>(eBestC_0) * acc_2) * _S121, _S113, _S120);
-            ep0_3 = clamp((vec3<f32>(eBestA_0) * acc_2 - vec3<f32>(eBestC_0) * b1_2) * _S121, _S113, _S120);
-            ep1_3 = _S122;
+            var _S122 : vec3<f32> = vec3<f32>((1.0f / det_1));
+            var _S123 : vec3<f32> = clamp((vec3<f32>(totErr_2) * b1_2 - vec3<f32>(eBestC_0) * acc_2) * _S122, _S113, _S120);
+            ep0_2_0 = clamp((vec3<f32>(eBestA_0) * acc_2 - vec3<f32>(eBestC_0) * b1_2) * _S122, _S113, _S120);
+            ep1_2_0 = _S123;
         }
         else
         {
-            ep0_3 = ep0_2;
-            ep1_3 = ep1_2;
+            ep0_2_0 = ep0_pca_0;
+            ep1_2_0 = ep1_pca_0;
         }
     }
     else
     {
-        ep0_3 = ep0_2;
-        ep1_3 = ep1_2;
+        ep0_2_0 = ep0_pca_0;
+        ep1_2_0 = ep1_pca_0;
     }
-    var aSpan_0 : f32 = aMax_0 - aMin_0;
-    var ea0_0 : f32;
-    var ea1_0 : f32;
-    if((aSpan_0 > 0.0010000000474974513f))
+    var _S124 : bool = (aSpan_0 > 0.0010000000474974513f);
+    var a11_3 : f32;
+    var b0_2 : f32;
+    var ea0_2_0 : f32;
+    var ea1_2_0 : f32;
+    if(_S124)
     {
-        var _S123 : f32 = 1.0f / aSpan_0;
+        var _S125 : f32 = 1.0f / aSpan_0;
         i_2 = u32(0);
         totErr_2 = 0.0f;
         eBestC_0 = 0.0f;
         eBestA_0 = 0.0f;
-        var b0_2 : f32 = 0.0f;
-        var b1_4 : f32 = 0.0f;
+        a11_3 = 0.0f;
+        b0_2 = 0.0f;
         loop
         {
             if((i_2 < u32(16)))
@@ -1889,54 +1935,54 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
             {
                 break;
             }
-            var w_7 : f32 = bcn_w2_0(u32(round(clamp((alp_0[i_2] - aMin_0) * _S123, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
+            var w_7 : f32 = bcn_w2_0(u32(round(clamp((alp_0[i_2] - aMin_0) * _S125, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
             var omw_2 : f32 = 1.0f - w_7;
             var a00_3 : f32 = totErr_2 + omw_2 * omw_2;
             var a01_3 : f32 = eBestC_0 + omw_2 * w_7;
-            var a11_3 : f32 = eBestA_0 + w_7 * w_7;
-            var b0_3 : f32 = b0_2 + omw_2 * alp_0[i_2];
-            var b1_5 : f32 = b1_4 + w_7 * alp_0[i_2];
+            var a11_4 : f32 = eBestA_0 + w_7 * w_7;
+            var b0_3 : f32 = a11_3 + omw_2 * alp_0[i_2];
+            var b1_4 : f32 = b0_2 + w_7 * alp_0[i_2];
             i_2 = i_2 + u32(1);
             totErr_2 = a00_3;
             eBestC_0 = a01_3;
-            eBestA_0 = a11_3;
-            b0_2 = b0_3;
-            b1_4 = b1_5;
+            eBestA_0 = a11_4;
+            a11_3 = b0_3;
+            b0_2 = b1_4;
         }
         var det_2 : f32 = totErr_2 * eBestA_0 - eBestC_0 * eBestC_0;
         if((det_2 > 9.9999997473787516e-05f))
         {
             var invD_0 : f32 = 1.0f / det_2;
-            var _S124 : f32 = clamp((totErr_2 * b1_4 - eBestC_0 * b0_2) * invD_0, 0.0f, 255.0f);
-            ea0_0 = clamp((eBestA_0 * b0_2 - eBestC_0 * b1_4) * invD_0, 0.0f, 255.0f);
-            ea1_0 = _S124;
+            var _S126 : f32 = clamp((totErr_2 * b0_2 - eBestC_0 * a11_3) * invD_0, 0.0f, 255.0f);
+            ea0_2_0 = clamp((eBestA_0 * a11_3 - eBestC_0 * b0_2) * invD_0, 0.0f, 255.0f);
+            ea1_2_0 = _S126;
         }
         else
         {
-            ea0_0 = aMin_0;
-            ea1_0 = aMax_0;
+            ea0_2_0 = aMin_0;
+            ea1_2_0 = aMax_0;
         }
     }
     else
     {
-        ea0_0 = aMin_0;
-        ea1_0 = aMax_0;
+        ea0_2_0 = aMin_0;
+        ea1_2_0 = aMax_0;
     }
-    var _S125 : vec3<f32> = vec3<f32>(0.49803921580314636f);
-    var _S126 : vec3<f32> = vec3<f32>(0.5f);
-    const _S127 : vec3<f32> = vec3<f32>(127.0f, 127.0f, 127.0f);
-    var _S128 : vec3<u32> = vec3<u32>(clamp(floor(ep0_3 * _S125 + _S126), _S113, _S127));
-    var _S129 : vec3<u32> = vec3<u32>(clamp(floor(ep1_3 * _S125 + _S126), _S113, _S127));
-    var _S130 : vec3<u32> = vec3<u32>(u32(1));
-    var _S131 : vec3<u32> = vec3<u32>(u32(6));
-    var _S132 : vec3<f32> = vec3<f32>((((_S128 << (_S130))) | (((_S128 >> (_S131))))));
-    var _S133 : vec3<f32> = vec3<f32>((((_S129 << (_S130))) | (((_S129 >> (_S131))))));
-    var qa0_0 : u32 = u32(clamp(round(ea0_0), 0.0f, 255.0f));
-    var qa1_0 : u32 = u32(clamp(round(ea1_0), 0.0f, 255.0f));
-    var _S134 : f32 = f32(qa0_0);
-    var _S135 : f32 = f32(qa1_0);
     var idxC_0 : array<u32, i32(16)>;
     var idxA_0 : array<u32, i32(16)>;
+    var _S127 : vec3<f32> = vec3<f32>(0.49803921580314636f);
+    var _S128 : vec3<f32> = vec3<f32>(0.5f);
+    const _S129 : vec3<f32> = vec3<f32>(127.0f, 127.0f, 127.0f);
+    var _S130 : vec3<u32> = vec3<u32>(clamp(floor(ep0_2_0 * _S127 + _S128), _S113, _S129));
+    var _S131 : vec3<u32> = vec3<u32>(clamp(floor(ep1_2_0 * _S127 + _S128), _S113, _S129));
+    var _S132 : vec3<u32> = vec3<u32>(u32(1));
+    var _S133 : vec3<u32> = vec3<u32>(u32(6));
+    var _S134 : vec3<f32> = vec3<f32>((((_S130 << (_S132))) | (((_S130 >> (_S133))))));
+    var _S135 : vec3<f32> = vec3<f32>((((_S131 << (_S132))) | (((_S131 >> (_S133))))));
+    var qa0_0 : u32 = u32(clamp(round(ea0_2_0), 0.0f, 255.0f));
+    var qa1_0 : u32 = u32(clamp(round(ea1_2_0), 0.0f, 255.0f));
+    var _S136 : f32 = f32(qa0_0);
+    var _S137 : f32 = f32(qa1_0);
     i_2 = u32(0);
     totErr_2 = 0.0f;
     loop
@@ -1961,7 +2007,7 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
                 break;
             }
             var w_8 : f32 = bcn_w2_0(qc_1);
-            var diff_1 : vec3<f32> = (rgb_0[i_2] - floor((vec3<f32>((64.0f - w_8)) * _S132 + vec3<f32>(w_8) * _S133 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_0;
+            var diff_1 : vec3<f32> = (rgb_0[i_2] - floor((vec3<f32>((64.0f - w_8)) * _S134 + vec3<f32>(w_8) * _S135 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_0;
             var err_2 : f32 = dot(diff_1, diff_1);
             if((err_2 < eBestC_0))
             {
@@ -1973,8 +2019,8 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
         idxC_0[i_2] = bestC_0;
         var totErr_3 : f32 = totErr_2 + eBestC_0;
         eBestA_0 = 1.00000001504746622e+30f;
-        var bestA_0 : u32 = u32(0);
-        var qa_0 : u32 = u32(0);
+        bestA_0 = u32(0);
+        qa_0 = u32(0);
         loop
         {
             if((qa_0 < u32(4)))
@@ -1985,7 +2031,7 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
                 break;
             }
             var w_9 : f32 = bcn_w2_0(qa_0);
-            var diff_2 : f32 = (alp_0[i_2] - floor(((64.0f - w_9) * _S134 + w_9 * _S135 + 32.0f) * 0.015625f)) * wAlp_0;
+            var diff_2 : f32 = (alp_0[i_2] - floor(((64.0f - w_9) * _S136 + w_9 * _S137 + 32.0f) * 0.015625f)) * wAlp_0;
             var err_3 : f32 = diff_2 * diff_2;
             if((err_3 < eBestA_0))
             {
@@ -2016,14 +2062,16 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
             idxC_0[i_2] = u32(3) - idxC_0[i_2];
             i_2 = i_2 + u32(1);
         }
-        q0_0 = _S129;
-        q1_0 = _S128;
+        q0_0 = _S131;
+        q1_0 = _S130;
     }
     else
     {
-        q0_0 = _S128;
-        q1_0 = _S129;
+        q0_0 = _S130;
+        q1_0 = _S131;
     }
+    var qa0_1 : u32;
+    var qa1_1 : u32;
     if(((idxA_0[i32(0)]) >= u32(2)))
     {
         i_2 = u32(0);
@@ -2039,15 +2087,16 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
             idxA_0[i_2] = u32(3) - idxA_0[i_2];
             i_2 = i_2 + u32(1);
         }
-        bestC_0 = qa1_0;
-        qc_1 = qa0_0;
+        qa0_1 = qa1_0;
+        qa1_1 = qa0_0;
     }
     else
     {
-        bestC_0 = qa0_0;
-        qc_1 = qa1_0;
+        qa0_1 = qa0_0;
+        qa1_1 = qa1_0;
     }
-    var outBits_1 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    const _S138 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var outBits_1 : vec4<u32> = _S138;
     var pos_2 : u32 = u32(0);
     put_bits_0(&(outBits_1), &(pos_2), u32(32), u32(6));
     put_bits_0(&(outBits_1), &(pos_2), rot_0, u32(2));
@@ -2057,8 +2106,8 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
     put_bits_0(&(outBits_1), &(pos_2), q1_0.y, u32(7));
     put_bits_0(&(outBits_1), &(pos_2), q0_0.z, u32(7));
     put_bits_0(&(outBits_1), &(pos_2), q1_0.z, u32(7));
-    put_bits_0(&(outBits_1), &(pos_2), bestC_0, u32(8));
-    put_bits_0(&(outBits_1), &(pos_2), qc_1, u32(8));
+    put_bits_0(&(outBits_1), &(pos_2), qa0_1, u32(8));
+    put_bits_0(&(outBits_1), &(pos_2), qa1_1, u32(8));
     put_bits_0(&(outBits_1), &(pos_2), idxC_0[i32(0)], u32(1));
     i_2 = u32(1);
     loop
@@ -2087,17 +2136,543 @@ fn encode_bc7_mode5_0( px_3 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_0 :
         put_bits_0(&(outBits_1), &(pos_2), idxA_0[i_2], u32(2));
         i_2 = i_2 + u32(1);
     }
-    var res_1 : Bc7Cand_0;
-    res_1.bits_0 = outBits_1;
-    res_1.err_0 = totErr_2;
-    return res_1;
+    (*outM5_0).bits_0 = outBits_1;
+    (*outM5_0).err_0 = totErr_2;
+    var ea0_3_0 : f32;
+    var ea1_3_0 : f32;
+    if(_S124)
+    {
+        var _S139 : f32 = 1.0f / aSpan_0;
+        i_2 = u32(0);
+        eBestC_0 = 0.0f;
+        eBestA_0 = 0.0f;
+        a11_3 = 0.0f;
+        b0_2 = 0.0f;
+        var b1_5 : f32 = 0.0f;
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_10 : f32 = bcn_w3_0(u32(round(clamp((alp_0[i_2] - aMin_0) * _S139, 0.0f, 1.0f) * 7.0f))) * 0.015625f;
+            var omw_3 : f32 = 1.0f - w_10;
+            var a00_4 : f32 = eBestC_0 + omw_3 * omw_3;
+            var a01_4 : f32 = eBestA_0 + omw_3 * w_10;
+            var a11_5 : f32 = a11_3 + w_10 * w_10;
+            var b0_4 : f32 = b0_2 + omw_3 * alp_0[i_2];
+            var b1_6 : f32 = b1_5 + w_10 * alp_0[i_2];
+            i_2 = i_2 + u32(1);
+            eBestC_0 = a00_4;
+            eBestA_0 = a01_4;
+            a11_3 = a11_5;
+            b0_2 = b0_4;
+            b1_5 = b1_6;
+        }
+        var det_3 : f32 = eBestC_0 * a11_3 - eBestA_0 * eBestA_0;
+        if((det_3 > 9.9999997473787516e-05f))
+        {
+            var invD_1 : f32 = 1.0f / det_3;
+            var _S140 : f32 = clamp((eBestC_0 * b1_5 - eBestA_0 * b0_2) * invD_1, 0.0f, 255.0f);
+            ea0_3_0 = clamp((a11_3 * b0_2 - eBestA_0 * b1_5) * invD_1, 0.0f, 255.0f);
+            ea1_3_0 = _S140;
+        }
+        else
+        {
+            ea0_3_0 = aMin_0;
+            ea1_3_0 = aMax_0;
+        }
+    }
+    else
+    {
+        ea0_3_0 = aMin_0;
+        ea1_3_0 = aMax_0;
+    }
+    var _S141 : vec3<f32> = vec3<f32>(0.12156862765550613f);
+    const _S142 : vec3<f32> = vec3<f32>(31.0f, 31.0f, 31.0f);
+    var _S143 : vec3<u32> = vec3<u32>(clamp(floor(ep0_2_0 * _S141 + _S128), _S113, _S142));
+    var _S144 : vec3<u32> = vec3<u32>(clamp(floor(ep1_2_0 * _S141 + _S128), _S113, _S142));
+    var _S145 : vec3<u32> = vec3<u32>(u32(3));
+    var _S146 : vec3<u32> = vec3<u32>(u32(2));
+    var _S147 : vec3<f32> = vec3<f32>((((_S143 << (_S145))) | (((_S143 >> (_S146))))));
+    var _S148 : vec3<f32> = vec3<f32>((((_S144 << (_S145))) | (((_S144 >> (_S146))))));
+    var qa0_2 : u32 = u32(clamp(floor(ea0_3_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
+    var qa1_2 : u32 = u32(clamp(floor(ea1_3_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
+    var _S149 : f32 = f32((((qa0_2 << (u32(2)))) | (((qa0_2 >> (u32(4)))))));
+    var _S150 : f32 = f32((((qa1_2 << (u32(2)))) | (((qa1_2 >> (u32(4)))))));
+    i_2 = u32(0);
+    totErr_2 = 0.0f;
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        eBestC_0 = 1.00000001504746622e+30f;
+        bestC_0 = u32(0);
+        qc_1 = u32(0);
+        loop
+        {
+            if((qc_1 < u32(4)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_11 : f32 = bcn_w2_0(qc_1);
+            var diff_3 : vec3<f32> = (rgb_0[i_2] - floor((vec3<f32>((64.0f - w_11)) * _S147 + vec3<f32>(w_11) * _S148 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_0;
+            var err_4 : f32 = dot(diff_3, diff_3);
+            if((err_4 < eBestC_0))
+            {
+                eBestC_0 = err_4;
+                bestC_0 = qc_1;
+            }
+            qc_1 = qc_1 + u32(1);
+        }
+        idxC_0[i_2] = bestC_0;
+        var totErr_5 : f32 = totErr_2 + eBestC_0;
+        eBestA_0 = 1.00000001504746622e+30f;
+        bestA_0 = u32(0);
+        qa_0 = u32(0);
+        loop
+        {
+            if((qa_0 < u32(8)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_12 : f32 = bcn_w3_0(qa_0);
+            var diff_4 : f32 = (alp_0[i_2] - floor(((64.0f - w_12) * _S149 + w_12 * _S150 + 32.0f) * 0.015625f)) * wAlp_0;
+            var err_5 : f32 = diff_4 * diff_4;
+            if((err_5 < eBestA_0))
+            {
+                eBestA_0 = err_5;
+                bestA_0 = qa_0;
+            }
+            qa_0 = qa_0 + u32(1);
+        }
+        idxA_0[i_2] = bestA_0;
+        var totErr_6 : f32 = totErr_5 + eBestA_0;
+        i_2 = i_2 + u32(1);
+        totErr_2 = totErr_6;
+    }
+    if(((idxC_0[i32(0)]) >= u32(2)))
+    {
+        i_2 = u32(0);
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxC_0[i_2] = u32(3) - idxC_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        q0_0 = _S144;
+        q1_0 = _S143;
+    }
+    else
+    {
+        q0_0 = _S143;
+        q1_0 = _S144;
+    }
+    if(((idxA_0[i32(0)]) >= u32(4)))
+    {
+        i_2 = u32(0);
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxA_0[i_2] = u32(7) - idxA_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        qa0_1 = qa1_2;
+        qa1_1 = qa0_2;
+    }
+    else
+    {
+        qa0_1 = qa0_2;
+        qa1_1 = qa1_2;
+    }
+    var outBits_2 : vec4<u32> = _S138;
+    var pos_3 : u32 = u32(0);
+    put_bits_0(&(outBits_2), &(pos_3), u32(16), u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), rot_0, u32(2));
+    put_bits_0(&(outBits_2), &(pos_3), u32(0), u32(1));
+    put_bits_0(&(outBits_2), &(pos_3), q0_0.x, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), q1_0.x, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), q0_0.y, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), q1_0.y, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), q0_0.z, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), q1_0.z, u32(5));
+    put_bits_0(&(outBits_2), &(pos_3), qa0_1, u32(6));
+    put_bits_0(&(outBits_2), &(pos_3), qa1_1, u32(6));
+    put_bits_0(&(outBits_2), &(pos_3), idxC_0[i32(0)], u32(1));
+    i_2 = u32(1);
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_2), &(pos_3), idxC_0[i_2], u32(2));
+        i_2 = i_2 + u32(1);
+    }
+    put_bits_0(&(outBits_2), &(pos_3), idxA_0[i32(0)], u32(2));
+    i_2 = u32(1);
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_2), &(pos_3), idxA_0[i_2], u32(3));
+        i_2 = i_2 + u32(1);
+    }
+    (*outM4a_0).bits_0 = outBits_2;
+    (*outM4a_0).err_0 = totErr_2;
+    var ep0_3_0 : vec3<f32>;
+    var ep1_3_0 : vec3<f32>;
+    if(_S121)
+    {
+        i_2 = u32(0);
+        eBestC_0 = 0.0f;
+        eBestA_0 = 0.0f;
+        a11_3 = 0.0f;
+        acc_2 = _S113;
+        b1_2 = _S113;
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_13 : f32 = bcn_w3_0(u32(round(clamp(dot((rgb_0[i_2] - ep0_pca_0) * wRgb_0, dSpan_1) / dLen2_1, 0.0f, 1.0f) * 7.0f))) * 0.015625f;
+            var omw_4 : f32 = 1.0f - w_13;
+            var a00_5 : f32 = eBestC_0 + omw_4 * omw_4;
+            var a01_5 : f32 = eBestA_0 + omw_4 * w_13;
+            var a11_6 : f32 = a11_3 + w_13 * w_13;
+            var b0_5 : vec3<f32> = acc_2 + vec3<f32>(omw_4) * rgb_0[i_2];
+            var b1_7 : vec3<f32> = b1_2 + vec3<f32>(w_13) * rgb_0[i_2];
+            i_2 = i_2 + u32(1);
+            eBestC_0 = a00_5;
+            eBestA_0 = a01_5;
+            a11_3 = a11_6;
+            acc_2 = b0_5;
+            b1_2 = b1_7;
+        }
+        var det_4 : f32 = eBestC_0 * a11_3 - eBestA_0 * eBestA_0;
+        if((det_4 > 9.9999997473787516e-05f))
+        {
+            var _S151 : vec3<f32> = vec3<f32>((1.0f / det_4));
+            var _S152 : vec3<f32> = clamp((vec3<f32>(eBestC_0) * b1_2 - vec3<f32>(eBestA_0) * acc_2) * _S151, _S113, _S120);
+            ep0_3_0 = clamp((vec3<f32>(a11_3) * acc_2 - vec3<f32>(eBestA_0) * b1_2) * _S151, _S113, _S120);
+            ep1_3_0 = _S152;
+        }
+        else
+        {
+            ep0_3_0 = ep0_pca_0;
+            ep1_3_0 = ep1_pca_0;
+        }
+    }
+    else
+    {
+        ep0_3_0 = ep0_pca_0;
+        ep1_3_0 = ep1_pca_0;
+    }
+    var _S153 : vec3<u32> = vec3<u32>(clamp(floor(ep0_3_0 * _S141 + _S128), _S113, _S142));
+    var _S154 : vec3<u32> = vec3<u32>(clamp(floor(ep1_3_0 * _S141 + _S128), _S113, _S142));
+    var _S155 : vec3<f32> = vec3<f32>((((_S153 << (_S145))) | (((_S153 >> (_S146))))));
+    var _S156 : vec3<f32> = vec3<f32>((((_S154 << (_S145))) | (((_S154 >> (_S146))))));
+    var qa0_3 : u32 = u32(clamp(floor(ea0_2_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
+    var qa1_3 : u32 = u32(clamp(floor(ea1_2_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
+    var _S157 : f32 = f32((((qa0_3 << (u32(2)))) | (((qa0_3 >> (u32(4)))))));
+    var _S158 : f32 = f32((((qa1_3 << (u32(2)))) | (((qa1_3 >> (u32(4)))))));
+    i_2 = u32(0);
+    totErr_2 = 0.0f;
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        eBestC_0 = 1.00000001504746622e+30f;
+        bestC_0 = u32(0);
+        qc_1 = u32(0);
+        loop
+        {
+            if((qc_1 < u32(8)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_14 : f32 = bcn_w3_0(qc_1);
+            var diff_5 : vec3<f32> = (rgb_0[i_2] - floor((vec3<f32>((64.0f - w_14)) * _S155 + vec3<f32>(w_14) * _S156 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_0;
+            var err_6 : f32 = dot(diff_5, diff_5);
+            if((err_6 < eBestC_0))
+            {
+                eBestC_0 = err_6;
+                bestC_0 = qc_1;
+            }
+            qc_1 = qc_1 + u32(1);
+        }
+        idxC_0[i_2] = bestC_0;
+        var totErr_7 : f32 = totErr_2 + eBestC_0;
+        eBestA_0 = 1.00000001504746622e+30f;
+        bestA_0 = u32(0);
+        qa_0 = u32(0);
+        loop
+        {
+            if((qa_0 < u32(4)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_15 : f32 = bcn_w2_0(qa_0);
+            var diff_6 : f32 = (alp_0[i_2] - floor(((64.0f - w_15) * _S157 + w_15 * _S158 + 32.0f) * 0.015625f)) * wAlp_0;
+            var err_7 : f32 = diff_6 * diff_6;
+            if((err_7 < eBestA_0))
+            {
+                eBestA_0 = err_7;
+                bestA_0 = qa_0;
+            }
+            qa_0 = qa_0 + u32(1);
+        }
+        idxA_0[i_2] = bestA_0;
+        var totErr_8 : f32 = totErr_7 + eBestA_0;
+        i_2 = i_2 + u32(1);
+        totErr_2 = totErr_8;
+    }
+    if(((idxC_0[i32(0)]) >= u32(4)))
+    {
+        i_2 = u32(0);
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxC_0[i_2] = u32(7) - idxC_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        q0_0 = _S154;
+        q1_0 = _S153;
+    }
+    else
+    {
+        q0_0 = _S153;
+        q1_0 = _S154;
+    }
+    if(((idxA_0[i32(0)]) >= u32(2)))
+    {
+        i_2 = u32(0);
+        loop
+        {
+            if((i_2 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            idxA_0[i_2] = u32(3) - idxA_0[i_2];
+            i_2 = i_2 + u32(1);
+        }
+        qa0_1 = qa1_3;
+        qa1_1 = qa0_3;
+    }
+    else
+    {
+        qa0_1 = qa0_3;
+        qa1_1 = qa1_3;
+    }
+    var outBits_3 : vec4<u32> = _S138;
+    var pos_4 : u32 = u32(0);
+    put_bits_0(&(outBits_3), &(pos_4), u32(16), u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), rot_0, u32(2));
+    put_bits_0(&(outBits_3), &(pos_4), u32(1), u32(1));
+    put_bits_0(&(outBits_3), &(pos_4), q0_0.x, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), q1_0.x, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), q0_0.y, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), q1_0.y, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), q0_0.z, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), q1_0.z, u32(5));
+    put_bits_0(&(outBits_3), &(pos_4), qa0_1, u32(6));
+    put_bits_0(&(outBits_3), &(pos_4), qa1_1, u32(6));
+    put_bits_0(&(outBits_3), &(pos_4), idxA_0[i32(0)], u32(1));
+    i_2 = u32(1);
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_3), &(pos_4), idxA_0[i_2], u32(2));
+        i_2 = i_2 + u32(1);
+    }
+    put_bits_0(&(outBits_3), &(pos_4), idxC_0[i32(0)], u32(2));
+    i_2 = u32(1);
+    loop
+    {
+        if((i_2 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        put_bits_0(&(outBits_3), &(pos_4), idxC_0[i_2], u32(3));
+        i_2 = i_2 + u32(1);
+    }
+    (*outM4b_0).bits_0 = outBits_3;
+    (*outM4b_0).err_0 = totErr_2;
+    return;
 }
 
-fn encode_bc4_channel_0( vals_0 : ptr<function, array<f32, i32(16)>>) -> vec2<u32>
+fn encode_bc7_rot_m5_m4_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_1 : u32,  chW_2 : vec4<f32>,  best_0 : ptr<function, Bc7Cand_0>)
 {
-    var vMin_0 : f32 = 255.0f;
-    var vMax_0 : f32 = 0.0f;
-    var i_3 : u32 = u32(0);
+    var m5_0 : Bc7Cand_0;
+    var m4a_0 : Bc7Cand_0;
+    var m4b_0 : Bc7Cand_0;
+    encode_bc7_rot_m5_m4_all_0(&((*px_4)), rot_1, chW_2, &(m5_0), &(m4a_0), &(m4b_0));
+    if(((m5_0.err_0) < ((*best_0).err_0)))
+    {
+        (*best_0) = m5_0;
+    }
+    if(((m4a_0.err_0) < ((*best_0).err_0)))
+    {
+        (*best_0) = m4a_0;
+    }
+    if(((m4b_0.err_0) < ((*best_0).err_0)))
+    {
+        (*best_0) = m4b_0;
+    }
+    return;
+}
+
+fn encode_bc7_mode5_0( px_5 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_2 : u32,  chW_3 : vec4<f32>) -> Bc7Cand_0
+{
+    var acc_4 : vec3<f32>;
+    var bestC_1 : u32;
+    var qc_2 : u32;
+    var rgb_1 : array<vec3<f32>, i32(16)>;
+    var alp_1 : array<f32, i32(16)>;
+    var i_3 : u32;
+    var wRgb_1 : vec3<f32>;
+    var wAlp_1 : f32;
+    if(rot_2 == u32(1))
+    {
+        var _S159 : vec3<f32> = vec3<f32>(chW_3.w, chW_3.y, chW_3.z);
+        var _S160 : f32 = chW_3.x;
+        i_3 = u32(0);
+        loop
+        {
+            if((i_3 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var _S161 : u32 = i_3;
+            rgb_1[i_3] = vec3<f32>((*px_5)[_S161].w, (*px_5)[_S161].y, (*px_5)[_S161].z);
+            alp_1[i_3] = (*px_5)[_S161].x;
+            i_3 = i_3 + u32(1);
+        }
+        wRgb_1 = _S159;
+        wAlp_1 = _S160;
+    }
+    else
+    {
+        if(rot_2 == u32(2))
+        {
+            var _S162 : vec3<f32> = vec3<f32>(chW_3.x, chW_3.w, chW_3.z);
+            var _S163 : f32 = chW_3.y;
+            i_3 = u32(0);
+            loop
+            {
+                if((i_3 < u32(16)))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var _S164 : u32 = i_3;
+                rgb_1[i_3] = vec3<f32>((*px_5)[_S164].x, (*px_5)[_S164].w, (*px_5)[_S164].z);
+                alp_1[i_3] = (*px_5)[_S164].y;
+                i_3 = i_3 + u32(1);
+            }
+            wRgb_1 = _S162;
+            wAlp_1 = _S163;
+        }
+        else
+        {
+            var _S165 : vec3<f32> = vec3<f32>(chW_3.x, chW_3.y, chW_3.z);
+            var _S166 : f32 = chW_3.w;
+            i_3 = u32(0);
+            loop
+            {
+                if((i_3 < u32(16)))
+                {
+                }
+                else
+                {
+                    break;
+                }
+                var _S167 : u32 = i_3;
+                rgb_1[i_3] = (*px_5)[_S167].xyz;
+                alp_1[i_3] = (*px_5)[_S167].w;
+                i_3 = i_3 + u32(1);
+            }
+            wRgb_1 = _S165;
+            wAlp_1 = _S166;
+        }
+    }
+    const _S168 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
+    var aMin_1 : f32 = 255.0f;
+    var aMax_1 : f32 = 0.0f;
+    i_3 = u32(0);
+    var mu_6 : vec3<f32> = _S168;
     loop
     {
         if((i_3 < u32(16)))
@@ -2107,26 +2682,18 @@ fn encode_bc4_channel_0( vals_0 : ptr<function, array<f32, i32(16)>>) -> vec2<u3
         {
             break;
         }
-        var _S136 : f32 = min(vMin_0, (*vals_0)[i_3]);
-        var _S137 : f32 = max(vMax_0, (*vals_0)[i_3]);
-        var _S138 : u32 = i_3 + u32(1);
-        vMin_0 = _S136;
-        vMax_0 = _S137;
-        i_3 = _S138;
+        var mu_7 : vec3<f32> = mu_6 + rgb_1[i_3];
+        var _S169 : f32 = min(aMin_1, alp_1[i_3]);
+        var _S170 : f32 = max(aMax_1, alp_1[i_3]);
+        var _S171 : u32 = i_3 + u32(1);
+        aMin_1 = _S169;
+        aMax_1 = _S170;
+        i_3 = _S171;
+        mu_6 = mu_7;
     }
-    var e0_0 : u32 = u32(clamp(round(vMax_0), 0.0f, 255.0f));
-    var e1_0 : u32 = u32(clamp(round(vMin_0), 0.0f, 255.0f));
-    if(e0_0 == e1_0)
-    {
-        return vec2<u32>((e0_0 | (((e1_0 << (u32(8)))))), u32(0));
-    }
-    var f0_0 : f32 = f32(e0_0);
-    var f1_0 : f32 = f32(e1_0);
-    var _S139 : array<f32, i32(8)> = array<f32, i32(8)>( f0_0, f1_0, floor((6.0f * f0_0 + f1_0 + 3.5f) / 7.0f), floor((5.0f * f0_0 + 2.0f * f1_0 + 3.5f) / 7.0f), floor((4.0f * f0_0 + 3.0f * f1_0 + 3.5f) / 7.0f), floor((3.0f * f0_0 + 4.0f * f1_0 + 3.5f) / 7.0f), floor((2.0f * f0_0 + 5.0f * f1_0 + 3.5f) / 7.0f), floor((f0_0 + 6.0f * f1_0 + 3.5f) / 7.0f) );
-    var bits_1 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
-    var pos_3 : u32 = u32(0);
-    put_bits_0(&(bits_1), &(pos_3), e0_0, u32(8));
-    put_bits_0(&(bits_1), &(pos_3), e1_0, u32(8));
+    var mu_8 : vec3<f32> = mu_6 * vec3<f32>(0.0625f);
+    var dSeedLen2_2 : f32 = 0.0f;
+    var dSeed_2 : vec3<f32> = _S168;
     i_3 = u32(0);
     loop
     {
@@ -2137,197 +2704,14 @@ fn encode_bc4_channel_0( vals_0 : ptr<function, array<f32, i32(16)>>) -> vec2<u3
         {
             break;
         }
-        var bestE_0 : f32 = 1.00000001504746622e+30f;
-        var bestK_0 : u32 = u32(0);
-        var k_1 : u32 = u32(0);
-        loop
-        {
-            if((k_1 < u32(8)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var d_4 : f32 = (*vals_0)[i_3] - _S139[k_1];
-            var e_0 : f32 = d_4 * d_4;
-            if((e_0 < bestE_0))
-            {
-                bestE_0 = e_0;
-                bestK_0 = k_1;
-            }
-            k_1 = k_1 + u32(1);
-        }
-        put_bits_0(&(bits_1), &(pos_3), bestK_0, u32(3));
-        i_3 = i_3 + u32(1);
-    }
-    return vec2<u32>(bits_1.x, bits_1.y);
-}
-
-fn bcn_w3_0( q_2 : u32) -> f32
-{
-    switch(q_2)
-    {
-    case u32(0):
-        {
-            return 0.0f;
-        }
-    case u32(1):
-        {
-            return 9.0f;
-        }
-    case u32(2):
-        {
-            return 18.0f;
-        }
-    case u32(3):
-        {
-            return 27.0f;
-        }
-    case u32(4):
-        {
-            return 37.0f;
-        }
-    case u32(5):
-        {
-            return 46.0f;
-        }
-    case u32(6):
-        {
-            return 55.0f;
-        }
-    default :
-        {
-            return 64.0f;
-        }
-    }
-}
-
-fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_1 : u32,  chW_2 : vec4<f32>,  outM5_0 : ptr<function, Bc7Cand_0>,  outM4a_0 : ptr<function, Bc7Cand_0>,  outM4b_0 : ptr<function, Bc7Cand_0>)
-{
-    var acc_4 : vec3<f32>;
-    var bestC_1 : u32;
-    var qc_2 : u32;
-    var bestA_1 : u32;
-    var qa_1 : u32;
-    var rgb_1 : array<vec3<f32>, i32(16)>;
-    var alp_1 : array<f32, i32(16)>;
-    var i_4 : u32;
-    var wRgb_1 : vec3<f32>;
-    var wAlp_1 : f32;
-    if(rot_1 == u32(1))
-    {
-        var _S140 : vec3<f32> = vec3<f32>(chW_2.w, chW_2.y, chW_2.z);
-        var _S141 : f32 = chW_2.x;
-        i_4 = u32(0);
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var _S142 : u32 = i_4;
-            rgb_1[i_4] = vec3<f32>((*px_4)[_S142].w, (*px_4)[_S142].y, (*px_4)[_S142].z);
-            alp_1[i_4] = (*px_4)[_S142].x;
-            i_4 = i_4 + u32(1);
-        }
-        wRgb_1 = _S140;
-        wAlp_1 = _S141;
-    }
-    else
-    {
-        if(rot_1 == u32(2))
-        {
-            var _S143 : vec3<f32> = vec3<f32>(chW_2.x, chW_2.w, chW_2.z);
-            var _S144 : f32 = chW_2.y;
-            i_4 = u32(0);
-            loop
-            {
-                if((i_4 < u32(16)))
-                {
-                }
-                else
-                {
-                    break;
-                }
-                var _S145 : u32 = i_4;
-                rgb_1[i_4] = vec3<f32>((*px_4)[_S145].x, (*px_4)[_S145].w, (*px_4)[_S145].z);
-                alp_1[i_4] = (*px_4)[_S145].y;
-                i_4 = i_4 + u32(1);
-            }
-            wRgb_1 = _S143;
-            wAlp_1 = _S144;
-        }
-        else
-        {
-            var _S146 : vec3<f32> = vec3<f32>(chW_2.x, chW_2.y, chW_2.z);
-            var _S147 : f32 = chW_2.w;
-            i_4 = u32(0);
-            loop
-            {
-                if((i_4 < u32(16)))
-                {
-                }
-                else
-                {
-                    break;
-                }
-                var _S148 : u32 = i_4;
-                rgb_1[i_4] = (*px_4)[_S148].xyz;
-                alp_1[i_4] = (*px_4)[_S148].w;
-                i_4 = i_4 + u32(1);
-            }
-            wRgb_1 = _S146;
-            wAlp_1 = _S147;
-        }
-    }
-    const _S149 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 0.0f);
-    var aMin_1 : f32 = 255.0f;
-    var aMax_1 : f32 = 0.0f;
-    i_4 = u32(0);
-    var mu_6 : vec3<f32> = _S149;
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        var mu_7 : vec3<f32> = mu_6 + rgb_1[i_4];
-        var _S150 : f32 = min(aMin_1, alp_1[i_4]);
-        var _S151 : f32 = max(aMax_1, alp_1[i_4]);
-        var _S152 : u32 = i_4 + u32(1);
-        aMin_1 = _S150;
-        aMax_1 = _S151;
-        i_4 = _S152;
-        mu_6 = mu_7;
-    }
-    var mu_8 : vec3<f32> = mu_6 * vec3<f32>(0.0625f);
-    var dSeedLen2_2 : f32 = 0.0f;
-    var dSeed_2 : vec3<f32> = _S149;
-    i_4 = u32(0);
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        var d_5 : vec3<f32> = (rgb_1[i_4] - mu_8) * wRgb_1;
-        var dl2_2 : f32 = dot(d_5, d_5);
+        var d_4 : vec3<f32> = (rgb_1[i_3] - mu_8) * wRgb_1;
+        var dl2_2 : f32 = dot(d_4, d_4);
         if((dl2_2 > dSeedLen2_2))
         {
             dSeedLen2_2 = dl2_2;
-            dSeed_2 = d_5;
+            dSeed_2 = d_4;
         }
-        i_4 = i_4 + u32(1);
+        i_3 = i_3 + u32(1);
     }
     var dir_4 : vec3<f32>;
     if((dSeedLen2_2 > 9.99999997475242708e-07f))
@@ -2349,20 +2733,20 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
         {
             break;
         }
-        i_4 = u32(0);
-        acc_4 = _S149;
+        i_3 = u32(0);
+        acc_4 = _S168;
         loop
         {
-            if((i_4 < u32(16)))
+            if((i_3 < u32(16)))
             {
             }
             else
             {
                 break;
             }
-            var d_6 : vec3<f32> = (rgb_1[i_4] - mu_8) * wRgb_1;
-            var acc_5 : vec3<f32> = acc_4 + d_6 * vec3<f32>(dot(d_6, dir_5));
-            i_4 = i_4 + u32(1);
+            var d_5 : vec3<f32> = (rgb_1[i_3] - mu_8) * wRgb_1;
+            var acc_5 : vec3<f32> = acc_4 + d_5 * vec3<f32>(dot(d_5, dir_5));
+            i_3 = i_3 + u32(1);
             acc_4 = acc_5;
         }
         var l2_2 : f32 = dot(acc_4, acc_4);
@@ -2378,384 +2762,159 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
     }
     var tMin_2 : f32 = 1.0e+09f;
     var tMax_2 : f32 = -1.0e+09f;
-    i_4 = u32(0);
+    i_3 = u32(0);
     loop
     {
-        if((i_4 < u32(16)))
+        if((i_3 < u32(16)))
         {
         }
         else
         {
             break;
         }
-        var t_5 : f32 = dot((rgb_1[i_4] - mu_8) * wRgb_1, dir_5);
-        var _S153 : f32 = min(tMin_2, t_5);
-        var _S154 : f32 = max(tMax_2, t_5);
-        var _S155 : u32 = i_4 + u32(1);
-        tMin_2 = _S153;
-        tMax_2 = _S154;
-        i_4 = _S155;
+        var t_5 : f32 = dot((rgb_1[i_3] - mu_8) * wRgb_1, dir_5);
+        var _S172 : f32 = min(tMin_2, t_5);
+        var _S173 : f32 = max(tMax_2, t_5);
+        var _S174 : u32 = i_3 + u32(1);
+        tMin_2 = _S172;
+        tMax_2 = _S173;
+        i_3 = _S174;
     }
     var invW_4 : vec3<f32> = vec3<f32>(1.0f, 1.0f, 1.0f) / max(wRgb_1, vec3<f32>(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
-    const _S156 : vec3<f32> = vec3<f32>(255.0f, 255.0f, 255.0f);
-    var ep0_pca_0 : vec3<f32> = clamp(mu_8 + dir_5 * vec3<f32>(tMin_2) * invW_4, _S149, _S156);
-    var ep1_pca_0 : vec3<f32> = clamp(mu_8 + dir_5 * vec3<f32>(tMax_2) * invW_4, _S149, _S156);
-    var dSpan_2 : vec3<f32> = (ep1_pca_0 - ep0_pca_0) * wRgb_1;
+    const _S175 : vec3<f32> = vec3<f32>(255.0f, 255.0f, 255.0f);
+    var ep0_2 : vec3<f32> = clamp(mu_8 + dir_5 * vec3<f32>(tMin_2) * invW_4, _S168, _S175);
+    var ep1_2 : vec3<f32> = clamp(mu_8 + dir_5 * vec3<f32>(tMax_2) * invW_4, _S168, _S175);
+    var dSpan_2 : vec3<f32> = (ep1_2 - ep0_2) * wRgb_1;
     var dLen2_2 : f32 = dot(dSpan_2, dSpan_2);
-    var aSpan_1 : f32 = aMax_1 - aMin_1;
-    var _S157 : bool = (dLen2_2 > 9.9999997473787516e-05f);
-    var b1_6 : vec3<f32>;
-    var ep0_2_0 : vec3<f32>;
-    var ep1_2_0 : vec3<f32>;
-    var totErr_5 : f32;
+    var ep0_3 : vec3<f32>;
+    var ep1_3 : vec3<f32>;
+    var totErr_9 : f32;
     var eBestC_1 : f32;
     var eBestA_1 : f32;
-    if(_S157)
+    if((dLen2_2 > 9.9999997473787516e-05f))
     {
-        i_4 = u32(0);
-        totErr_5 = 0.0f;
+        i_3 = u32(0);
+        totErr_9 = 0.0f;
         eBestC_1 = 0.0f;
         eBestA_1 = 0.0f;
-        acc_4 = _S149;
-        b1_6 = _S149;
+        acc_4 = _S168;
+        var b1_8 : vec3<f32> = _S168;
         loop
         {
-            if((i_4 < u32(16)))
+            if((i_3 < u32(16)))
             {
             }
             else
             {
                 break;
             }
-            var w_10 : f32 = bcn_w2_0(u32(round(clamp(dot((rgb_1[i_4] - ep0_pca_0) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
-            var omw_3 : f32 = 1.0f - w_10;
-            var a00_4 : f32 = totErr_5 + omw_3 * omw_3;
-            var a01_4 : f32 = eBestC_1 + omw_3 * w_10;
-            var a11_4 : f32 = eBestA_1 + w_10 * w_10;
-            var b0_4 : vec3<f32> = acc_4 + vec3<f32>(omw_3) * rgb_1[i_4];
-            var b1_7 : vec3<f32> = b1_6 + vec3<f32>(w_10) * rgb_1[i_4];
-            i_4 = i_4 + u32(1);
-            totErr_5 = a00_4;
-            eBestC_1 = a01_4;
-            eBestA_1 = a11_4;
-            acc_4 = b0_4;
-            b1_6 = b1_7;
+            var w_16 : f32 = bcn_w2_0(u32(round(clamp(dot((rgb_1[i_3] - ep0_2) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
+            var omw_5 : f32 = 1.0f - w_16;
+            var a00_6 : f32 = totErr_9 + omw_5 * omw_5;
+            var a01_6 : f32 = eBestC_1 + omw_5 * w_16;
+            var a11_7 : f32 = eBestA_1 + w_16 * w_16;
+            var b0_6 : vec3<f32> = acc_4 + vec3<f32>(omw_5) * rgb_1[i_3];
+            var b1_9 : vec3<f32> = b1_8 + vec3<f32>(w_16) * rgb_1[i_3];
+            i_3 = i_3 + u32(1);
+            totErr_9 = a00_6;
+            eBestC_1 = a01_6;
+            eBestA_1 = a11_7;
+            acc_4 = b0_6;
+            b1_8 = b1_9;
         }
-        var det_3 : f32 = totErr_5 * eBestA_1 - eBestC_1 * eBestC_1;
-        if((det_3 > 9.9999997473787516e-05f))
-        {
-            var _S158 : vec3<f32> = vec3<f32>((1.0f / det_3));
-            var _S159 : vec3<f32> = clamp((vec3<f32>(totErr_5) * b1_6 - vec3<f32>(eBestC_1) * acc_4) * _S158, _S149, _S156);
-            ep0_2_0 = clamp((vec3<f32>(eBestA_1) * acc_4 - vec3<f32>(eBestC_1) * b1_6) * _S158, _S149, _S156);
-            ep1_2_0 = _S159;
-        }
-        else
-        {
-            ep0_2_0 = ep0_pca_0;
-            ep1_2_0 = ep1_pca_0;
-        }
-    }
-    else
-    {
-        ep0_2_0 = ep0_pca_0;
-        ep1_2_0 = ep1_pca_0;
-    }
-    var _S160 : bool = (aSpan_1 > 0.0010000000474974513f);
-    var a11_5 : f32;
-    var b0_5 : f32;
-    var ea0_2_0 : f32;
-    var ea1_2_0 : f32;
-    if(_S160)
-    {
-        var _S161 : f32 = 1.0f / aSpan_1;
-        i_4 = u32(0);
-        totErr_5 = 0.0f;
-        eBestC_1 = 0.0f;
-        eBestA_1 = 0.0f;
-        a11_5 = 0.0f;
-        b0_5 = 0.0f;
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_11 : f32 = bcn_w2_0(u32(round(clamp((alp_1[i_4] - aMin_1) * _S161, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
-            var omw_4 : f32 = 1.0f - w_11;
-            var a00_5 : f32 = totErr_5 + omw_4 * omw_4;
-            var a01_5 : f32 = eBestC_1 + omw_4 * w_11;
-            var a11_6 : f32 = eBestA_1 + w_11 * w_11;
-            var b0_6 : f32 = a11_5 + omw_4 * alp_1[i_4];
-            var b1_8 : f32 = b0_5 + w_11 * alp_1[i_4];
-            i_4 = i_4 + u32(1);
-            totErr_5 = a00_5;
-            eBestC_1 = a01_5;
-            eBestA_1 = a11_6;
-            a11_5 = b0_6;
-            b0_5 = b1_8;
-        }
-        var det_4 : f32 = totErr_5 * eBestA_1 - eBestC_1 * eBestC_1;
-        if((det_4 > 9.9999997473787516e-05f))
-        {
-            var invD_1 : f32 = 1.0f / det_4;
-            var _S162 : f32 = clamp((totErr_5 * b0_5 - eBestC_1 * a11_5) * invD_1, 0.0f, 255.0f);
-            ea0_2_0 = clamp((eBestA_1 * a11_5 - eBestC_1 * b0_5) * invD_1, 0.0f, 255.0f);
-            ea1_2_0 = _S162;
-        }
-        else
-        {
-            ea0_2_0 = aMin_1;
-            ea1_2_0 = aMax_1;
-        }
-    }
-    else
-    {
-        ea0_2_0 = aMin_1;
-        ea1_2_0 = aMax_1;
-    }
-    var idxC_1 : array<u32, i32(16)>;
-    var idxA_1 : array<u32, i32(16)>;
-    var _S163 : vec3<f32> = vec3<f32>(0.49803921580314636f);
-    var _S164 : vec3<f32> = vec3<f32>(0.5f);
-    const _S165 : vec3<f32> = vec3<f32>(127.0f, 127.0f, 127.0f);
-    var _S166 : vec3<u32> = vec3<u32>(clamp(floor(ep0_2_0 * _S163 + _S164), _S149, _S165));
-    var _S167 : vec3<u32> = vec3<u32>(clamp(floor(ep1_2_0 * _S163 + _S164), _S149, _S165));
-    var _S168 : vec3<u32> = vec3<u32>(u32(1));
-    var _S169 : vec3<u32> = vec3<u32>(u32(6));
-    var _S170 : vec3<f32> = vec3<f32>((((_S166 << (_S168))) | (((_S166 >> (_S169))))));
-    var _S171 : vec3<f32> = vec3<f32>((((_S167 << (_S168))) | (((_S167 >> (_S169))))));
-    var qa0_1 : u32 = u32(clamp(round(ea0_2_0), 0.0f, 255.0f));
-    var qa1_1 : u32 = u32(clamp(round(ea1_2_0), 0.0f, 255.0f));
-    var _S172 : f32 = f32(qa0_1);
-    var _S173 : f32 = f32(qa1_1);
-    i_4 = u32(0);
-    totErr_5 = 0.0f;
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        eBestC_1 = 1.00000001504746622e+30f;
-        bestC_1 = u32(0);
-        qc_2 = u32(0);
-        loop
-        {
-            if((qc_2 < u32(4)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_12 : f32 = bcn_w2_0(qc_2);
-            var diff_3 : vec3<f32> = (rgb_1[i_4] - floor((vec3<f32>((64.0f - w_12)) * _S170 + vec3<f32>(w_12) * _S171 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_1;
-            var err_4 : f32 = dot(diff_3, diff_3);
-            if((err_4 < eBestC_1))
-            {
-                eBestC_1 = err_4;
-                bestC_1 = qc_2;
-            }
-            qc_2 = qc_2 + u32(1);
-        }
-        idxC_1[i_4] = bestC_1;
-        var totErr_6 : f32 = totErr_5 + eBestC_1;
-        eBestA_1 = 1.00000001504746622e+30f;
-        bestA_1 = u32(0);
-        qa_1 = u32(0);
-        loop
-        {
-            if((qa_1 < u32(4)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_13 : f32 = bcn_w2_0(qa_1);
-            var diff_4 : f32 = (alp_1[i_4] - floor(((64.0f - w_13) * _S172 + w_13 * _S173 + 32.0f) * 0.015625f)) * wAlp_1;
-            var err_5 : f32 = diff_4 * diff_4;
-            if((err_5 < eBestA_1))
-            {
-                eBestA_1 = err_5;
-                bestA_1 = qa_1;
-            }
-            qa_1 = qa_1 + u32(1);
-        }
-        idxA_1[i_4] = bestA_1;
-        var totErr_7 : f32 = totErr_6 + eBestA_1;
-        i_4 = i_4 + u32(1);
-        totErr_5 = totErr_7;
-    }
-    var q0_1 : vec3<u32>;
-    var q1_1 : vec3<u32>;
-    if(((idxC_1[i32(0)]) >= u32(2)))
-    {
-        i_4 = u32(0);
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            idxC_1[i_4] = u32(3) - idxC_1[i_4];
-            i_4 = i_4 + u32(1);
-        }
-        q0_1 = _S167;
-        q1_1 = _S166;
-    }
-    else
-    {
-        q0_1 = _S166;
-        q1_1 = _S167;
-    }
-    var qa0_2 : u32;
-    var qa1_2 : u32;
-    if(((idxA_1[i32(0)]) >= u32(2)))
-    {
-        i_4 = u32(0);
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            idxA_1[i_4] = u32(3) - idxA_1[i_4];
-            i_4 = i_4 + u32(1);
-        }
-        qa0_2 = qa1_1;
-        qa1_2 = qa0_1;
-    }
-    else
-    {
-        qa0_2 = qa0_1;
-        qa1_2 = qa1_1;
-    }
-    const _S174 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
-    var outBits_2 : vec4<u32> = _S174;
-    var pos_4 : u32 = u32(0);
-    put_bits_0(&(outBits_2), &(pos_4), u32(32), u32(6));
-    put_bits_0(&(outBits_2), &(pos_4), rot_1, u32(2));
-    put_bits_0(&(outBits_2), &(pos_4), q0_1.x, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), q1_1.x, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), q0_1.y, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), q1_1.y, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), q0_1.z, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), q1_1.z, u32(7));
-    put_bits_0(&(outBits_2), &(pos_4), qa0_2, u32(8));
-    put_bits_0(&(outBits_2), &(pos_4), qa1_2, u32(8));
-    put_bits_0(&(outBits_2), &(pos_4), idxC_1[i32(0)], u32(1));
-    i_4 = u32(1);
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        put_bits_0(&(outBits_2), &(pos_4), idxC_1[i_4], u32(2));
-        i_4 = i_4 + u32(1);
-    }
-    put_bits_0(&(outBits_2), &(pos_4), idxA_1[i32(0)], u32(1));
-    i_4 = u32(1);
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        put_bits_0(&(outBits_2), &(pos_4), idxA_1[i_4], u32(2));
-        i_4 = i_4 + u32(1);
-    }
-    (*outM5_0).bits_0 = outBits_2;
-    (*outM5_0).err_0 = totErr_5;
-    var ea0_3_0 : f32;
-    var ea1_3_0 : f32;
-    if(_S160)
-    {
-        var _S175 : f32 = 1.0f / aSpan_1;
-        i_4 = u32(0);
-        eBestC_1 = 0.0f;
-        eBestA_1 = 0.0f;
-        a11_5 = 0.0f;
-        b0_5 = 0.0f;
-        var b1_9 : f32 = 0.0f;
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_14 : f32 = bcn_w3_0(u32(round(clamp((alp_1[i_4] - aMin_1) * _S175, 0.0f, 1.0f) * 7.0f))) * 0.015625f;
-            var omw_5 : f32 = 1.0f - w_14;
-            var a00_6 : f32 = eBestC_1 + omw_5 * omw_5;
-            var a01_6 : f32 = eBestA_1 + omw_5 * w_14;
-            var a11_7 : f32 = a11_5 + w_14 * w_14;
-            var b0_7 : f32 = b0_5 + omw_5 * alp_1[i_4];
-            var b1_10 : f32 = b1_9 + w_14 * alp_1[i_4];
-            i_4 = i_4 + u32(1);
-            eBestC_1 = a00_6;
-            eBestA_1 = a01_6;
-            a11_5 = a11_7;
-            b0_5 = b0_7;
-            b1_9 = b1_10;
-        }
-        var det_5 : f32 = eBestC_1 * a11_5 - eBestA_1 * eBestA_1;
+        var det_5 : f32 = totErr_9 * eBestA_1 - eBestC_1 * eBestC_1;
         if((det_5 > 9.9999997473787516e-05f))
         {
-            var invD_2 : f32 = 1.0f / det_5;
-            var _S176 : f32 = clamp((eBestC_1 * b1_9 - eBestA_1 * b0_5) * invD_2, 0.0f, 255.0f);
-            ea0_3_0 = clamp((a11_5 * b0_5 - eBestA_1 * b1_9) * invD_2, 0.0f, 255.0f);
-            ea1_3_0 = _S176;
+            var _S176 : vec3<f32> = vec3<f32>((1.0f / det_5));
+            var _S177 : vec3<f32> = clamp((vec3<f32>(totErr_9) * b1_8 - vec3<f32>(eBestC_1) * acc_4) * _S176, _S168, _S175);
+            ep0_3 = clamp((vec3<f32>(eBestA_1) * acc_4 - vec3<f32>(eBestC_1) * b1_8) * _S176, _S168, _S175);
+            ep1_3 = _S177;
         }
         else
         {
-            ea0_3_0 = aMin_1;
-            ea1_3_0 = aMax_1;
+            ep0_3 = ep0_2;
+            ep1_3 = ep1_2;
         }
     }
     else
     {
-        ea0_3_0 = aMin_1;
-        ea1_3_0 = aMax_1;
+        ep0_3 = ep0_2;
+        ep1_3 = ep1_2;
     }
-    var _S177 : vec3<f32> = vec3<f32>(0.12156862765550613f);
-    const _S178 : vec3<f32> = vec3<f32>(31.0f, 31.0f, 31.0f);
-    var _S179 : vec3<u32> = vec3<u32>(clamp(floor(ep0_2_0 * _S177 + _S164), _S149, _S178));
-    var _S180 : vec3<u32> = vec3<u32>(clamp(floor(ep1_2_0 * _S177 + _S164), _S149, _S178));
-    var _S181 : vec3<u32> = vec3<u32>(u32(3));
-    var _S182 : vec3<u32> = vec3<u32>(u32(2));
-    var _S183 : vec3<f32> = vec3<f32>((((_S179 << (_S181))) | (((_S179 >> (_S182))))));
-    var _S184 : vec3<f32> = vec3<f32>((((_S180 << (_S181))) | (((_S180 >> (_S182))))));
-    var qa0_3 : u32 = u32(clamp(floor(ea0_3_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    var qa1_3 : u32 = u32(clamp(floor(ea1_3_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    var _S185 : f32 = f32((((qa0_3 << (u32(2)))) | (((qa0_3 >> (u32(4)))))));
-    var _S186 : f32 = f32((((qa1_3 << (u32(2)))) | (((qa1_3 >> (u32(4)))))));
-    i_4 = u32(0);
-    totErr_5 = 0.0f;
+    var aSpan_1 : f32 = aMax_1 - aMin_1;
+    var ea0_0 : f32;
+    var ea1_0 : f32;
+    if((aSpan_1 > 0.0010000000474974513f))
+    {
+        var _S178 : f32 = 1.0f / aSpan_1;
+        i_3 = u32(0);
+        totErr_9 = 0.0f;
+        eBestC_1 = 0.0f;
+        eBestA_1 = 0.0f;
+        var b0_7 : f32 = 0.0f;
+        var b1_10 : f32 = 0.0f;
+        loop
+        {
+            if((i_3 < u32(16)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var w_17 : f32 = bcn_w2_0(u32(round(clamp((alp_1[i_3] - aMin_1) * _S178, 0.0f, 1.0f) * 3.0f))) * 0.015625f;
+            var omw_6 : f32 = 1.0f - w_17;
+            var a00_7 : f32 = totErr_9 + omw_6 * omw_6;
+            var a01_7 : f32 = eBestC_1 + omw_6 * w_17;
+            var a11_8 : f32 = eBestA_1 + w_17 * w_17;
+            var b0_8 : f32 = b0_7 + omw_6 * alp_1[i_3];
+            var b1_11 : f32 = b1_10 + w_17 * alp_1[i_3];
+            i_3 = i_3 + u32(1);
+            totErr_9 = a00_7;
+            eBestC_1 = a01_7;
+            eBestA_1 = a11_8;
+            b0_7 = b0_8;
+            b1_10 = b1_11;
+        }
+        var det_6 : f32 = totErr_9 * eBestA_1 - eBestC_1 * eBestC_1;
+        if((det_6 > 9.9999997473787516e-05f))
+        {
+            var invD_2 : f32 = 1.0f / det_6;
+            var _S179 : f32 = clamp((totErr_9 * b1_10 - eBestC_1 * b0_7) * invD_2, 0.0f, 255.0f);
+            ea0_0 = clamp((eBestA_1 * b0_7 - eBestC_1 * b1_10) * invD_2, 0.0f, 255.0f);
+            ea1_0 = _S179;
+        }
+        else
+        {
+            ea0_0 = aMin_1;
+            ea1_0 = aMax_1;
+        }
+    }
+    else
+    {
+        ea0_0 = aMin_1;
+        ea1_0 = aMax_1;
+    }
+    var _S180 : vec3<f32> = vec3<f32>(0.49803921580314636f);
+    var _S181 : vec3<f32> = vec3<f32>(0.5f);
+    const _S182 : vec3<f32> = vec3<f32>(127.0f, 127.0f, 127.0f);
+    var _S183 : vec3<u32> = vec3<u32>(clamp(floor(ep0_3 * _S180 + _S181), _S168, _S182));
+    var _S184 : vec3<u32> = vec3<u32>(clamp(floor(ep1_3 * _S180 + _S181), _S168, _S182));
+    var _S185 : vec3<u32> = vec3<u32>(u32(1));
+    var _S186 : vec3<u32> = vec3<u32>(u32(6));
+    var _S187 : vec3<f32> = vec3<f32>((((_S183 << (_S185))) | (((_S183 >> (_S186))))));
+    var _S188 : vec3<f32> = vec3<f32>((((_S184 << (_S185))) | (((_S184 >> (_S186))))));
+    var qa0_4 : u32 = u32(clamp(round(ea0_0), 0.0f, 255.0f));
+    var qa1_4 : u32 = u32(clamp(round(ea1_0), 0.0f, 255.0f));
+    var _S189 : f32 = f32(qa0_4);
+    var _S190 : f32 = f32(qa1_4);
+    var idxC_1 : array<u32, i32(16)>;
+    var idxA_1 : array<u32, i32(16)>;
+    i_3 = u32(0);
+    totErr_9 = 0.0f;
     loop
     {
-        if((i_4 < u32(16)))
+        if((i_3 < u32(16)))
         {
         }
         else
@@ -2774,219 +2933,8 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
             {
                 break;
             }
-            var w_15 : f32 = bcn_w2_0(qc_2);
-            var diff_5 : vec3<f32> = (rgb_1[i_4] - floor((vec3<f32>((64.0f - w_15)) * _S183 + vec3<f32>(w_15) * _S184 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_1;
-            var err_6 : f32 = dot(diff_5, diff_5);
-            if((err_6 < eBestC_1))
-            {
-                eBestC_1 = err_6;
-                bestC_1 = qc_2;
-            }
-            qc_2 = qc_2 + u32(1);
-        }
-        idxC_1[i_4] = bestC_1;
-        var totErr_8 : f32 = totErr_5 + eBestC_1;
-        eBestA_1 = 1.00000001504746622e+30f;
-        bestA_1 = u32(0);
-        qa_1 = u32(0);
-        loop
-        {
-            if((qa_1 < u32(8)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_16 : f32 = bcn_w3_0(qa_1);
-            var diff_6 : f32 = (alp_1[i_4] - floor(((64.0f - w_16) * _S185 + w_16 * _S186 + 32.0f) * 0.015625f)) * wAlp_1;
-            var err_7 : f32 = diff_6 * diff_6;
-            if((err_7 < eBestA_1))
-            {
-                eBestA_1 = err_7;
-                bestA_1 = qa_1;
-            }
-            qa_1 = qa_1 + u32(1);
-        }
-        idxA_1[i_4] = bestA_1;
-        var totErr_9 : f32 = totErr_8 + eBestA_1;
-        i_4 = i_4 + u32(1);
-        totErr_5 = totErr_9;
-    }
-    if(((idxC_1[i32(0)]) >= u32(2)))
-    {
-        i_4 = u32(0);
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            idxC_1[i_4] = u32(3) - idxC_1[i_4];
-            i_4 = i_4 + u32(1);
-        }
-        q0_1 = _S180;
-        q1_1 = _S179;
-    }
-    else
-    {
-        q0_1 = _S179;
-        q1_1 = _S180;
-    }
-    if(((idxA_1[i32(0)]) >= u32(4)))
-    {
-        i_4 = u32(0);
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            idxA_1[i_4] = u32(7) - idxA_1[i_4];
-            i_4 = i_4 + u32(1);
-        }
-        qa0_2 = qa1_3;
-        qa1_2 = qa0_3;
-    }
-    else
-    {
-        qa0_2 = qa0_3;
-        qa1_2 = qa1_3;
-    }
-    var outBits_3 : vec4<u32> = _S174;
-    var pos_5 : u32 = u32(0);
-    put_bits_0(&(outBits_3), &(pos_5), u32(16), u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), rot_1, u32(2));
-    put_bits_0(&(outBits_3), &(pos_5), u32(0), u32(1));
-    put_bits_0(&(outBits_3), &(pos_5), q0_1.x, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), q1_1.x, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), q0_1.y, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), q1_1.y, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), q0_1.z, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), q1_1.z, u32(5));
-    put_bits_0(&(outBits_3), &(pos_5), qa0_2, u32(6));
-    put_bits_0(&(outBits_3), &(pos_5), qa1_2, u32(6));
-    put_bits_0(&(outBits_3), &(pos_5), idxC_1[i32(0)], u32(1));
-    i_4 = u32(1);
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        put_bits_0(&(outBits_3), &(pos_5), idxC_1[i_4], u32(2));
-        i_4 = i_4 + u32(1);
-    }
-    put_bits_0(&(outBits_3), &(pos_5), idxA_1[i32(0)], u32(2));
-    i_4 = u32(1);
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        put_bits_0(&(outBits_3), &(pos_5), idxA_1[i_4], u32(3));
-        i_4 = i_4 + u32(1);
-    }
-    (*outM4a_0).bits_0 = outBits_3;
-    (*outM4a_0).err_0 = totErr_5;
-    var ep0_3_0 : vec3<f32>;
-    var ep1_3_0 : vec3<f32>;
-    if(_S157)
-    {
-        i_4 = u32(0);
-        eBestC_1 = 0.0f;
-        eBestA_1 = 0.0f;
-        a11_5 = 0.0f;
-        acc_4 = _S149;
-        b1_6 = _S149;
-        loop
-        {
-            if((i_4 < u32(16)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_17 : f32 = bcn_w3_0(u32(round(clamp(dot((rgb_1[i_4] - ep0_pca_0) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * 7.0f))) * 0.015625f;
-            var omw_6 : f32 = 1.0f - w_17;
-            var a00_7 : f32 = eBestC_1 + omw_6 * omw_6;
-            var a01_7 : f32 = eBestA_1 + omw_6 * w_17;
-            var a11_8 : f32 = a11_5 + w_17 * w_17;
-            var b0_8 : vec3<f32> = acc_4 + vec3<f32>(omw_6) * rgb_1[i_4];
-            var b1_11 : vec3<f32> = b1_6 + vec3<f32>(w_17) * rgb_1[i_4];
-            i_4 = i_4 + u32(1);
-            eBestC_1 = a00_7;
-            eBestA_1 = a01_7;
-            a11_5 = a11_8;
-            acc_4 = b0_8;
-            b1_6 = b1_11;
-        }
-        var det_6 : f32 = eBestC_1 * a11_5 - eBestA_1 * eBestA_1;
-        if((det_6 > 9.9999997473787516e-05f))
-        {
-            var _S187 : vec3<f32> = vec3<f32>((1.0f / det_6));
-            var _S188 : vec3<f32> = clamp((vec3<f32>(eBestC_1) * b1_6 - vec3<f32>(eBestA_1) * acc_4) * _S187, _S149, _S156);
-            ep0_3_0 = clamp((vec3<f32>(a11_5) * acc_4 - vec3<f32>(eBestA_1) * b1_6) * _S187, _S149, _S156);
-            ep1_3_0 = _S188;
-        }
-        else
-        {
-            ep0_3_0 = ep0_pca_0;
-            ep1_3_0 = ep1_pca_0;
-        }
-    }
-    else
-    {
-        ep0_3_0 = ep0_pca_0;
-        ep1_3_0 = ep1_pca_0;
-    }
-    var _S189 : vec3<u32> = vec3<u32>(clamp(floor(ep0_3_0 * _S177 + _S164), _S149, _S178));
-    var _S190 : vec3<u32> = vec3<u32>(clamp(floor(ep1_3_0 * _S177 + _S164), _S149, _S178));
-    var _S191 : vec3<f32> = vec3<f32>((((_S189 << (_S181))) | (((_S189 >> (_S182))))));
-    var _S192 : vec3<f32> = vec3<f32>((((_S190 << (_S181))) | (((_S190 >> (_S182))))));
-    var qa0_4 : u32 = u32(clamp(floor(ea0_2_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    var qa1_4 : u32 = u32(clamp(floor(ea1_2_0 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    var _S193 : f32 = f32((((qa0_4 << (u32(2)))) | (((qa0_4 >> (u32(4)))))));
-    var _S194 : f32 = f32((((qa1_4 << (u32(2)))) | (((qa1_4 >> (u32(4)))))));
-    i_4 = u32(0);
-    totErr_5 = 0.0f;
-    loop
-    {
-        if((i_4 < u32(16)))
-        {
-        }
-        else
-        {
-            break;
-        }
-        eBestC_1 = 1.00000001504746622e+30f;
-        bestC_1 = u32(0);
-        qc_2 = u32(0);
-        loop
-        {
-            if((qc_2 < u32(8)))
-            {
-            }
-            else
-            {
-                break;
-            }
-            var w_18 : f32 = bcn_w3_0(qc_2);
-            var diff_7 : vec3<f32> = (rgb_1[i_4] - floor((vec3<f32>((64.0f - w_18)) * _S191 + vec3<f32>(w_18) * _S192 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_1;
+            var w_18 : f32 = bcn_w2_0(qc_2);
+            var diff_7 : vec3<f32> = (rgb_1[i_3] - floor((vec3<f32>((64.0f - w_18)) * _S187 + vec3<f32>(w_18) * _S188 + vec3<f32>(32.0f)) * vec3<f32>(0.015625f))) * wRgb_1;
             var err_8 : f32 = dot(diff_7, diff_7);
             if((err_8 < eBestC_1))
             {
@@ -2995,11 +2943,11 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
             }
             qc_2 = qc_2 + u32(1);
         }
-        idxC_1[i_4] = bestC_1;
-        var totErr_10 : f32 = totErr_5 + eBestC_1;
+        idxC_1[i_3] = bestC_1;
+        var totErr_10 : f32 = totErr_9 + eBestC_1;
         eBestA_1 = 1.00000001504746622e+30f;
-        bestA_1 = u32(0);
-        qa_1 = u32(0);
+        var bestA_1 : u32 = u32(0);
+        var qa_1 : u32 = u32(0);
         loop
         {
             if((qa_1 < u32(4)))
@@ -3010,7 +2958,7 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
                 break;
             }
             var w_19 : f32 = bcn_w2_0(qa_1);
-            var diff_8 : f32 = (alp_1[i_4] - floor(((64.0f - w_19) * _S193 + w_19 * _S194 + 32.0f) * 0.015625f)) * wAlp_1;
+            var diff_8 : f32 = (alp_1[i_3] - floor(((64.0f - w_19) * _S189 + w_19 * _S190 + 32.0f) * 0.015625f)) * wAlp_1;
             var err_9 : f32 = diff_8 * diff_8;
             if((err_9 < eBestA_1))
             {
@@ -3019,122 +2967,174 @@ fn encode_bc7_rot_m5_m4_all_0( px_4 : ptr<function, array<vec4<f32>, i32(16)>>, 
             }
             qa_1 = qa_1 + u32(1);
         }
-        idxA_1[i_4] = bestA_1;
+        idxA_1[i_3] = bestA_1;
         var totErr_11 : f32 = totErr_10 + eBestA_1;
-        i_4 = i_4 + u32(1);
-        totErr_5 = totErr_11;
+        i_3 = i_3 + u32(1);
+        totErr_9 = totErr_11;
     }
-    if(((idxC_1[i32(0)]) >= u32(4)))
+    var q0_1 : vec3<u32>;
+    var q1_1 : vec3<u32>;
+    if(((idxC_1[i32(0)]) >= u32(2)))
     {
-        i_4 = u32(0);
+        i_3 = u32(0);
         loop
         {
-            if((i_4 < u32(16)))
+            if((i_3 < u32(16)))
             {
             }
             else
             {
                 break;
             }
-            idxC_1[i_4] = u32(7) - idxC_1[i_4];
-            i_4 = i_4 + u32(1);
+            idxC_1[i_3] = u32(3) - idxC_1[i_3];
+            i_3 = i_3 + u32(1);
         }
-        q0_1 = _S190;
-        q1_1 = _S189;
+        q0_1 = _S184;
+        q1_1 = _S183;
     }
     else
     {
-        q0_1 = _S189;
-        q1_1 = _S190;
+        q0_1 = _S183;
+        q1_1 = _S184;
     }
     if(((idxA_1[i32(0)]) >= u32(2)))
     {
-        i_4 = u32(0);
+        i_3 = u32(0);
         loop
         {
-            if((i_4 < u32(16)))
+            if((i_3 < u32(16)))
             {
             }
             else
             {
                 break;
             }
-            idxA_1[i_4] = u32(3) - idxA_1[i_4];
-            i_4 = i_4 + u32(1);
+            idxA_1[i_3] = u32(3) - idxA_1[i_3];
+            i_3 = i_3 + u32(1);
         }
-        qa0_2 = qa1_4;
-        qa1_2 = qa0_4;
+        bestC_1 = qa1_4;
+        qc_2 = qa0_4;
     }
     else
     {
-        qa0_2 = qa0_4;
-        qa1_2 = qa1_4;
+        bestC_1 = qa0_4;
+        qc_2 = qa1_4;
     }
-    var outBits_4 : vec4<u32> = _S174;
-    var pos_6 : u32 = u32(0);
-    put_bits_0(&(outBits_4), &(pos_6), u32(16), u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), rot_1, u32(2));
-    put_bits_0(&(outBits_4), &(pos_6), u32(1), u32(1));
-    put_bits_0(&(outBits_4), &(pos_6), q0_1.x, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), q1_1.x, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), q0_1.y, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), q1_1.y, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), q0_1.z, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), q1_1.z, u32(5));
-    put_bits_0(&(outBits_4), &(pos_6), qa0_2, u32(6));
-    put_bits_0(&(outBits_4), &(pos_6), qa1_2, u32(6));
-    put_bits_0(&(outBits_4), &(pos_6), idxA_1[i32(0)], u32(1));
-    i_4 = u32(1);
+    var outBits_4 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var pos_5 : u32 = u32(0);
+    put_bits_0(&(outBits_4), &(pos_5), u32(32), u32(6));
+    put_bits_0(&(outBits_4), &(pos_5), rot_2, u32(2));
+    put_bits_0(&(outBits_4), &(pos_5), q0_1.x, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), q1_1.x, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), q0_1.y, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), q1_1.y, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), q0_1.z, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), q1_1.z, u32(7));
+    put_bits_0(&(outBits_4), &(pos_5), bestC_1, u32(8));
+    put_bits_0(&(outBits_4), &(pos_5), qc_2, u32(8));
+    put_bits_0(&(outBits_4), &(pos_5), idxC_1[i32(0)], u32(1));
+    i_3 = u32(1);
     loop
     {
-        if((i_4 < u32(16)))
+        if((i_3 < u32(16)))
         {
         }
         else
         {
             break;
         }
-        put_bits_0(&(outBits_4), &(pos_6), idxA_1[i_4], u32(2));
-        i_4 = i_4 + u32(1);
+        put_bits_0(&(outBits_4), &(pos_5), idxC_1[i_3], u32(2));
+        i_3 = i_3 + u32(1);
     }
-    put_bits_0(&(outBits_4), &(pos_6), idxC_1[i32(0)], u32(2));
-    i_4 = u32(1);
+    put_bits_0(&(outBits_4), &(pos_5), idxA_1[i32(0)], u32(1));
+    i_3 = u32(1);
     loop
     {
-        if((i_4 < u32(16)))
+        if((i_3 < u32(16)))
         {
         }
         else
         {
             break;
         }
-        put_bits_0(&(outBits_4), &(pos_6), idxC_1[i_4], u32(3));
-        i_4 = i_4 + u32(1);
+        put_bits_0(&(outBits_4), &(pos_5), idxA_1[i_3], u32(2));
+        i_3 = i_3 + u32(1);
     }
-    (*outM4b_0).bits_0 = outBits_4;
-    (*outM4b_0).err_0 = totErr_5;
-    return;
+    var res_1 : Bc7Cand_0;
+    res_1.bits_0 = outBits_4;
+    res_1.err_0 = totErr_9;
+    return res_1;
 }
 
-fn encode_bc7_rot_m5_m4_0( px_5 : ptr<function, array<vec4<f32>, i32(16)>>,  rot_2 : u32,  chW_3 : vec4<f32>,  best_0 : ptr<function, Bc7Cand_0>)
+fn encode_bc4_channel_0( vals_0 : ptr<function, array<f32, i32(16)>>) -> vec2<u32>
 {
-    var m5_0 : Bc7Cand_0;
-    var m4a_0 : Bc7Cand_0;
-    var m4b_0 : Bc7Cand_0;
-    encode_bc7_rot_m5_m4_all_0(&((*px_5)), rot_2, chW_3, &(m5_0), &(m4a_0), &(m4b_0));
-    if(((m5_0.err_0) < ((*best_0).err_0)))
+    var vMin_0 : f32 = 255.0f;
+    var vMax_0 : f32 = 0.0f;
+    var i_4 : u32 = u32(0);
+    loop
     {
-        (*best_0) = m5_0;
+        if((i_4 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var _S191 : f32 = min(vMin_0, (*vals_0)[i_4]);
+        var _S192 : f32 = max(vMax_0, (*vals_0)[i_4]);
+        var _S193 : u32 = i_4 + u32(1);
+        vMin_0 = _S191;
+        vMax_0 = _S192;
+        i_4 = _S193;
     }
-    if(((m4a_0.err_0) < ((*best_0).err_0)))
+    var e0_0 : u32 = u32(clamp(round(vMax_0), 0.0f, 255.0f));
+    var e1_0 : u32 = u32(clamp(round(vMin_0), 0.0f, 255.0f));
+    if(e0_0 == e1_0)
     {
-        (*best_0) = m4a_0;
+        return vec2<u32>((e0_0 | (((e1_0 << (u32(8)))))), u32(0));
     }
-    if(((m4b_0.err_0) < ((*best_0).err_0)))
+    var f0_0 : f32 = f32(e0_0);
+    var f1_0 : f32 = f32(e1_0);
+    var _S194 : array<f32, i32(8)> = array<f32, i32(8)>( f0_0, f1_0, floor((6.0f * f0_0 + f1_0 + 3.5f) / 7.0f), floor((5.0f * f0_0 + 2.0f * f1_0 + 3.5f) / 7.0f), floor((4.0f * f0_0 + 3.0f * f1_0 + 3.5f) / 7.0f), floor((3.0f * f0_0 + 4.0f * f1_0 + 3.5f) / 7.0f), floor((2.0f * f0_0 + 5.0f * f1_0 + 3.5f) / 7.0f), floor((f0_0 + 6.0f * f1_0 + 3.5f) / 7.0f) );
+    var bits_1 : vec4<u32> = vec4<u32>(u32(0), u32(0), u32(0), u32(0));
+    var pos_6 : u32 = u32(0);
+    put_bits_0(&(bits_1), &(pos_6), e0_0, u32(8));
+    put_bits_0(&(bits_1), &(pos_6), e1_0, u32(8));
+    i_4 = u32(0);
+    loop
     {
-        (*best_0) = m4b_0;
+        if((i_4 < u32(16)))
+        {
+        }
+        else
+        {
+            break;
+        }
+        var bestE_0 : f32 = 1.00000001504746622e+30f;
+        var bestK_0 : u32 = u32(0);
+        var k_1 : u32 = u32(0);
+        loop
+        {
+            if((k_1 < u32(8)))
+            {
+            }
+            else
+            {
+                break;
+            }
+            var d_6 : f32 = (*vals_0)[i_4] - _S194[k_1];
+            var e_0 : f32 = d_6 * d_6;
+            if((e_0 < bestE_0))
+            {
+                bestE_0 = e_0;
+                bestK_0 = k_1;
+            }
+            k_1 = k_1 + u32(1);
+        }
+        put_bits_0(&(bits_1), &(pos_6), bestK_0, u32(3));
+        i_4 = i_4 + u32(1);
     }
-    return;
+    return vec2<u32>(bits_1.x, bits_1.y);
 }
 
 @compute
@@ -3182,6 +3182,7 @@ fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
     var tex0Mode5Alpha_0 : bool = ((flags_0 & (u32(32)))) != u32(0);
     var tex1AnisoAlign_0 : bool = ((flags_0 & (u32(64)))) != u32(0);
     var tex0AnisoAlign_0 : bool = ((flags_0 & (u32(128)))) != u32(0);
+    var tex0ColorAlpha_0 : bool = ((flags_0 & (u32(4096)))) != u32(0);
     var dy_0 : u32;
     var dx_0 : u32;
     var wN_0 : vec4<f32>;
@@ -3240,25 +3241,40 @@ fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                 wN_0 = vec4<f32>(1.0f, 1.25f, 0.85000002384185791f, 1.1499999761581421f);
             }
         }
-        var c0_1 : Bc7Cand_0 = encode_bc7_mode6_0(&(px0_0), wN_0);
-        var c0_2 : Bc7Cand_0;
-        if(tex0Mode5Alpha_0)
+        var _S200 : Bc7Cand_0 = encode_bc7_mode6_0(&(px0_0), wN_0);
+        var c0_1 : Bc7Cand_0 = _S200;
+        if(tex0ColorAlpha_0)
         {
-            var m5a_0 : Bc7Cand_0 = encode_bc7_mode5_0(&(px0_0), u32(0), wN_0);
-            if(((m5a_0.err_0) < (c0_1.err_0)))
-            {
-                c0_2 = m5a_0;
-            }
-            else
-            {
-                c0_2 = c0_1;
-            }
+            normalW_0 = !tex0Mode5Alpha_0;
         }
         else
         {
-            c0_2 = c0_1;
+            normalW_0 = false;
         }
-        bcOut0_0[outIdx_0] = c0_2.bits_0;
+        if(normalW_0)
+        {
+            normalW_0 = !tex0AnisoAlign_0;
+        }
+        else
+        {
+            normalW_0 = false;
+        }
+        if(normalW_0)
+        {
+            encode_bc7_rot_m5_m4_0(&(px0_0), u32(0), wN_0, &(c0_1));
+        }
+        else
+        {
+            if(tex0Mode5Alpha_0)
+            {
+                var m5a_0 : Bc7Cand_0 = encode_bc7_mode5_0(&(px0_0), u32(0), wN_0);
+                if(((m5a_0.err_0) < (c0_1.err_0)))
+                {
+                    c0_1 = m5a_0;
+                }
+            }
+        }
+        bcOut0_0[outIdx_0] = c0_1.bits_0;
     }
     if(!skipTex1_0)
     {
@@ -3283,8 +3299,8 @@ fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                 {
                     break;
                 }
-                var _S200 : vec3<i32> = vec3<i32>(min(_S198 + vec2<i32>(i32(dx_0), i32(dy_0)), _S197), i32(0));
-                px1_0[dy_0 * u32(4) + dx_0] = round(clamp((textureLoad((src1_0), ((_S200)).xy, ((_S200)).z)), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f)) * vec4<f32>(255.0f));
+                var _S201 : vec3<i32> = vec3<i32>(min(_S198 + vec2<i32>(i32(dx_0), i32(dy_0)), _S197), i32(0));
+                px1_0[dy_0 * u32(4) + dx_0] = round(clamp((textureLoad((src1_0), ((_S201)).xy, ((_S201)).z)), vec4<f32>(0.0f, 0.0f, 0.0f, 0.0f), vec4<f32>(1.0f, 1.0f, 1.0f, 1.0f)) * vec4<f32>(255.0f));
                 dx_0 = dx_0 + u32(1);
             }
             dy_0 = dy_0 + u32(1);
@@ -3307,9 +3323,9 @@ fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                 {
                     break;
                 }
-                var _S201 : u32 = dx_0;
-                nx_0[dx_0] = px1_0[_S201].x;
-                ny_0[dx_0] = px1_0[_S201].y;
+                var _S202 : u32 = dx_0;
+                nx_0[dx_0] = px1_0[_S202].x;
+                ny_0[dx_0] = px1_0[_S202].y;
                 dx_0 = dx_0 + u32(1);
             }
             var rBlk_0 : vec2<u32> = encode_bc4_channel_0(&(nx_0));
@@ -3349,8 +3365,8 @@ fn cs_encode_bcn_ext(@builtin(global_invocation_id) gid_4 : vec3<u32>)
                     wN_0 = vec4<f32>(1.4500000476837158f, 1.4500000476837158f, 1.0f, 0.85000002384185791f);
                 }
             }
-            var _S202 : Bc7Cand_0 = encode_bc7_mode6_0(&(px1_0), wN_0);
-            var best1_0 : Bc7Cand_0 = _S202;
+            var _S203 : Bc7Cand_0 = encode_bc7_mode6_0(&(px1_0), wN_0);
+            var best1_0 : Bc7Cand_0 = _S203;
             if(doMode5Tex1_0)
             {
                 if(normalW_0)

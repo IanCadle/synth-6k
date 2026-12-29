@@ -264,7 +264,9 @@ struct VramLedger {
     std::atomic<uint64_t> resident_textures_bytes{0};
     std::atomic<uint64_t> retained_scratch_bytes{0};
     std::atomic<uint64_t> transient_live_bytes{0};
-    std::atomic<uint64_t> transient_peak_bytes{0};
+    std::atomic<uint64_t> non_resident_live_bytes{0};
+    std::atomic<uint64_t> transient_peak_bytes{0}; /* Peak non-resident (retained_scratch + transient; matches Vulkan) */
+    std::atomic<uint64_t> total_peak_bytes{0};     /* Peak of ALL live GPU bytes (resident + retained_scratch + transient) */
     std::atomic<uint64_t> live_bytes{0};
     std::atomic<uint64_t> live_alloc_count{0};
 
@@ -276,9 +278,16 @@ struct VramLedger {
         }
         const uint64_t now_live = live_bytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
         live_alloc_count.fetch_add(1u, std::memory_order_relaxed);
-        uint64_t cur_peak = transient_peak_bytes.load(std::memory_order_relaxed);
-        while (now_live > cur_peak &&
-               !transient_peak_bytes.compare_exchange_weak(cur_peak, now_live, std::memory_order_relaxed)) {}
+        uint64_t cur_total_peak = total_peak_bytes.load(std::memory_order_relaxed);
+        while (now_live > cur_total_peak &&
+               !total_peak_bytes.compare_exchange_weak(cur_total_peak, now_live, std::memory_order_relaxed)) {}
+
+        if (bucket != VramBucket::ResidentTexture) {
+            const uint64_t now_nonres = non_resident_live_bytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
+            uint64_t cur_trans_peak = transient_peak_bytes.load(std::memory_order_relaxed);
+            while (now_nonres > cur_trans_peak &&
+                   !transient_peak_bytes.compare_exchange_weak(cur_trans_peak, now_nonres, std::memory_order_relaxed)) {}
+        }
     }
 
     void on_free(VramBucket bucket, uint64_t bytes) noexcept {
@@ -287,8 +296,15 @@ struct VramLedger {
             case VramBucket::RetainedScratch: retained_scratch_bytes.fetch_sub(bytes, std::memory_order_relaxed); break;
             case VramBucket::Transient:       transient_live_bytes.fetch_sub(bytes, std::memory_order_relaxed); break;
         }
+        if (bucket != VramBucket::ResidentTexture) {
+            non_resident_live_bytes.fetch_sub(bytes, std::memory_order_relaxed);
+        }
         live_bytes.fetch_sub(bytes, std::memory_order_relaxed);
         live_alloc_count.fetch_sub(1u, std::memory_order_relaxed);
+    }
+
+    uint64_t total_peak() const noexcept {
+        return total_peak_bytes.load(std::memory_order_relaxed);
     }
 
     void snapshot(s6k_dx12_vram_stats* out) const noexcept {

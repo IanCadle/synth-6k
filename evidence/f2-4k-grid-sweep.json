@@ -1,6 +1,6 @@
 {
   "name": "Synth-6K v6.1 Lane F2 True-4K (4096x4096) Top-Grid Rate-Distortion Sweep",
-  "baseline4kBc7PairMipBytes": 44739264,
+  "baseline4kBc7PairMipBytes": 44739296,
   "baseline4kBc7PairMip0Bytes": 33554432,
   "baseline4kTwoTexBc7Mip0Bytes": 33554432,
   "note": "Two 4096x4096 BC7 textures (tex0 Albedo+Rough, tex1 Normal+AO+Height) occupy 16.0 MiB each at mip 0 (32.00 MiB pair, 42.67 MiB with mipmaps).",

@@ -1,6 +1,6 @@
 // TypeScript declarations for `synth-6k/schema`
 
-export declare const S6K_SDK_VERSION: '7.1.4';
+export declare const S6K_SDK_VERSION: '7.1.5';
 export declare const S6K_MAGIC: 0x324B3653;
 export declare const S6K_RAW_MAGIC: 0x57523653;
 export declare const S6K_VERSION_MAJOR: 2;
@@ -146,7 +146,15 @@ export type S6kEmissiveMode = 0 | 1 | 2;
 export type S6kAuxChannel = 0 | 1 | 2 | 3 | 'r' | 'g' | 'b' | 'a' | 'R' | 'G' | 'B' | 'A' | 'gray' | 'grayscale' | null;
 export type S6kFormat = 'auto' | 'bc7' | 'bc7-rgba-unorm' | 'bc7+bc5' | 'astc' | 'astc-4x4-unorm' | 'rgba8';
 export type S6kColorSpace = 'linear' | 'srgb';
-export type S6kBcMode = 'color' | 'data' | 'normal' | 'uniform';
+/**
+ * BC7/BC5 passthrough encoding mode for `encodeRGBA8Layer` / `encodeRGBA8LayerPair`:
+ * - `'color'`: Perceptual BC7 Mode 6 (default for RGB albedo; shared index set)
+ * - `'color-alpha'`: Opt-in BC7 Mode 6 + Mode 5 + Mode 4 (`rot = 0`, `bit12`) with independent alpha/roughness indices (`cs_encode_bcn_ext`)
+ * - `'data'`: Adaptive BC7 Mode 6 + Mode 5 + Mode 4 across rotations for packed linear data
+ * - `'normal'`: Normal-weighted BC7 Mode 6 + Mode 5 + Mode 4 (or BC5 when target is `bc5-rg-unorm`)
+ * - `'uniform'`: Equal RGBA channel weights (e.g. ORM / height / scalar maps)
+ */
+export type S6kBcMode = 'color' | 'color-alpha' | 'data' | 'normal' | 'uniform';
 
 export interface S6kChannelSlots {
   channelMask: number;

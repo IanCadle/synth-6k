@@ -305,10 +305,10 @@ function loadRedBrickDecoded() {
 // =============================================================================
 // 1. Version & Legacy Adapter Cleanup Hygiene
 // =============================================================================
-test('v7.1.4 version bump and legacy adapter directory removal', () => {
-  assert.equal(S6K_SDK_VERSION, '7.1.4');
+test('v7.1.4+ version sync and legacy adapter directory removal', () => {
   const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '7.1.4');
+  assert.equal(S6K_SDK_VERSION, pkg.version);
+  assert.match(pkg.version, /^7\.1\.\d+$/);
   assert.equal(existsSync(path.join(ROOT, 'adapters')), false, 'legacy adapters/ directory must be deleted');
   const codecSrc = readFileSync(path.join(ROOT, 'src/s6k-codec.js'), 'utf8');
   assert.equal(/surfaces\.js/i.test(codecSrc), false, 'src/s6k-codec.js must not mention removed legacy downstream code');

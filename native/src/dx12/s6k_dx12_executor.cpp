@@ -225,7 +225,12 @@ static s6k_status build_dx12_physical_plan_for_bake(
 ) {
     if (!ctx || !preset || !opts || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
-    if (opts->struct_size != sizeof(s6k_dx12_bake_options)) return S6K_ERR_INVALID_ARG;
+    if (opts->struct_size != sizeof(s6k_dx12_bake_options) &&
+        opts->struct_size != S6K_DX12_BAKE_OPTIONS_SIZE_V70) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const uint8_t bc7_color_alpha =
+        (opts->struct_size == sizeof(s6k_dx12_bake_options) && opts->bc7_color_alpha != 0u) ? 1u : 0u;
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) {
@@ -265,6 +270,7 @@ static s6k_status build_dx12_physical_plan_for_bake(
         gd.supports_bc        = static_cast<uint8_t>(ctx->caps.supports_bc ? 1u : 0u);
         gd.supports_astc      = static_cast<uint8_t>(ctx->caps.supports_astc ? 1u : 0u);
         gd.emit_emissive      = (targets ? (targets->tex3.resource != nullptr) : preset_has_emissive) ? 1u : 0u;
+        gd.bc7_color_alpha    = bc7_color_alpha;
         gd.normal_range       = (opts->normal_range > 0.0f) ? opts->normal_range : 1.0f;
         gd.alpha_cutoff_override = opts->alpha_cutoff;
 
@@ -299,6 +305,7 @@ static s6k_status build_dx12_physical_plan_for_bake(
         md.supports_bc        = static_cast<uint8_t>(ctx->caps.supports_bc ? 1u : 0u);
         md.supports_astc      = static_cast<uint8_t>(ctx->caps.supports_astc ? 1u : 0u);
         md.supports_unorm16   = static_cast<uint8_t>(ctx->caps.supports_unorm16 ? 1u : 0u);
+        md.bc7_color_alpha    = bc7_color_alpha;
         md.normal_range       = (opts->normal_range > 0.0f) ? opts->normal_range : 1.0f;
         md.scalar_scale       = (opts->scalar_scale > 0.0f) ? opts->scalar_scale : 1.0f;
 
@@ -324,7 +331,12 @@ static s6k_status build_dx12_physical_plan_for_gltf(
 ) {
     if (!ctx || !preset || !opts || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
-    if (opts->struct_size != sizeof(s6k_dx12_gltf_options)) return S6K_ERR_INVALID_ARG;
+    if (opts->struct_size != sizeof(s6k_dx12_gltf_options) &&
+        opts->struct_size != S6K_DX12_GLTF_OPTIONS_SIZE_V70) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const uint8_t bc7_color_alpha =
+        (opts->struct_size == sizeof(s6k_dx12_gltf_options) && opts->bc7_color_alpha != 0u) ? 1u : 0u;
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
@@ -358,6 +370,7 @@ static s6k_status build_dx12_physical_plan_for_gltf(
     gd.emit_emissive         = opts->emit_emissive ? 1u : 0u;
     gd.emit_aniso            = opts->emit_aniso ? 1u : 0u;
     gd.has_detail_strength   = opts->has_detail_strength ? 1u : 0u;
+    gd.bc7_color_alpha       = bc7_color_alpha;
     gd.fallback_metallic     = opts->fallback_metallic;
     gd.fallback_thickness    = opts->fallback_thickness;
     gd.normal_range          = (opts->normal_range > 0.0f) ? opts->normal_range : 1.0f;
@@ -428,7 +441,12 @@ static s6k_status build_dx12_physical_plan_for_encode_rgba8(
 ) {
     if (!ctx || !desc || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
-    if (desc->struct_size != sizeof(s6k_dx12_encode_rgba8_desc)) return S6K_ERR_INVALID_ARG;
+    if (desc->struct_size != sizeof(s6k_dx12_encode_rgba8_desc) &&
+        desc->struct_size != S6K_DX12_ENCODE_RGBA8_DESC_SIZE_V70) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const uint8_t bc7_color_alpha_tex0 =
+        (desc->struct_size == sizeof(s6k_dx12_encode_rgba8_desc) && desc->bc7_color_alpha_tex0 != 0u) ? 1u : 0u;
 
     s6k_encode_rgba8_desc ed{};
     ed.struct_size          = sizeof(s6k_encode_rgba8_desc);
@@ -442,6 +460,7 @@ static s6k_status build_dx12_physical_plan_for_encode_rgba8(
     ed.enable_mode5_tex1    = desc->enable_mode5_tex1 ? 1u : 0u;
     ed.normal_weighted_tex1 = desc->normal_weighted_tex1 ? 1u : 0u;
     ed.uniform_weights      = desc->uniform_weights ? 1u : 0u;
+    ed.bc7_color_alpha_tex0 = bc7_color_alpha_tex0;
     ed.dst_format0          = dxgi_to_plan_format(dst_fmt0);
     ed.dst_format1          = is_pair ? dxgi_to_plan_format(dst_fmt1) : S6K_TEX_FMT_NONE;
     if (ed.dst_format0 == S6K_TEX_FMT_NONE) return S6K_ERR_INVALID_ARG;
@@ -1927,7 +1946,10 @@ S6K_API s6k_status s6k_dx12_create_material_targets(
 
     if (!ctx || !preset || !opts || !out_material) return S6K_ERR_INVALID_ARG;
     *out_material = nullptr;
-    if (opts->struct_size != sizeof(s6k_dx12_bake_options)) return S6K_ERR_INVALID_ARG;
+    if (opts->struct_size != sizeof(s6k_dx12_bake_options) &&
+        opts->struct_size != S6K_DX12_BAKE_OPTIONS_SIZE_V70) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
@@ -3073,7 +3095,10 @@ S6K_API s6k_status s6k_dx12_create_gltf_material_targets(
     using namespace s6k::dx12;
     if (!ctx || !preset || !opts || !out_material) return S6K_ERR_INVALID_ARG;
     *out_material = nullptr;
-    if (opts->struct_size != sizeof(s6k_dx12_gltf_options)) return S6K_ERR_INVALID_ARG;
+    if (opts->struct_size != sizeof(s6k_dx12_gltf_options) &&
+        opts->struct_size != S6K_DX12_GLTF_OPTIONS_SIZE_V70) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;

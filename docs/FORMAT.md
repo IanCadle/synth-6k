@@ -538,7 +538,22 @@ Decoders MUST enforce these limits **before** allocating output buffers or runni
 | `0` | `CLASSIC_6K` | `<= 6,144 B` (`6 KiB`) |
 | `1` | `ULTRA_16K` | `<= 16,384 B` (`16 KiB`) |
 | `2` | `BLUEPRINT_160K` | `<= 163,840 B` (`160 KiB`) |
-| `3` | `NTC_1536K` | `<= 1,572,864 B` (`1.5 MiB` default; experimental 4K grids may exceed this while staying within `MAX_FILE_BYTES`) |
+| `3` | `NTC_1536K` | `<= 1,572,864 B` (`1.5 MiB` default 1K) / `<= 4,718,592 B` (`4.5 MiB` = `4,608 KiB` unified default `ntc-4k` cap across importer, trainer, and packer; explicit `--budget-kb` / `--max-kb` overrides supported up to `16 MiB` `MAX_FILE_BYTES`) |
+
+### 8.5 Output Channel Packing & Transfer-Function Contract
+
+All Synth-6K GPU backends (WebGPU, Vulkan 1.2+, DirectX 12) allocate output textures using **UNORM** GPU formats (`bc7-rgba-unorm`, `bc5-rg-unorm`, `astc-4x4-unorm`, `rgba8unorm`, `rg8unorm`, `rg16unorm`) — **not** `-srgb` views — because compute storage writes and unified BC7/ASTC packing require UNORM formats, and packed `tex0` mixes sRGB RGB albedo with a linear alpha channel. Callers MUST apply `srgb_to_linear()` in shader sampling strictly to the sRGB RGB channels listed below and leave all linear channels unmodified:
+
+| Output Profile & Slot | GPU Format(s) | Per-Channel Packing & Transfer Function | `sampleAsSrgb` (RGB) | Mip Filter Space (`linearAlbedoMips`) |
+|---|---|---|---:|---|
+| **`pbr-2tex` `tex0`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RGB` = **sRGB** albedo; `A` = **linear** roughness | `true` *(RGB only; `A` stays linear)* | Default `false`: `sRGB -> linear -> box -> sRGB` (`srgb-linearized`); `true`: direct linear UNORM (`linear-direct`) |
+| **`pbr-2tex` `tex1`** | `bc7-rgba-unorm` / `bc5-rg-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RG` = **linear** OpenGL tangent normal XY (`(-∂H/∂u, +∂H/∂v)`, scaled by `normalRange`); `B` = **linear** AO; `A` = **linear** Height | `false` | `linear` (Toksvig/LEAN normal-variance roughness coupling) |
+| **`gltf-pbr` `baseColor` / `emissive`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RGB` = **sRGB** baseColor or emissive; `A` = **linear** cutout alpha (`baseColor`) or `1.0` (`emissive`) | `true` *(RGB only)* | Default `false`: `srgb-linearized` (+ alpha-weighted cutout coverage); `true`: `linear-direct` |
+| **`gltf-pbr` `normal`, `metallicRoughness`, `height`, `thickness`, `anisotropy`** | `bc7-rgba-unorm` / `bc5-rg-unorm` / `astc-4x4-unorm` / `rgba8unorm` | Strictly **linear** (`metallicRoughness`: `R=AO, G=Roughness, B=Metallic`; `anisotropy`: `RG=strength·(cos 2θ, sin 2θ)`) | `false` | `linear` |
+| **`detail-hybrid` `normalTex` + `scalarTex`** | `bc5-rg-unorm`/`rg8unorm`/`rg16unorm` + `bc7-rgba-unorm`/`astc-4x4-unorm`/`rgba8unorm` | Strictly **linear** (`normalTex`: `Nx, Ny` scaled by `normalRange`; `scalarTex`: `R=ToksvigRoughness, G=PoreAO, B=Height, A=MicroLuma`) | `false` | `linear-direct` recommended (`linearAlbedoMips: true` prevents Jensen darkening on `0.500`-neutral skin/textile packs) |
+| **`detail-compact-1tex` `compactTex`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | Strictly **linear** (`R=Nx, G=Ny, B=ToksvigRoughness, A=Height|PoreAO`) | `false` | `linear` |
+
+> **`linearAlbedoMips` Summary:** Keep the default (`false`) for photographic sRGB albedo so mip downsampling filters in linear radiance space (`sRGB -> linear -> box -> sRGB`). Pass `linearAlbedoMips: true` (`--linear-albedo-mips`) ONLY for neutral recolorable linear-encoded albedo/micro-luma packs (`presets/skin/`, `presets/textiles/`) where direct UNORM averaging preserves exact `0.500` mip-chain neutrality.
 
 ---
 

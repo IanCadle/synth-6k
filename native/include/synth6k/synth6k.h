@@ -40,7 +40,7 @@ extern "C" {
 
 #define S6K_SDK_VERSION_MAJOR 7u
 #define S6K_SDK_VERSION_MINOR 1u
-#define S6K_SDK_VERSION_PATCH 4u
+#define S6K_SDK_VERSION_PATCH 5u
 
 /** Core struct/ABI contract version (bumped only on breaking binary layout changes). */
 #define S6K_CORE_ABI_VERSION  1u

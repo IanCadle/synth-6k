@@ -1107,6 +1107,14 @@ S6K_API s6k_status s6k_dx12_get_global_vram_stats(s6k_dx12_vram_stats* out_stats
     return S6K_OK;
 }
 
+S6K_API uint64_t s6k_dx12_context_get_total_peak_vram_bytes(const s6k_dx12_context* ctx) {
+    return ctx ? ctx->ledger.total_peak() : 0u;
+}
+
+S6K_API uint64_t s6k_dx12_get_global_total_peak_vram_bytes(void) {
+    return s6k::dx12::global_vram_ledger().total_peak();
+}
+
 S6K_API s6k_status s6k_dx12_context_check_debug_messages(
     const s6k_dx12_context* ctx,
     uint32_t                clear_queue,

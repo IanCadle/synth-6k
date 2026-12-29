@@ -127,11 +127,11 @@ typedef struct s6k_dx12_caps {
 } s6k_dx12_caps;
 
 typedef struct s6k_dx12_vram_stats {
-    uint32_t struct_size;             /* Filled with sizeof(s6k_dx12_vram_stats) */
+    uint32_t struct_size;             /* Filled with sizeof(s6k_dx12_vram_stats) (locked at 56 B) */
     uint64_t resident_textures_bytes; /* Bucket 1: live standalone material textures */
     uint64_t retained_scratch_bytes;  /* Bucket 2: live retained scratch + static dummy resources */
     uint64_t transient_live_bytes;    /* Live transient staging/readback allocations (0 outside ops) */
-    uint64_t transient_peak_bytes;    /* Bucket 3: high-water mark of total live GPU bytes */
+    uint64_t transient_peak_bytes;    /* Bucket 3: high-water mark of non-resident GPU bytes (retained_scratch + transient; matches Vulkan) */
     uint64_t post_dispose_live_bytes; /* Bucket 4: exact sum of ALL live tracked GPU bytes (0 after dispose) */
     uint64_t live_allocation_count;   /* Exact number of live tracked GPU resources (0 after dispose) */
 } s6k_dx12_vram_stats;
@@ -171,7 +171,12 @@ typedef struct s6k_dx12_bake_options {
     uint32_t                  bake_gltf_pbr;      /* 1 => emit glTF baseColor/normal/orm[/emissive] instead of 2-tex */
     float                     alpha_cutoff;       /* Cutout alpha threshold (0.0f => preset default or 0.5f; finite in [0, 1)) */
     uint32_t                  tile_size;          /* 0 => planner default (1024); power of two dividing size when tiled */
+    /* v7.1.5 additive tail (omitted when struct_size == S6K_DX12_BAKE_OPTIONS_SIZE_V70) */
+    uint32_t                  bc7_color_alpha;    /* 1 => opt-in BC7 Mode 5+4 rot=0 dual-index on tex0 color+roughness */
 } s6k_dx12_bake_options;
+
+/** v7.0-v7.1.4 prefix byte size accepted by DX12 bake entry points for binary compatibility. */
+#define S6K_DX12_BAKE_OPTIONS_SIZE_V70 ((uint32_t)offsetof(s6k_dx12_bake_options, bc7_color_alpha))
 
 typedef struct s6k_dx12_texture_target {
     ID3D12Resource*       resource;      /* NULL if unused for this profile */
@@ -237,7 +242,12 @@ typedef struct s6k_dx12_gltf_options {
     float                alpha_cutoff_override; /* 0.0f => preset default or 0.5f; finite in [0, 1) */
     uint32_t             target_layer;
     uint32_t             array_layers;
+    /* v7.1.5 additive tail (omitted when struct_size == S6K_DX12_GLTF_OPTIONS_SIZE_V70) */
+    uint32_t             bc7_color_alpha;       /* 1 => opt-in BC7 Mode 5+4 rot=0 dual-index on opaque baseColor tex0 */
 } s6k_dx12_gltf_options;
+
+/** v7.0-v7.1.4 prefix byte size accepted by DX12 glTF entry points for binary compatibility. */
+#define S6K_DX12_GLTF_OPTIONS_SIZE_V70 ((uint32_t)offsetof(s6k_dx12_gltf_options, bc7_color_alpha))
 
 typedef struct s6k_dx12_gltf_targets {
     uint32_t                struct_size; /* Must equal sizeof(s6k_dx12_gltf_targets) */
@@ -283,7 +293,7 @@ typedef struct s6k_dx12_pack_aux_desc {
 } s6k_dx12_pack_aux_desc;
 
 typedef struct s6k_dx12_encode_rgba8_desc {
-    uint32_t struct_size;          /* Must equal sizeof(s6k_dx12_encode_rgba8_desc) */
+    uint32_t struct_size;          /* Must equal sizeof(s6k_dx12_encode_rgba8_desc) or S6K_DX12_ENCODE_RGBA8_DESC_SIZE_V70 */
     uint32_t width;
     uint32_t height;
     uint32_t generate_mips;        /* 1 => generate RGBA8 mip chain via cs_pt_mip before encoding */
@@ -293,7 +303,12 @@ typedef struct s6k_dx12_encode_rgba8_desc {
     uint32_t enable_mode5_tex1;    /* 1 => enable BC7 Mode 5 on tex1 */
     uint32_t normal_weighted_tex1; /* 1 => normal-weighted BC7 on tex1 */
     uint32_t uniform_weights;      /* 1 => uniform RGBA error weights */
+    /* v7.1.5 additive tail (omitted when struct_size == S6K_DX12_ENCODE_RGBA8_DESC_SIZE_V70) */
+    uint32_t bc7_color_alpha_tex0; /* 1 => opt-in BC7 Mode 5+4 rot=0 dual-index on tex0 */
 } s6k_dx12_encode_rgba8_desc;
+
+/** v7.0-v7.1.4 prefix byte size accepted by DX12 encode_rgba8 entry points for binary compatibility. */
+#define S6K_DX12_ENCODE_RGBA8_DESC_SIZE_V70 ((uint32_t)offsetof(s6k_dx12_encode_rgba8_desc, bc7_color_alpha_tex0))
 
 /** Raw ASTC 4x4 block encoder descriptor (works even when caps.supports_astc == 0!). */
 typedef struct s6k_dx12_astc4x4_encode_desc {
@@ -477,6 +492,13 @@ S6K_API s6k_status s6k_dx12_context_get_vram_stats(
 );
 
 S6K_API s6k_status s6k_dx12_get_global_vram_stats(s6k_dx12_vram_stats* out_stats);
+
+/**
+ * High-water mark of ALL live tracked GPU bytes (resident + retained_scratch + transient)
+ * on ctx (or process-wide global ledger). Matches Vulkan s6k_vk_memory_report::peak_bytes.
+ */
+S6K_API uint64_t s6k_dx12_context_get_total_peak_vram_bytes(const s6k_dx12_context* ctx);
+S6K_API uint64_t s6k_dx12_get_global_total_peak_vram_bytes(void);
 
 /**
  * Inspect ID3D12InfoQueue on ctx's device. Counts ERROR and CORRUPTION messages

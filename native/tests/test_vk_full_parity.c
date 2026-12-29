@@ -2633,10 +2633,15 @@ int main(int argc, char** argv) {
     printf("  retained_scratch_bytes  = %llu B\n", (unsigned long long)rep.retained_scratch_bytes);
     printf("  transient_peak_bytes    = %llu B (%.2f MiB)\n",
            (unsigned long long)rep.transient_peak_bytes, (double)rep.transient_peak_bytes / 1048576.0);
+    printf("  total_peak_bytes        = %llu B (%.2f MiB)\n",
+           (unsigned long long)rep.peak_bytes, (double)rep.peak_bytes / 1048576.0);
     printf("  post_dispose_live_bytes = %llu B\n", (unsigned long long)rep.post_dispose_live_bytes);
     printf("  active_handles          = %u\n", rep.active_handles);
     printf("  validation_error_count  = %u\n", rep.validation_error_count);
 
+    CHECK(rep.peak_bytes >= rep.transient_peak_bytes && rep.peak_bytes > 0u,
+          "VK VRAM peak invariant violated: total_peak=%llu transient_peak=%llu",
+          (unsigned long long)rep.peak_bytes, (unsigned long long)rep.transient_peak_bytes);
     CHECK(rep.resident_textures_bytes == 0u, "Leaked resident_textures_bytes: %llu", (unsigned long long)rep.resident_textures_bytes);
     CHECK(rep.retained_scratch_bytes == 0u, "Leaked retained_scratch_bytes: %llu", (unsigned long long)rep.retained_scratch_bytes);
     CHECK(rep.post_dispose_live_bytes == 0u, "Leaked post_dispose_live_bytes: %llu", (unsigned long long)rep.post_dispose_live_bytes);

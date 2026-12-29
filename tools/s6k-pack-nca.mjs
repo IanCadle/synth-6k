@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pack trained Synth-6K v5.0 NCAP & v6.0 NTCB/Blueprint weights (*.s6kraw or *_nca.npz) -> universal .s6k binary presets!
 // - Zero-Python-subprocess fast path for flat LE binary *.s6kraw v5 (NCAP) & v6 (NTCB + optional sibling fine NCAP) (< 25 ms!)
-// - Supports Classic (<= 6 KiB), Ultra (<= 16 KiB), Blueprint (<= 160 KiB), NTC (<= 1.5 MiB), and NTC-4K (<= 8 MiB / --max-kb up to 16 MiB) with lossless CRC32C round-trip!
+// - Supports Classic (<= 6 KiB), Ultra (<= 16 KiB), Blueprint (<= 160 KiB), NTC (<= 1.5 MiB), and NTC-4K (<= 4.5 MiB default / --max-kb up to 16 MiB) with lossless CRC32C round-trip!
 // - Supports both single-file CLI (`--in foo.s6kraw --out foo.s6k --profile auto|classic|ultra|blueprint|ntc|ntc-4k [--max-bytes N | --max-kb K]`) and batch `--in-dir`.
 
 import { spawnSync } from 'node:child_process';
@@ -26,8 +26,9 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-// Default cap for True-4K (`presets/ntc-4k`, G1=1024^2..1536^2 Q4) presets; strictly <= S6K_CODEC_LIMITS.MAX_FILE_BYTES (16 MiB).
-export const NTC_4K_MAX_BYTES = 8 * 1024 * 1024;
+// Default cap for True-4K (`presets/ntc-4k`, v6.4 Sharp-4K G1=1536^2 Q2/Q3 + Fine-NCA envelope: 4.5 MiB = 4608 KiB);
+// explicit --max-bytes / --max-kb overrides remain supported up to S6K_CODEC_LIMITS.MAX_FILE_BYTES (16 MiB).
+export const NTC_4K_MAX_BYTES = 4608 * 1024;
 
 const PY_EXE = process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 

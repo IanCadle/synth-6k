@@ -168,6 +168,7 @@ typedef struct cli_options {
     uint8_t                generate_mips;
     uint8_t                gltf_mode;
     uint8_t                bc5_normal;
+    uint8_t                bc7_color_alpha;
     uint8_t                emit_occlusion;
     uint8_t                software;
     uint8_t                validate;
@@ -220,6 +221,10 @@ typedef struct cli_mip_record {
 typedef struct cli_tex_record {
     char           slot_name[32];
     char           format_name[32];
+    char           color_space[32];
+    char           channels[96];
+    char           mip_filter_space[32];
+    uint8_t        sample_as_srgb;
     uint32_t       width;
     uint32_t       height;
     uint32_t       layer;
@@ -253,6 +258,7 @@ typedef struct cli_run_report {
     uint64_t       resident_textures_bytes;
     uint64_t       retained_scratch_bytes;
     uint64_t       transient_peak_bytes;
+    uint64_t       total_peak_bytes;
     uint64_t       post_dispose_live_bytes;
     uint32_t       validation_errors;
     uint32_t       corruption_errors;
@@ -312,6 +318,85 @@ static const char* cli_gltf_slot_name(uint32_t slot) {
         case 7u: return "anisotropy";
         default: return "tex0";
     }
+}
+
+static void cli_fill_tex_semantics(
+    const cli_options* opts,
+    uint32_t           slot,
+    s6k_tex_format_t   pfmt,
+    cli_tex_record*    tr
+) {
+    const char* cs  = "linear";
+    const char* ch  = "linear_rgba";
+    const char* mfs = "linear";
+    uint8_t srgb    = 0u;
+    const int is_rg = (pfmt == S6K_TEX_FMT_RG8_UNORM ||
+                       pfmt == S6K_TEX_FMT_RG16_UNORM ||
+                       pfmt == S6K_TEX_FMT_BC5_RG_UNORM);
+
+    if (opts->gltf_mode) {
+        switch (slot) {
+            case 0u:
+                cs   = "srgb-rgb-linear-a";
+                ch   = "albedo_srgb.rgb, opacity_linear.a";
+                mfs  = opts->linear_albedo_mips ? "linear-direct" : "srgb-linearized";
+                srgb = 1u;
+                break;
+            case 1u:
+                ch = is_rg ? "normal_xy_linear.rg" : "normal_xyz_linear.rgb";
+                break;
+            case 2u:
+                ch = "occlusion_linear.r, roughness_linear.g, metallic_linear.b";
+                break;
+            case 3u:
+                ch = "occlusion_linear.r";
+                break;
+            case 4u:
+                ch = "height_linear.r";
+                break;
+            case 5u:
+                ch = "thickness_linear.g";
+                break;
+            case 6u:
+                cs   = "srgb-rgb-linear-a";
+                ch   = "emissive_srgb.rgb, pad.a";
+                mfs  = "srgb-linearized";
+                srgb = 1u;
+                break;
+            case 7u:
+                ch = "aniso_dir_linear.rg, aniso_strength_linear.b";
+                break;
+            default:
+                break;
+        }
+    } else if (opts->profile == S6K_OUTPUT_DETAIL_HYBRID) {
+        if (slot == 0u) {
+            ch = "normal_xy_linear.rg";
+        } else {
+            ch  = "roughness_linear.r, ao_linear.g, height_linear.b, micro_luma_linear.a";
+            mfs = opts->linear_albedo_mips ? "linear-direct" : "srgb-linearized";
+        }
+    } else if (opts->profile == S6K_OUTPUT_DETAIL_COMPACT_1TEX) {
+        ch = (opts->detail_alpha == S6K_DETAIL_ALPHA_AO)
+            ? "normal_xy_linear.rg, roughness_linear.b, ao_linear.a"
+            : "normal_xy_linear.rg, roughness_linear.b, height_linear.a";
+    } else {
+        if (slot == 0u) {
+            cs   = "srgb-rgb-linear-a";
+            ch   = "albedo_srgb.rgb, roughness_linear.a";
+            mfs  = opts->linear_albedo_mips ? "linear-direct" : "srgb-linearized";
+            srgb = 1u;
+        } else {
+            ch = is_rg
+                ? "normal_xy_linear.rg"
+                : "normal_xy_linear.rg, ao_linear.b, height_linear.a";
+        }
+    }
+
+    snprintf(tr->color_space, sizeof(tr->color_space), "%s", cs);
+    snprintf(tr->channels, sizeof(tr->channels), "%s", ch);
+    snprintf(tr->mip_filter_space, sizeof(tr->mip_filter_space), "%s", mfs);
+    tr->sample_as_srgb = srgb;
 }
 
 static int cli_preset_has_opacity(const s6k_preset* preset, float* out_cutoff) {
@@ -394,6 +479,7 @@ static int cli_write_report_json(
     fprintf(f, "    \"residentTexturesBytes\": %llu,\n", (unsigned long long)rep->resident_textures_bytes);
     fprintf(f, "    \"retainedScratchBytes\": %llu,\n", (unsigned long long)rep->retained_scratch_bytes);
     fprintf(f, "    \"transientPeakBytes\": %llu,\n", (unsigned long long)rep->transient_peak_bytes);
+    fprintf(f, "    \"totalPeakBytes\": %llu,\n", (unsigned long long)rep->total_peak_bytes);
     fprintf(f, "    \"postDisposeLiveBytes\": %llu,\n", (unsigned long long)rep->post_dispose_live_bytes);
     fprintf(f, "    \"validationErrors\": %u,\n", rep->validation_errors);
     fprintf(f, "    \"corruptionErrors\": %u\n", rep->corruption_errors);
@@ -419,6 +505,9 @@ static int cli_write_report_json(
     }
     if (opts->bc5_normal) {
         fputs("    \"bc5Normal\": true,\n", f);
+    }
+    if (opts->bc7_color_alpha) {
+        fputs("    \"bc7ColorAlpha\": true,\n", f);
     }
     if (opts->emit_occlusion) {
         fputs("    \"emitOcclusion\": true,\n", f);
@@ -455,6 +544,10 @@ static int cli_write_report_json(
         fputs("    {\n", f);
         fputs("      \"slot\": ", f); cli_write_json_str(f, t->slot_name); fputs(",\n", f);
         fputs("      \"format\": ", f); cli_write_json_str(f, t->format_name); fputs(",\n", f);
+        fputs("      \"colorSpace\": ", f); cli_write_json_str(f, t->color_space); fputs(",\n", f);
+        fprintf(f, "      \"sampleAsSrgb\": %s,\n", t->sample_as_srgb ? "true" : "false");
+        fputs("      \"channels\": ", f); cli_write_json_str(f, t->channels); fputs(",\n", f);
+        fputs("      \"mipFilterSpace\": ", f); cli_write_json_str(f, t->mip_filter_space); fputs(",\n", f);
         fprintf(f, "      \"width\": %u,\n", t->width);
         fprintf(f, "      \"height\": %u,\n", t->height);
         fprintf(f, "      \"layer\": %u,\n", t->layer);
@@ -574,6 +667,7 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         gd.emit_thickness        = 1u;
         gd.emit_emissive         = 1u;
         gd.emit_aniso            = 1u;
+        gd.bc7_color_alpha       = opts->bc7_color_alpha;
         gd.normal_range          = opts->normal_range;
         gd.alpha_cutoff_override = opts->alpha_cutoff;
         st = s6k_vk_bake_gltf_sync(ctx, scratch, preset, &gd, &bres);
@@ -592,6 +686,7 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         md.supports_bc        = ainfo.supports_bc;
         md.supports_astc      = ainfo.supports_astc;
         md.supports_unorm16   = ainfo.supports_r16g16_unorm;
+        md.bc7_color_alpha    = opts->bc7_color_alpha;
         md.normal_range       = opts->normal_range;
         md.scalar_scale       = opts->scalar_scale;
         st = s6k_vk_bake_sync(ctx, scratch, preset, &md, &bres);
@@ -642,6 +737,7 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         }
         s6k_tex_format_t pfmt = cli_plan_fmt_from_vk(t->format);
         snprintf(tr->format_name, sizeof(tr->format_name), "%s", cli_comparator_fmt_name(pfmt));
+        cli_fill_tex_semantics(opts, slot, pfmt, tr);
         tr->width     = t->width;
         tr->height    = t->height;
         tr->layer     = 0u;
@@ -714,6 +810,7 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
     mem_end.struct_size = (uint32_t)sizeof(mem_end);
     s6k_vk_context_get_memory_report(ctx, &mem_end);
     rep->transient_peak_bytes    = mem_end.transient_peak_bytes;
+    rep->total_peak_bytes        = mem_end.peak_bytes;
     rep->post_dispose_live_bytes = mem_end.post_dispose_live_bytes;
     rep->validation_errors       = s6k_vk_context_get_validation_errors(ctx);
     rep->corruption_errors       = 0u;
@@ -830,6 +927,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         gopt.emit_thickness        = 1u;
         gopt.emit_emissive         = 1u;
         gopt.emit_aniso            = 1u;
+        gopt.bc7_color_alpha       = opts->bc7_color_alpha ? 1u : 0u;
         gopt.normal_range          = opts->normal_range;
         gopt.alpha_cutoff_override = opts->alpha_cutoff;
         st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, preset, &gopt, &mat);
@@ -846,6 +944,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         bopt.alpha_cutoff       = opts->alpha_cutoff;
         bopt.normal_precision   = (opts->normal_precision == S6K_NORMAL_PREC_16BIT) ? S6K_DX12_NORMAL_16BIT : S6K_DX12_NORMAL_8BIT;
         bopt.detail_alpha       = (opts->detail_alpha == S6K_DETAIL_ALPHA_AO) ? S6K_DX12_DETAIL_ALPHA_AO : S6K_DX12_DETAIL_ALPHA_HEIGHT;
+        bopt.bc7_color_alpha    = opts->bc7_color_alpha ? 1u : 0u;
 
         if (opts->profile == S6K_OUTPUT_DETAIL_HYBRID)            bopt.output_profile = S6K_DX12_PROFILE_DETAIL_HYBRID;
         else if (opts->profile == S6K_OUTPUT_DETAIL_COMPACT_1TEX) bopt.output_profile = S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX;
@@ -938,6 +1037,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         DXGI_FORMAT concrete_fmt = slot_fmt[slot];
         s6k_tex_format_t pfmt = cli_plan_fmt_from_dxgi(concrete_fmt);
         snprintf(tr->format_name, sizeof(tr->format_name), "%s", cli_comparator_fmt_name(pfmt));
+        cli_fill_tex_semantics(opts, slot, pfmt, tr);
         tr->width     = slot_w[slot];
         tr->height    = slot_h[slot];
         tr->layer     = 0u;
@@ -1013,6 +1113,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
     memset(&vctx_end, 0, sizeof(vctx_end));
     vctx_end.struct_size = (uint32_t)sizeof(vctx_end);
     s6k_dx12_context_get_vram_stats(ctx, &vctx_end);
+    uint64_t dx_total_peak = s6k_dx12_context_get_total_peak_vram_bytes(ctx);
 
     s6k_dx12_context_destroy(ctx);
 
@@ -1022,6 +1123,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
     s6k_dx12_get_global_vram_stats(&vglob);
 
     rep->transient_peak_bytes    = vctx_end.transient_peak_bytes;
+    rep->total_peak_bytes        = dx_total_peak;
     rep->post_dispose_live_bytes = vglob.post_dispose_live_bytes;
     rep->validation_errors       = dbg_err;
     rep->corruption_errors       = dbg_corr;
@@ -1059,10 +1161,11 @@ static void cli_print_usage(void) {
         "  --scalar-scale 1|0.5                Scalar resolution ratio for detail-hybrid (default 1)\n"
         "  --normal-range <f>                  Normal XY range scale (0.05..1.0, default 1.0)\n"
         "  --normal-precision 8bit|16bit       Uncompressed detail normal precision (default 8bit)\n"
-        "  --linear-albedo-mips                Use unbiased checkerboard linear albedo mips\n"
+        "  --linear-albedo-mips                Average albedo RGB directly in encoded space (default: decode sRGB -> linear -> re-encode sRGB)\n"
         "  --no-mips                           Disable mip chain generation (mip 0 only)\n"
         "  --gltf                              Run glTF 2.0 PBR bake instead of bakeMaterial\n"
         "  --bc5-normal                        Encode normal slot as BC5_RG_UNORM when compressed\n"
+        "  --bc7-color-alpha                   Opt-in BC7 Mode 5+4 rot=0 independent roughness/alpha indices on color slot\n"
         "  --emit-occlusion                    Emit separate glTF occlusion map (packMode=2)\n"
         "  --alpha-cutoff <f>                  Override cutout alpha threshold (0 < f < 1)\n"
         "  --mode same-device|hw-vs-sw         Comparator mode field in dump.json\n"
@@ -1185,6 +1288,8 @@ int main(int argc, char** argv) {
             opts.gltf_mode = 1u;
         } else if (strcmp(a, "--bc5-normal") == 0) {
             opts.bc5_normal = 1u;
+        } else if (strcmp(a, "--bc7-color-alpha") == 0) {
+            opts.bc7_color_alpha = 1u;
         } else if (strcmp(a, "--emit-occlusion") == 0) {
             opts.emit_occlusion = 1u;
         } else if (strcmp(a, "--software") == 0 || strcmp(a, "--warp") == 0) {
@@ -1287,12 +1392,13 @@ int main(int argc, char** argv) {
         }
     }
 
-    printf("[s6k-bake-native] PASS backend=%s adapter=\"%s\" drv=\"%s\" sw=%u val=%u size=%u profile=%s comp=%s tex=%u decodeMs=%.2f(t=%u) bakeMs=%.2f peakVRAM=%lluB live=%lluB err=%u\n",
+    printf("[s6k-bake-native] PASS backend=%s adapter=\"%s\" drv=\"%s\" sw=%u val=%u size=%u profile=%s comp=%s tex=%u decodeMs=%.2f(t=%u) bakeMs=%.2f transientPeak=%lluB totalPeak=%lluB live=%lluB err=%u\n",
         rep.backend, rep.adapter_name, rep.driver_version,
         (unsigned int)rep.is_software, (unsigned int)rep.validation_enabled,
         opts.size, cli_profile_str(opts.profile), cli_comp_str(opts.compression),
         rep.texture_count, rep.decode_ms, rep.decode_threads, rep.bake_ms,
         (unsigned long long)rep.transient_peak_bytes,
+        (unsigned long long)rep.total_peak_bytes,
         (unsigned long long)rep.post_dispose_live_bytes,
         rep.validation_errors + rep.corruption_errors);
     return 0;

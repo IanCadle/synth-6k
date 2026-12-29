@@ -1,4 +1,4 @@
-# Synth-6K v7.1.4
+# Synth-6K v7.1.5
 
 **Hardened Native Vulkan 1.2+, DirectX 12 & Cross-Browser WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
@@ -122,7 +122,7 @@ Verified end-to-end across **7 real hardware targets** spanning **5 GPU families
 1. **AVIF Beats Synth-6K on Pixel-Aligned Albedo (and Native-4K Normals) at Matched Bytes:** At `1024²` same bytes, AVIF wins albedo PSNR (`8/11` v6.0, `9/10` unseen) and VGG-19 cosine (`8/11`–`10/11`), while Synth-6K wins 1K normals (`9/11` v6.0, `10/10` unseen) and roughness (`7/11`–`9/10`). At native `4096²` matched bytes (`~4 MiB/mat`), AVIF wins pixel-aligned PSNR, normals (especially with `4:4:4` normal tuning), and roughness; Synth-6K wins on **33% lower resident BC7 VRAM** vs. conventional 3-map glTF BC7 (`42.67` vs. `64.00 MiB`, `6×` lower than mipped RGBA8 AVIF; an engine repacking AVIF into a custom 2-layer packed BC7 layout reaches the same `42.67 MiB` by adding a custom packing pass and dropping metallic/extra maps), stronger 4K micro-contrast (`0.933×`), single-file 12-channel packaging (including Height), direct GPU BC7/ASTC baking, `5 KiB` stochastic synthesis, anti-repetition, and localized spot edits.
 2. **Standard `presets/ntc/` Is 1K-Targeted:** For genuine `4096²` detail surpassing 1K-bicubic on 4/4 hero and 9/10 unseen 4K scans (10/10 vs 1K-bilinear), train with `--train-4k` (`3.63–4.49 MiB`, `presets/ntc-4k/`, `9.5×–11.8×` smaller than `42.67 MiB` 4K mipped BC7).
 3. **Remaining Unverified Physical Hardware Hosts (Desktop AMD / Intel & Physical Linux Vulkan):** Real hardware ASTC 4×4 sampling is now **verified across 6 real devices** (Apple M-series, Apple A18 Pro iPhone 16 Pro Max, Qualcomm Adreno 8xx Galaxy S25 Ultra, and ARM Mali Valhall Pixel 9 Pro XL — `35.18–35.19 dB` brick / `1.03°–1.04°` skin normals, closing the pre-`v7.1.4` ASTC hardware caveat). However, **desktop AMD Radeon / Intel iGPU native hardware** (Windows/Linux) and **physical Linux Vulkan GPU hosts** have **not yet been verified on physical hardware** (Linux Vulkan is currently CI-verified on Mesa Lavapipe software Vulkan).
-4. **Native Vulkan 1.2+ & DirectX 12 C11/C++20 SDK & 4K Hardening (`v7.1.4`) Scope & Roadmap:** `v7.1.4` ships a production, CI-verified native C11/C++20 SDK (`native/`: `libsynth6k_core`, `libsynth6k_planner`, `libsynth6k_vk`, `libsynth6k_dx12`, `s6k-bake-native` CLI, `find_package(Synth6K)`) covering all **29** Phase-1 compute kernels (**`35`** DX12 PSOs / **`29`** Vulkan PSOs), full `detail-hybrid`/`detail-compact-1tex`/`pbr-2tex`/glTF PBR (`bc5_normal` + `emit_occlusion` + array layers)/Mode-Q/2-pass global tiled cutout (single-solve 2D Bayer + Feistel16 exact-quota tie-breaking: `0.2846 pp` RGBA8 / `0.2792 pp` BC7 on **NTC `chainlink_fence` `512²`**, `0.415 pp` on **Blueprint `chainlink_fence` `512²` glTF BC7**)/emissive/anisotropy/anti-repeat/spot-edit/living-preview/ASTC 4×4 paths, runtime-dispatched x86_64 SSE4.2 Castagnoli CRC32C, `S6K_ERR_TIMEOUT = 10`, opt-in DX12 DRED + `VK_EXT_device_fault` diagnostics, UMD driver identity & `--adapter`/`S6K_ADAPTER` selection, fast `RAW_GRIDS`/`LZ4_GRIDS` + LPT-sorted `s6k_decode_parallel()` (`--threads`), collision-safe lossless `s6k-repack` CLI, optional dual-scale `"MESO"` section, cross-language `test/fixtures/golden_v71.json` parity vectors, and **76/76 PASS** strict-inventory 3-way hardware parity against Dawn WebGPU (`evidence/benchmark-v70-native-parity.json`).
+4. **Native Vulkan 1.2+ & DirectX 12 C11/C++20 SDK & 4K Hardening (`v7.1.5`) Scope & Roadmap:** `v7.1.5` ships a production, CI-verified native C11/C++20 SDK (`native/`: `libsynth6k_core`, `libsynth6k_planner`, `libsynth6k_vk`, `libsynth6k_dx12`, `s6k-bake-native` CLI, `find_package(Synth6K)`) covering all **29** Phase-1 compute kernels (**`35`** DX12 PSOs / **`29`** Vulkan PSOs), full `detail-hybrid`/`detail-compact-1tex`/`pbr-2tex`/glTF PBR (`bc5_normal` + `emit_occlusion` + array layers)/Mode-Q/2-pass global tiled cutout (single-solve 2D Bayer + Feistel16 exact-quota tie-breaking: `0.2846 pp` RGBA8 / `0.2792 pp` BC7 on **NTC `chainlink_fence` `512²`**, `0.415 pp` on **Blueprint `chainlink_fence` `512²` glTF BC7**)/emissive/anisotropy/anti-repeat/spot-edit/living-preview/ASTC 4×4 paths, opt-in `bc7ColorAlpha` / `--bc7-color-alpha` independent roughness dual-index BC7 (`bit12` routed to `cs_encode_bcn_ext`, leaving `cs_encode_bcn_pair` 100% untouched by default), unified DX12/VK `transientPeakBytes` (non-resident peak) & `totalPeakBytes` (all-live peak) VRAM accounting, additive per-slot transfer-function metadata in `dump.json`, runtime-dispatched x86_64 SSE4.2 Castagnoli CRC32C, `S6K_ERR_TIMEOUT = 10`, opt-in DX12 DRED + `VK_EXT_device_fault` diagnostics, UMD driver identity & `--adapter`/`S6K_ADAPTER` selection, fast `RAW_GRIDS`/`LZ4_GRIDS` + LPT-sorted `s6k_decode_parallel()` (`--threads`), collision-safe lossless `s6k-repack` CLI, optional dual-scale `"MESO"` section, cross-language `test/fixtures/golden_v71.json` parity vectors, and **76/76 PASS** strict-inventory 3-way hardware parity against Dawn WebGPU (`evidence/benchmark-v70-native-parity.json`).
    - **Measured `v7.1.4` 4K Hardening (Strictly Qualified — Never Conflated with `process-start` or `rANS32`):** On NVIDIA RTX 3060 (D3D12 driver `32.0.16.1088`), `4096²` `pbr-2tex` BC7 (13 mips) with **`device-ready` installed `LZ4`** grids via `s6k_decode_parallel(2)` measures **`18.3–19.1 ms` CPU decode + `359–375 ms` GPU bake = `377–394 ms` total**, peak VRAM **`300.5 MB` (`-47.4 MiB` vs. `v7.1.3`)**, and **`E = 0` differing bytes across 104 subresources (`178,957,184 B`)** against the frozen `v7.1.3` oracle; Dawn WebGPU passes **`20/20` consecutive `4096²` tiled BC7 bakes** with `0` `DeviceLost` and `0 B` leaks.
    - Legacy v4 `CORE`-only synthesis (`19` kernels — returns `S6K_ERR_UNSUPPORTED_LEGACY_CORE`), native `S6kVirtualTileCache`, and Godot 4 GDExtension / Unreal 5 RHI engine plugin wrappers remain on the post-`v7.1` roadmap.
 5. **Default `detailSeed` vs. `antiRepeat`:** Tier 2's built-in `detailSeed` micro-perturbation is subtle (`0.021/255` mean delta at `detailStrength = 1.0`). To visibly eliminate tile repetition on large walls and terrain, use `bakeMaterial(bytes, { antiRepeat: { enabled: true, uvRepeat: 4 } })` or `applyAntiRepeat()`.
@@ -162,7 +162,7 @@ Verified end-to-end across **7 real hardware targets** spanning **5 GPU families
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v7.1.4`, clean **`~1.97 MiB`** packed tarball via `npm pack`, keeping `native/`, `tools/browserstack/`, and `build/shaders/` out of the npm tarball) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-7.1.4.tgz`), or consume the native C11/C++20 SDK via CMake `find_package(Synth6K 7.1 REQUIRED)`.
+> **Package availability:** `synth-6k` (`v7.1.5`, clean **`~1.97 MiB`** packed tarball via `npm pack`, keeping `native/`, `tools/browserstack/`, and `build/shaders/` out of the npm tarball) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-7.1.5.tgz`), or consume the native C11/C++20 SDK via CMake `find_package(Synth6K 7.1 REQUIRED)`.
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge / Safari / Firefox WebGPU)
 
@@ -179,7 +179,7 @@ npm run viewer
 
 ```bash
 npm ci                 # Installs webgpu, @webgpu/types, typescript from package-lock.json
-npm run test:unit      # Runs all 15 pure-CPU suites (v6.7 trainer/textile wiring, v6.6.1 defect regressions, micro-detail AUTO & CPU math, shader freshness, perceptual guard, fuzz 4,000 cases, planner, importer, races, types, provenance)
+npm run test:unit      # Runs all 23 pure-CPU suites (v7.1.5 trainer/runtime/importer hardening, WGSL portability, BrowserStack probe, v7.1.4/v7.1.2/v6.6.1 regressions, shader freshness, fuzz 4,000 cases, planner, races, types, provenance)
 npm run typecheck      # Strict tsc --noEmit across all 10 typed entry points
 npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn WebGPU + 4K visual regression)
 ```
@@ -188,6 +188,8 @@ npm test               # Auto-discovers and runs all test/*.test.mjs (CPU + Dawn
 
 ```bash
 # Import any folder of Poly Haven / AmbientCG / Substance / Megascans PBR images straight to .s6k
+# Auto-discovers & forwards authored 4K --height maps; enforces hard byte caps before writing
+# (default ntc-4k cap = 4608 KiB / 4.5 MiB unified across importer, trainer, and packer)
 npm run import-material -- --input ./my_brick --tier auto --budget-kb 150 --dry-run
 npm run import-material -- --input ./my_brick --tier auto --out ./presets/my_brick.s6k
 # Pass --allow-cpu explicitly if running without a CUDA GPU (preflight fails fast by default)
@@ -199,6 +201,8 @@ npm run optimize-pack -- --budget-mb 5.35 --priority balanced --out ./scene-pack
 ### 4. Train Benchmark Materials (Optional Python + CUDA)
 
 ```bash
+# Includes optional opencv-python-headless>=4.9.0 (~67x faster 16-bit PNG loading on 4K RGBA16 scans;
+# the JS/WebGPU runtime in src/ has ZERO dependencies)
 pip install -r requirements.txt
 npm run fetch-bench    # 100% public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-256 verification
 
@@ -206,7 +210,8 @@ npm run fetch-bench    # 100% public CC0-1.0 Poly Haven / AmbientCG URLs + SHA-2
 python tools/s6k-train-ntc.py --profile blueprint --only ornate_mosaic --pack-dir presets/blueprint
 python tools/s6k-train-ntc.py --profile ntc --only danger_sign --hero-4k --pack-dir presets/ntc
 
-# Encode True-4K (4096²-supervised) NTC preset with adaptive grid allocation
+# Encode True-4K (4096²-supervised) NTC preset with adaptive grid allocation & exclusive phase timers
+# Optional: --fidelity balanced|fidelity|sharp compares Stage-1 base vs Fine-NCA on contrast, PSNR & normals
 python tools/s6k-train-ntc.py --profile ntc-4k --only ornate_mosaic --adaptive-grid --eval-4k --pack-dir presets/ntc-4k
 ```
 
@@ -241,6 +246,7 @@ const atlas = await s6k.bakeAtlasArray([
 ], { size: 1024, format: 'auto', generateMips: true, totalLayers: 7, auxLayer: 6, pipeline: true });
 
 // 4K Mode-Q tiled bake (42.67 MiB resident BC7, 0 differing bytes across 100% of 4096² vs monolithic)
+// Pass opt-in `bc7ColorAlpha: true` for independent roughness indices (BC7 Mode 5 + Mode 4 rot=0 via cs_encode_bcn_ext)
 const sign4k = await s6k.bakeMaterial(ntc4kBytes, { size: 4096, mode: 'tiled', format: 'auto' });
 
 // 32-material virtual tile cache (supports both 'pbr-2tex' and 'detail-hybrid' BC5+BC7 / uncompressed)
@@ -260,7 +266,20 @@ const skin = await s6k.bakeMaterial(skinFineYoungBytes, {
 // skin.normalTex (Nx, Ny) + skin.scalarTex (ToksvigRoughness, PoreAO, Height, MicroLuma)
 ```
 
-### 3. Opt-In Close-Up Procedural Micro-Detail (`synth-6k/micro-detail`, Zero VRAM)
+### 3. Output Channel Packing & Transfer-Function Contract (`v7.1.5`)
+
+Synth-6K allocates GPU textures as **UNORM** formats (`bc7-rgba-unorm`, `bc5-rg-unorm`, `astc-4x4-unorm`, `rgba8unorm`, `rg8unorm`, `rg16unorm`) — not `-srgb` — because compute storage writes and packed BC7/ASTC encoding require UNORM textures and `tex0` packs sRGB RGB alongside linear alpha. Decode `srgb_to_linear()` strictly on the sRGB RGB channels below and leave all linear channels unmodified (full spec in [`docs/FORMAT.md` §8.5](docs/FORMAT.md#85-output-channel-packing--transfer-function-contract)):
+
+| Profile & Output Slot | GPU Format(s) | Per-Channel Semantics & Transfer Function | `linearAlbedoMips` / `--linear-albedo-mips` |
+|---|---|---|---|
+| **`pbr-2tex` `tex0`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RGB` = **sRGB** albedo; `A` = **linear** roughness | Default `false`: sRGB-linearized box mips (`sRGB -> linear -> box -> sRGB`); `true`: direct UNORM averaging |
+| **`pbr-2tex` `tex1`** | `bc7-rgba-unorm` / `bc5-rg-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RG` = **linear** OpenGL normal XY (scaled by `normalRange`); `B` = **linear** AO; `A` = **linear** Height | Always `linear` (+ Toksvig/LEAN normal-variance roughness coupling) |
+| **`gltf-pbr` `baseColor` / `emissive`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | `RGB` = **sRGB** color; `A` = **linear** cutout alpha / `1.0` | Default `false`: sRGB-linearized (+ Castaño cutout coverage); `true`: direct UNORM |
+| **`gltf-pbr` `normal`, `metallicRoughness`, `height`, `thickness`, `anisotropy`** | `bc7-rgba-unorm` / `bc5-rg-unorm` / `astc-4x4-unorm` / `rgba8unorm` | Strictly **linear** (`metallicRoughness`: `R=AO, G=Roughness, B=Metallic`) | Always `linear` |
+| **`detail-hybrid` `normalTex` + `scalarTex`** | `bc5`/`rg8`/`rg16` + `bc7`/`astc`/`rgba8` | Strictly **linear** (`normalTex`: `Nx, Ny`; `scalarTex`: `R=ToksvigRough, G=PoreAO, B=Height, A=MicroLuma`) | Set `linearAlbedoMips: true` for `0.500`-neutral skin/textile packs |
+| **`detail-compact-1tex` `compactTex`** | `bc7-rgba-unorm` / `astc-4x4-unorm` / `rgba8unorm` | Strictly **linear** (`R=Nx, G=Ny, B=ToksvigRoughness, A=Height|PoreAO`) | Always `linear` |
+
+### 4. Opt-In Close-Up Procedural Micro-Detail (`synth-6k/micro-detail`, Zero VRAM)
 
 ```js
 import { getMicroDetailWgsl, inferMicroDetailParams, packMicroDetailUniform } from 'synth-6k/micro-detail';
@@ -359,9 +378,9 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 
 ---
 
-## Native Vulkan 1.2+ & DirectX 12 C11 / C++20 SDK (`v7.1.4`)
+## Native Vulkan 1.2+ & DirectX 12 C11 / C++20 SDK (`v7.1.5`)
 
-Synth-6K `v7.1.4` compiles the exact same single-source Slang compute shaders into embedded **SPIR-V (`vulkan1.2`)** and **signed DXIL (`cs_6_0 -O2`)** behind a zero-dependency C11 ABI (`native/include/synth6k/`) and shared two-stage CPU Bake Planner (`libsynth6k_planner`), supporting both **standalone synchronous baking** and **zero-stall engine command-buffer injection** (`0` `SetDescriptorHeaps`, `0` GPU waits, `0` hard `vulkan-1` link, compute-only queue support, 3-phase preflight-before-recording failure isolation, `0 B` post-dispose live VRAM, `S6K_ERR_TIMEOUT` + opt-in DRED/`VK_EXT_device_fault` diagnostics, UMD driver identity & `--adapter` selection, plus fast `RAW`/`LZ4` & multi-threaded `s6k_decode_parallel()` and optional `"MESO"` dual-scale tiles):
+Synth-6K `v7.1.5` compiles the exact same single-source Slang compute shaders into embedded **SPIR-V (`vulkan1.2`)** and **signed DXIL (`cs_6_0 -O2`)** behind a zero-dependency C11 ABI (`native/include/synth6k/`) and shared two-stage CPU Bake Planner (`libsynth6k_planner`), supporting both **standalone synchronous baking** and **zero-stall engine command-buffer injection** (`0` `SetDescriptorHeaps`, `0` GPU waits, `0` hard `vulkan-1` link, compute-only queue support, 3-phase preflight-before-recording failure isolation, `0 B` post-dispose live VRAM, unified DX12/VK `transientPeakBytes` vs. `totalPeakBytes` VRAM accounting, additive per-slot `colorSpace`/`sampleAsSrgb`/`channels`/`mipFilterSpace` JSON metadata, opt-in `--bc7-color-alpha`, `S6K_ERR_TIMEOUT` + opt-in DRED/`VK_EXT_device_fault` diagnostics, UMD driver identity & `--adapter` selection, plus fast `RAW`/`LZ4` & multi-threaded `s6k_decode_parallel()` and optional `"MESO"` dual-scale tiles):
 
 ### Build, Install & Consume via CMake (`find_package(Synth6K 7.1 REQUIRED)`)
 
@@ -412,9 +431,9 @@ All **50** production compute kernels across **21** WGSL modules (`0` inline WGS
 
 | Target | Output Directory | Build Validation | Tested Runtime Status |
 |---|---|---|---|
-| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity + `test/wgsl-portability.test.mjs` | **Verified (`v7.1.4`)** (Safari 26.4/27.0 WebKit, Firefox 162 Naga, Chrome 152/159 Dawn across Apple M-series/A18 Pro, Adreno 8xx, Mali Valhall, RTX 3060, & Lavapipe CI) |
-| **SPIR-V (`vulkan1.2`)** | `build/shaders/spirv/*.spv` (**50** prod + **2** test; **29** embedded in `Synth6K::vk`) | `spirv-val --target-env vulkan1.2` (`0` errors) + ABI reflection | **Verified (`v7.1.4`)** (`libsynth6k_vk` on RTX 3060 + Linux Mesa Lavapipe CI, `0` validation errors) |
-| **HLSL 6.0 / DXIL** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**50** `cs_6_0 -O2` + **2** test; **29** embedded in `Synth6K::dx12` / **35** PSOs) | Signed `dxc 1.9.0.5512 -O2` (`0` errors) + ABI reflection | **Verified (`v7.1.4`)** (`libsynth6k_dx12` on RTX 3060 + Windows Microsoft WARP CI, `0` Debug Layer errors) |
+| **WGSL** | `build/shaders/wgsl/*.wgsl` + `src/compiled-wgsl.js` + `src/s6k-micro-detail-wgsl.js` | Dawn / Chromium WebGPU + CI `slangc 2026.24.2` `--rebuild` byte parity + `test/wgsl-portability.test.mjs` | **Verified (`v7.1.5`)** (Safari 26.4/27.0 WebKit, Firefox 162 Naga, Chrome 152/159 Dawn across Apple M-series/A18 Pro, Adreno 8xx, Mali Valhall, RTX 3060, & Lavapipe CI) |
+| **SPIR-V (`vulkan1.2`)** | `build/shaders/spirv/*.spv` (**50** prod + **2** test; **29** embedded in `Synth6K::vk`) | `spirv-val --target-env vulkan1.2` (`0` errors) + ABI reflection | **Verified (`v7.1.5`)** (`libsynth6k_vk` on RTX 3060 + Linux Mesa Lavapipe CI, `0` validation errors) |
+| **HLSL 6.0 / DXIL** | `build/shaders/hlsl/*.hlsl` + `dxil/*.dxil` (**50** `cs_6_0 -O2` + **2** test; **29** embedded in `Synth6K::dx12` / **35** PSOs) | Signed `dxc 1.9.0.5512 -O2` (`0` errors) + ABI reflection | **Verified (`v7.1.5`)** (`libsynth6k_dx12` on RTX 3060 + Windows Microsoft WARP CI, `0` Debug Layer errors) |
 | **GLSL 450** | `build/shaders/glsl/*.glsl` (**50** prod + **2** test) | `slangc` (`0` errors) | Build-validated shader artifact |
 
 ---

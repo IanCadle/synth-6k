@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -841,6 +841,131 @@ Image.fromarray(np.full((4, 4), 210, dtype=np.uint8)).save(os.path.join(d, "Rock
     );
     assert.equal(readPx.status, 0, readPx.stderr);
     assert.deepEqual(JSON.parse(readPx.stdout), [210, 128, 64], 'I01: AO/Roughness/Metallic must all be read despite "#" in dir & filename');
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('17. v7.1.5 Item 1 & Trap B-1: Unified 4608 KiB ntc-4k cap, always-forwarded --max-kb without default --target-kb, and strict pre-move BUDGET_EXCEEDED gate', () => {
+  // Default ntc-4k plan advertises 4608 KiB (4.5 MiB), passes --max-kb 4608, and does NOT pass --target-kb (Trap B-1!)
+  const plan4k = resolveImportPlan({
+    inputFiles: ['/m/linen_diff_4k.png', '/m/linen_nor_gl_4k.png', '/m/linen_arm_4k.png', '/m/linen_disp_4k.png'],
+    tier: 'ntc-4k',
+    skipFileExistsCheck: true,
+  });
+  assert.equal(plan4k.effectiveCapKb, 4608);
+  assert.equal(plan4k.effectiveCapBytes, 4608 * 1024);
+  assert.equal(plan4k.explicitHeight, true);
+  assert.equal(plan4k.manifest.materials[0].files.height.name, '/m/linen_disp_4k.png');
+  const maxKbIdx = plan4k.commands.trainer.args.indexOf('--max-kb');
+  assert.ok(maxKbIdx >= 0, 'ntc-4k trainer command must always forward --max-kb');
+  assert.equal(plan4k.commands.trainer.args[maxKbIdx + 1], '4608');
+  assert.equal(plan4k.commands.trainer.args.includes('--target-kb'), false, 'Trap B-1: must NOT pass --target-kb on default runs without --budget-kb');
+
+  // Default 1K ntc plan also forwards --max-kb 1536 and omits --target-kb (Trap B-1!)
+  const planNtc = resolveImportPlan({
+    inputFiles: ['/m/brick_diff.png', '/m/brick_nor_gl.png', '/m/brick_arm.png'],
+    tier: 'ntc',
+    skipFileExistsCheck: true,
+  });
+  assert.equal(planNtc.effectiveCapKb, 1536);
+  assert.equal(planNtc.explicitHeight, false);
+  assert.equal(planNtc.commands.trainer.args[planNtc.commands.trainer.args.indexOf('--max-kb') + 1], '1536');
+  assert.equal(planNtc.commands.trainer.args.includes('--target-kb'), false);
+
+  // Explicit --budget-kb forwards BOTH --max-kb AND --target-kb (0.85 * budgetKb)
+  const planExplicit = resolveImportPlan({
+    inputFiles: ['/m/brick_diff.png', '/m/brick_nor_gl.png', '/m/brick_arm.png'],
+    tier: 'ntc-4k',
+    budgetKb: 3000,
+    skipFileExistsCheck: true,
+  });
+  assert.equal(planExplicit.effectiveCapKb, 3000);
+  assert.equal(planExplicit.commands.trainer.args[planExplicit.commands.trainer.args.indexOf('--max-kb') + 1], '3000');
+  assert.equal(planExplicit.commands.trainer.args[planExplicit.commands.trainer.args.indexOf('--target-kb') + 1], '2550');
+
+  // Tier 1 classic still includes height in discovery, sets explicitHeight=false, and documents Frankot-Chellappa
+  const planClassic = resolveImportPlan({
+    inputFiles: ['/m/sand_diff.png', '/m/sand_nor_gl.png', '/m/sand_arm.png', '/m/sand_height.png'],
+    tier: 'classic',
+    skipFileExistsCheck: true,
+  });
+  assert.equal(planClassic.explicitHeight, false);
+  assert.ok(planClassic.notes.some((n) => /Frankot-Chellappa/i.test(n)));
+
+  // Pre-move strict byte-cap check rejects cap + 1 B BEFORE creating/moving final outputFile, and returns exclusive timings on pass!
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-import-budget-'));
+  try {
+    const matDir = path.join(tmpDir, 'linen');
+    const outFileFail = path.join(tmpDir, 'out-fail', 'linen.s6k');
+    const outFilePass = path.join(tmpDir, 'out-pass', 'linen.s6k');
+    spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(matDir)}, { recursive: true })`]);
+    writeFileSync(path.join(matDir, 'linen_diff.png'), Buffer.from('stub'));
+    writeFileSync(path.join(matDir, 'linen_nor_gl.png'), Buffer.from('stub'));
+    writeFileSync(path.join(matDir, 'linen_arm.png'), Buffer.from('stub'));
+    writeFileSync(path.join(matDir, 'linen_height.png'), Buffer.from('stub'));
+
+    const mockPrereq = () => ({
+      status: 0,
+      stdout: JSON.stringify({ python: '3.12.0', missing: [], cudaAvailable: true, torchVersion: '2.6.0', cudaDevice: 'MockGPU', cv2Available: false }),
+      stderr: '',
+    });
+
+    // Advisory cv2 warning emitted when cv2Available === false (non-fatal!)
+    const prereqCheck = checkImportPrerequisites({ runner: mockPrereq });
+    assert.equal(prereqCheck.ok, true);
+    assert.equal(prereqCheck.cv2Available, false);
+    assert.ok(prereqCheck.warnings.some((w) => /opencv-python-headless/i.test(w)));
+
+    // Oversized by 1 byte -> throws BUDGET_EXCEEDED and never writes outputFileFail!
+    const capBytes = 100 * 1024;
+    assert.throws(
+      () => runImport({
+        input: matDir,
+        tier: 'blueprint',
+        budgetKb: 100,
+        out: outFileFail,
+        json: true,
+        prereqRunner: mockPrereq,
+        trainerRunner: (_exe, args) => {
+          const packDir = args[args.indexOf('--pack-dir') + 1];
+          writeFileSync(path.join(packDir, 'linen.s6k'), Buffer.alloc(capBytes + 1, 0xAB));
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      }),
+      (err) => {
+        assert.ok(err instanceof ImportValidationError);
+        assert.equal(err.details.code, 'BUDGET_EXCEEDED');
+        assert.equal(err.details.actualBytes, capBytes + 1);
+        assert.equal(err.details.maxBytes, capBytes);
+        return true;
+      },
+    );
+    assert.equal(existsSync(outFileFail), false, 'Oversized preset must NEVER be moved to outputFile');
+
+    // Exact cap bytes -> succeeds, writes outputFilePass, and reports exclusive timings + explicitHeight
+    const okRes = runImport({
+      input: matDir,
+      tier: 'blueprint',
+      budgetKb: 100,
+      out: outFilePass,
+      json: true,
+      prereqRunner: mockPrereq,
+      trainerRunner: (_exe, args) => {
+        const packDir = args[args.indexOf('--pack-dir') + 1];
+        writeFileSync(path.join(packDir, 'linen.s6k'), Buffer.alloc(capBytes, 0xCD));
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.outputBytes, capBytes);
+    assert.equal(okRes.plan.explicitHeight, true);
+    assert.equal(existsSync(outFilePass), true);
+    assert.equal(typeof okRes.timings.preprocessSec, 'number');
+    assert.equal(typeof okRes.timings.trainSec, 'number');
+    assert.equal(typeof okRes.timings.stageSec, 'number');
+    assert.equal(typeof okRes.timings.totalSec, 'number');
+    assert.ok(okRes.timings.totalSec >= 0);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -2695,6 +2695,7 @@ export class Synth6kBaker {
     enableMode5 = true,
     uniformWeights = false,
     tex0Mode5Alpha = false,
+    tex0ColorAlpha = false,
     anisoSignAlign = false,
     anisoSignAlignTex0 = false,
     normalWeighted = false,
@@ -2715,6 +2716,7 @@ export class Synth6kBaker {
     this._ensureBcStage(neededBytes);
 
     const useNormalWeighted = Boolean(normalWeighted && !bc5Normals && !uniformWeights && !anisoSignAlign);
+    const useColorAlpha = Boolean(tex0ColorAlpha && write0 && !tex0Mode5Alpha && !anisoSignAlignTex0 && !detailHybrid && !detailCompact);
     const flags = (enableMode5 ? 1 : 0)
       | (bc5Normals ? 2 : 0)
       | (write0 ? 0 : 4)
@@ -2726,14 +2728,15 @@ export class Synth6kBaker {
       | (useNormalWeighted ? 256 : 0)
       | (detailHybrid ? 512 : 0)
       | (detailCompact ? 1024 : 0)
-      | (detailCompact && detailAlpha === 'ao' ? 2048 : 0);
+      | (detailCompact && detailAlpha === 'ao' ? 2048 : 0)
+      | (useColorAlpha ? 4096 : 0);
     const uOff = this._mkBcnOff(srcW, srcH, strideVec4, flags);
     const d1A = this._dummyTex1x1A.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
     const d1B = this._dummyTex1x1B.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
     const d1R = this._dummyTex1x1R.createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 });
 
     const useAstc = Boolean(isAstcGpuFormat(dstBc0?.format) || isAstcGpuFormat(dstBc1?.format));
-    const useExtBcn = Boolean(!useAstc && !detailHybrid && !detailCompact && (tex0Mode5Alpha || anisoSignAlign || anisoSignAlignTex0));
+    const useExtBcn = Boolean(!useAstc && !detailHybrid && !detailCompact && (tex0Mode5Alpha || anisoSignAlign || anisoSignAlignTex0 || useColorAlpha));
     if (useAstc && !this._pEncodeAstc) {
       throw new S6kBakeError('_encodeBcnUpload ASTC 4x4 requires await baker.ensureReady({ astc: true })');
     }
@@ -3843,6 +3846,7 @@ export class Synth6kBaker {
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
       tilePaceEvery = null,
+      bc7ColorAlpha = false,
       wait = true,
       auxPack = null,
       _owned = null,
@@ -3854,8 +3858,10 @@ export class Synth6kBaker {
     const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
     const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
     const fmt = this._resolveProfileFormats(detailOpts, format);
+    const wantColorAlpha = Boolean(bc7ColorAlpha && !isDetailProfile && fmt.isCompressed);
     await this._ensureNcaReady();
     if (fmt.isASTC) await this._ensureAstcReady();
+    if (wantColorAlpha && fmt.isBC) await this._ensureV5ExtReady();
     if (isDetailProfile && !fmt.isCompressed) await this._ensureDetailPackReady();
     const { device } = this;
 
@@ -4098,7 +4104,7 @@ export class Synth6kBaker {
               const sv0 = writeTex0 ? work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
               const sv1 = writeTex1 ? work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
               this._encodeBcnUpload(enc, sv0, sv1, dstOut0, dstOut1, {
-                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
+                srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
               });
             }
           }
@@ -4140,7 +4146,7 @@ export class Synth6kBaker {
             const sv0 = writeTex0 ? coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
             const sv1 = writeTex1 ? coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
             this._encodeBcnUpload(encC, sv0, sv1, dstOut0, dstOut1, {
-              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
+              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
             });
           }
         }
@@ -4677,6 +4683,7 @@ export class Synth6kBaker {
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
       tilePaceEvery = null,
+      bc7ColorAlpha = false,
       wait = true,
       auxPack = null,
       _owned = null,
@@ -4689,8 +4696,10 @@ export class Synth6kBaker {
     const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
     const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
     const fmt = this._resolveProfileFormats(detailOpts, format);
+    const wantColorAlpha = Boolean(bc7ColorAlpha && !isDetailProfile && fmt.isCompressed);
     await this._ensureV6NtcReady();
     if (fmt.isASTC) await this._ensureAstcReady();
+    if (wantColorAlpha && fmt.isBC) await this._ensureV5ExtReady();
     if (isDetailProfile && !fmt.isCompressed) await this._ensureDetailPackReady();
     const { device } = this;
 
@@ -4919,7 +4928,7 @@ export class Synth6kBaker {
                 const sv0 = writeTex0 ? work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
                 const sv1 = writeTex1 ? work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
                 this._encodeBcnUpload(enc, sv0, sv1, dstOut0, dstOut1, {
-                  srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
+                  srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
                 });
               }
             }
@@ -4962,7 +4971,7 @@ export class Synth6kBaker {
               const sv0 = writeTex0 ? coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
               const sv1 = writeTex1 ? coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 }) : null;
               this._encodeBcnUpload(encC, sv0, sv1, dstOut0, dstOut1, {
-                srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
+                srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
               });
             }
           }
@@ -5309,6 +5318,12 @@ export class Synth6kBaker {
   //   baseColorTexture, normalTexture, metallicRoughnessTexture (& aliased occlusionTexture),
   //   emissiveTexture, anisotropyTexture, thicknessTexture, heightTexture + ready-to-pass `.materialProps`!
   // ---------------------------------------------------------------------------
+  // Universal glTF 2.0 / Gelatin 12-Channel PBR Baker
+  // Channel transfer functions: `baseColorTexture` & `emissiveTexture` store sRGB RGB + linear A
+  // in UNORM GPU formats (`bc7-rgba-unorm`/`astc-4x4-unorm`/`rgba8unorm`); `normalTexture`,
+  // `metallicRoughnessTexture`, `heightTexture`, `thicknessTexture`, and `anisotropyTexture` are linear.
+  // `linearAlbedoMips = false` (default) performs sRGB-linearized box mip averaging on `baseColorTexture`.
+  // ---------------------------------------------------------------------------
   async bakeGltfPbr(presetInput, opts = {}) {
     this._assertNotLost();
     const {
@@ -5325,6 +5340,7 @@ export class Synth6kBaker {
       fallbackThickness = 0.0,
       normalRange = 1.0,
       linearAlbedoMips = false,
+      bc7ColorAlpha = false,
       label = null,
       tilePaceEvery = null,
       wait = true,
@@ -5512,10 +5528,10 @@ export class Synth6kBaker {
         dstW: mw, dstH: mw, auxType, slots: packSlots, packMode: 0, auxCh: 0, fallbackMetallic, fallbackThickness,
         normalRange: clampedNr,
       });
-      // Encode baseColor (Mode 6 or Adaptive Mode 5 alpha when cutout!) + normal (Normal-weighted Mode 4+5+6) in ONE dispatch!
+      // Encode baseColor (Mode 6, Adaptive Mode 5 alpha when cutout, or opt-in bc7ColorAlpha!) + normal (Normal-weighted Mode 4+5+6) in ONE dispatch!
       this._encodeBcnUpload(enc, g0, g1, baseColorTexture, normalTexture, {
         srcW: mw, dstX, dstY, dstLayer0: 0, dstLayer1: 0, dstMip,
-        bc5Normals: false, enableMode5: true, uniformWeights: false, tex0Mode5Alpha: hasOpacity, normalWeighted: true,
+        bc5Normals: false, enableMode5: true, uniformWeights: false, tex0Mode5Alpha: hasOpacity, tex0ColorAlpha: Boolean(bc7ColorAlpha && !hasOpacity), normalWeighted: true,
       });
 
       // Encode ORM (uniformWeights + Mode 5/6) — pair with Emissive (Mode 6 perceptual) in ONE dispatch when emissive is active!
@@ -5883,6 +5899,11 @@ export class Synth6kBaker {
 
   // ---------------------------------------------------------------------------
   // Public API: Bake Complete Material (auto [BC7 -> ASTC 4x4 -> RGBA8], BC7, BC7+BC5, ASTC, or RGBA8)
+  // Channel transfer functions (`pbr-2tex`):
+  //   - `tex0`: sRGB Albedo (RGB) + linear Roughness (A) in UNORM GPU format (decode `srgb_to_linear(tex0.rgb)` in shader; keep `tex0.a` linear)
+  //   - `tex1`: linear Normal XY (RG) + linear AO (B) + linear Height (A)
+  //   - `linearAlbedoMips`: `false` (default) = sRGB-linearized box mip averaging; `true` = direct linear UNORM averaging
+  //   - `bc7ColorAlpha`: `false` (default) = BC7 Mode 6 on `tex0`; `true` = opt-in BC7 Mode 5+4 (`rot=0`, `bit12`) via `cs_encode_bcn_ext`
   // Validated via shared validateBakeSize(), wrapped in validation + OOM error scopes & device.lost guards,
   // with optional B5 stochastic hexagonal anti-repetition (`antiRepeat: true | { seed, scale, tileOffset, ... }`)!
   // ---------------------------------------------------------------------------
@@ -5932,6 +5953,7 @@ export class Synth6kBaker {
       targetLayer = 0,
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
+      bc7ColorAlpha = false,
       wait = true,
       antiRepeat = true,
       _reentrant = false,
@@ -5991,9 +6013,11 @@ export class Synth6kBaker {
       let submitted = false;
 
       try {
+        const wantColorAlpha = Boolean(bc7ColorAlpha && !isDetailProfile && useComp);
         if (useFlowKernel) await this._ensureLivingFlowReady();
         else await this._ensureLivingReady();
         if (fmt.isASTC) await this._ensureAstcReady();
+        if (wantColorAlpha && fmt.isBC) await this._ensureV5ExtReady();
         if (isDetailProfile && !useComp) await this._ensureDetailPackReady();
         const { device } = this;
 
@@ -6106,7 +6130,7 @@ export class Synth6kBaker {
             const sv0 = writeTex0 ? dst0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             const sv1 = writeTex1 ? dst1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 }) : null;
             this._encodeBcnUpload(enc, sv0, sv1, writeTex0 ? tex0 : null, writeTex1 ? tex1 : null, {
-              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals: fmt.bc5Normals, normalWeighted: !fmt.bc5Normals,
+              srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals: fmt.bc5Normals, normalWeighted: !fmt.bc5Normals, tex0ColorAlpha: wantColorAlpha,
             });
           }
         } else if (needsWork) {
@@ -6174,6 +6198,7 @@ export class Synth6kBaker {
       targetLayer0 = targetLayer,
       targetLayer1 = targetLayer,
       tilePaceEvery = null,
+      bc7ColorAlpha = false,
       wait = true,
       _owned = null,
       _skipMeso = false,
@@ -6184,8 +6209,10 @@ export class Synth6kBaker {
     const isHybrid = detailOpts.outputProfile === 'detail-hybrid';
     const isCompact = detailOpts.outputProfile === 'detail-compact-1tex';
     const fmt = this._resolveProfileFormats(detailOpts, format);
+    const wantColorAlpha = Boolean(bc7ColorAlpha && !isDetailProfile && fmt.isCompressed);
     await this._ensureLegacyCoreReady();
     if (fmt.isASTC) await this._ensureAstcReady();
+    if (wantColorAlpha && fmt.isBC) await this._ensureV5ExtReady();
     if ((isDetailProfile && !fmt.isCompressed) || detailOpts.normalRange < 0.9999) {
       await this._ensureDetailPackReady();
     }
@@ -6428,7 +6455,7 @@ export class Synth6kBaker {
                 const sv0 = work0.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 });
                 const sv1 = work1.createView({ dimension: '2d', baseMipLevel: m, mipLevelCount: 1 });
                 this._encodeBcnUpload(enc, sv0, sv1, dstOut0, dstOut1, {
-                  srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals,
+                  srcW: mw, dstX: qx * mw, dstY: qy * mw, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: m, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
                 });
               }
             }
@@ -6480,7 +6507,7 @@ export class Synth6kBaker {
               const sv0 = coarseTex0.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 });
               const sv1 = coarseTex1.createView({ dimension: '2d', baseMipLevel: cm, mipLevelCount: 1 });
               this._encodeBcnUpload(encC, sv0, sv1, dstOut0, dstOut1, {
-                srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals,
+                srcW: mw, dstX: 0, dstY: 0, dstLayer0: targetLayer0, dstLayer1: targetLayer1, dstMip: coarseStartMip + cm, bc5Normals, normalWeighted: !bc5Normals, tex0ColorAlpha: wantColorAlpha,
               });
             }
           }
@@ -6805,7 +6832,8 @@ export class Synth6kBaker {
     srcHeight = null,
     hasMips = false,
     colorSpace = 'linear', // 'linear' | 'srgb'
-    bcMode = null,         // 'color' (BC7 Mode 6) | 'data' | 'normal' (BC7 Adaptive Mode 6 + Mode 5) | 'uniform'
+    bcMode = null,         // 'color' (BC7 Mode 6) | 'color-alpha' (opt-in Mode 5+4 rot=0) | 'data' | 'normal' | 'uniform'
+    bc7ColorAlpha = false,
     enableMode5 = false,
     uniformWeights = false,
     wrap = true,
@@ -6839,16 +6867,21 @@ export class Synth6kBaker {
       srcLayer, srcWidth, srcHeight, hasMips, mipCount, colorSpace, dstFormat, isBC, allowFast,
     }, 'encodeRGBA8Layer');
 
+    const wantsColorAlpha = !bc5 && (
+      bcMode === 'color-alpha'
+      || Boolean(bc7ColorAlpha && (bcMode === null || bcMode === 'color') && !enableMode5)
+    );
+
     return this._runGuarded(async () => {
       const t0 = performance.now();
-      await this.ensureReady({ astc: isAstc });
+      await this.ensureReady({ astc: isAstc, v5Ext: Boolean(isBC && !isAstc && wantsColorAlpha) });
       const { device } = this;
       this._beginURingBatch(wait);
 
       const isSquare = targetW === targetH;
-      const useMode5Slot = bcMode !== null
+      const useMode5Slot = !wantsColorAlpha && (bcMode !== null
         ? (bcMode === 'data' || bcMode === 'normal' || bcMode === 'uniform' || bc5)
-        : (Boolean(enableMode5) || bc5);
+        : (Boolean(enableMode5) || bc5));
       const useUniformW = Boolean(uniformWeights || bcMode === 'uniform');
 
       const isFast = this._canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC, allowFast);
@@ -6910,6 +6943,7 @@ export class Synth6kBaker {
                 bc5Normals: bc5,
                 enableMode5: true,
                 uniformWeights: useUniformW,
+                tex0ColorAlpha: wantsColorAlpha,
                 normalWeighted: bcMode === 'normal' && !bc5 && !useUniformW,
               },
             );
@@ -7005,8 +7039,11 @@ export class Synth6kBaker {
 
   // ---------------------------------------------------------------------------
   // Dual Passthrough Layer Encoder: Encodes TWO RGBA8 slices atomically inside
-  // ONE command encoder (paired cs_encode_bcn_pair dispatch when compatible, or
-  // snapshot-first split writes into the SAME encoder for mixed formats!).
+  // ONE command encoder (paired cs_encode_bcn_pair / cs_encode_bcn_ext dispatch when compatible,
+  // or snapshot-first split writes into the SAME encoder for mixed formats!).
+  // Defaults: `generateMips = true`, `hasMips = false`, `colorSpace = 'linear'`,
+  // `bcModeA = 'color'`, `bcModeB = 'data'`. Set `bcModeA/B = 'color-alpha'` or `bc7ColorAlpha = true`
+  // to opt into BC7 Mode 5+4 (`rot = 0`, `bit12`) independent alpha/roughness indices.
   // ---------------------------------------------------------------------------
   async encodeRGBA8LayerPair(sourceA, sourceB, dstTex, layerA, layerB, {
     dstTexB = dstTex,
@@ -7027,8 +7064,11 @@ export class Synth6kBaker {
     colorSpace = 'linear',
     colorSpaceA = colorSpace,
     colorSpaceB = colorSpace,
-    bcModeA = 'color', // 'color' (slot 0 Mode 6) | 'data' | 'normal' | 'uniform'
-    bcModeB = 'data',  // 'data' (slot 1 Adaptive Mode 5+6) | 'color' | 'uniform'
+    bcModeA = 'color', // 'color' (Mode 6) | 'color-alpha' (opt-in Mode 5+4 rot=0) | 'data' | 'normal' | 'uniform'
+    bcModeB = 'data',  // 'data' (Adaptive Mode 5+6) | 'color' | 'color-alpha' | 'normal' | 'uniform'
+    bc7ColorAlpha = false,
+    bc7ColorAlphaA = undefined,
+    bc7ColorAlphaB = undefined,
     enableMode5 = true,
     uniformWeights = false,
     wrap = true,
@@ -7095,21 +7135,33 @@ export class Synth6kBaker {
       hasMips: hasMipsB, mipCount, colorSpace: colorSpaceB, dstFormat: dstFormatB, isBC: isCompB, allowFast: allowFastB,
     }, 'encodeRGBA8LayerPair(sourceB)');
 
-    const aWantsM5 = bcModeA === 'data' || bcModeA === 'normal';
-    const bWantsM5 = bcModeB === 'data' || bcModeB === 'normal';
+    const aWantsColorAlpha = !isBc5A && (
+      bcModeA === 'color-alpha'
+      || Boolean(bc7ColorAlphaA !== undefined ? bc7ColorAlphaA : (bc7ColorAlpha && bcModeA === 'color'))
+    );
+    const bWantsColorAlpha = !isBc5B && (
+      bcModeB === 'color-alpha'
+      || Boolean(bc7ColorAlphaB !== undefined ? bc7ColorAlphaB : (bc7ColorAlpha && bcModeB === 'color'))
+    );
+    const aWantsM5 = !aWantsColorAlpha && (bcModeA === 'data' || bcModeA === 'normal');
+    const bWantsM5 = !bWantsColorAlpha && (bcModeB === 'data' || bcModeB === 'normal');
     const bc5Count = (isBc5A ? 1 : 0) + (isBc5B ? 1 : 0);
     // Use separate single-slice writes inside the SAME command encoder whenever formats
-    // cannot share one cs_encode_bcn_pair dispatch (mixed comp/uncomp, ASTC+BC, BC5+BC5,
-    // or BC5 paired with a Mode-5-preferred BC7 slice).
+    // cannot share one cs_encode_bcn_pair / cs_encode_bcn_ext dispatch (mixed comp/uncomp,
+    // ASTC+BC, BC5+BC5, BC5 paired with a Mode-5-preferred BC7 slice, or two color-alpha slices).
     const needSplit = (isCompA !== isCompB)
       || (isAstcA !== isAstcB)
       || (bc5Count === 2)
       || (isBc5A && bWantsM5 && Boolean(enableMode5))
-      || (isBc5B && aWantsM5 && Boolean(enableMode5));
+      || (isBc5B && aWantsM5 && Boolean(enableMode5))
+      || (aWantsColorAlpha && bWantsColorAlpha);
 
     return this._runGuarded(async () => {
       const t0 = performance.now();
-      await this.ensureReady({ astc: isAstcA || isAstcB });
+      await this.ensureReady({
+        astc: isAstcA || isAstcB,
+        v5Ext: Boolean((isCompA && !isAstcA && aWantsColorAlpha) || (isCompB && !isAstcB && bWantsColorAlpha)),
+      });
       const { device } = this;
       this._beginURingBatch(wait);
 
@@ -7183,9 +7235,13 @@ export class Synth6kBaker {
         if (!needSplit) {
           const isBC = isCompA;
           const bc5 = isBc5A || isBc5B;
-          // Format constraint overrides mode hints: BC5 MUST always land on slot 1 of cs_encode_bcn_pair.
-          const swap = isBc5A ? true : (isBc5B ? false : (aWantsM5 && !bWantsM5));
+          // Format constraint overrides mode hints: BC5 MUST always land on slot 1;
+          // opt-in color-alpha (bit12) MUST land on slot 0!
+          const swap = isBc5A
+            ? true
+            : (isBc5B ? false : ((aWantsM5 && !bWantsM5) || (!aWantsColorAlpha && bWantsColorAlpha)));
           const useUniformW = Boolean(uniformWeights || bcModeA === 'uniform' || bcModeB === 'uniform');
+          const slot0ColorAlpha = swap ? bWantsColorAlpha : aWantsColorAlpha;
 
           for (let m = 0; m < mipCount; m++) {
             const mw = Math.max(1, targetW >> m);
@@ -7210,6 +7266,7 @@ export class Synth6kBaker {
                   bc5Normals: bc5,
                   enableMode5: Boolean(enableMode5 && !bc5 && (aWantsM5 || bWantsM5)),
                   uniformWeights: useUniformW,
+                  tex0ColorAlpha: slot0ColorAlpha,
                   normalWeighted: (swap ? bcModeA === 'normal' : bcModeB === 'normal') && !bc5 && !useUniformW,
                 },
               );
@@ -7230,8 +7287,8 @@ export class Synth6kBaker {
           // Unified single-encoder split: both sources are already snapshotted above; now emit A and B cleanly.
           const useUniformA = Boolean(uniformWeights || bcModeA === 'uniform');
           const useUniformB = Boolean(uniformWeights || bcModeB === 'uniform');
-          const useMode5SlotA = isBc5A || useUniformA || (Boolean(enableMode5) && aWantsM5);
-          const useMode5SlotB = isBc5B || useUniformB || (Boolean(enableMode5) && bWantsM5);
+          const useMode5SlotA = !aWantsColorAlpha && (isBc5A || useUniformA || (Boolean(enableMode5) && aWantsM5));
+          const useMode5SlotB = !bWantsColorAlpha && (isBc5B || useUniformB || (Boolean(enableMode5) && bWantsM5));
 
           for (let m = 0; m < mipCount; m++) {
             const mw = Math.max(1, targetW >> m);
@@ -7255,6 +7312,7 @@ export class Synth6kBaker {
                   bc5Normals: isBc5A,
                   enableMode5: Boolean(enableMode5),
                   uniformWeights: useUniformA,
+                  tex0ColorAlpha: aWantsColorAlpha,
                   normalWeighted: bcModeA === 'normal' && !isBc5A && !useUniformA,
                 },
               );
@@ -7284,6 +7342,7 @@ export class Synth6kBaker {
                   bc5Normals: isBc5B,
                   enableMode5: Boolean(enableMode5),
                   uniformWeights: useUniformB,
+                  tex0ColorAlpha: bWantsColorAlpha,
                   normalWeighted: bcModeB === 'normal' && !isBc5B && !useUniformB,
                 },
               );

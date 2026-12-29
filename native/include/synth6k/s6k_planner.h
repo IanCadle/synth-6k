@@ -483,7 +483,8 @@ typedef struct s6k_bake_material_desc {
     uint8_t                supports_bc;        /* Hardware capability hint for AUTO compression */
     uint8_t                supports_astc;      /* Hardware capability hint for AUTO compression */
     uint8_t                supports_unorm16;   /* 1 = RG16_UNORM, 0 = RGBA16_FLOAT fallback */
-    uint8_t                _pad[2];
+    uint8_t                bc7_color_alpha;    /* 1 = opt-in BC7 Mode 5+4 rot=0 dual-index on tex0 color+roughness (bit12 -> cs_encode_bcn_ext) */
+    uint8_t                _pad[1];
     float                  normal_range;       /* <= 0 or >= 0.9999 -> 1.0f */
     float                  scalar_scale;       /* <= 0 -> 1.0f; 0.5f for half-res detail scalar */
     float                  detail_strength;    /* Blueprint residual strength (<= 0 -> 1.0f unless negative) */
@@ -511,7 +512,7 @@ typedef struct s6k_bake_gltf_desc {
     uint8_t                emit_emissive;  /* 1 = emit emissive map when present */
     uint8_t                emit_aniso;     /* 1 = emit anisotropy map when present */
     uint8_t                has_detail_strength;
-    uint8_t                _pad0;
+    uint8_t                bc7_color_alpha; /* 1 = opt-in BC7 Mode 5+4 rot=0 dual-index on opaque baseColor tex0 */
     float                  fallback_metallic;
     float                  fallback_thickness;
     float                  normal_range;
@@ -550,7 +551,7 @@ typedef struct s6k_pack_aux_desc {
 } s6k_pack_aux_desc;
 
 typedef struct s6k_encode_rgba8_desc {
-    uint32_t            struct_size; /* Must equal sizeof(s6k_encode_rgba8_desc) */
+    uint32_t            struct_size; /* Must equal sizeof(s6k_encode_rgba8_desc) or S6K_ENCODE_RGBA8_DESC_SIZE_V70 */
     uint32_t            width;
     uint32_t            height;
     uint8_t             is_pair;           /* 0 = single layer, 1 = pair */
@@ -567,7 +568,13 @@ typedef struct s6k_encode_rgba8_desc {
     s6k_external_target src1;
     s6k_external_target dst0;
     s6k_external_target dst1;
+    /* v7.1.5 additive tail (omitted when struct_size == S6K_ENCODE_RGBA8_DESC_SIZE_V70) */
+    uint8_t             bc7_color_alpha_tex0; /* 1 = opt-in BC7 Mode 5+4 rot=0 dual-index on tex0 (bit12 -> cs_encode_bcn_ext) */
+    uint8_t             _v715_pad[7];
 } s6k_encode_rgba8_desc;
+
+/** v7.0-v7.1.4 prefix byte size accepted by s6k_plan_encode_rgba8() for binary compatibility. */
+#define S6K_ENCODE_RGBA8_DESC_SIZE_V70 ((uint32_t)offsetof(s6k_encode_rgba8_desc, bc7_color_alpha_tex0))
 
 typedef struct s6k_encode_astc_desc {
     uint32_t            struct_size; /* Must equal sizeof(s6k_encode_astc_desc) */

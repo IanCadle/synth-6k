@@ -49,7 +49,11 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 from s6k_schedule import Stage1ScheduleCounters
-from s6k_png_utils import compute_tall_rect_overlap
+from s6k_png_utils import (
+    compare_stage1_vs_fine_checkpoints,
+    compute_exclusive_phase_timings,
+    compute_tall_rect_overlap,
+)
 
 # Reuse verified physical PBR extractors, renderer, VGG cache, and v5 fine-NCA exporter from s6k-train-nca.py
 _NCA_PATH = Path(__file__).resolve().parent / "s6k-train-nca.py"
@@ -223,6 +227,44 @@ def read_png16_stdlib(path: str):
     raw = zlib.decompress(b"".join(idat_parts))
     if len(raw) < height * (stride + 1):
         return None
+    if np is None:
+        prev = bytes(stride)
+        rows_u16 = []
+        row_fmt = f">{width * nch}H"
+        for y in range(height):
+            off = y * (stride + 1)
+            ft = raw[off]
+            row_b = raw[off + 1:off + 1 + stride]
+            if ft == 0:
+                cur = bytearray(row_b)
+            elif ft == 2:
+                cur = bytearray((row_b[x] + prev[x]) & 0xFF for x in range(stride))
+            elif ft == 1:
+                cur = bytearray(row_b)
+                for x in range(bpp, stride):
+                    cur[x] = (cur[x] + cur[x - bpp]) & 0xFF
+            elif ft == 3:
+                cur = bytearray(row_b)
+                for x in range(min(bpp, stride)):
+                    cur[x] = (cur[x] + (prev[x] >> 1)) & 0xFF
+                for x in range(bpp, stride):
+                    cur[x] = (cur[x] + ((cur[x - bpp] + prev[x]) >> 1)) & 0xFF
+            elif ft == 4:
+                cur = bytearray(row_b)
+                for x in range(min(bpp, stride)):
+                    cur[x] = (cur[x] + prev[x]) & 0xFF
+                for x in range(bpp, stride):
+                    a, b, c = cur[x - bpp], prev[x], prev[x - bpp]
+                    p = a + b - c
+                    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                    cur[x] = (cur[x] + pr) & 0xFF
+            else:
+                return None
+            vals = struct.unpack(row_fmt, cur)
+            rows_u16.append([list(vals[x * nch:(x + 1) * nch]) for x in range(width)])
+            prev = cur
+        return rows_u16
     buf = np.frombuffer(raw[:height * (stride + 1)], dtype=np.uint8).reshape(height, stride + 1)
     ftypes = buf[:, 0]
     rows = buf[:, 1:].astype(np.int32)
@@ -236,9 +278,8 @@ def read_png16_stdlib(path: str):
         elif ft == 2:
             cur = (row + prev) & 0xFF
         elif ft == 1:
-            cur = row.copy()
-            for x in range(bpp, stride):
-                cur[x] = (cur[x] + cur[x - bpp]) & 0xFF
+            # Vectorized horizontal Sub unfilter (exact modulo-256 prefix sum per channel byte lane)
+            cur = (np.cumsum(row.reshape(-1, bpp), axis=0) & 0xFF).reshape(-1)
         elif ft == 3:
             cur = row.copy()
             cur[:bpp] = (cur[:bpp] + (prev[:bpp] >> 1)) & 0xFF
@@ -265,12 +306,17 @@ def read_png16_stdlib(path: str):
     return arr_u16
 
 
-def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
+def read_image_f32_chw(path: str, gray: bool = False, return_meta: bool = False):
     """
-    Lossless float32 [0, 1] CHW image loader supporting 16-bit grayscale & 16-bit RGB PNGs with zero 8-bit truncation.
-    Priority: OpenCV IMREAD_UNCHANGED -> pure-stdlib 16-bit PNG -> torchvision.io -> Pillow.
+    Lossless float32 [0, 1] CHW image loader supporting 16-bit grayscale & 16-bit RGB/RGBA PNGs with zero 8-bit truncation.
+    Priority: OpenCV IMREAD_UNCHANGED -> torchvision.io (ONLY when dtype == torch.uint16) -> pure-stdlib 16-bit PNG ->
+    torchvision.io 8-bit -> Pillow. All paths normalize through the same gray / 3-channel HWC gate (Trap P-2).
     """
+    t_rd0 = time.perf_counter()
     arr_f32 = None
+    reader_name = None
+    is_16bit = False
+
     if cv2 is not None:
         try:
             raw_bytes = np.fromfile(str(path), dtype=np.uint8)
@@ -284,10 +330,22 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
                     img = img[:, :, [2, 1, 0, 3]].copy()  # BGRA -> RGBA
                 if img.dtype == np.uint16:
                     arr_f32 = img.astype(np.float32) * (1.0 / 65535.0)
+                    is_16bit = True
                 elif img.dtype == np.uint8:
                     arr_f32 = img.astype(np.float32) * (1.0 / 255.0)
                 else:
                     arr_f32 = img.astype(np.float32)
+                reader_name = "cv2"
+        except Exception:
+            arr_f32 = None
+
+    if arr_f32 is None:
+        try:
+            t_raw = tvio.read_image(str(path), mode=tvio.ImageReadMode.UNCHANGED)
+            if t_raw.dtype == torch.uint16:
+                arr_f32 = t_raw.permute(1, 2, 0).to(torch.int32).numpy().astype(np.float32) * (1.0 / 65535.0)
+                reader_name = "torchvision-u16"
+                is_16bit = True
         except Exception:
             arr_f32 = None
 
@@ -296,6 +354,8 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
             u16 = read_png16_stdlib(str(path))
             if u16 is not None:
                 arr_f32 = u16.astype(np.float32) * (1.0 / 65535.0)
+                reader_name = "stdlib-png16"
+                is_16bit = True
         except Exception:
             arr_f32 = None
 
@@ -304,12 +364,15 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
             mode = tvio.ImageReadMode.GRAY if gray else tvio.ImageReadMode.RGB
             t_raw = tvio.read_image(str(path), mode=mode)
             if t_raw.dtype == torch.uint16:
-                t_f = t_raw.to(torch.int32).float().mul_(1.0 / 65535.0)
+                arr_f32 = t_raw.permute(1, 2, 0).to(torch.int32).numpy().astype(np.float32) * (1.0 / 65535.0)
+                reader_name = "torchvision-u16"
+                is_16bit = True
             elif t_raw.dtype == torch.uint8:
-                t_f = t_raw.float().mul_(1.0 / 255.0)
+                arr_f32 = t_raw.permute(1, 2, 0).numpy().astype(np.float32) * (1.0 / 255.0)
+                reader_name = "torchvision-u8"
             else:
-                t_f = t_raw.float()
-            return t_f.clamp(0.0, 1.0)
+                arr_f32 = t_raw.permute(1, 2, 0).numpy().astype(np.float32)
+                reader_name = "torchvision"
         except Exception:
             arr_f32 = None
 
@@ -318,6 +381,7 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
             if im.mode.startswith("I;16") or im.mode == "I":
                 raw = np.asarray(im, dtype=np.float32) * (1.0 / 65535.0)
                 arr_f32 = raw[:, :, None] if raw.ndim == 2 else raw
+                is_16bit = True
             elif im.mode == "F":
                 raw = np.asarray(im, dtype=np.float32)
                 if raw.size > 0 and float(raw.max()) > 1.001:
@@ -326,6 +390,7 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
             else:
                 u8 = _pil_image_to_u8(im, gray=gray)
                 arr_f32 = u8.astype(np.float32) * (1.0 / 255.0)
+            reader_name = "pillow"
 
     if gray:
         if arr_f32.shape[2] >= 3:
@@ -340,7 +405,16 @@ def read_image_f32_chw(path: str, gray: bool = False) -> torch.Tensor:
         elif arr_f32.shape[2] >= 3:
             arr_f32 = arr_f32[:, :, :3]
 
-    return torch.from_numpy(np.ascontiguousarray(arr_f32)).permute(2, 0, 1).float().clamp(0.0, 1.0)
+    out_t = torch.from_numpy(np.ascontiguousarray(arr_f32)).permute(2, 0, 1).float().clamp(0.0, 1.0)
+    if return_meta:
+        load_ms = (time.perf_counter() - t_rd0) * 1000.0
+        return out_t, {
+            "file": Path(path).name,
+            "reader": reader_name or "unknown",
+            "is16Bit": bool(is_16bit),
+            "loadMs": round(load_ms, 2),
+        }
+    return out_t
 
 
 def compute_detail_gate_4k(full_4096: torch.Tensor, micro_coupled: bool = False,
@@ -430,12 +504,12 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
     border_clamp = (mat_meta.get("borderMode", "wrap") == "clamp")
     apply_devig = (not border_clamp) and (bool(mat_meta.get("deVignette", False)) if de_vignette is None else bool(de_vignette))
 
-    def _read_sq_f32(rel_name: str, gray: bool = False, is_normal_gl: bool = False) -> torch.Tensor:
+    def _read_sq_f32(rel_name: str, gray: bool = False, is_normal_gl: bool = False):
         p = os.path.join(base_dir, rel_name)
         if not os.path.exists(p):
             p = os.path.join(base_dir, Path(rel_name).name)
-        im_f32 = read_image_f32_chw(p, gray=gray)
-        return _fix_tall_rect_chw(im_f32, border_clamp=border_clamp, is_normal_gl=(is_normal_gl and not gray))
+        im_f32, r_meta = read_image_f32_chw(p, gray=gray, return_meta=True)
+        return _fix_tall_rect_chw(im_f32, border_clamp=border_clamp, is_normal_gl=(is_normal_gl and not gray)), r_meta
 
     jobs = [
         ("diff", files["diff"]["name"], False, False),
@@ -461,7 +535,26 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         jobs.append(("emi", files["emit"]["name"], False, False))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as ex:
-        raw_cpu = {k: t for k, t in zip([j[0] for j in jobs], ex.map(lambda j: _read_sq_f32(j[1], j[2], j[3]), jobs))}
+        loaded_pairs = list(ex.map(lambda j: _read_sq_f32(j[1], j[2], j[3]), jobs))
+    raw_cpu = {}
+    image_readers = {}
+    reader_parts = []
+    used_slow_stdlib_png16 = False
+    for j, (t_cpu, r_meta) in zip(jobs, loaded_pairs):
+        k = j[0]
+        raw_cpu[k] = t_cpu
+        image_readers[k] = r_meta
+        tag16 = "16b" if r_meta["is16Bit"] else "8b"
+        reader_parts.append(f"{k}={r_meta['reader']}({tag16},{r_meta['loadMs']:.1f}ms)")
+        if r_meta["reader"] == "stdlib-png16" and r_meta["is16Bit"] and r_meta["loadMs"] >= 1000.0:
+            used_slow_stdlib_png16 = True
+    print(f"  [PNG/LOAD] {mat_meta.get('id', '?')}: " + ", ".join(reader_parts), flush=True)
+    if used_slow_stdlib_png16 and cv2 is None:
+        print(
+            "  [PNG/HINT] 16-bit PNG decoded via pure-Python fallback; install optional "
+            "'opencv-python-headless>=4.9.0' for ~60x faster 4K 16-bit PNG loading.",
+            flush=True,
+        )
 
     def _to_gpu_4k(t_f32: torch.Tensor) -> torch.Tensor:
         t = t_f32.unsqueeze(0).to(device, non_blocking=True).float()
@@ -668,6 +761,7 @@ def load_full_pbr_v6(mat_meta: dict, base_dir: str, device: str, de_vignette: bo
         "hasOpa": has_opa,
         "hasEmi": has_emi,
         "explicitHeight": explicit_height_used,
+        "imageReaders": image_readers,
         "detailGate1024": detail_gate_1k,
         "detailGate4k1024": detail_gate_4k_1k,
     }
@@ -2460,10 +2554,13 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                       out_dir: str = None, pack_out_dir: str = None,
                       packer_script: str = None, de_vignette: bool = None,
                       micro_coupled: bool = None, neutral_albedo: bool = None,
+                      fidelity: str = "balanced",
                       seed: int = None,
                       duty_cycle: float = 1.0, step_sleep_ms: float = 0.0,
                       device: str = "cuda") -> dict:
     t0 = time.perf_counter()
+    if fidelity not in ("balanced", "fidelity", "sharp"):
+        raise ValueError(f"Unsupported fidelity mode {fidelity!r}; expected 'balanced', 'fidelity', or 'sharp'")
     if profile == "ntc-4k":
         profile = "ntc"
         train_4k = True
@@ -2669,7 +2766,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             ntc_model.u1_raw.data[:, 6:7].copy_((0.5 + 0.40 * c_hy).clamp(0.05, 0.95))
             ntc_model.u1_raw.data[:, 7:8].copy_((0.5 + 0.40 * c_h2).clamp(0.05, 0.95))
 
-    t_prep = time.perf_counter() - t0
+    t_prep_end = time.perf_counter()
 
     # Separate higher LR for bounded [0,1] spatial latent grids + asymmetric zero-aligned bounds + clean MLP LR!
     grid_params = [ntc_model.u0_raw, ntc_model.u1_raw]
@@ -3131,8 +3228,36 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
 
     if device == "cuda":
         torch.cuda.synchronize()
+
+    metrics_4k = None
+    metrics_4k_stage1 = None
+    metrics_4k_stage2 = None
+    checkpoint_cmp = None
+    pre_pack_audit_sec = 0.0
+    if fidelity == "fidelity" and fine_nca is not None and (eval_4k or use_4k_supervision):
+        t_aud_pre0 = time.perf_counter()
+        metrics_4k_stage1 = evaluate_true_4k_vs_1k_baseline(
+            ntc_model, mat_meta, bench_dir, meta_info, device=device, full_4096=full_4096,
+        )
+        metrics_4k_stage2 = evaluate_true_4k_vs_1k_baseline(
+            ntc_model, mat_meta, bench_dir, meta_info, device=device,
+            fine_nca=fine_nca, fine_steps_pair=fine_steps_pair, full_4096=full_4096,
+        )
+        checkpoint_cmp = compare_stage1_vs_fine_checkpoints(metrics_4k_stage1, metrics_4k_stage2, mode=fidelity)
+        if checkpoint_cmp["selectedCheckpoint"] == "stage1-base":
+            print(f"  [FIDELITY] {mat_meta['id']}: {checkpoint_cmp['reason']}", flush=True)
+            fine_nca = None
+            fine_nca_bytes = b""
+            metrics_4k = metrics_4k_stage1
+            psnr_alb_1k = psnr_base_1k
+        else:
+            metrics_4k = metrics_4k_stage2
+        if device == "cuda":
+            torch.cuda.synchronize()
+        pre_pack_audit_sec = time.perf_counter() - t_aud_pre0
+
     exp = ntc_model.export_quantized_ntcb(profile_id=profile_id, fine_nca_bytes=fine_nca_bytes)
-    train_sec = time.perf_counter() - t0
+    t_train_end = time.perf_counter()
 
     raw_path = None
     s6k_path = None
@@ -3228,6 +3353,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
             exp = ntc_model.export_quantized_ntcb(profile_id=profile_id, fine_nca_bytes=fine_nca_bytes)
             save_s6kraw_v6(exp, raw_path)
             s6k_bytes = _try_pack_s6k()
+            metrics_4k = None
         stage_telemetry["finalBits0"] = int(ntc_model.bits0)
         stage_telemetry["finalBits1"] = int(ntc_model.bits1)
 
@@ -3238,27 +3364,42 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
                 f"G1={ntc_model.W1_dim}x{ntc_model.H1_dim} Q{ntc_model.bits1}); pass a higher --max-kb or smaller --g1-size."
             )
 
-    encode_sec = time.perf_counter() - t0
-    metrics_4k = None
-    metrics_4k_stage1 = None
-    if eval_4k or use_4k_supervision:
+    t_pack_end = time.perf_counter()
+    if (eval_4k or use_4k_supervision) and metrics_4k is None:
         if fine_nca is not None:
             metrics_4k_stage1 = evaluate_true_4k_vs_1k_baseline(
                 ntc_model, mat_meta, bench_dir, meta_info, device=device, full_4096=full_4096,
             )
-            metrics_4k = evaluate_true_4k_vs_1k_baseline(
+            metrics_4k_stage2 = evaluate_true_4k_vs_1k_baseline(
                 ntc_model, mat_meta, bench_dir, meta_info, device=device,
                 fine_nca=fine_nca, fine_steps_pair=fine_steps_pair, full_4096=full_4096,
             )
+            metrics_4k = metrics_4k_stage2
+            checkpoint_cmp = compare_stage1_vs_fine_checkpoints(metrics_4k_stage1, metrics_4k_stage2, mode=fidelity)
         else:
             metrics_4k = evaluate_true_4k_vs_1k_baseline(
                 ntc_model, mat_meta, bench_dir, meta_info, device=device, full_4096=full_4096,
             )
+    if device == "cuda":
+        torch.cuda.synchronize()
+    t_audit_end = time.perf_counter()
+    timings = compute_exclusive_phase_timings(
+        t0, t_prep_end, t_train_end, t_pack_end, t_audit_end, extra_audit_sec=pre_pack_audit_sec,
+    )
+    if checkpoint_cmp is not None:
+        print(
+            f"  [CKPT-CMP] {mat_meta['id']}: selected={checkpoint_cmp['selectedCheckpoint']} ({fidelity}) | "
+            f"PSNR4K {checkpoint_cmp['stage1AlbedoPsnr4kDb']:.2f}->{checkpoint_cmp['fineAlbedoPsnr4kDb']:.2f} dB ({checkpoint_cmp['deltaPsnr4kDb']:+.2f}) | "
+            f"Nrm4K {checkpoint_cmp['stage1NormalAng4kDeg']:.2f}->{checkpoint_cmp['fineNormalAng4kDeg']:.2f} deg ({checkpoint_cmp['deltaNormalAng4kDeg']:+.2f}) | "
+            f"FC {checkpoint_cmp['fineContrastStage1']:.3f}->{checkpoint_cmp['fineContrastFine']:.3f}",
+            flush=True,
+        )
 
     out_rep = {
         "id": mat_meta["id"],
         "suite": mat_meta.get("suite", "v4-core"),
         "profile": profile,
+        "fidelityMode": fidelity,
         "borderMode": "clamp" if border_clamp else "wrap",
         "channelMask": int(exp["channelMask"]),
         "G0": [exp["W0"], exp["H0"], exp["C0"], exp["bitsPacked"] & 0x0F],
@@ -3269,6 +3410,7 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         "microCoupled": bool(use_micro_coupled),
         "neutralAlbedo": bool(use_neutral_albedo),
         "explicitHeight": bool(meta_info.get("explicitHeight", False)),
+        "imageReaders": meta_info.get("imageReaders", {}),
         "adaptiveGrid": bool(adaptive_grid),
         "complexity": complexity_info,
         "stageTelemetry": stage_telemetry,
@@ -3276,14 +3418,21 @@ def train_material_v6(mat_meta: dict, bench_dir: str, vgg_loss: s6k_v5.VggSwdLos
         "s6kBytes": int(s6k_bytes),
         "baseAlbedoPsnr1k": round(psnr_base_1k, 2),
         "trainAlbedoPsnr1k": round(psnr_alb_1k, 2),
-        "prepSec": round(t_prep, 3),
-        "trainSec": round(train_sec, 3),
-        "encodeSec": round(encode_sec, 3),
+        "prepSec": timings["prepSec"],
+        "trainSec": timings["trainSec"],
+        "encodeSec": timings["encodeSec"],
+        "auditSec": timings["auditSec"],
+        "totalSec": timings["totalSec"],
+        "timings": timings,
     }
     if metrics_4k is not None:
         out_rep["audit4k"] = metrics_4k
     if metrics_4k_stage1 is not None:
         out_rep["audit4kStage1"] = metrics_4k_stage1
+    if metrics_4k_stage2 is not None:
+        out_rep["audit4kStage2"] = metrics_4k_stage2
+    if checkpoint_cmp is not None:
+        out_rep["checkpointComparison"] = checkpoint_cmp
     return out_rep
 
 
@@ -3379,6 +3528,12 @@ def main():
     ap.add_argument("--micro-coupled", action="store_true")
     ap.add_argument("--no-micro-coupled", action="store_true")
     ap.add_argument("--neutral-albedo", action="store_true")
+    ap.add_argument(
+        "--fidelity",
+        choices=["balanced", "fidelity", "sharp"],
+        default="balanced",
+        help="Stage-1 vs Fine-NCA checkpoint policy: balanced (default), fidelity (prefer Stage-1 base on pointwise regression), sharp (always keep Fine-NCA)",
+    )
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--fine-steps", type=int, default=None)
     ap.add_argument("--enable-fine-nca", action="store_true")
@@ -3460,6 +3615,7 @@ def main():
             de_vignette=devig_flag,
             micro_coupled=micro_flag,
             neutral_albedo=neutral_flag,
+            fidelity=args.fidelity,
             seed=args.seed,
             duty_cycle=args.duty_cycle,
             step_sleep_ms=args.step_sleep_ms,
@@ -3477,7 +3633,8 @@ def main():
             a4k_str = f" | 4K={a4['rgba8AlbedoPsnr4kDb']:.2f} dB vs 1K_up={a4['baseline1kBilinear4kDb']:.2f} ({a4['deltaVs1kBilinearDb']:+.2f} dB, {win_tag}, FC={a4['fineContrastRatio4k']:.2f}x)"
         print(
             f"[{i+1:2d}/{len(man)}] {rep['id']:18s} [{mat_prof:9s}] |{kb_str} mask=0x{rep['channelMask']:02x} {rep['borderMode']:5s} "
-            f"G0={rep['G0']} G1={rep['G1']} fineNCA={rep['hasFineNca']} | AlbPSNR_1K={rep['trainAlbedoPsnr1k']:.2f} dB{a4k_str} | encode={rep['encodeSec']:.2f}s",
+            f"G0={rep['G0']} G1={rep['G1']} fineNCA={rep['hasFineNca']} | AlbPSNR_1K={rep['trainAlbedoPsnr1k']:.2f} dB{a4k_str} | "
+            f"prep={rep['prepSec']:.2f}s train={rep['trainSec']:.2f}s pack={rep['encodeSec']:.2f}s audit={rep['auditSec']:.2f}s total={rep['totalSec']:.2f}s",
             flush=True,
         )
         reports.append(rep)
