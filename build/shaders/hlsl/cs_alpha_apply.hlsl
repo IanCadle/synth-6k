@@ -92,8 +92,8 @@ void cs_alpha_apply(uint3 gid_0 : SV_DispatchThreadID)
         {
             cutoff_0 = 0.5f;
         }
-        float _S2 = min(cutoff_0 + 0.023529412224888802f, 1.0f);
-        float _S3 = max(cutoff_0 - 0.023529412224888802f, 0.0f);
+        float _S2 = min(cutoff_0 + 0.033333335071802139f, 1.0f);
+        float _S3 = max(cutoff_0 - 0.033333335071802139f, 0.0f);
         float bFloor_0 = floor(packedTie_0);
         uint bCut_0 = uint(bFloor_0) - 1U;
         float tieFrac_0 = packedTie_0 - bFloor_0;

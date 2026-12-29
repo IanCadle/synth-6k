@@ -889,12 +889,15 @@ test('B1/C1/C2/C3/C5/E2 (GPU): Dawn WebGPU v7.1.1 hardening regressions with 0 v
           mips.push({ mip: m, width: mw, height: mw, rgbaF32: Float32Array.from(u8, (v) => v / 255.0) });
         }
         const rep = evaluateCutoutMips(mips, null, { alphaCutoff: 0.5, cutoutMode: 'parity-and-fidelity' });
+        const mipSummary = rep.mips
+          .map((e) => `m${e.mip}=${e.nativeCov.toFixed(4)}(d=${e.driftFrom0.toFixed(4)})`)
+          .join(', ');
         assert.equal(
           rep.absoluteCoverage.passed,
           true,
-          `C5 chainlink_fence (${fmt}) mip 0..6 maxDrift=${rep.absoluteCoverage.maxDriftFromMip0} exceeded 0.05`,
+          `C5 chainlink_fence (${fmt}) mip 0..6 maxDrift=${rep.absoluteCoverage.maxDriftFromMip0} exceeded 0.05 [cov0=${rep.cov0.toFixed(4)}; ${mipSummary}]`,
         );
-        assert.equal(rep.passed, true);
+        assert.equal(rep.passed, true, `C5 chainlink_fence (${fmt}) failed [cov0=${rep.cov0.toFixed(4)}; ${mipSummary}]`);
         mat.destroy();
       }
     }

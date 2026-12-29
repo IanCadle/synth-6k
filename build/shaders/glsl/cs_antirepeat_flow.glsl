@@ -291,6 +291,76 @@ float ar_lift_cell_flow_alpha_0(vec2 _S25, vec2 _S26, float _S27, uint _S28, uin
     return acc_0 + ar_angle_diff_0(_S30, aPrev_0);
 }
 
+vec4 ar_bilerp_tex_1(vec2 _S34, uint _S35, uint _S36)
+{
+    vec2 p_2 = (_S34 - floor(_S34)) * vec2(float(_S35), float(_S36)) - 0.5;
+    vec2 _S37 = floor(p_2);
+    ivec2 _S38 = ivec2(_S37);
+    vec2 fr_1 = p_2 - _S37;
+    int wi_1 = int(_S35);
+    int hi_3 = int(_S36);
+    int _S39 = _S38.x;
+    int x0_1;
+    if(_S39 < 0)
+    {
+        x0_1 = wi_1 - 1;
+    }
+    else
+    {
+        if(_S39 >= wi_1)
+        {
+            x0_1 = 0;
+        }
+        else
+        {
+            x0_1 = _S39;
+        }
+    }
+    int _S40 = _S38.y;
+    int y0_1;
+    if(_S40 < 0)
+    {
+        y0_1 = hi_3 - 1;
+    }
+    else
+    {
+        if(_S40 >= hi_3)
+        {
+            y0_1 = 0;
+        }
+        else
+        {
+            y0_1 = _S40;
+        }
+    }
+    int _S41 = x0_1 + 1;
+    int x1_1;
+    if(_S41 >= wi_1)
+    {
+        x1_1 = 0;
+    }
+    else
+    {
+        x1_1 = _S41;
+    }
+    int _S42 = y0_1 + 1;
+    int y1_1;
+    if(_S42 >= hi_3)
+    {
+        y1_1 = 0;
+    }
+    else
+    {
+        y1_1 = _S42;
+    }
+    ivec3 _S43 = ivec3(x0_1, y0_1, 0);
+    ivec3 _S44 = ivec3(x1_1, y0_1, 0);
+    ivec3 _S45 = ivec3(x0_1, y1_1, 0);
+    ivec3 _S46 = ivec3(x1_1, y1_1, 0);
+    vec4 _S47 = vec4(fr_1.x);
+    return mix(mix((texelFetch((inTex1_0), ((_S43)).xy, ((_S43)).z)), (texelFetch((inTex1_0), ((_S44)).xy, ((_S44)).z)), _S47), mix((texelFetch((inTex1_0), ((_S45)).xy, ((_S45)).z)), (texelFetch((inTex1_0), ((_S46)).xy, ((_S46)).z)), _S47), vec4(fr_1.y));
+}
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
@@ -309,7 +379,9 @@ void main()
     {
         return;
     }
-    float _S34 = max(u_live_0.p1_0.x, 9.9999997473787516e-05);
+    uint srcW_0 = uint(max(u_live_0.p0_0.z, 1.0));
+    uint srcH_0 = uint(max(u_live_0.p0_0.w, 1.0));
+    float _S48 = max(u_live_0.p1_0.x, 9.9999997473787516e-05);
     uint seed_1 = floatBitsToUint(u_live_0.p1_0.y);
     vec2 tileOff_0 = u_live_0.p1_0.zw;
     vec3 meanAlb_0 = u_live_0.p2_0.xyz;
@@ -340,30 +412,30 @@ void main()
     bool linearAlb_0 = (u_live_0.p4_0.w) >= 0.5;
     uint flowW_0 = uint(max(u_live_0.p5_0.x, 1.0));
     uint flowH_0 = uint(max(u_live_0.p5_0.y, 1.0));
-    float _S35 = float(outW_0);
-    float _S36 = float(outH_0);
-    vec2 uv_1 = (vec2(gl_GlobalInvocationID.xy) + 0.5) / vec2(_S35, _S36) * uvRepeat_0 + tileOff_0;
-    vec2 p_2 = uv_1 * _S34;
-    float _S37 = p_2.y;
-    vec2 skewed_0 = vec2(p_2.x - 0.5 * _S37, _S37);
-    vec2 _S38 = floor(skewed_0);
-    ivec2 _S39 = ivec2(_S38);
-    vec2 f_0 = skewed_0 - _S38;
-    float _S40 = f_0.x;
-    float _S41 = f_0.y;
+    float _S49 = float(outW_0);
+    float _S50 = float(outH_0);
+    vec2 uv_1 = (vec2(gl_GlobalInvocationID.xy) + 0.5) / vec2(_S49, _S50) * uvRepeat_0 + tileOff_0;
+    vec2 p_3 = uv_1 * _S48;
+    float _S51 = p_3.y;
+    vec2 skewed_0 = vec2(p_3.x - 0.5 * _S51, _S51);
+    vec2 _S52 = floor(skewed_0);
+    ivec2 _S53 = ivec2(_S52);
+    vec2 f_0 = skewed_0 - _S52;
+    float _S54 = f_0.x;
+    float _S55 = f_0.y;
     ivec2 v1_u_0;
-    if(_S40 > _S41)
+    if(_S54 > _S55)
     {
-        v1_u_0 = _S39 + ivec2(1, 0);
+        v1_u_0 = _S53 + ivec2(1, 0);
     }
     else
     {
-        v1_u_0 = _S39 + ivec2(0, 1);
+        v1_u_0 = _S53 + ivec2(0, 1);
     }
-    ivec2 v2_u_0 = _S39 + ivec2(1, 1);
-    float w0_0 = 1.0 - max(_S40, _S41);
-    float w1_0 = abs(_S40 - _S41);
-    float _S42 = min(_S40, _S41);
+    ivec2 v2_u_0 = _S53 + ivec2(1, 1);
+    float w0_0 = 1.0 - max(_S54, _S55);
+    float w1_0 = abs(_S54 - _S55);
+    float _S56 = min(_S54, _S55);
     ivec2 v0_0;
     ivec2 v1_0;
     ivec2 v2_0;
@@ -371,31 +443,31 @@ void main()
     {
         uint wpX_0 = uint(wrapPeriod_0);
         uint wpY_0 = wpX_0 * 2U;
-        ivec2 _S43 = ivec2(ar_wrap_i_0(v1_u_0.x, wpX_0), ar_wrap_i_0(v1_u_0.y, wpY_0));
-        ivec2 _S44 = ivec2(ar_wrap_i_0(v2_u_0.x, wpX_0), ar_wrap_i_0(v2_u_0.y, wpY_0));
-        v0_0 = ivec2(ar_wrap_i_0(_S39.x, wpX_0), ar_wrap_i_0(_S39.y, wpY_0));
-        v1_0 = _S43;
-        v2_0 = _S44;
+        ivec2 _S57 = ivec2(ar_wrap_i_0(v1_u_0.x, wpX_0), ar_wrap_i_0(v1_u_0.y, wpY_0));
+        ivec2 _S58 = ivec2(ar_wrap_i_0(v2_u_0.x, wpX_0), ar_wrap_i_0(v2_u_0.y, wpY_0));
+        v0_0 = ivec2(ar_wrap_i_0(_S53.x, wpX_0), ar_wrap_i_0(_S53.y, wpY_0));
+        v1_0 = _S57;
+        v2_0 = _S58;
     }
     else
     {
-        v0_0 = _S39;
+        v0_0 = _S53;
         v1_0 = v1_u_0;
         v2_0 = v2_u_0;
     }
     vec3 h0_0 = ar_hash3_0(v0_0, seed_1);
     vec3 h1_0 = ar_hash3_0(v1_0, seed_1);
     vec3 h2_0 = ar_hash3_0(v2_0, seed_1);
-    vec2 c0Uv_0 = ar_hex_center_uv_0(_S39, _S34);
-    vec2 c1Uv_0 = ar_hex_center_uv_0(v1_u_0, _S34);
-    vec2 c2Uv_0 = ar_hex_center_uv_0(v2_u_0, _S34);
+    vec2 c0Uv_0 = ar_hex_center_uv_0(_S53, _S48);
+    vec2 c1Uv_0 = ar_hex_center_uv_0(v1_u_0, _S48);
+    vec2 c2Uv_0 = ar_hex_center_uv_0(v2_u_0, _S48);
     vec2 d0_0 = uv_1 - c0Uv_0;
     vec2 d1_0 = uv_1 - c1Uv_0;
     vec2 d2_0 = uv_1 - c2Uv_0;
     bool isDiscrete_0 = rotFlags_0 <= 2U;
-    bool _S45 = rotFlags_0 == 2U;
+    bool _S59 = rotFlags_0 == 2U;
     uint r0_0;
-    if(_S45)
+    if(_S59)
     {
         r0_0 = uint(h0_0.z * 4.0) & 3U;
     }
@@ -418,7 +490,7 @@ void main()
         }
     }
     uint r1_0;
-    if(_S45)
+    if(_S59)
     {
         r1_0 = uint(h1_0.z * 4.0) & 3U;
     }
@@ -441,7 +513,7 @@ void main()
         }
     }
     uint r2_0;
-    if(_S45)
+    if(_S59)
     {
         r2_0 = uint(h2_0.z * 4.0) & 3U;
     }
@@ -463,8 +535,8 @@ void main()
             r2_0 = 0U;
         }
     }
-    bool _S46 = rotFlags_0 == 4U;
-    if(_S46)
+    bool _S60 = rotFlags_0 == 4U;
+    if(_S60)
     {
         useFlow_0 = true;
     }
@@ -489,30 +561,30 @@ void main()
     {
         float invUvRep_0 = 1.0 / uvRepeat_0;
         vec2 uvFlow_0 = uv_1 * invUvRep_0;
-        float epsU_0 = 0.5 / _S35;
-        float epsV_0 = 0.5 / _S36;
-        float _S47 = ar_sample_flow_alpha_0(uvFlow_0, flowW_0, flowH_0);
-        vec2 _S48 = vec2(epsU_0, 0.0);
-        vec2 _S49 = vec2(0.0, epsV_0);
-        float _S50 = ar_angle_diff_0(ar_sample_flow_alpha_0(uvFlow_0 + _S48, flowW_0, flowH_0), ar_sample_flow_alpha_0(uvFlow_0 - _S48, flowW_0, flowH_0)) / (2.0 * epsU_0 * uvRepeat_0) * flowStrength_0;
-        float _S51 = ar_angle_diff_0(ar_sample_flow_alpha_0(uvFlow_0 + _S49, flowW_0, flowH_0), ar_sample_flow_alpha_0(uvFlow_0 - _S49, flowW_0, flowH_0)) / (2.0 * epsV_0 * uvRepeat_0) * flowStrength_0;
+        float epsU_0 = 0.5 / _S49;
+        float epsV_0 = 0.5 / _S50;
+        float _S61 = ar_sample_flow_alpha_0(uvFlow_0, flowW_0, flowH_0);
+        vec2 _S62 = vec2(epsU_0, 0.0);
+        vec2 _S63 = vec2(0.0, epsV_0);
+        float _S64 = ar_angle_diff_0(ar_sample_flow_alpha_0(uvFlow_0 + _S62, flowW_0, flowH_0), ar_sample_flow_alpha_0(uvFlow_0 - _S62, flowW_0, flowH_0)) / (2.0 * epsU_0 * uvRepeat_0) * flowStrength_0;
+        float _S65 = ar_angle_diff_0(ar_sample_flow_alpha_0(uvFlow_0 + _S63, flowW_0, flowH_0), ar_sample_flow_alpha_0(uvFlow_0 - _S63, flowW_0, flowH_0)) / (2.0 * epsV_0 * uvRepeat_0) * flowStrength_0;
         if((abs(flowStrength_0 - round(flowStrength_0))) > 9.9999997473787516e-06)
         {
-            float _S52 = ar_lift_cell_flow_alpha_0(c1Uv_0, d1_0, invUvRep_0, flowW_0, flowH_0, _S47) * flowStrength_0;
-            float _S53 = ar_lift_cell_flow_alpha_0(c2Uv_0, d2_0, invUvRep_0, flowW_0, flowH_0, _S47) * flowStrength_0;
-            psi0_0 = ar_lift_cell_flow_alpha_0(c0Uv_0, d0_0, invUvRep_0, flowW_0, flowH_0, _S47) * flowStrength_0;
-            psi1_0 = _S52;
-            psi2_0 = _S53;
+            float _S66 = ar_lift_cell_flow_alpha_0(c1Uv_0, d1_0, invUvRep_0, flowW_0, flowH_0, _S61) * flowStrength_0;
+            float _S67 = ar_lift_cell_flow_alpha_0(c2Uv_0, d2_0, invUvRep_0, flowW_0, flowH_0, _S61) * flowStrength_0;
+            psi0_0 = ar_lift_cell_flow_alpha_0(c0Uv_0, d0_0, invUvRep_0, flowW_0, flowH_0, _S61) * flowStrength_0;
+            psi1_0 = _S66;
+            psi2_0 = _S67;
         }
         else
         {
-            float psi_0 = _S47 * flowStrength_0;
+            float psi_0 = _S61 * flowStrength_0;
             psi0_0 = psi_0;
             psi1_0 = psi_0;
             psi2_0 = psi_0;
         }
-        dpsi_du_0 = _S50;
-        dpsi_dv_0 = _S51;
+        dpsi_du_0 = _S64;
+        dpsi_dv_0 = _S65;
     }
     else
     {
@@ -522,8 +594,8 @@ void main()
         dpsi_du_0 = 0.0;
         dpsi_dv_0 = 0.0;
     }
-    const vec2 _S54 = vec2(1.0, 0.0);
-    const vec2 _S55 = vec2(0.0, 1.0);
+    const vec2 _S68 = vec2(1.0, 0.0);
+    const vec2 _S69 = vec2(0.0, 1.0);
     vec2 uv0_0;
     vec2 uv1_0;
     vec2 uv2_0;
@@ -535,17 +607,17 @@ void main()
     vec2 j2c1_0;
     if(isDiscrete_0)
     {
-        vec2 _S56 = ar_rot_uv_0(uv_1, r1_0) + h1_0.xy;
-        vec2 _S57 = ar_rot_uv_0(uv_1, r2_0) + h2_0.xy;
+        vec2 _S70 = ar_rot_uv_0(uv_1, r1_0) + h1_0.xy;
+        vec2 _S71 = ar_rot_uv_0(uv_1, r2_0) + h2_0.xy;
         uv0_0 = ar_rot_uv_0(uv_1, r0_0) + h0_0.xy;
-        uv1_0 = _S56;
-        uv2_0 = _S57;
-        j0c0_0 = _S54;
-        j0c1_0 = _S55;
-        j1c0_0 = _S54;
-        j1c1_0 = _S55;
-        j2c0_0 = _S54;
-        j2c1_0 = _S55;
+        uv1_0 = _S70;
+        uv2_0 = _S71;
+        j0c0_0 = _S68;
+        j0c1_0 = _S69;
+        j1c0_0 = _S68;
+        j1c1_0 = _S69;
+        j2c0_0 = _S68;
+        j2c1_0 = _S69;
     }
     else
     {
@@ -554,15 +626,15 @@ void main()
         float phi2_0;
         if(rotFlags_0 == 3U)
         {
-            float _S58 = h1_0.z * 6.2831854820251465;
-            float _S59 = h2_0.z * 6.2831854820251465;
+            float _S72 = h1_0.z * 6.2831854820251465;
+            float _S73 = h2_0.z * 6.2831854820251465;
             phi0_0 = h0_0.z * 6.2831854820251465;
-            phi1_0 = _S58;
-            phi2_0 = _S59;
+            phi1_0 = _S72;
+            phi2_0 = _S73;
         }
         else
         {
-            if(_S46)
+            if(_S60)
             {
                 phi0_0 = psi0_0;
                 phi1_0 = psi1_0;
@@ -580,7 +652,7 @@ void main()
                     {
                         uvRepeat_0 = 0.0;
                     }
-                    float _S60 = psi0_0 + uvRepeat_0;
+                    float _S74 = psi0_0 + uvRepeat_0;
                     if((h1_0.z) > 0.5)
                     {
                         uvRepeat_0 = 3.1415927410125732;
@@ -589,7 +661,7 @@ void main()
                     {
                         uvRepeat_0 = 0.0;
                     }
-                    float _S61 = psi1_0 + uvRepeat_0;
+                    float _S75 = psi1_0 + uvRepeat_0;
                     if((h2_0.z) > 0.5)
                     {
                         uvRepeat_0 = 3.1415927410125732;
@@ -598,10 +670,10 @@ void main()
                     {
                         uvRepeat_0 = 0.0;
                     }
-                    float _S62 = psi2_0 + uvRepeat_0;
-                    phi0_0 = _S60;
-                    phi1_0 = _S61;
-                    phi2_0 = _S62;
+                    float _S76 = psi2_0 + uvRepeat_0;
+                    phi0_0 = _S74;
+                    phi1_0 = _S75;
+                    phi2_0 = _S76;
                 }
                 else
                 {
@@ -617,55 +689,55 @@ void main()
         float s1a_0 = sin(phi1_0);
         float c2_0 = cos(phi2_0);
         float s2a_0 = sin(phi2_0);
-        float _S63 = d0_0.x;
-        float _S64 = d0_0.y;
-        float _S65 = c0_0 * _S63 + s0a_0 * _S64;
-        float _S66 = - s0a_0;
-        float _S67 = _S66 * _S63 + c0_0 * _S64;
-        float _S68 = d1_0.x;
-        float _S69 = d1_0.y;
-        float _S70 = c1_0 * _S68 + s1a_0 * _S69;
-        float _S71 = - s1a_0;
-        float _S72 = _S71 * _S68 + c1_0 * _S69;
-        float _S73 = d2_0.x;
-        float _S74 = d2_0.y;
-        float _S75 = c2_0 * _S73 + s2a_0 * _S74;
-        float _S76 = - s2a_0;
-        float _S77 = _S76 * _S73 + c2_0 * _S74;
-        vec2 _S78 = vec2(_S70, _S72) + h1_0.xy;
-        vec2 _S79 = vec2(_S75, _S77) + h2_0.xy;
-        vec2 dRot0_0 = vec2(_S67, - _S65);
-        vec2 dRot1_0 = vec2(_S72, - _S70);
-        vec2 dRot2_0 = vec2(_S77, - _S75);
-        vec2 _S80 = vec2(c0_0, _S66) + dRot0_0 * dpsi_du_0;
-        vec2 _S81 = vec2(s0a_0, c0_0) + dRot0_0 * dpsi_dv_0;
-        vec2 _S82 = vec2(c1_0, _S71) + dRot1_0 * dpsi_du_0;
-        vec2 _S83 = vec2(s1a_0, c1_0) + dRot1_0 * dpsi_dv_0;
-        vec2 _S84 = vec2(c2_0, _S76) + dRot2_0 * dpsi_du_0;
-        vec2 _S85 = vec2(s2a_0, c2_0) + dRot2_0 * dpsi_dv_0;
-        uv0_0 = vec2(_S65, _S67) + h0_0.xy;
-        uv1_0 = _S78;
-        uv2_0 = _S79;
-        j0c0_0 = _S80;
-        j0c1_0 = _S81;
-        j1c0_0 = _S82;
-        j1c1_0 = _S83;
-        j2c0_0 = _S84;
-        j2c1_0 = _S85;
+        float _S77 = d0_0.x;
+        float _S78 = d0_0.y;
+        float _S79 = c0_0 * _S77 + s0a_0 * _S78;
+        float _S80 = - s0a_0;
+        float _S81 = _S80 * _S77 + c0_0 * _S78;
+        float _S82 = d1_0.x;
+        float _S83 = d1_0.y;
+        float _S84 = c1_0 * _S82 + s1a_0 * _S83;
+        float _S85 = - s1a_0;
+        float _S86 = _S85 * _S82 + c1_0 * _S83;
+        float _S87 = d2_0.x;
+        float _S88 = d2_0.y;
+        float _S89 = c2_0 * _S87 + s2a_0 * _S88;
+        float _S90 = - s2a_0;
+        float _S91 = _S90 * _S87 + c2_0 * _S88;
+        vec2 _S92 = vec2(_S84, _S86) + h1_0.xy;
+        vec2 _S93 = vec2(_S89, _S91) + h2_0.xy;
+        vec2 dRot0_0 = vec2(_S81, - _S79);
+        vec2 dRot1_0 = vec2(_S86, - _S84);
+        vec2 dRot2_0 = vec2(_S91, - _S89);
+        vec2 _S94 = vec2(c0_0, _S80) + dRot0_0 * dpsi_du_0;
+        vec2 _S95 = vec2(s0a_0, c0_0) + dRot0_0 * dpsi_dv_0;
+        vec2 _S96 = vec2(c1_0, _S85) + dRot1_0 * dpsi_du_0;
+        vec2 _S97 = vec2(s1a_0, c1_0) + dRot1_0 * dpsi_dv_0;
+        vec2 _S98 = vec2(c2_0, _S90) + dRot2_0 * dpsi_du_0;
+        vec2 _S99 = vec2(s2a_0, c2_0) + dRot2_0 * dpsi_dv_0;
+        uv0_0 = vec2(_S79, _S81) + h0_0.xy;
+        uv1_0 = _S92;
+        uv2_0 = _S93;
+        j0c0_0 = _S94;
+        j0c1_0 = _S95;
+        j1c0_0 = _S96;
+        j1c1_0 = _S97;
+        j2c0_0 = _S98;
+        j2c1_0 = _S99;
     }
     vec4 a0_0 = (textureLod(sampler2D(inTex0_0,arWrapSampler_0), (uv0_0), (0.0)));
     vec4 a1_0 = (textureLod(sampler2D(inTex0_0,arWrapSampler_0), (uv1_0), (0.0)));
     vec4 a2_0 = (textureLod(sampler2D(inTex0_0,arWrapSampler_0), (uv2_0), (0.0)));
-    vec4 n0_0 = (textureLod(sampler2D(inTex1_0,arWrapSampler_0), (uv0_0), (0.0)));
-    vec4 n1_0 = (textureLod(sampler2D(inTex1_0,arWrapSampler_0), (uv1_0), (0.0)));
-    vec4 n2_0 = (textureLod(sampler2D(inTex1_0,arWrapSampler_0), (uv2_0), (0.0)));
-    float _S86 = heightSharp_0 * 1.5;
-    float _S87 = n0_0.w;
-    float s0_0 = w0_0 * max(1.0 + _S86 * (_S87 - 0.5), 0.15000000596046448);
-    float _S88 = n1_0.w;
-    float s1_0 = w1_0 * max(1.0 + _S86 * (_S88 - 0.5), 0.15000000596046448);
-    float _S89 = n2_0.w;
-    float s2_0 = _S42 * max(1.0 + _S86 * (_S89 - 0.5), 0.15000000596046448);
+    vec4 _S100 = ar_bilerp_tex_1(uv0_0, srcW_0, srcH_0);
+    vec4 _S101 = ar_bilerp_tex_1(uv1_0, srcW_0, srcH_0);
+    vec4 _S102 = ar_bilerp_tex_1(uv2_0, srcW_0, srcH_0);
+    float _S103 = heightSharp_0 * 1.5;
+    float _S104 = _S100.w;
+    float s0_0 = w0_0 * max(1.0 + _S103 * (_S104 - 0.5), 0.15000000596046448);
+    float _S105 = _S101.w;
+    float s1_0 = w1_0 * max(1.0 + _S103 * (_S105 - 0.5), 0.15000000596046448);
+    float _S106 = _S102.w;
+    float s2_0 = _S56 * max(1.0 + _S103 * (_S106 - 0.5), 0.15000000596046448);
     float p0_1 = s0_0 * s0_0 * s0_0;
     float p1_1 = s1_0 * s1_0 * s1_0;
     float p2_1 = s2_0 * s2_0 * s2_0;
@@ -689,22 +761,22 @@ void main()
     vec3 N2_0;
     if(isDiscrete_0)
     {
-        vec2 nx0_0 = ar_rot_nxy_0((n0_0.xy * 2.0 - 1.0) * nr_1, r0_0);
-        vec2 nx1_0 = ar_rot_nxy_0((n1_0.xy * 2.0 - 1.0) * nr_1, r1_0);
-        vec2 nx2_0 = ar_rot_nxy_0((n2_0.xy * 2.0 - 1.0) * nr_1, r2_0);
-        vec3 _S90 = normalize(vec3(nx1_0, sqrt(max(1.0 - dot(nx1_0, nx1_0), 0.0099999997764825821))));
-        vec3 _S91 = normalize(vec3(nx2_0, sqrt(max(1.0 - dot(nx2_0, nx2_0), 0.0099999997764825821))));
+        vec2 nx0_0 = ar_rot_nxy_0((_S100.xy * 2.0 - 1.0) * nr_1, r0_0);
+        vec2 nx1_0 = ar_rot_nxy_0((_S101.xy * 2.0 - 1.0) * nr_1, r1_0);
+        vec2 nx2_0 = ar_rot_nxy_0((_S102.xy * 2.0 - 1.0) * nr_1, r2_0);
+        vec3 _S107 = normalize(vec3(nx1_0, sqrt(max(1.0 - dot(nx1_0, nx1_0), 0.0099999997764825821))));
+        vec3 _S108 = normalize(vec3(nx2_0, sqrt(max(1.0 - dot(nx2_0, nx2_0), 0.0099999997764825821))));
         N0_0 = normalize(vec3(nx0_0, sqrt(max(1.0 - dot(nx0_0, nx0_0), 0.0099999997764825821))));
-        N1_0 = _S90;
-        N2_0 = _S91;
+        N1_0 = _S107;
+        N2_0 = _S108;
     }
     else
     {
-        vec3 _S92 = ar_covariant_normal_gl_0(n1_0.xy, nr_1, j1c0_0, j1c1_0);
-        vec3 _S93 = ar_covariant_normal_gl_0(n2_0.xy, nr_1, j2c0_0, j2c1_0);
-        N0_0 = ar_covariant_normal_gl_0(n0_0.xy, nr_1, j0c0_0, j0c1_0);
-        N1_0 = _S92;
-        N2_0 = _S93;
+        vec3 _S109 = ar_covariant_normal_gl_0(_S101.xy, nr_1, j1c0_0, j1c1_0);
+        vec3 _S110 = ar_covariant_normal_gl_0(_S102.xy, nr_1, j2c0_0, j2c1_0);
+        N0_0 = ar_covariant_normal_gl_0(_S100.xy, nr_1, j0c0_0, j0c1_0);
+        N1_0 = _S109;
+        N2_0 = _S110;
     }
     vec3 Nout_0 = normalize(W0_0 * N0_0 + W1_0 * N1_0 + W2_0 * N2_0);
     vec2 nEnc_0;
@@ -716,8 +788,8 @@ void main()
     {
         nEnc_0 = Nout_0.xy;
     }
-    float aoOut_0 = clamp(W0_0 * n0_0.z + W1_0 * n1_0.z + W2_0 * n2_0.z, 0.0, 1.0);
-    float hOut_0 = clamp(W0_0 * _S87 + W1_0 * _S88 + W2_0 * _S89, 0.0, 1.0);
+    float aoOut_0 = clamp(W0_0 * _S100.z + W1_0 * _S101.z + W2_0 * _S102.z, 0.0, 1.0);
+    float hOut_0 = clamp(W0_0 * _S104 + W1_0 * _S105 + W2_0 * _S106, 0.0, 1.0);
     imageStore((outTex0_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(albOut_0, rghOut_0));
     imageStore((outTex1_0), (ivec2(gl_GlobalInvocationID.xy)), vec4(0.5 + 0.5 * nEnc_0.x, 0.5 + 0.5 * nEnc_0.y, aoOut_0, hOut_0));
     return;

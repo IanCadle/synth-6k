@@ -204,18 +204,18 @@
       "seamless": true,
       "seed": 42,
       "blend": {
-        "tex0Crc32cHex": "ae27e939",
-        "tex0Sha256": "d7c8d04700a3b2ce786ddd72d9b5be72895c0dcc77f31423971bcb356f899851",
-        "tex1Crc32cHex": "14607d09",
-        "tex1Sha256": "34140ec50382c3c78ed0050b9e7e4f10e9527727e41e67a519568426a994a632",
-        "seamXMeanDiff": 0.041636,
+        "tex0Crc32cHex": "8820dc48",
+        "tex0Sha256": "488910d2aec8dcbfe9ec3ae7a814a97edb87937f59e99e7ca503095044dbbcaf",
+        "tex1Crc32cHex": "9f19d0c0",
+        "tex1Sha256": "752504293d956832f7892a805f7039f18cc13f2b342247c1f11dfe17815e62a3",
+        "seamXMeanDiff": 0.041605,
         "seamYMeanDiff": 0.031311
       },
       "flow": {
-        "tex0Crc32cHex": "c932c33b",
-        "tex0Sha256": "1e18bce6ec7a9f35fc8d1d783fe7545f4cbe0f293400719dfc77f24dad9a31e4",
-        "tex1Crc32cHex": "d5a4bca9",
-        "tex1Sha256": "f8ab245be32c06a8f3f2734146e8ef75ec7fa9a98f0692f7df9b72c210b79597",
+        "tex0Crc32cHex": "b7be5c53",
+        "tex0Sha256": "d87c6f33295ab3afca5b0870077666458aee5874b2cd3fe4bc13d9ff22cd2d7a",
+        "tex1Crc32cHex": "066d8649",
+        "tex1Sha256": "0e02cb8c05ff3defa381df92506de36d3d1bcaa1f79ef4eab579c1d7869f1c8d",
         "seamXMeanDiff": 0.028937,
         "seamYMeanDiff": 0.029044
       }
@@ -230,12 +230,12 @@
       "flowTurnsX": 4,
       "flowStrength": 0.5,
       "seed": 42,
-      "tex0Crc32cHex": "ce5a8751",
-      "tex0Sha256": "8e375e11e09e730cd9ebe2539da84810ce2e7f81525fc59ee878eb73579c6217",
-      "tex1Crc32cHex": "c06ef43b",
-      "tex1Sha256": "1409054b5b685c0062f5cd37d9fc1a97f1881cd3300f24f04e6afb36c0f10bb4",
+      "tex0Crc32cHex": "259633c8",
+      "tex0Sha256": "c7d1b29e32013bd55c485a41531574a7ef7fbdf7bdce3123360a4426531e1f25",
+      "tex1Crc32cHex": "72009747",
+      "tex1Sha256": "24fba2efc910f71c54979c3ba933960b105d72cf8c541810e92fc9a51b1790d4",
       "maxAdjLumaStep": 0.235294,
-      "seamXMeanDiff": 0.027482,
+      "seamXMeanDiff": 0.027466,
       "seamYMeanDiff": 0.022181
     },
     "c5CutoutTieBreak": {
@@ -248,38 +248,38 @@
           0.362221,
           0.362457,
           0.362,
-          0.362549,
-          0.360352,
+          0.362305,
+          0.363281,
           0.355469,
           0.390625
         ],
         "maxAbsDriftPp": 2.8404,
         "mip0AlphaCrc32cHex": "af4d4982",
         "mip0AlphaSha256": "e4a86e6336689a9ee880cf5d4be70d00fbe927d4106f02dbc2e73e4241e6d475",
-        "mip3AlphaCrc32cHex": "cff80740",
-        "mip3AlphaSha256": "b99a0534af359388bb5058854447363999271207ccc0c93525bc738dcc02324c",
-        "mip6AlphaCrc32cHex": "59e1ff1d",
-        "mip6AlphaSha256": "7d6e51a4f13940151f168e93b9ceee7af561f42fa0b35406e52d638498a45458"
+        "mip3AlphaCrc32cHex": "06c24418",
+        "mip3AlphaSha256": "7e0cdbb9983ba42a5853dc9398318c4346120723b1e07e71a90f1fa98c467d16",
+        "mip6AlphaCrc32cHex": "3749d975",
+        "mip6AlphaSha256": "4874e3a9df59ca0f7991a151c364f3b41936c431fb4ff6726216ae789f8ad810"
       },
       "bc7": {
         "format": "bc7",
         "alphaCutoff": 0.5,
         "mipCoverage0To6": [
-          0.362144,
-          0.358475,
-          0.365295,
-          0.362061,
-          0.348633,
+          0.362167,
+          0.362289,
+          0.364868,
+          0.362305,
+          0.363281,
           0.355469,
           0.390625
         ],
-        "maxAbsDriftPp": 2.8481,
-        "mip0AlphaCrc32cHex": "2fb99e88",
-        "mip0AlphaSha256": "047cfb671a5cd7d6cf19f474f2e25daaa69626b9b5427c16efc91440547500c3",
-        "mip3AlphaCrc32cHex": "64a054ed",
-        "mip3AlphaSha256": "c7659fdd7593b587ea5377a0df7ba4c60104abd09fe68104daffba5ca7743854",
-        "mip6AlphaCrc32cHex": "59e1ff1d",
-        "mip6AlphaSha256": "7d6e51a4f13940151f168e93b9ceee7af561f42fa0b35406e52d638498a45458"
+        "maxAbsDriftPp": 2.8458,
+        "mip0AlphaCrc32cHex": "a5eede6a",
+        "mip0AlphaSha256": "ffb46534e42db3fd91554ee4da0d90db3eba3904da754e86afc1b5685497df62",
+        "mip3AlphaCrc32cHex": "75f67589",
+        "mip3AlphaSha256": "6864406faf3f8ecdd89cad6e1e77e03826653953b5df2642a5cdf321753ad4c2",
+        "mip6AlphaCrc32cHex": "3749d975",
+        "mip6AlphaSha256": "4874e3a9df59ca0f7991a151c364f3b41936c431fb4ff6726216ae789f8ad810"
       }
     }
   }

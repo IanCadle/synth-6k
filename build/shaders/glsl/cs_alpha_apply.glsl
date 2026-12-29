@@ -95,8 +95,8 @@ void main()
         {
             cutoff_0 = 0.5;
         }
-        float _S3 = min(cutoff_0 + 0.023529412224888802, 1.0);
-        float _S4 = max(cutoff_0 - 0.023529412224888802, 0.0);
+        float _S3 = min(cutoff_0 + 0.033333335071802139, 1.0);
+        float _S4 = max(cutoff_0 - 0.033333335071802139, 0.0);
         float bFloor_0 = floor(packedTie_0);
         uint bCut_0 = uint(bFloor_0) - 1U;
         float tieFrac_0 = packedTie_0 - bFloor_0;

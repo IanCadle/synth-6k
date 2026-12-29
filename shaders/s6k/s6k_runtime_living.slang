@@ -455,9 +455,11 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     float4 a1 = inTex0.SampleLevel(arWrapSampler, uv1, 0.0);
     float4 a2 = inTex0.SampleLevel(arWrapSampler, uv2, 0.0);
 
-    float4 n0 = inTex1.SampleLevel(arWrapSampler, uv0, 0.0);
-    float4 n1 = inTex1.SampleLevel(arWrapSampler, uv1, 0.0);
-    float4 n2 = inTex1.SampleLevel(arWrapSampler, uv2, 0.0);
+    // Keep exact fp32 Load() bilinear on inTex1 (normal+height) to avoid 8-bit fixed-point
+    // sub-texel coordinate quantization jitter on finite-difference normal derivatives under SW drivers.
+    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
+    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
+    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
 
     // Multiplicative height-modulated weights -> aligns seams to crevices/mortar while keeping w_i == 0 exact across diagonals!
     float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
@@ -670,9 +672,11 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float4 a1 = inTex0.SampleLevel(arWrapSampler, uv1, 0.0);
     float4 a2 = inTex0.SampleLevel(arWrapSampler, uv2, 0.0);
 
-    float4 n0 = inTex1.SampleLevel(arWrapSampler, uv0, 0.0);
-    float4 n1 = inTex1.SampleLevel(arWrapSampler, uv1, 0.0);
-    float4 n2 = inTex1.SampleLevel(arWrapSampler, uv2, 0.0);
+    // Keep exact fp32 Load() bilinear on inTex1 (normal+height) to avoid 8-bit fixed-point
+    // sub-texel coordinate quantization jitter on finite-difference normal derivatives under SW drivers.
+    float4 n0 = ar_bilerp_tex(inTex1, uv0, srcW, srcH);
+    float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
+    float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
 
     float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
     float s1 = w1 * max(1.0 + heightSharp * 1.5 * (n1.a - 0.5), 0.15);

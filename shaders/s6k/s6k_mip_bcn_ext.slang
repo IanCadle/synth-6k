@@ -284,11 +284,19 @@ void cs_alpha_solve(uint3 gid : SV_DispatchThreadID) {
                 float binPos = (float(b) + 0.5) - frac;
                 a_q = clamp(binPos / 255.0, 1.0 / 255.0, 1.0);
                 s_m = clamp(cutoff / a_q, minSc, maxSc);
-                // When a single quantized alpha bin spans > 1.5 pp around target coverage
-                // (e.g. periodic cutout meshes at coarse 16^2/8^2 mips), encode exact 10-bit dyadic
-                // tie-break metadata into .w: float(b + 1) + qFrac (0.0 = disabled, zero f32 carry).
+                // When a single quantized alpha bin spans > 1.5 pp around target coverage OR > 4%
+                // of mip texels cluster inside the BC7 knife-edge zone around cutoff (e.g. periodic
+                // cutout meshes at coarse 16^2/8^2 mips, single-bucket OR split-bucket), encode
+                // exact 10-bit dyadic tie-break metadata into .w: float(b + 1) + qFrac (0.0 = off).
                 float bestDiscErr = min(abs(prevCum - target), abs(cum - target));
-                if (cnt > 1u && bestDiscErr > 0.015 * float(totalN)) {
+                uint dangerCnt = 0u;
+                for (uint k = 1u; k <= 255u; k++) {
+                    float aK = clamp(float(k) * (1.0 / 255.0) * s_m, 0.0, 1.0);
+                    if (abs(aK - cutoff) < (6.5 / 255.0)) {
+                        dangerCnt += alphaHist[k].load();
+                    }
+                }
+                if ((cnt > 1u && bestDiscErr > 0.015 * float(totalN)) || (float(dangerCnt) > 0.04 * float(totalN))) {
                     float qFrac = floor(clamp(frac, 0.0, 1023.0 / 1024.0) * 1024.0 + 0.5) * (1.0 / 1024.0);
                     qFrac = min(qFrac, 1023.0 / 1024.0);
                     packedTie = float(uint(b) + 1u) + qFrac;
@@ -325,7 +333,7 @@ void cs_alpha_apply(uint3 gid : SV_DispatchThreadID) {
 
     if (packedTie > 0.5) {
         float cutoff = u_bcn.meta.x > 0.0 ? u_bcn.meta.x : 0.5;
-        float margin = 6.0 / 255.0;
+        float margin = 8.5 / 255.0;
         float hiVal = min(cutoff + margin, 1.0);
         float loVal = max(cutoff - margin, 0.0);
         float bFloor = floor(packedTie);
@@ -416,7 +424,7 @@ void cs_encode_bcn_ext(uint3 gid : SV_DispatchThreadID) {
             aniso_sign_align_block(px0);
         }
         float4 w0 = tex0Mode5Alpha
-            ? (uniW ? float4(1.0, 1.0, 1.0, 2.0) : float4(1.0, 1.25, 0.85, 2.0))
+            ? (uniW ? float4(1.0, 1.0, 1.0, 4.0) : float4(1.0, 1.25, 0.85, 4.0))
             : (uniW ? float4(1.0, 1.0, 1.0, 1.0) : float4(1.0, 1.25, 0.85, 1.15));
         Bc7Cand c0 = encode_bc7_mode6(px0, w0);
         if (tex0Mode5Alpha) {

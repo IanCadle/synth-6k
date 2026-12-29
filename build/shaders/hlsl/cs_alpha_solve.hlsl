@@ -123,6 +123,24 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
                 float a_q_1 = clamp((float(b_0) + 0.5f - a_q_0) / 255.0f, 0.0039215688593685627f, 1.0f);
                 float _S5 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
                 float _S6 = min(abs(cum_0 - _S2), abs(cum_1 - _S2));
+                uint k_0 = 1U;
+                uint dangerCnt_0 = 0U;
+                for(;;)
+                {
+                    if(k_0 <= 255U)
+                    {
+                    }
+                    else
+                    {
+                        break;
+                    }
+                    if((abs(clamp(float(k_0) * 0.0039215688593685627f * _S5, 0.0f, 1.0f) - cutoff_0)) < 0.025490196421742439f)
+                    {
+                        uint _S7 = alphaHist_0[k_0];
+                        dangerCnt_0 = dangerCnt_0 + _S7;
+                    }
+                    k_0 = k_0 + 1U;
+                }
                 if(cnt_0 > 1U)
                 {
                     found_0 = _S6 > (0.014999999664723873f * _S1);
@@ -133,17 +151,25 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
                 }
                 if(found_0)
                 {
+                    found_0 = true;
+                }
+                else
+                {
+                    found_0 = float(dangerCnt_0) > (0.039999999105930328f * _S1);
+                }
+                if(found_0)
+                {
                     s_m_0 = float(_S3 + 1U) + min(floor(clamp(a_q_0, 0.0f, 0.9990234375f) * 1024.0f + 0.5f) * 0.0009765625f, 0.9990234375f);
                 }
                 else
                 {
                     s_m_0 = 0.0f;
                 }
-                float _S7 = s_m_0;
+                float _S8 = s_m_0;
                 found_0 = true;
                 s_m_0 = _S5;
                 a_q_0 = a_q_1;
-                packedTie_0 = _S7;
+                packedTie_0 = _S8;
                 break;
             }
             b_0 = b_0 - 1L;
@@ -153,9 +179,6 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
         {
             s_m_0 = maxSc_0;
             a_q_0 = 0.0039215688593685627f;
-        }
-        else
-        {
         }
     }
     else
