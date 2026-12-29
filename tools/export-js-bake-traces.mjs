@@ -1164,8 +1164,9 @@ export const TRACE_SCENARIOS = [
     api: 'bakeGltfPbr',
     options: { size: 512, format: 'bc7', generateMips: true },
     verify(summary) {
-      assertCondition(summary.clearCounts['alpha_hist@0+1032'] === 1, `512^2 cutout must have 1x 1032B clear, got ${summary.clearCounts['alpha_hist@0+1032']}`);
+      assertCondition(summary.clearCounts['alpha_hist@0+263200'] === 1, `512^2 cutout must have 1x 263200B clear, got ${summary.clearCounts['alpha_hist@0+263200']}`);
       assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 9, `512^2 cutout must have 9x 1024B clears (mips 1..9), got ${summary.clearCounts['alpha_hist@0+1024']}`);
+      assertCondition(summary.clearCounts['alpha_hist@1056+262144'] === 9, `512^2 cutout must have 9x 262144B sub-hist clears (mips 1..9), got ${summary.clearCounts['alpha_hist@1056+262144']}`);
     },
   },
   {
@@ -1176,8 +1177,9 @@ export const TRACE_SCENARIOS = [
     api: 'bakeGltfPbr',
     options: { size: 2048, format: 'bc7', generateMips: true },
     verify(summary) {
-      assertCondition(summary.clearCounts['alpha_hist@0+1032'] === 1, `2048^2 cutout must have 1x 1032B clear, got ${summary.clearCounts['alpha_hist@0+1032']}`);
+      assertCondition(summary.clearCounts['alpha_hist@0+263200'] === 1, `2048^2 cutout must have 1x 263200B clear, got ${summary.clearCounts['alpha_hist@0+263200']}`);
       assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 11, `2048^2 2-pass cutout must have 11x 1024B partial clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@0+1024']}`);
+      assertCondition(summary.clearCounts['alpha_hist@1056+262144'] === 11, `2048^2 2-pass cutout must have 11x 262144B sub-hist clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@1056+262144']}`);
     },
   },
   {
@@ -1187,8 +1189,9 @@ export const TRACE_SCENARIOS = [
     api: 'custom_asymmetric_cutout_2048',
     options: { size: 2048, coreW: 1024, alphaCutoff: 0.5 },
     verify(summary, _ops, extra) {
-      assertCondition(summary.clearCounts['alpha_hist@0+1032'] === 1, `Asymmetric 4-tile cutout must have 1x 1032B clear, got ${summary.clearCounts['alpha_hist@0+1032']}`);
+      assertCondition(summary.clearCounts['alpha_hist@0+263200'] === 1, `Asymmetric 4-tile cutout must have 1x 263200B clear, got ${summary.clearCounts['alpha_hist@0+263200']}`);
       assertCondition(summary.clearCounts['alpha_hist@0+1024'] === 11, `Asymmetric 4-tile 2-pass cutout must have 11x 1024B partial clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@0+1024']}`);
+      assertCondition(summary.clearCounts['alpha_hist@1056+262144'] === 11, `Asymmetric 4-tile 2-pass cutout must have 11x 262144B sub-hist clears (global mips 1..11), got ${summary.clearCounts['alpha_hist@1056+262144']}`);
       assertCondition(extra?.bins256PreservedAcrossAll11Clears === true, 'Global mip-0 counters bins[256..257] must be preserved across all 11 partial 1024B clears');
     },
   },
@@ -1317,7 +1320,7 @@ async function runCustomAsymmetricCutout2048(device, baker, interceptor) {
     baker._resetURing();
     {
       const encClr = device.createCommandEncoder();
-      encClr.clearBuffer(baker._alphaHistBuf, 0, 258 * 4);
+      encClr.clearBuffer(baker._alphaHistBuf, 0, baker._alphaHistBuf.size);
       device.queue.submit([encClr.finish()]);
     }
 

@@ -11,10 +11,21 @@
  */
 
 #include "s6k_planner_internal.h"
+#include <float.h>
 
-#define S6K_QUAD_CORE          1024u
-#define S6K_MODE_Q_HALO_TIER2  12u
-#define S6K_SPOT_TILE_PX       32u
+#define S6K_QUAD_CORE              1024u
+#define S6K_MODE_Q_HALO_TIER2      12u
+#define S6K_SPOT_TILE_PX           32u
+/* S1 single-solve 256x256 Bayer sub-histogram layout:
+ *   [0..255]      1,024 B  coarse 256-bin histogram (cleared per mip)
+ *   [256..257]        8 B  global mip-0 reference coverage counters (preserved across mips)
+ *   [258..263]       24 B  reserved padding (16-byte aligned sub-hist start at offset 1,056 B)
+ *   [264..65799] 262,144 B 256x256 Bayer sub-histogram (cleared per mip) */
+#define S6K_ALPHA_HIST_BYTES       263200u
+#define S6K_ALPHA_HIST_SUB_OFFSET  1056u
+#define S6K_ALPHA_HIST_SUB_BYTES   262144u
+#define S6K_ALPHA_SCALE_BYTES      32u
+#define S6K_AR_MAX_WRAP_PERIOD     16777216.0 /* Exact f32 integer limit 2^24 */
 
 /* =========================================================================
  * Logical Plan Builder Container
@@ -235,6 +246,12 @@ static s6k_status s6k_add_tex_res(
     r.external_slot   = (uint8_t)ext_slot;
     r.upload_source   = upload_src;
     if (ext_tgt) {
+        if (ext_tgt->array_layers > 0u && ext_tgt->layer >= ext_tgt->array_layers) {
+            return S6K_ERR_INVALID_ARG;
+        }
+        if (ext_tgt->mip_levels > 0u && ext_tgt->mip_levels < mips) {
+            return S6K_ERR_INVALID_ARG;
+        }
         r.initial_access = ext_tgt->initial_access;
         r.external_key   = ext_tgt->resource_key;
         r.target_layer   = ext_tgt->layer;
@@ -300,13 +317,13 @@ static s6k_status s6k_ensure_stage_bufs(s6k_plan_builder* b, uint32_t* out0, uin
 static s6k_status s6k_ensure_alpha_bufs(s6k_plan_builder* b, uint32_t* out_hist, uint32_t* out_scale) {
     s6k_status st = S6K_OK;
     if (b->id_alpha_hist == S6K_PLAN_INVALID_RES_ID) {
-        st = s6k_add_buf_res(b, S6K_ROLE_ALPHA_HIST, 258u * 4u,
+        st = s6k_add_buf_res(b, S6K_ROLE_ALPHA_HIST, S6K_ALPHA_HIST_BYTES,
             S6K_RES_USAGE_UAV | S6K_RES_USAGE_COPY_DST | S6K_RES_USAGE_COPY_SRC,
             S6K_UPLOAD_NONE, S6K_ACCESS_UNDEFINED, &b->id_alpha_hist);
         if (st != S6K_OK) return st;
     }
     if (b->id_alpha_scale == S6K_PLAN_INVALID_RES_ID) {
-        st = s6k_add_buf_res(b, S6K_ROLE_ALPHA_SCALE, 16u,
+        st = s6k_add_buf_res(b, S6K_ROLE_ALPHA_SCALE, S6K_ALPHA_SCALE_BYTES,
             S6K_RES_USAGE_UAV | S6K_RES_USAGE_COPY_SRC,
             S6K_UPLOAD_NONE, S6K_ACCESS_UNDEFINED, &b->id_alpha_scale);
         if (st != S6K_OK) return st;
@@ -1228,8 +1245,11 @@ static s6k_status s6k_emit_alpha_castano_mip(
     s6k_status st = s6k_ensure_alpha_bufs(b, &hist_id, &scale_id);
     if (st != S6K_OK) return st;
 
-    /* Partial 1024-byte clear: clears bins[0..255] while strictly preserving bins[256..257] global mip-0 counters! */
+    /* Two-range partial clear: clears bins[0..255] (0..1024 B) and Bayer sub-hist (1056..263200 B)
+     * while strictly preserving bins[256..257] global mip-0 reference counters (1024..1032 B)! */
     st = s6k_emit_clear_buf(b, hist_id, 0u, 1024u);
+    if (st != S6K_OK) return st;
+    st = s6k_emit_clear_buf(b, hist_id, S6K_ALPHA_HIST_SUB_OFFSET, S6K_ALPHA_HIST_SUB_BYTES);
     if (st != S6K_OK) return st;
 
     uint32_t wgx = s6k_ceil_div_u32(w, 8u);
@@ -2553,6 +2573,9 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
         !isfinite(desc->alpha_cutoff_override)) {
         return S6K_ERR_INVALID_ARG;
     }
+    if (desc->alpha_cutoff_override < 0.0f || desc->alpha_cutoff_override >= 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
     float normal_range = (desc->normal_range <= 0.0f) ? 1.0f : desc->normal_range;
     if (normal_range < 0.05f) normal_range = 0.05f;
     if (normal_range > 1.0f)  normal_range = 1.0f;
@@ -2601,6 +2624,7 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
         ? desc->alpha_cutoff_override
         : (is_ntc ? preset->ntcb.alpha_cutoff : preset->ncap.alpha_cutoff);
     if (alpha_cutoff <= 0.0f) alpha_cutoff = 0.5f;
+    if (!isfinite(alpha_cutoff) || alpha_cutoff >= 1.0f) return S6K_ERR_INVALID_ARG;
     float alpha_cov0 = is_ntc ? preset->ntcb.alpha_coverage0 : preset->ncap.alpha_coverage0;
     if (alpha_cov0 <= 0.0f) alpha_cov0 = 1.0f;
     float emissive_intensity = has_emissive ? (is_ntc ? preset->ntcb.emissive_intensity : preset->ncap.emissive_intensity) : 0.0f;
@@ -2788,12 +2812,12 @@ S6K_API s6k_status s6k_plan_bake_gltf_pbr(
         if (st != S6K_OK) goto fail;
     }
 
-    /* Full 1,032-byte alphaHist clear ONCE at start of cutout bake! */
+    /* Full 263,200-byte alphaHist clear ONCE at start of cutout bake! */
     if (has_opacity) {
         uint32_t hist_id = 0u, scale_id = 0u;
         st = s6k_ensure_alpha_bufs(&b, &hist_id, &scale_id);
         if (st != S6K_OK) goto fail;
-        st = s6k_emit_clear_buf(&b, hist_id, 0u, 258u * 4u);
+        st = s6k_emit_clear_buf(&b, hist_id, 0u, S6K_ALPHA_HIST_BYTES);
         if (st != S6K_OK) goto fail;
     }
 
@@ -2955,10 +2979,11 @@ fail:
 }
 
 /* =========================================================================
- * Stage A Builder 3: s6k_plan_cutout_mip_chain (Asymmetric 4-Tile Cutout)
+ * Stage A Builder 3: s6k_plan_cutout_mip_chain / s6k_plan_cutout_mip_chain_full
  * ========================================================================= */
-S6K_API s6k_status s6k_plan_cutout_mip_chain(
+static s6k_status s6k_plan_cutout_mip_chain_impl(
     const s6k_cutout_mip_chain_desc* desc,
+    int                              full_size_inputs,
     const s6k_allocator*             allocator,
     s6k_plan**                       out_plan
 ) {
@@ -2979,7 +3004,9 @@ S6K_API s6k_status s6k_plan_cutout_mip_chain(
         !isfinite(desc->scale_min) || !isfinite(desc->scale_max)) {
         return S6K_ERR_INVALID_ARG;
     }
-    if (desc->alpha_cutoff >= 1.0f || desc->fallback_c0 > 1.0f) {
+    if (desc->alpha_cutoff < 0.0f || desc->alpha_cutoff >= 1.0f ||
+        desc->fallback_c0 < 0.0f || desc->fallback_c0 > 1.0f ||
+        desc->scale_min < 0.0f || desc->scale_max < 0.0f) {
         return S6K_ERR_INVALID_ARG;
     }
     float alpha_cutoff = (desc->alpha_cutoff > 0.0f) ? desc->alpha_cutoff : 0.5f;
@@ -3021,18 +3048,44 @@ S6K_API s6k_status s6k_plan_cutout_mip_chain(
     uint32_t l_ext_sc = desc->coarse_ext_scaled_target.layer;
 
     uint32_t usage = S6K_RES_USAGE_SRV | S6K_RES_USAGE_UAV | S6K_RES_USAGE_COPY_SRC | S6K_RES_USAGE_COPY_DST;
+    uint32_t in_usage = S6K_RES_USAGE_SRV | S6K_RES_USAGE_COPY_SRC;
+    uint32_t in_alb = S6K_PLAN_INVALID_RES_ID, in_nrm = S6K_PLAN_INVALID_RES_ID, in_ext = S6K_PLAN_INVALID_RES_ID;
     uint32_t raw_alb = 0u, raw_nrm = 0u, raw_ext_box = 0u;
     uint32_t c_alb = 0u, c_nrm = 0u, c_ext_box = 0u, c_ext_sc = 0u;
 
-    st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK0, S6K_TEX_FMT_RGBA8_UNORM,
-        core_w, core_w, 1u, local_mips, usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN0, S6K_UPLOAD_NONE, NULL, &raw_alb);
-    if (st != S6K_OK) goto fail;
-    st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK1, S6K_TEX_FMT_RGBA8_UNORM,
-        core_w, core_w, 1u, local_mips, usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN1, S6K_UPLOAD_NONE, NULL, &raw_nrm);
-    if (st != S6K_OK) goto fail;
-    st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_AUX_BOX, S6K_TEX_FMT_RGBA8_UNORM,
-        core_w, core_w, 1u, local_mips, usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN2, S6K_UPLOAD_NONE, NULL, &raw_ext_box);
-    if (st != S6K_OK) goto fail;
+    if (full_size_inputs && is_tiled) {
+        /* Distinct full-size (size x size, mip 0) external inputs cropped per quadrant into internal tile scratch. */
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_INPUT_TEX0, S6K_TEX_FMT_RGBA8_UNORM,
+            size, size, 1u, 1u, in_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN0, S6K_UPLOAD_NONE, NULL, &in_alb);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_INPUT_TEX1, S6K_TEX_FMT_RGBA8_UNORM,
+            size, size, 1u, 1u, in_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN1, S6K_UPLOAD_NONE, NULL, &in_nrm);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_INPUT_TEX2, S6K_TEX_FMT_RGBA8_UNORM,
+            size, size, 1u, 1u, in_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN2, S6K_UPLOAD_NONE, NULL, &in_ext);
+        if (st != S6K_OK) goto fail;
+
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK0, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, usage, 0u, 0u, 0u, S6K_EXT_SLOT_NONE, S6K_UPLOAD_NONE, NULL, &raw_alb);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK1, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, usage, 0u, 0u, 0u, S6K_EXT_SLOT_NONE, S6K_UPLOAD_NONE, NULL, &raw_nrm);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_AUX_BOX, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, usage, 0u, 0u, 0u, S6K_EXT_SLOT_NONE, S6K_UPLOAD_NONE, NULL, &raw_ext_box);
+        if (st != S6K_OK) goto fail;
+    } else {
+        uint32_t raw_usage = (full_size_inputs && !is_tiled) ? in_usage : usage;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK0, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, raw_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN0, S6K_UPLOAD_NONE, NULL, &raw_alb);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_WORK1, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, raw_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN1, S6K_UPLOAD_NONE, NULL, &raw_nrm);
+        if (st != S6K_OK) goto fail;
+        st = s6k_add_tex_res(&b, S6K_PLAN_RES_TEX2D, S6K_ROLE_AUX_BOX, S6K_TEX_FMT_RGBA8_UNORM,
+            core_w, core_w, 1u, local_mips, raw_usage, 1u, 0u, 0u, S6K_EXT_SLOT_IN2, S6K_UPLOAD_NONE, NULL, &raw_ext_box);
+        if (st != S6K_OK) goto fail;
+    }
 
     st = s6k_add_tex_res(&b,
         (desc->coarse_alb_target.array_layers > 1u || l_alb > 0u) ? S6K_PLAN_RES_TEX2D_ARRAY : S6K_PLAN_RES_TEX2D,
@@ -3058,11 +3111,19 @@ S6K_API s6k_status s6k_plan_cutout_mip_chain(
     uint32_t hist_id = 0u, scale_id = 0u;
     st = s6k_ensure_alpha_bufs(&b, &hist_id, &scale_id);
     if (st != S6K_OK) goto fail;
-    st = s6k_emit_clear_buf(&b, hist_id, 0u, 258u * 4u);
+    st = s6k_emit_clear_buf(&b, hist_id, 0u, S6K_ALPHA_HIST_BYTES);
     if (st != S6K_OK) goto fail;
 
     for (uint32_t qy = 0u; qy < quad_count; ++qy) {
         for (uint32_t qx = 0u; qx < quad_count; ++qx) {
+            if (full_size_inputs && is_tiled) {
+                st = s6k_emit_copy_t2t(&b, in_alb, 0u, 0u, qx * core_w, qy * core_w, raw_alb, 0u, 0u, 0u, 0u, core_w, core_w);
+                if (st != S6K_OK) goto fail;
+                st = s6k_emit_copy_t2t(&b, in_nrm, 0u, 0u, qx * core_w, qy * core_w, raw_nrm, 0u, 0u, 0u, 0u, core_w, core_w);
+                if (st != S6K_OK) goto fail;
+                st = s6k_emit_copy_t2t(&b, in_ext, 0u, 0u, qx * core_w, qy * core_w, raw_ext_box, 0u, 0u, 0u, 0u, core_w, core_w);
+                if (st != S6K_OK) goto fail;
+            }
             st = s6k_emit_alpha_ref_mip0(&b, raw_ext_box, core_w, core_w, desc->alpha_slot, alpha_cutoff);
             if (st != S6K_OK) goto fail;
             if (local_mips > 1u) {
@@ -3103,6 +3164,22 @@ S6K_API s6k_status s6k_plan_cutout_mip_chain(
 fail:
     s6k_pb_destroy(&b);
     return st;
+}
+
+S6K_API s6k_status s6k_plan_cutout_mip_chain(
+    const s6k_cutout_mip_chain_desc* desc,
+    const s6k_allocator*             allocator,
+    s6k_plan**                       out_plan
+) {
+    return s6k_plan_cutout_mip_chain_impl(desc, 0, allocator, out_plan);
+}
+
+S6K_API s6k_status s6k_plan_cutout_mip_chain_full(
+    const s6k_cutout_mip_chain_desc* desc,
+    const s6k_allocator*             allocator,
+    s6k_plan**                       out_plan
+) {
+    return s6k_plan_cutout_mip_chain_impl(desc, 1, allocator, out_plan);
 }
 
 /* =========================================================================
@@ -3456,6 +3533,21 @@ S6K_API s6k_status s6k_plan_antirepeat(
         !isfinite(desc->uv_repeat) || !isfinite(desc->normal_range) || !isfinite(desc->flow_strength)) {
         return S6K_ERR_INVALID_ARG;
     }
+    if (((uint32_t)desc->value_mask & ~S6K_AR_VAL_ALL) != 0u) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (desc->scale < 0.0f || desc->uv_repeat < 0.0f || desc->wrap_period < 0.0f || desc->normal_range < 0.0f ||
+        (desc->uv_repeat > 0.0f && desc->uv_repeat < 1e-4f) ||
+        (double)desc->wrap_period > S6K_AR_MAX_WRAP_PERIOD) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (((desc->value_mask & S6K_AR_VAL_CONTRAST_PRESERVE) != 0u && desc->contrast_preserve < 0.0f) ||
+        ((desc->value_mask & S6K_AR_VAL_MEAN_ROUGH)        != 0u && desc->mean_rough        < 0.0f) ||
+        ((desc->value_mask & S6K_AR_VAL_HEIGHT_SHARPEN)    != 0u && desc->height_sharpen    < 0.0f) ||
+        ((desc->value_mask & S6K_AR_VAL_MEAN_ALB)          != 0u &&
+            (desc->mean_alb[0] < 0.0f || desc->mean_alb[1] < 0.0f || desc->mean_alb[2] < 0.0f))) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     {
         const s6k_external_target* tgts[2] = { &desc->dst0, &desc->dst1 };
@@ -3524,12 +3616,16 @@ S6K_API s6k_status s6k_plan_antirepeat(
     float scale = (desc->scale > 0.0f) ? desc->scale : 4.0f;
     float uv_repeat = (desc->uv_repeat > 0.0f) ? desc->uv_repeat : 1.0f;
     float wrap_period = desc->wrap_period;
-    /* M09: seamless even hex-lattice snap (effectiveScale * effUvRepeat == 2 * wrapPeriod).
-     * Enforce MIN_HEX_SCALE = 1e-4 matching shader floor in s6k_runtime_living.slang. */
+    /* M09 + N4d: seamless even hex-lattice snap (effectiveScale * effUvRepeat == 2 * wrapPeriod).
+     * Enforce MIN_HEX_SCALE = 1e-4 and exact f32 integer wrap_period <= 2^24 (16,777,216). */
     if (desc->seamless) {
         if (desc->rotate_mode <= S6K_AR_ROT_90) {
             double ur = floor((double)uv_repeat + 0.5);
-            uv_repeat = (float)(ur < 1.0 ? 1.0 : ur);
+            if (!isfinite(ur) || ur < 1.0 || ur > S6K_AR_MAX_WRAP_PERIOD) {
+                st = S6K_ERR_INVALID_ARG;
+                goto fail;
+            }
+            uv_repeat = (float)ur;
         }
         double min_wp = ceil((double)uv_repeat * 5e-5);
         if (min_wp < 1.0) min_wp = 1.0;
@@ -3537,16 +3633,46 @@ S6K_API s6k_status s6k_plan_antirepeat(
         if (wrap_period > 0.0f) {
             wp_d = floor((double)wrap_period + 0.5);
             if (wp_d < 1.0) wp_d = 1.0;
-            if (((2.0 * wp_d) / (double)uv_repeat) < 1e-4) {
+            if (!isfinite(wp_d) || wp_d > S6K_AR_MAX_WRAP_PERIOD ||
+                ((2.0 * wp_d) / (double)uv_repeat) < 1e-4) {
                 st = S6K_ERR_INVALID_ARG;
                 goto fail;
             }
         } else {
             wp_d = floor(((double)scale * (double)uv_repeat) * 0.5 + 0.5);
             if (wp_d < min_wp) wp_d = min_wp;
+            if (!isfinite(wp_d) || wp_d > S6K_AR_MAX_WRAP_PERIOD) {
+                st = S6K_ERR_INVALID_ARG;
+                goto fail;
+            }
+        }
+        double sc_d = (2.0 * wp_d) / (double)uv_repeat;
+        if (!isfinite(sc_d) || sc_d < 1e-4 || sc_d > (double)FLT_MAX) {
+            st = S6K_ERR_INVALID_ARG;
+            goto fail;
         }
         wrap_period = (float)wp_d;
-        scale = (float)((2.0 * wp_d) / (double)uv_repeat);
+        scale = (float)sc_d;
+        if (!isfinite(wrap_period) || !isfinite(scale) || scale < 1e-4f ||
+            !isfinite(uv_repeat) || uv_repeat < 1e-4f) {
+            st = S6K_ERR_INVALID_ARG;
+            goto fail;
+        }
+    }
+
+    /* S2: f64 canonicalize tile_offset modulo uv_repeat when seamless (preserves non-seamless verbatim). */
+    float off_x = desc->tile_offset[0];
+    float off_y = desc->tile_offset[1];
+    if (desc->seamless && wrap_period > 0.0f) {
+        double p = (double)uv_repeat;
+        double rx = (double)off_x - floor((double)off_x / p) * p;
+        double ry = (double)off_y - floor((double)off_y / p) * p;
+        if (rx >= p || rx < 0.0) rx = 0.0;
+        if (ry >= p || ry < 0.0) ry = 0.0;
+        off_x = (rx == 0.0) ? 0.0f : (float)rx;
+        off_y = (ry == 0.0) ? 0.0f : (float)ry;
+        if (off_x >= uv_repeat || off_x < 0.0f) off_x = 0.0f;
+        if (off_y >= uv_repeat || off_y < 0.0f) off_y = 0.0f;
     }
 
     /* M13: raw uint32 seed bits in u[5] (asuint(u_live.p1.y) in shader). */
@@ -3559,12 +3685,23 @@ S6K_API s6k_status s6k_plan_antirepeat(
         seed_u32 = (uint32_t)sd;
     }
 
-    float contrast = (desc->contrast_preserve > 0.0f) ? desc->contrast_preserve : 0.85f;
-    float mean_rgh = (desc->mean_rough > 0.0f) ? desc->mean_rough : 0.65f;
-    float h_sharp = (desc->height_sharpen > 0.0f) ? desc->height_sharpen : 0.85f;
-    float flow_str = (desc->flow_strength > 0.0f) ? desc->flow_strength : 1.0f;
+    /* N1: Honor explicit 0.0f (and signed flow_strength) when corresponding value_mask bit is set. */
+    float contrast = ((desc->value_mask & S6K_AR_VAL_CONTRAST_PRESERVE) != 0u)
+        ? desc->contrast_preserve
+        : ((desc->contrast_preserve > 0.0f) ? desc->contrast_preserve : 0.85f);
+    float mean_rgh = ((desc->value_mask & S6K_AR_VAL_MEAN_ROUGH) != 0u)
+        ? desc->mean_rough
+        : ((desc->mean_rough > 0.0f) ? desc->mean_rough : 0.65f);
+    float h_sharp = ((desc->value_mask & S6K_AR_VAL_HEIGHT_SHARPEN) != 0u)
+        ? desc->height_sharpen
+        : ((desc->height_sharpen > 0.0f) ? desc->height_sharpen : 0.85f);
+    float flow_str = ((desc->value_mask & S6K_AR_VAL_FLOW_STRENGTH) != 0u)
+        ? desc->flow_strength
+        : ((desc->flow_strength > 0.0f) ? desc->flow_strength : 1.0f);
     float m_alb[3];
-    if (desc->mean_alb[0] == 0.0f && desc->mean_alb[1] == 0.0f && desc->mean_alb[2] == 0.0f) {
+    if ((desc->value_mask & S6K_AR_VAL_MEAN_ALB) != 0u) {
+        m_alb[0] = desc->mean_alb[0]; m_alb[1] = desc->mean_alb[1]; m_alb[2] = desc->mean_alb[2];
+    } else if (desc->mean_alb[0] == 0.0f && desc->mean_alb[1] == 0.0f && desc->mean_alb[2] == 0.0f) {
         float def = desc->linear_albedo_mips ? 0.5f : 0.25f;
         m_alb[0] = def; m_alb[1] = def; m_alb[2] = def;
     } else {
@@ -3581,8 +3718,8 @@ S6K_API s6k_status s6k_plan_antirepeat(
     u[3]  = s6k_f32_to_u32((float)desc->src_h);
     u[4]  = s6k_f32_to_u32(scale);
     u[5]  = seed_u32;
-    u[6]  = s6k_f32_to_u32(desc->tile_offset[0]);
-    u[7]  = s6k_f32_to_u32(desc->tile_offset[1]);
+    u[6]  = s6k_f32_to_u32(off_x);
+    u[7]  = s6k_f32_to_u32(off_y);
     u[8]  = s6k_f32_to_u32(m_alb[0]);
     u[9]  = s6k_f32_to_u32(m_alb[1]);
     u[10] = s6k_f32_to_u32(m_alb[2]);

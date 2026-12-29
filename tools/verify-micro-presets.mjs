@@ -503,7 +503,7 @@ function pearsonCorr(a, b) {
   return den > 1e-18 ? num / den : 0;
 }
 
-function psnrChannel(a, b) {
+export function psnrChannel(a, b) {
   const n = a.length;
   let mse = 0;
   for (let i = 0; i < n; i++) {
@@ -511,7 +511,7 @@ function psnrChannel(a, b) {
     mse += d * d;
   }
   mse /= n;
-  return mse <= 1e-12 ? 99.99 : +(10.0 * Math.log10(1.0 / mse)).toFixed(2);
+  return mse <= 1e-12 ? 99.99 : (10.0 * Math.log10(1.0 / mse));
 }
 
 function psnrChannelMasked(a, b, mask) {
@@ -529,8 +529,8 @@ function psnrChannelMasked(a, b, mask) {
   mse /= n;
   return {
     count: n,
-    psnrDb: mse <= 1e-12 ? 99.99 : +(10.0 * Math.log10(1.0 / mse)).toFixed(2),
-    mae: +(mae / n).toFixed(5),
+    psnrDb: mse <= 1e-12 ? 99.99 : (10.0 * Math.log10(1.0 / mse)),
+    mae: mae / n,
   };
 }
 
@@ -1402,31 +1402,47 @@ export function evaluateMicroChannels({
   return { zone, gate1, gate2, gate3, gate4, ...(gate6 ? { gate6 } : {}) };
 }
 
-function compareNormalsDeg(nxyA, rangeA, nxyB, rangeB) {
+export function compareNormalsDeg(nxyA, rangeA, nxyB, rangeB) {
   const count = nxyA.length >> 1;
-  const errs = new Float32Array(count);
+  const errs = new Float64Array(count);
   let sum = 0;
   let maxErr = 0;
   const RAD2DEG = 180.0 / Math.PI;
   for (let i = 0; i < count; i++) {
-    const ax = (nxyA[i * 2] * 2.0 - 1.0) * rangeA;
-    const ay = (nxyA[i * 2 + 1] * 2.0 - 1.0) * rangeA;
-    const az = Math.sqrt(Math.max(0.0, 1.0 - Math.min(1.0, ax * ax + ay * ay)));
-    const bx = (nxyB[i * 2] * 2.0 - 1.0) * rangeB;
-    const by = (nxyB[i * 2 + 1] * 2.0 - 1.0) * rangeB;
-    const bz = Math.sqrt(Math.max(0.0, 1.0 - Math.min(1.0, bx * bx + by * by)));
-    const dot = Math.max(-1.0, Math.min(1.0, ax * bx + ay * by + az * bz));
-    const deg = Math.acos(dot) * RAD2DEG;
+    let ax = (nxyA[i * 2] * 2.0 - 1.0) * rangeA;
+    let ay = (nxyA[i * 2 + 1] * 2.0 - 1.0) * rangeA;
+    const ar = Math.hypot(ax, ay);
+    if (ar > 1.0) {
+      ax /= ar;
+      ay /= ar;
+    }
+    const az = Math.sqrt(Math.max(0.0, 1.0 - (ax * ax + ay * ay)));
+
+    let bx = (nxyB[i * 2] * 2.0 - 1.0) * rangeB;
+    let by = (nxyB[i * 2 + 1] * 2.0 - 1.0) * rangeB;
+    const br = Math.hypot(bx, by);
+    if (br > 1.0) {
+      bx /= br;
+      by /= br;
+    }
+    const bz = Math.sqrt(Math.max(0.0, 1.0 - (bx * bx + by * by)));
+
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    const crossNorm = Math.sqrt(cx * cx + cy * cy + cz * cz);
+    const dot = ax * bx + ay * by + az * bz;
+    const deg = Math.atan2(crossNorm, dot) * RAD2DEG;
     errs[i] = deg;
     sum += deg;
     if (deg > maxErr) maxErr = deg;
   }
   errs.sort();
-  const p95 = errs[Math.min(count - 1, Math.floor(0.95 * count))];
+  const p95 = count > 0 ? errs[Math.min(count - 1, Math.floor(0.95 * count))] : 0;
   return {
-    meanDeg: +(sum / count).toFixed(3),
-    p95Deg: +p95.toFixed(3),
-    maxDeg: +maxErr.toFixed(3),
+    meanDeg: count > 0 ? (sum / count) : 0,
+    p95Deg: p95,
+    maxDeg: maxErr,
   };
 }
 
@@ -2108,7 +2124,6 @@ async function main() {
       report.detailCompact1TexUncompressed = strip(compactUncomp);
       if (compactComp) report.detailCompact1TexCompressed = strip(compactComp);
       report.pbr2TexMipNeutrality = pbr2TexNeutral;
-      report.codecFidelity = codecFidelity;
 
       const gate5ZeroLeak = uncomp.vram.zeroLeakPassed
         && (!comp || comp.vram.zeroLeakPassed)
@@ -2117,6 +2132,7 @@ async function main() {
         && pbr2TexNeutral.postDisposeLiveBytes === 0;
 
       const primaryGates = comp ? comp.gates : uncomp.gates;
+      // Evaluate gates strictly on raw unrounded float64 values; round only for display JSON.
       report.summary = buildMicroVerifierSummary({
         zone,
         primaryGates,
@@ -2127,6 +2143,7 @@ async function main() {
         requireCompressed: Boolean(comp),
         requireCompact: Boolean(compactComp),
       });
+      report.codecFidelity = roundCodecFidelityForDisplay(codecFidelity);
     } finally {
       device.destroy();
     }
@@ -2157,6 +2174,77 @@ async function main() {
   if (!overallPassed) {
     process.exitCode = 1;
   }
+}
+
+export const REQUIRED_BC7_SCALAR_PSNR_KEYS = Object.freeze(['roughness', 'poreAo', 'height', 'microLuma']);
+
+function roundOpt(v, digits) {
+  return typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(digits) : v;
+}
+
+function roundAngErr(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  return {
+    meanDeg: roundOpt(obj.meanDeg, 3),
+    p95Deg: roundOpt(obj.p95Deg, 3),
+    maxDeg: roundOpt(obj.maxDeg, 3),
+  };
+}
+
+function roundPsnrMap(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) out[k] = roundOpt(v, 2);
+  return out;
+}
+
+function roundMaskedPsnr(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  return {
+    count: obj.count,
+    psnrDb: roundOpt(obj.psnrDb, 2),
+    mae: roundOpt(obj.mae, 5),
+  };
+}
+
+function roundCodecFidelityForDisplay(cf) {
+  if (!cf || typeof cf !== 'object') return cf;
+  const out = { ...cf };
+  if (cf.uncompressedVsSource) {
+    out.uncompressedVsSource = {
+      normalAngErr: roundAngErr(cf.uncompressedVsSource.normalAngErr),
+      roughnessPsnrDb: roundOpt(cf.uncompressedVsSource.roughnessPsnrDb, 2),
+      poreAoPsnrDb: roundOpt(cf.uncompressedVsSource.poreAoPsnrDb, 2),
+      heightPsnrDb: roundOpt(cf.uncompressedVsSource.heightPsnrDb, 2),
+      microLumaPsnrDb: roundOpt(cf.uncompressedVsSource.microLumaPsnrDb, 2),
+    };
+  }
+  if (cf.compressedVsUncompressed) {
+    out.compressedVsUncompressed = {
+      bc5NormalAngErr: roundAngErr(cf.compressedVsUncompressed.bc5NormalAngErr),
+      bc7ScalarPsnrDb: roundPsnrMap(cf.compressedVsUncompressed.bc7ScalarPsnrDb),
+      ...(cf.compressedVsUncompressed.bc7CollarRoughness
+        ? { bc7CollarRoughness: roundMaskedPsnr(cf.compressedVsUncompressed.bc7CollarRoughness) }
+        : {}),
+    };
+  }
+  if (cf.compressedVsSource) {
+    out.compressedVsSource = {
+      bc5NormalAngErr: roundAngErr(cf.compressedVsSource.bc5NormalAngErr),
+      bc7ScalarPsnrDb: roundPsnrMap(cf.compressedVsSource.bc7ScalarPsnrDb),
+      ...(cf.compressedVsSource.bc7CollarRoughness
+        ? { bc7CollarRoughness: roundMaskedPsnr(cf.compressedVsSource.bc7CollarRoughness) }
+        : {}),
+    };
+  }
+  if (cf.compact1TexCompressedVsUncompressed) {
+    out.compact1TexCompressedVsUncompressed = {
+      normalAngErr: roundAngErr(cf.compact1TexCompressedVsUncompressed.normalAngErr),
+      roughnessPsnrDb: roundOpt(cf.compact1TexCompressedVsUncompressed.roughnessPsnrDb, 2),
+      alphaPsnrDb: roundOpt(cf.compact1TexCompressedVsUncompressed.alphaPsnrDb, 2),
+    };
+  }
+  return out;
 }
 
 function isValidPsnrValue(v) {
@@ -2196,10 +2284,11 @@ export function evaluateCodecFidelityGates(codecFidelity, {
 
     const psnrObj = cmp && typeof cmp === 'object' ? cmp.bc7ScalarPsnrDb : null;
     if (psnrObj && typeof psnrObj === 'object' && !Array.isArray(psnrObj)) {
-      const vals = Object.values(psnrObj);
-      checks.bc7MinPsnrDb = vals.length > 0
-        && vals.every((v) => isValidPsnrValue(v))
-        && Math.min(...vals) >= 34.0;
+      checks.bc7MinPsnrDb = REQUIRED_BC7_SCALAR_PSNR_KEYS.every((k) => {
+        if (!Object.prototype.hasOwnProperty.call(psnrObj, k)) return false;
+        const v = psnrObj[k];
+        return isValidPsnrValue(v) && v >= 34.0;
+      });
     } else {
       checks.bc7MinPsnrDb = false;
     }

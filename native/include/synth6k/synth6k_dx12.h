@@ -150,7 +150,7 @@ typedef struct s6k_dx12_bake_options {
     int32_t                   border_clamp;       /* -1 => inherit preset flag; 0 => wrap; 1 => clamp */
     uint32_t                  use_mode_q;         /* 0=AUTO, 1=TILED (Mode-Q), 2=MONOLITHIC */
     uint32_t                  bake_gltf_pbr;      /* 1 => emit glTF baseColor/normal/orm[/emissive] instead of 2-tex */
-    float                     alpha_cutoff;       /* Cutout alpha threshold (0.0f => preset default or 0.5f) */
+    float                     alpha_cutoff;       /* Cutout alpha threshold (0.0f => preset default or 0.5f; finite in [0, 1)) */
     uint32_t                  tile_size;          /* 0 => planner default (1024); power of two dividing size when tiled */
 } s6k_dx12_bake_options;
 
@@ -215,7 +215,7 @@ typedef struct s6k_dx12_gltf_options {
     float                fallback_thickness;
     float                normal_range;          /* <= 0 => 1.0f */
     float                detail_strength;       /* Default 1.0f */
-    float                alpha_cutoff_override; /* <= 0 => preset default or 0.5f */
+    float                alpha_cutoff_override; /* 0.0f => preset default or 0.5f; finite in [0, 1) */
     uint32_t             target_layer;
     uint32_t             array_layers;
 } s6k_dx12_gltf_options;
@@ -289,8 +289,16 @@ typedef struct s6k_dx12_astc4x4_encode_desc {
     uint32_t                flags;       /* cs_encode_astc_pair flags (bit0=mode5, bit4=uniW, bit5=tex0Mode5Alpha, bit6=anisoSign, bit8=normalW, bit9=detailHybrid, bit10=detailCompact, bit11=detailAlphaAo) */
 } s6k_dx12_astc4x4_encode_desc;
 
+/* Explicit-value bitmask for s6k_dx12_antirepeat_desc::value_mask (matches S6K_AR_VAL_*). */
+#define S6K_DX12_AR_VAL_FLOW_STRENGTH     (1u << 0)
+#define S6K_DX12_AR_VAL_CONTRAST_PRESERVE (1u << 1)
+#define S6K_DX12_AR_VAL_HEIGHT_SHARPEN    (1u << 2)
+#define S6K_DX12_AR_VAL_MEAN_ROUGH        (1u << 3)
+#define S6K_DX12_AR_VAL_MEAN_ALB          (1u << 4)
+#define S6K_DX12_AR_VAL_ALL               0x1Fu
+
 typedef struct s6k_dx12_antirepeat_desc {
-    uint32_t                   struct_size; /* Must equal sizeof(s6k_dx12_antirepeat_desc) */
+    uint32_t                   struct_size; /* Must equal sizeof(s6k_dx12_antirepeat_desc) (or v7.1.1 88 B prefix) */
     uint32_t                   out_w;
     uint32_t                   out_h;
     s6k_dx12_antirepeat_rotate rotate_mode; /* NONE, 90, FREE, FLOW */
@@ -309,6 +317,7 @@ typedef struct s6k_dx12_antirepeat_desc {
     uint32_t                   seed_u32;           /* Raw 32-bit seed when has_seed_u32 != 0 (avoids f32 precision loss >= 2^24) */
     uint32_t                   has_seed_u32;
     uint32_t                   seamless;           /* 1 => snap scale/wrap_period for seamless tiling */
+    uint32_t                   value_mask;         /* v7.1.2 additive tail: S6K_DX12_AR_VAL_* explicit-value bits */
 } s6k_dx12_antirepeat_desc;
 
 typedef struct s6k_dx12_living_preview_desc {
@@ -474,6 +483,13 @@ S6K_API uint64_t s6k_dx12_frame_scratch_upload_used(const s6k_dx12_frame_scratch
 
 /** Initialize s6k_dx12_bake_options with safe defaults (size=1024, pbr-2tex, auto, mips=1). */
 S6K_API void s6k_dx12_bake_options_default(s6k_dx12_bake_options* out_opts);
+
+/**
+ * Initialize s6k_dx12_antirepeat_desc with safe defaults and explicit value_mask bits
+ * so setting flow_strength / contrast_preserve / height_sharpen / mean_rough to 0.0f
+ * is honored verbatim without legacy zero-sentinel coercion.
+ */
+S6K_API void s6k_dx12_antirepeat_desc_default(s6k_dx12_antirepeat_desc* out_desc);
 
 /** Compute exact CBV_SRV_UAV descriptor slot count required by s6k_dx12_record_bake(). */
 S6K_API s6k_status s6k_dx12_required_descriptor_slots(

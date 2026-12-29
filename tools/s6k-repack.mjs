@@ -175,8 +175,10 @@ export function assembleS6kContainer(header64, sections) {
   const dirBytes = sections.length * S6K_CODEC_LIMITS.DIR_ENTRY_BYTES;
   const totalBytes = S6K_CODEC_LIMITS.HEADER_BYTES + dirBytes + payloadTotal;
   if (totalBytes > S6K_CODEC_LIMITS.MAX_FILE_BYTES) {
+    const estMiB = (totalBytes / 1048576).toFixed(2);
+    const limMiB = (S6K_CODEC_LIMITS.MAX_FILE_BYTES / 1048576).toFixed(0);
     throw new S6kFormatError(
-      `Repacked .s6k size ${totalBytes} B exceeds ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B (${(S6K_CODEC_LIMITS.MAX_FILE_BYTES / 1048576).toFixed(0)} MiB) container limit`,
+      `Repacked .s6k size ${totalBytes} B (${estMiB} MiB) exceeds ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B (${limMiB} MiB) container limit`,
       'FILE_TOO_LARGE',
     );
   }
@@ -301,8 +303,8 @@ function encodeRgbaGroupLosslessToRans(rgba, grp, W, H, bits, gridName) {
  * NTCB header, f16 tables, and ABAC32 MLP payload byte-for-byte verbatim (updating only
  * flag bits 0x10/0x20 at byte 1).
  */
-function repackNtcbSectionRaw(rawNtcbBytes, targetGrids) {
-  const dec = decodeNtcbSection(rawNtcbBytes);
+function repackNtcbSectionRaw(rawNtcbBytes, targetGrids, decodedNtcb = null, { containerOverheadBytes = 0 } = {}) {
+  const dec = decodedNtcb ?? decodeNtcbSection(rawNtcbBytes);
   const currentGrids = detectNtcbGridMode(dec.flags);
   if (targetGrids === 'keep' || targetGrids === currentGrids) {
     const copy = new Uint8Array(rawNtcbBytes.byteLength);
@@ -331,6 +333,20 @@ function repackNtcbSectionRaw(rawNtcbBytes, targetGrids) {
 
   const g0LayerBytes = dec.W0 * dec.H0 * 4;
   const g1LayerBytes = dec.W1 * dec.H1 * 4;
+
+  // Upfront exact size check for RAW grids BEFORE allocating multi-megabyte buffers!
+  if (targetGrids === 'raw') {
+    const estNtcbBytes = prefixLen + (6 * 4) + (4 * g0LayerBytes) + (2 * g1LayerBytes);
+    const estContainerBytes = containerOverheadBytes + estNtcbBytes;
+    if (estContainerBytes > S6K_CODEC_LIMITS.MAX_FILE_BYTES) {
+      const estMiB = (estContainerBytes / 1048576).toFixed(2);
+      const limMiB = (S6K_CODEC_LIMITS.MAX_FILE_BYTES / 1048576).toFixed(0);
+      throw new S6kFormatError(
+        `Repacked .s6k with --grids raw estimated size ${estContainerBytes} B (${estMiB} MiB) exceeds ${S6K_CODEC_LIMITS.MAX_FILE_BYTES} B (${limMiB} MiB) container limit; try --grids lz4 for fast loading within the ${limMiB} MiB limit`,
+        'FILE_TOO_LARGE',
+      );
+    }
+  }
   const groups = [];
 
   for (let grp = 0; grp < 4; grp++) {
@@ -434,14 +450,29 @@ export function repackS6kBytes(inputBytes, { grids = 'keep', meso = 'keep', veri
   let mesoFrom = null;
   let mesoTo = null;
 
+  let otherBytes = 0;
+  let keptSections = 0;
+  for (const sec of sections) {
+    if (sec.fourcc === S6K_FOURCC.MESO && targetMeso === 'strip') continue;
+    keptSections++;
+    if (sec.fourcc !== S6K_FOURCC.NTCB) {
+      otherBytes += sec.rawBytes.byteLength;
+    }
+  }
+  const ntcbOverheadBytes = S6K_CODEC_LIMITS.HEADER_BYTES
+    + keptSections * S6K_CODEC_LIMITS.DIR_ENTRY_BYTES
+    + otherBytes;
+
   for (const sec of sections) {
     if (sec.fourcc === S6K_FOURCC.NTCB) {
-      const rep = repackNtcbSectionRaw(sec.rawBytes, targetGrids);
+      const rep = repackNtcbSectionRaw(sec.rawBytes, targetGrids, origDec.sections.NTCB, {
+        containerOverheadBytes: ntcbOverheadBytes,
+      });
       gridsFrom = rep.fromMode;
       gridsTo = rep.toMode;
       outSections.push({ ...sec, rawBytes: rep.bytes });
     } else if (sec.fourcc === S6K_FOURCC.MESO) {
-      const m = decodeMesoSection(sec.rawBytes);
+      const m = origDec.sections.MESO ?? decodeMesoSection(sec.rawBytes);
       mesoFrom = m.payloadCodec === S6K_MESO_CODEC.LZ4 ? 'lz4' : 'raw';
       if (targetMeso === 'strip') {
         mesoTo = 'stripped';
@@ -468,7 +499,18 @@ export function repackS6kBytes(inputBytes, { grids = 'keep', meso = 'keep', veri
     }
   }
 
-  const outBytes = assembleS6kContainer(header64, outSections);
+  let outBytes;
+  try {
+    outBytes = assembleS6kContainer(header64, outSections);
+  } catch (err) {
+    if (err instanceof S6kFormatError && err.code === 'FILE_TOO_LARGE') {
+      const hint = targetGrids === 'raw'
+        ? '; try --grids lz4 for fast loading within the container limit'
+        : (targetMeso === 'raw' ? '; try --meso lz4 to stay within the container limit' : '');
+      throw new S6kFormatError(`${err.message}${hint}`, 'FILE_TOO_LARGE');
+    }
+    throw err;
+  }
   if (verify) {
     const newDec = decodeS6k(outBytes);
     verifyRepackBitExact(origDec, newDec, targetMeso);
@@ -595,7 +637,146 @@ export function parseCliArgs(argv) {
   return opts;
 }
 
-async function runSelfTest() {
+function canonicalizePathIdentity(filePath) {
+  const abs = path.resolve(filePath);
+  const tail = [];
+  let cur = abs;
+  while (!existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    tail.push(path.basename(cur));
+    cur = parent;
+  }
+  const realBase = existsSync(cur) ? realpathSync(cur) : cur;
+  const canonical = tail.length > 0 ? path.join(realBase, ...tail.reverse()) : realBase;
+  const foldCase = process.platform === 'win32' || process.platform === 'darwin';
+  const pathKey = foldCase ? canonical.toLowerCase() : canonical;
+  let inodeKey = null;
+  if (existsSync(abs)) {
+    try {
+      const st = statSync(abs, { bigint: true });
+      if (st.ino !== 0n) inodeKey = `${st.dev}:${st.ino}`;
+    } catch {
+      inodeKey = null;
+    }
+  }
+  return { abs, canonical, pathKey, inodeKey };
+}
+
+function samePathIdentity(a, b) {
+  if (a.pathKey === b.pathKey) return true;
+  if (a.inodeKey !== null && b.inodeKey !== null && a.inodeKey === b.inodeKey) return true;
+  return false;
+}
+
+/**
+ * Validate a batch of `{ src, dst }` repack jobs upfront BEFORE any disk writes.
+ * Rejects destination collisions (multiple inputs resolving to the same output path/inode)
+ * and source-overwrite conflicts (any output aliasing another job's source, or its own source
+ * when `--in-place` was not explicitly requested).
+ */
+export function validateRepackJobPlan(jobs, { inPlace = false } = {}) {
+  const entries = jobs.map((job, index) => ({
+    index,
+    src: job.src,
+    dst: job.dst,
+    srcId: canonicalizePathIdentity(job.src),
+    dstId: canonicalizePathIdentity(job.dst),
+  }));
+
+  const conflicts = [];
+  const dstByPathKey = new Map();
+  const dstByInodeKey = new Map();
+  for (const e of entries) {
+    const prev = dstByPathKey.get(e.dstId.pathKey)
+      ?? (e.dstId.inodeKey !== null ? dstByInodeKey.get(e.dstId.inodeKey) : undefined);
+    if (prev !== undefined) {
+      conflicts.push({
+        type: 'OUTPUT_COLLISION',
+        jobs: [prev.index, e.index],
+        srcA: prev.src,
+        srcB: e.src,
+        dst: e.dst,
+        message: `Destination collision: "${prev.src}" and "${e.src}" both target "${e.dst}"`,
+      });
+    } else {
+      dstByPathKey.set(e.dstId.pathKey, e);
+      if (e.dstId.inodeKey !== null) dstByInodeKey.set(e.dstId.inodeKey, e);
+    }
+  }
+
+  for (const writer of entries) {
+    for (const reader of entries) {
+      if (!samePathIdentity(writer.dstId, reader.srcId)) continue;
+      if (writer.index === reader.index && inPlace) continue;
+      const reason = writer.index === reader.index
+        ? `Output "${writer.dst}" aliases input "${reader.src}" without --in-place`
+        : `Job #${writer.index + 1} ("${writer.src}" -> "${writer.dst}") would overwrite job #${reader.index + 1}'s input "${reader.src}"`;
+      conflicts.push({
+        type: 'SOURCE_OVERWRITE_CONFLICT',
+        writerJob: writer.index,
+        readerJob: reader.index,
+        src: writer.src,
+        dst: writer.dst,
+        clobberedSource: reader.src,
+        message: reason,
+      });
+    }
+  }
+
+  if (conflicts.length > 0) {
+    const code = conflicts.some((c) => c.type === 'SOURCE_OVERWRITE_CONFLICT')
+      ? 'SOURCE_OVERWRITE_CONFLICT'
+      : 'OUTPUT_COLLISION';
+    const summary = conflicts.map((c) => c.message).join('; ');
+    const err = new S6kFormatError(`Refusing to repack (${conflicts.length} path conflict(s)): ${summary}`, code);
+    err.conflicts = conflicts;
+    throw err;
+  }
+
+  return entries.map((e) => ({
+    src: e.src,
+    dst: e.dst,
+    atomicInPlace: samePathIdentity(e.srcId, e.dstId),
+  }));
+}
+
+export function planRepackJobs(opts) {
+  const jobs = [];
+  for (const rawIn of opts.inputs) {
+    const absIn = path.resolve(rawIn);
+    if (!existsSync(absIn)) {
+      throw new S6kFormatError(`Input not found: ${rawIn}`, 'INPUT_NOT_FOUND');
+    }
+    const st = statSync(absIn);
+    if (st.isDirectory()) {
+      const files = collectS6kFiles(absIn, opts.recursive);
+      for (const f of files) {
+        const rel = path.relative(absIn, f);
+        const dest = opts.inPlace ? f : path.join(path.resolve(opts.out), rel);
+        jobs.push({ src: f, dst: dest });
+      }
+    } else if (st.isFile()) {
+      let dest;
+      if (opts.inPlace) {
+        dest = absIn;
+      } else {
+        const absOut = path.resolve(opts.out);
+        const treatAsDir = opts.inputs.length > 1 || (existsSync(absOut) && statSync(absOut).isDirectory());
+        dest = treatAsDir ? path.join(absOut, path.basename(absIn)) : absOut;
+      }
+      jobs.push({ src: absIn, dst: dest });
+    }
+  }
+
+  if (jobs.length === 0) {
+    throw new S6kFormatError('No .s6k files found.', 'NO_INPUT_FILES');
+  }
+
+  return validateRepackJobPlan(jobs, { inPlace: Boolean(opts.inPlace) });
+}
+
+export async function runSelfTest({ samplePreset: samplePresetOverride = null } = {}) {
   const { default: assert } = await import('node:assert/strict');
   const { encodeS6k } = await import('../src/s6k-codec.js');
   const { CORE_WORDS, S6K_PROFILE } = await import('../src/s6k-schema.js');
@@ -711,9 +892,14 @@ async function runSelfTest() {
 
   // 4. Real shipped NTCB preset round-trip (if present in repo)
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const samplePreset = path.join(repoRoot, 'presets', 'skin', 'skin_fine_young.s6k');
+  const samplePreset = samplePresetOverride !== null
+    ? samplePresetOverride
+    : path.join(repoRoot, 'presets', 'skin', 'skin_fine_young.s6k');
+  const total = 4;
+  let executed = 3;
+  let skipped = 0;
   let sampleStats = null;
-  if (existsSync(samplePreset)) {
+  if (samplePreset && existsSync(samplePreset)) {
     const skinBytes = new Uint8Array(readFileSync(samplePreset));
     const toLz4 = repackS6kBytes(skinBytes, { grids: 'lz4' });
     const toRaw = repackS6kBytes(toLz4.bytes, { grids: 'raw' });
@@ -722,6 +908,7 @@ async function runSelfTest() {
       decodeS6k(backRans.bytes).sections.NTCB.g0Rgba,
       decodeS6k(skinBytes).sections.NTCB.g0Rgba,
     );
+    executed++;
     sampleStats = {
       preset: 'presets/skin/skin_fine_young.s6k',
       ransBytes: skinBytes.byteLength,
@@ -729,9 +916,11 @@ async function runSelfTest() {
       rawBytes: toRaw.bytes.byteLength,
       reencodedRansBytes: backRans.bytes.byteLength,
     };
+  } else {
+    skipped++;
   }
 
-  return { passed: true, checks: 4, sampleStats };
+  return { passed: true, checks: executed, executed, skipped, total, sampleStats };
 }
 
 async function main() {
@@ -754,7 +943,8 @@ async function main() {
       if (opts.json) {
         console.log(JSON.stringify(res, null, 2));
       } else {
-        console.log(`[s6k-repack] self-test PASS (${res.checks}/4 checks)${res.sampleStats ? ` | skin_fine_young: rans=${res.sampleStats.ransBytes} B, lz4=${res.sampleStats.lz4Bytes} B, raw=${res.sampleStats.rawBytes} B` : ''}`);
+        const skipNote = res.skipped > 0 ? `, ${res.skipped} skipped` : '';
+        console.log(`[s6k-repack] self-test PASS (${res.executed}/${res.total} checks${skipNote})${res.sampleStats ? ` | skin_fine_young: rans=${res.sampleStats.ransBytes} B, lz4=${res.sampleStats.lz4Bytes} B, raw=${res.sampleStats.rawBytes} B` : ''}`);
       }
       process.exit(0);
     } catch (err) {
@@ -776,36 +966,23 @@ async function main() {
     process.exit(2);
   }
 
-  const jobs = [];
-  for (const rawIn of opts.inputs) {
-    const absIn = path.resolve(rawIn);
-    if (!existsSync(absIn)) {
-      console.error(`[s6k-repack] Input not found: ${rawIn}`);
-      process.exit(1);
+  let jobs;
+  try {
+    jobs = planRepackJobs(opts);
+  } catch (err) {
+    const code = err?.code ?? 'ERROR';
+    if (opts.json) {
+      console.log(JSON.stringify({
+        ok: false,
+        code,
+        error: err?.message ?? String(err),
+        ...(err?.conflicts ? { conflicts: err.conflicts } : null),
+        count: 0,
+        results: [],
+      }, null, 2));
+    } else {
+      console.error(`[s6k-repack] FAIL [${code}] ${err?.message ?? String(err)}`);
     }
-    const st = statSync(absIn);
-    if (st.isDirectory()) {
-      const files = collectS6kFiles(absIn, opts.recursive);
-      for (const f of files) {
-        const rel = path.relative(absIn, f);
-        const dest = opts.inPlace ? f : path.join(path.resolve(opts.out), rel);
-        jobs.push({ src: f, dst: dest });
-      }
-    } else if (st.isFile()) {
-      let dest;
-      if (opts.inPlace) {
-        dest = absIn;
-      } else {
-        const absOut = path.resolve(opts.out);
-        const treatAsDir = opts.inputs.length > 1 || (existsSync(absOut) && statSync(absOut).isDirectory());
-        dest = treatAsDir ? path.join(absOut, path.basename(absIn)) : absOut;
-      }
-      jobs.push({ src: absIn, dst: dest });
-    }
-  }
-
-  if (jobs.length === 0) {
-    console.error('[s6k-repack] No .s6k files found.');
     process.exit(1);
   }
 
@@ -819,7 +996,7 @@ async function main() {
         meso: opts.meso,
         verify: opts.verify,
       });
-      if (job.src === job.dst) {
+      if (job.atomicInPlace) {
         writeAtomic(job.dst, bytes);
       } else {
         const dstDir = path.dirname(job.dst);

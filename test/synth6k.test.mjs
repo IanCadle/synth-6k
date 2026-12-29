@@ -624,7 +624,7 @@ test('3. Live Dawn WebGPU v6.0 invariants: Math, Mode-Q, Ultra H=128 BC7, Casta√
       const slotsFence = resolveChannelSlots(S6K_CHANNEL_MASK.METALLIC | S6K_CHANNEL_MASK.OPACITY);
       baker._resetURing();
       const enc = device.createCommandEncoder();
-      enc.clearBuffer(baker._alphaHistBuf, 0, 258 * 4);
+      enc.clearBuffer(baker._alphaHistBuf, 0, baker._alphaHistBuf.size);
       baker._encodeAlphaRefMip0(enc, tExtBox, N, N, slotsFence.opacitySlot, 0.5);
       baker._encodeMipChainRGBA8Ext(enc, tAlb, tNrm, tExtBox, tExtSc, N, 0, mips - 1, {
         alphaSlot: slotsFence.opacitySlot, alphaCutoff: 0.5, fallbackC0: c0True,

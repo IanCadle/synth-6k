@@ -1306,6 +1306,84 @@ static int test_suite5_runtime_astc_and_atlas(
             CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "scratch reset");
         }
 
+        /* 5a-v712 (N1): Explicit flow_strength=0.0f via s6k_antirepeat_desc_init() MUST disable flow steering
+         * completely (0 differing bytes across orthogonal +X vs +Y flow fields), while 1.0f MUST differ! */
+        {
+            s6k_vk_texture flw_a = {0}, flw_b = {0};
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u_rw, 0u, &flw_a) == S6K_OK, "n1 flw_a");
+            REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, u_rw, 0u, &flw_b) == S6K_OK, "n1 flw_b");
+            const size_t nbytes = (size_t)sz * sz * 4u;
+            uint8_t* fa_px = (uint8_t*)malloc(nbytes);
+            uint8_t* fb_px = (uint8_t*)malloc(nbytes);
+            uint8_t* out_a = (uint8_t*)malloc(nbytes);
+            uint8_t* out_b = (uint8_t*)malloc(nbytes);
+            REQUIRE(fa_px && fb_px && out_a && out_b, "n1 OOM");
+            for (uint32_t i = 0u; i < sz * sz; ++i) {
+                /* Directional stripe pattern in rgba0 so 90-deg flow rotation changes albedo visibly */
+                uint32_t x = i % sz, y = i / sz;
+                uint8_t v = ((x / 8u) & 1u) ? 210u : 50u;
+                rgba0[i * 4u + 0u] = v;
+                rgba0[i * 4u + 1u] = (uint8_t)(((y / 16u) & 1u) ? 180u : 90u);
+                rgba0[i * 4u + 2u] = 128u;
+                rgba0[i * 4u + 3u] = 128u;
+                fa_px[i * 4u + 0u] = 255u; fa_px[i * 4u + 1u] = 128u; fa_px[i * 4u + 2u] = 0u; fa_px[i * 4u + 3u] = 255u; /* +X */
+                fb_px[i * 4u + 0u] = 128u; fb_px[i * 4u + 1u] = 255u; fb_px[i * 4u + 2u] = 0u; fb_px[i * 4u + 3u] = 255u; /* +Y */
+            }
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, s0.image, s0.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, rgba0, nbytes) == S6K_OK, "n1 up s0");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, flw_a.image, flw_a.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, fa_px, nbytes) == S6K_OK, "n1 up fa");
+            CHECK(s6k_vk_texture_upload_mip_sync(ctx, flw_b.image, flw_b.format, sz, sz, 0u, 0u,
+                  VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, fb_px, nbytes) == S6K_OK, "n1 up fb");
+
+            const float strengths[2] = { 0.0f, 1.0f };
+            size_t diffs[2] = { 0u, 0u };
+            for (int si = 0; si < 2; ++si) {
+                s6k_antirepeat_desc ad;
+                s6k_antirepeat_desc_init(&ad);
+                ad.out_w = sz; ad.out_h = sz; ad.src_w = sz; ad.src_h = sz;
+                ad.rotate_mode = S6K_AR_ROT_FLOW;
+                ad.scale = 2.0f; ad.seed = 23.0f; ad.uv_repeat = 1.0f;
+                ad.contrast_preserve = 0.0f; ad.height_sharpen = 0.0f;
+                ad.flow_strength = strengths[si];
+                ad.has_flow_tex = 1u; ad.flow_w = sz; ad.flow_h = sz;
+                ad.src0.initial_access = S6K_ACCESS_SHADER_READ;
+                ad.src1.initial_access = S6K_ACCESS_SHADER_READ;
+                ad.flow_tex.initial_access = S6K_ACCESS_SHADER_READ;
+                ad.dst0.resource_key = (uint64_t)(uintptr_t)d0.image;
+                ad.dst1.resource_key = (uint64_t)(uintptr_t)d1.image;
+
+                s6k_vk_texture* fpair[2] = { &flw_a, &flw_b };
+                uint8_t* opair[2] = { out_a, out_b };
+                for (int fi = 0; fi < 2; ++fi) {
+                    inb[2].image = fpair[fi]->image;
+                    inb[2].view  = fpair[fi]->view;
+                    s6k_vk_bake_targets bt;
+                    memset(&bt, 0, sizeof(bt));
+                    bt.struct_size = (uint32_t)sizeof(bt);
+                    bt.output_count = 2u; bt.outputs = outb;
+                    bt.input_count = 3u;  bt.inputs = inb;
+                    REQUIRE(s6k_vk_anti_repeat_sync(ctx, scratch, &ad, &bt) == S6K_OK, "n1 ar s=%.1f f=%d", strengths[si], fi);
+                    size_t got = 0u;
+                    REQUIRE(s6k_vk_read_texture_mip_sync(ctx, d0.image, d0.format, sz, sz, 0u, 0u,
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            opair[fi], nbytes, &got) == S6K_OK, "n1 read");
+                    CHECK(s6k_vk_frame_scratch_reset(scratch) == S6K_OK, "n1 scratch reset");
+                }
+                for (size_t bi = 0u; bi < nbytes; ++bi) {
+                    if (out_a[bi] != out_b[bi]) diffs[si]++;
+                }
+            }
+            CHECK(diffs[0] == 0u, "N1 vk-flow flow_strength=0.0f had %zu differing bytes across +X/+Y flows (expected 0)", diffs[0]);
+            CHECK(diffs[1] > 0u, "N1 vk-flow flow_strength=1.0f had 0 differing bytes across +X/+Y flows (expected >0)");
+            printf("  [PASS] N1 vk-flow explicit zero: flow_strength=0.0 -> %zu/%zu diff bytes; flow_strength=1.0 -> %zu diff bytes\n",
+                   diffs[0], nbytes, diffs[1]);
+
+            free(fa_px); free(fb_px); free(out_a); free(out_b);
+            s6k_vk_texture_destroy(ctx, &flw_a);
+            s6k_vk_texture_destroy(ctx, &flw_b);
+        }
+
         free(rgba0); free(rgba1); free(flow_px); free(out_px);
         s6k_vk_texture_destroy(ctx, &s0); s6k_vk_texture_destroy(ctx, &s1);
         s6k_vk_texture_destroy(ctx, &flw); s6k_vk_texture_destroy(ctx, &d0); s6k_vk_texture_destroy(ctx, &d1);

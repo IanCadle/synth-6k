@@ -38,6 +38,15 @@ float pick_ch4_0(vec4 v_0, uint ch_0)
     return v_0.x;
 }
 
+uint bayer8_0(uint x_0, uint y_0)
+{
+    uint y0_0 = y_0 & 1U;
+    uint y1_0 = (y_0 >> 1U) & 1U;
+    uint y2_0 = (y_0 >> 2U) & 1U;
+    uint y3_0 = (y_0 >> 3U) & 1U;
+    return (((0U | (((((x_0 & 1U) ^ y0_0) << 1U) | y0_0) << 6U)) | ((((((x_0 >> 1U) & 1U) ^ y1_0) << 1U) | y1_0) << 4U)) | ((((((x_0 >> 2U) & 1U) ^ y2_0) << 1U) | y2_0) << 2U)) | (((((x_0 >> 3U) & 1U) ^ y3_0) << 1U) | y3_0);
+}
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
@@ -78,7 +87,10 @@ void main()
     }
     else
     {
-        uint _S5 = atomicAdd(alphaHist_0._data[uint(min(uint(floor(a_0 * 255.0 + 0.5)), 255U))], 1U);
+        uint _S5 = min(uint(floor(a_0 * 255.0 + 0.5)), 255U);
+        uint s_0 = bayer8_0((gl_GlobalInvocationID.x) & 15U, (gl_GlobalInvocationID.y) & 15U);
+        uint _S6 = atomicAdd(alphaHist_0._data[uint(_S5)], 1U);
+        uint _S7 = atomicAdd(alphaHist_0._data[uint(264U + _S5 * 256U + s_0)], 1U);
     }
     return;
 }

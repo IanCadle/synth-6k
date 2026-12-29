@@ -86,13 +86,17 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
         found_0 = false;
     }
     float a_q_0;
-    float packedTie_0;
+    float tieActive_0;
+    uint bCutOut_0;
+    uint sCutOut_0;
+    uint remOut_0;
     if(found_0)
     {
         float _S1 = float(totalN_0);
-        float _S2 = c0_0 * _S1;
+        float target_0 = c0_0 * _S1;
+        uint _S2 = uint(clamp(floor(target_0 + 0.5f), 0.0f, _S1));
+        uint countAbove_0 = 0U;
         int b_0 = 255L;
-        float cum_0 = 0.0f;
         for(;;)
         {
             if(b_0 >= 1L)
@@ -103,26 +107,32 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
                 found_0 = false;
                 s_m_0 = 1.0f;
                 a_q_0 = cutoff_0;
-                packedTie_0 = 0.0f;
+                tieActive_0 = 0.0f;
+                bCutOut_0 = 0U;
+                sCutOut_0 = 0U;
+                remOut_0 = 0U;
                 break;
             }
             uint _S3 = uint(b_0);
             uint cnt_0 = alphaHist_0[_S3];
-            float _S4 = float(cnt_0);
-            float cum_1 = cum_0 + _S4;
-            if(cum_1 >= _S2)
+            uint cumU_0 = countAbove_0 + cnt_0;
+            float _S4 = float(cumU_0);
+            if(_S4 >= target_0)
             {
+                float prevCum_0 = float(countAbove_0);
                 if(cnt_0 > 0U)
                 {
-                    a_q_0 = clamp((_S2 - cum_0) / _S4, 0.0f, 1.0f);
+                    a_q_0 = clamp((target_0 - prevCum_0) / float(cnt_0), 0.0f, 1.0f);
                 }
                 else
                 {
                     a_q_0 = 0.5f;
                 }
-                float a_q_1 = clamp((float(b_0) + 0.5f - a_q_0) / 255.0f, 0.0039215688593685627f, 1.0f);
-                float _S5 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
-                float _S6 = min(abs(cum_0 - _S2), abs(cum_1 - _S2));
+                float _S5 = float(b_0);
+                float _S6 = _S5 + 0.5f;
+                float a_q_1 = clamp((_S6 - a_q_0) / 255.0f, 0.0039215688593685627f, 1.0f);
+                float _S7 = clamp(cutoff_0 / a_q_1, s_m_0, maxSc_0);
+                float _S8 = min(abs(prevCum_0 - target_0), abs(_S4 - target_0));
                 uint k_0 = 1U;
                 uint dangerCnt_0 = 0U;
                 for(;;)
@@ -134,16 +144,16 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    if((abs(clamp(float(k_0) * 0.0039215688593685627f * _S5, 0.0f, 1.0f) - cutoff_0)) < 0.025490196421742439f)
+                    if((abs(clamp(float(k_0) * 0.0039215688593685627f * _S7, 0.0f, 1.0f) - cutoff_0)) < 0.025490196421742439f)
                     {
-                        uint _S7 = alphaHist_0[k_0];
-                        dangerCnt_0 = dangerCnt_0 + _S7;
+                        uint _S9 = alphaHist_0[k_0];
+                        dangerCnt_0 = dangerCnt_0 + _S9;
                     }
                     k_0 = k_0 + 1U;
                 }
-                if(cnt_0 > 1U)
+                if((_S6 * 0.0039215688593685627f * maxSc_0) >= cutoff_0)
                 {
-                    found_0 = _S6 > (0.014999999664723873f * _S1);
+                    found_0 = ((_S5 - 0.5f) * 0.0039215688593685627f * s_m_0) <= cutoff_0;
                 }
                 else
                 {
@@ -151,29 +161,107 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
                 }
                 if(found_0)
                 {
-                    found_0 = true;
+                    if(cnt_0 > 1U)
+                    {
+                        found_0 = _S8 > (0.014999999664723873f * _S1);
+                    }
+                    else
+                    {
+                        found_0 = false;
+                    }
+                    if(found_0)
+                    {
+                        found_0 = true;
+                    }
+                    else
+                    {
+                        found_0 = float(dangerCnt_0) > (0.039999999105930328f * _S1);
+                    }
                 }
                 else
                 {
-                    found_0 = float(dangerCnt_0) > (0.039999999105930328f * _S1);
+                    found_0 = false;
                 }
                 if(found_0)
                 {
-                    s_m_0 = float(_S3 + 1U) + min(floor(clamp(a_q_0, 0.0f, 0.9990234375f) * 1024.0f + 0.5f) * 0.0009765625f, 0.9990234375f);
+                    if(_S2 > countAbove_0)
+                    {
+                        bCutOut_0 = min(_S2 - countAbove_0, cnt_0);
+                    }
+                    else
+                    {
+                        bCutOut_0 = 0U;
+                    }
+                    if(bCutOut_0 == 0U)
+                    {
+                        sCutOut_0 = 0U;
+                        remOut_0 = 0U;
+                    }
+                    else
+                    {
+                        if(bCutOut_0 >= cnt_0)
+                        {
+                            sCutOut_0 = 256U;
+                            remOut_0 = 0U;
+                        }
+                        else
+                        {
+                            uint _S10 = 264U + _S3 * 256U;
+                            uint s_0 = 0U;
+                            uint subAcc_0 = 0U;
+                            for(;;)
+                            {
+                                if(s_0 < 256U)
+                                {
+                                }
+                                else
+                                {
+                                    sCutOut_0 = 256U;
+                                    remOut_0 = 0U;
+                                    break;
+                                }
+                                uint sc_0 = alphaHist_0[_S10 + s_0];
+                                uint _S11 = subAcc_0 + sc_0;
+                                if(_S11 >= bCutOut_0)
+                                {
+                                    if(_S11 == bCutOut_0)
+                                    {
+                                        sCutOut_0 = s_0 + 1U;
+                                        remOut_0 = 0U;
+                                    }
+                                    else
+                                    {
+                                        uint _S12 = bCutOut_0 - subAcc_0;
+                                        sCutOut_0 = s_0;
+                                        remOut_0 = _S12;
+                                    }
+                                    break;
+                                }
+                                s_0 = s_0 + 1U;
+                                subAcc_0 = _S11;
+                            }
+                        }
+                    }
+                    s_m_0 = 1.0f;
+                    bCutOut_0 = _S3;
                 }
                 else
                 {
                     s_m_0 = 0.0f;
+                    bCutOut_0 = 0U;
+                    sCutOut_0 = 0U;
+                    remOut_0 = 0U;
                 }
-                float _S8 = s_m_0;
+                float _S13 = s_m_0;
                 found_0 = true;
-                s_m_0 = _S5;
+                s_m_0 = _S7;
                 a_q_0 = a_q_1;
-                packedTie_0 = _S8;
+                tieActive_0 = _S13;
                 break;
             }
-            b_0 = b_0 - 1L;
-            cum_0 = cum_1;
+            int _S14 = b_0 - 1L;
+            countAbove_0 = cumU_0;
+            b_0 = _S14;
         }
         if(!found_0)
         {
@@ -185,9 +273,13 @@ void cs_alpha_solve(uint3 gid_0 : SV_DispatchThreadID)
     {
         s_m_0 = 1.0f;
         a_q_0 = cutoff_0;
-        packedTie_0 = 0.0f;
+        tieActive_0 = 0.0f;
+        bCutOut_0 = 0U;
+        sCutOut_0 = 0U;
+        remOut_0 = 0U;
     }
-    alphaScale_0[int(0)] = float4(s_m_0, c0_0, a_q_0, packedTie_0);
+    alphaScale_0[int(0)] = float4(s_m_0, c0_0, a_q_0, tieActive_0);
+    alphaScale_0[1L] = float4(float(bCutOut_0), float(sCutOut_0), float(remOut_0), 0.0f);
     return;
 }
 

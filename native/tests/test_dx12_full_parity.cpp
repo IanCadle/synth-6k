@@ -2661,6 +2661,141 @@ static void run_check6_v71_hardening(
         }
     }
 
+    // --- 6E. v7.1.2 N1 (explicit zero flow_strength + 88 B v7.1.1 compat) & N4b/N4c validation ---
+    {
+        const uint32_t sz = 128u;
+        const size_t nbytes = static_cast<size_t>(sz) * sz * 4u;
+        std::vector<uint8_t> s_alb(nbytes), s_nrm(nbytes), fa(nbytes), fb(nbytes);
+        for (uint32_t y = 0u; y < sz; ++y) {
+            for (uint32_t x = 0u; x < sz; ++x) {
+                const size_t i = (static_cast<size_t>(y) * sz + x) * 4u;
+                s_alb[i + 0u] = ((x / 8u) & 1u) ? 215u : 45u;
+                s_alb[i + 1u] = ((y / 16u) & 1u) ? 185u : 85u;
+                s_alb[i + 2u] = 128u;
+                s_alb[i + 3u] = 128u;
+                s_nrm[i + 0u] = 128u; s_nrm[i + 1u] = 128u; s_nrm[i + 2u] = 255u; s_nrm[i + 3u] = 128u;
+                fa[i + 0u] = 255u; fa[i + 1u] = 128u; fa[i + 2u] = 0u; fa[i + 3u] = 255u; // +X
+                fb[i + 0u] = 128u; fb[i + 1u] = 255u; fb[i + 2u] = 0u; fb[i + 3u] = 255u; // +Y
+            }
+        }
+        s6k_dx12_material *m_s0 = nullptr, *m_s1 = nullptr, *m_fa = nullptr, *m_fb = nullptr, *m_d0 = nullptr, *m_d1 = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_s0) == S6K_OK, "n1 s0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_s1) == S6K_OK, "n1 s1");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_fa) == S6K_OK, "n1 fa");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_fb) == S6K_OK, "n1 fb");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 1u, &m_d0) == S6K_OK, "n1 d0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 1u, &m_d1) == S6K_OK, "n1 d1");
+        if (m_s0 && m_s1 && m_fa && m_fb && m_d0 && m_d1) {
+            s6k_dx12_material_info is0{}, is1{}, ifa{}, ifb{}, id0{}, id1{};
+            (void)s6k_dx12_material_get_info(m_s0, &is0);
+            (void)s6k_dx12_material_get_info(m_s1, &is1);
+            (void)s6k_dx12_material_get_info(m_fa, &ifa);
+            (void)s6k_dx12_material_get_info(m_fb, &ifb);
+            (void)s6k_dx12_material_get_info(m_d0, &id0);
+            (void)s6k_dx12_material_get_info(m_d1, &id1);
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, is0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, s_alb.data(), nbytes, 0xA5u) == S6K_OK, "n1 up s0");
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, is1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, s_nrm.data(), nbytes, 0xA5u) == S6K_OK, "n1 up s1");
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, ifa.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, fa.data(), nbytes, 0xA5u) == S6K_OK, "n1 up fa");
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, ifb.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, fb.data(), nbytes, 0xA5u) == S6K_OK, "n1 up fb");
+
+            const s6k_dx12_texture_target ts0 = make_tex_target(is0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target ts1 = make_tex_target(is1, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target tfa = make_tex_target(ifa, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target tfb = make_tex_target(ifb, 0u, 0u, sr, sr);
+            bool dst_inited = false;
+            auto run_ar_read = [&](const s6k_dx12_antirepeat_desc& desc, const s6k_dx12_texture_target& tf, std::vector<uint8_t>& out_buf) {
+                const D3D12_RESOURCE_STATES st0 = dst_inited ? sr : D3D12_RESOURCE_STATE_COMMON;
+                const s6k_dx12_texture_target td0 = make_tex_target(id0, 0u, 0u, st0, sr);
+                const s6k_dx12_texture_target td1 = make_tex_target(id1, 0u, 0u, st0, sr);
+                CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &desc, &ts0, &ts1, &tf, &td0, &td1) == S6K_OK, "n1 ar exec");
+                dst_inited = true;
+                out_buf.resize(nbytes);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, id0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, out_buf.data(), nbytes, &got) == S6K_OK && got == nbytes, "n1 ar rb");
+            };
+
+            s6k_dx12_antirepeat_desc ard{};
+            s6k_dx12_antirepeat_desc_default(&ard);
+            ard.out_w = sz; ard.out_h = sz;
+            ard.rotate_mode = S6K_DX12_AR_ROT_FLOW;
+            ard.scale = 2.0f; ard.seed = 23.0f;
+            ard.contrast_preserve = 0.0f; ard.height_sharpen = 0.0f;
+            ard.flow_strength = 0.0f;
+
+            std::vector<uint8_t> z_a, z_b, o_a, o_b, leg_a, leg_b;
+            run_ar_read(ard, tfa, z_a);
+            run_ar_read(ard, tfb, z_b);
+            size_t diff_zero = 0u;
+            for (size_t i = 0u; i < nbytes; ++i) if (z_a[i] != z_b[i]) diff_zero++;
+
+            ard.flow_strength = 1.0f;
+            run_ar_read(ard, tfa, o_a);
+            run_ar_read(ard, tfb, o_b);
+            size_t diff_one = 0u;
+            for (size_t i = 0u; i < nbytes; ++i) if (o_a[i] != o_b[i]) diff_one++;
+
+            // v7.1.1 88-byte caller compat: flow_strength=0.0f coerces to 1.0f (ignores tail value_mask)
+            s6k_dx12_antirepeat_desc ar88 = ard;
+            ar88.struct_size   = static_cast<uint32_t>(offsetof(s6k_dx12_antirepeat_desc, value_mask));
+            ar88.flow_strength = 0.0f;
+            ar88.value_mask    = S6K_DX12_AR_VAL_FLOW_STRENGTH;
+            run_ar_read(ar88, tfa, leg_a);
+            run_ar_read(ar88, tfb, leg_b);
+            size_t diff_leg = 0u;
+            for (size_t i = 0u; i < nbytes; ++i) if (leg_a[i] != leg_b[i]) diff_leg++;
+
+            CHECK(diff_zero == 0u, "N1 DX12 flow_strength=0.0f differed by %zu bytes (expected 0)", diff_zero);
+            CHECK(diff_one > 0u, "N1 DX12 flow_strength=1.0f had 0 differing bytes (expected >0)");
+            CHECK(diff_leg > 0u, "N1 DX12 88B v7.1.1 compat did not coerce legacy flow_strength=0 -> 1.0");
+
+            // N4c: Reject unknown rotate_mode & unknown value_mask bit
+            s6k_dx12_antirepeat_desc ar_bad = ard;
+            const s6k_dx12_texture_target td0 = make_tex_target(id0, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target td1 = make_tex_target(id1, 0u, 0u, sr, sr);
+            ar_bad.rotate_mode = static_cast<s6k_dx12_antirepeat_rotate>(99);
+            CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ar_bad, &ts0, &ts1, &tfa, &td0, &td1) == S6K_ERR_INVALID_ARG,
+                  "N4c unknown DX12 rotate_mode must return S6K_ERR_INVALID_ARG");
+            ar_bad = ard;
+            ar_bad.value_mask = 0x20u;
+            CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ar_bad, &ts0, &ts1, &tfa, &td0, &td1) == S6K_ERR_INVALID_ARG,
+                  "N1 unknown DX12 value_mask bit must return S6K_ERR_INVALID_ARG");
+
+            std::printf("    6E (N1 DX12 explicit flow_strength=0 -> %zu/%zu diff B, 1.0 -> %zu B, 88B compat -> %zu B): PASS\n",
+                        diff_zero, nbytes, diff_one, diff_leg);
+        }
+        s6k_dx12_material_destroy(m_s0);
+        s6k_dx12_material_destroy(m_s1);
+        s6k_dx12_material_destroy(m_fa);
+        s6k_dx12_material_destroy(m_fb);
+        s6k_dx12_material_destroy(m_d0);
+        s6k_dx12_material_destroy(m_d1);
+
+        // N4b + N4c: Unified alpha_cutoff < 1.0f & unknown bake_mode rejection on bake/glTF
+        s6k_dx12_bake_options bo_bad{};
+        s6k_dx12_bake_options_default(&bo_bad);
+        bo_bad.size = 128u;
+        bo_bad.alpha_cutoff = 1.0f;
+        uint32_t req_slots = 0u;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, rb, &bo_bad, &req_slots) == S6K_ERR_INVALID_ARG,
+              "N4b DX12 bake_options alpha_cutoff=1.0 must reject");
+        bo_bad.alpha_cutoff = 0.0f;
+        bo_bad.use_mode_q = 99u;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, rb, &bo_bad, &req_slots) == S6K_ERR_INVALID_ARG,
+              "N4c DX12 bake_options use_mode_q=99 must reject");
+
+        s6k_dx12_gltf_options go_bad{};
+        s6k_dx12_gltf_options_default(&go_bad);
+        go_bad.size = 128u;
+        go_bad.alpha_cutoff_override = 1.0f;
+        s6k_dx12_material* m_bad = nullptr;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_bad, &m_bad) == S6K_ERR_INVALID_ARG && m_bad == nullptr,
+              "N4b DX12 gltf_options alpha_cutoff_override=1.0 must reject");
+        go_bad.alpha_cutoff_override = 0.0f;
+        go_bad.bake_mode = 99u;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_bad, &m_bad) == S6K_ERR_INVALID_ARG && m_bad == nullptr,
+              "N4c DX12 gltf_options bake_mode=99 must reject");
+    }
+
     s6k_preset_free(lava);
     s6k_preset_free(rb);
     check_debug_clean(ctx, "Check 6 (v7.1 DX12 Hardening & MESO)");

@@ -39,6 +39,15 @@ float pick_ch4_0(float4 v_0, uint ch_0)
     return v_0.x;
 }
 
+uint bayer8_0(uint x_0, uint y_0)
+{
+    uint y0_0 = y_0 & 1U;
+    uint y1_0 = (y_0 >> 1U) & 1U;
+    uint y2_0 = (y_0 >> 2U) & 1U;
+    uint y3_0 = (y_0 >> 3U) & 1U;
+    return (((0U | (((((x_0 & 1U) ^ y0_0) << 1U) | y0_0) << 6U)) | ((((((x_0 >> 1U) & 1U) ^ y1_0) << 1U) | y1_0) << 4U)) | ((((((x_0 >> 2U) & 1U) ^ y2_0) << 1U) | y2_0) << 2U)) | (((((x_0 >> 3U) & 1U) ^ y3_0) << 1U) | y3_0);
+}
+
 [numthreads(8, 8, 1)]
 void cs_alpha_hist(uint3 gid_0 : SV_DispatchThreadID)
 {
@@ -80,8 +89,12 @@ void cs_alpha_hist(uint3 gid_0 : SV_DispatchThreadID)
     }
     else
     {
-        uint _S4;
-        InterlockedAdd(alphaHist_0[min(uint(floor(a_0 * 255.0f + 0.5f)), 255U)], 1U, _S4);
+        uint _S4 = min(uint(floor(a_0 * 255.0f + 0.5f)), 255U);
+        uint s_0 = bayer8_0((gid_0.x) & 15U, (gid_0.y) & 15U);
+        uint _S5;
+        InterlockedAdd(alphaHist_0[_S4], 1U, _S5);
+        uint _S6;
+        InterlockedAdd(alphaHist_0[264U + _S4 * 256U + s_0], 1U, _S6);
     }
     return;
 }

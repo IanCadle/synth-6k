@@ -1042,18 +1042,127 @@ def compute_oklab_delta_e(a_u8, b_u8, mask=None):
     return float(np.mean(vals)), float(np.percentile(vals, 95))
 
 
-def _load_full_sq_img(path_str, size, mode="RGB"):
+def _read_image_f32_hwc(path_str, gray=False):
+    """Read 8-bit, 16-bit (I;16/I/uint16), or float32 (F) image into float32 HWC in [0, 1] without uint16 saturation."""
     with Image.open(path_str) as im:
-        im = im.convert(mode)
-        w, h = im.size
-        sq = min(w, h)
-        if w != sq or h != sq:
-            im = im.crop((0, 0, sq, sq))
-        if im.size != (size, size):
-            # Exact area/box averaging when downsampling matches F.avg_pool2d in load_full_pbr_v6!
-            resamp = Image.Resampling.BOX if sq >= size else Image.Resampling.BILINEAR
-            im = im.resize((size, size), resamp)
-        return np.asarray(im, dtype=np.uint8)
+        mode = im.mode
+        if mode.startswith("I;16") or mode == "I":
+            raw = np.asarray(im, dtype=np.float32) * (1.0 / 65535.0)
+            arr = raw[:, :, None] if raw.ndim == 2 else raw
+        elif mode == "F":
+            raw = np.asarray(im, dtype=np.float32)
+            if raw.size > 0 and float(raw.max()) > 1.001:
+                raw = raw * (1.0 / 255.0)
+            arr = raw[:, :, None] if raw.ndim == 2 else raw
+        else:
+            if gray:
+                if mode == "L":
+                    arr = np.asarray(im, dtype=np.float32)[:, :, None] * (1.0 / 255.0)
+                elif mode == "LA":
+                    arr = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
+                elif mode in ("RGB", "RGBA"):
+                    rgb = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
+                    arr = (0.299 * rgb[:, :, 0:1] + 0.587 * rgb[:, :, 1:2] + 0.114 * rgb[:, :, 2:3])
+                else:
+                    arr = np.asarray(im.convert("L"), dtype=np.float32)[:, :, None] * (1.0 / 255.0)
+            else:
+                if mode in ("RGB", "RGBA"):
+                    arr = np.asarray(im, dtype=np.float32)[:, :, :3] * (1.0 / 255.0)
+                elif mode == "L":
+                    raw = np.asarray(im, dtype=np.float32) * (1.0 / 255.0)
+                    arr = np.repeat(raw[:, :, None], 3, axis=2)
+                elif mode == "LA":
+                    raw = np.asarray(im, dtype=np.float32)[:, :, 0:1] * (1.0 / 255.0)
+                    arr = np.repeat(raw, 3, axis=2)
+                else:
+                    arr = np.asarray(im.convert("RGB"), dtype=np.float32) * (1.0 / 255.0)
+
+    if gray:
+        if arr.shape[2] >= 3:
+            arr = (0.299 * arr[:, :, 0:1] + 0.587 * arr[:, :, 1:2] + 0.114 * arr[:, :, 2:3])
+        else:
+            arr = arr[:, :, 0:1]
+    else:
+        if arr.shape[2] == 1:
+            arr = np.repeat(arr, 3, axis=2)
+        elif arr.shape[2] == 2:
+            arr = np.repeat(arr[:, :, 0:1], 3, axis=2)
+        elif arr.shape[2] >= 3:
+            arr = arr[:, :, :3]
+    return np.clip(arr, 0.0, 1.0).astype(np.float32)
+
+
+def _fix_tall_rect_f32_hwc(arr_f32, border_clamp=False, is_normal_gl=False, overlap=384):
+    """Exact NumPy twin of _fix_tall_rect_f32 in tools/s6k-train-ntc.py:400-421."""
+    h, w, _ = arr_f32.shape
+    sq = min(h, w)
+    if border_clamp or h < sq + overlap:
+        return arr_f32[:sq, :sq, :].copy()
+    ext = arr_f32[:sq + overlap, :sq, :].astype(np.float32, copy=True)
+    if is_normal_gl:
+        ext = ext * 2.0 - 1.0
+    t = (np.arange(overlap, dtype=np.float32) + 0.5) / float(overlap)
+    alpha = (0.5 - 0.5 * np.cos(math.pi * t)).reshape(overlap, 1, 1)
+    out = ext[:sq, :, :].copy()
+    out[:overlap, :, :] = alpha * ext[:overlap, :, :] + (1.0 - alpha) * ext[sq:sq + overlap, :, :]
+    if is_normal_gl:
+        nlen = np.sqrt(np.maximum(np.sum(out * out, axis=2, keepdims=True), 1e-12))
+        return np.clip((out / nlen) * 0.5 + 0.5, 0.0, 1.0).astype(np.float32)
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
+
+
+def _resize_f32_hwc(arr_f32, size):
+    """Float32 BOX (downsample) / BILINEAR (upsample) matching F.avg_pool2d — zero LANCZOS ringing, zero uint16 clipping."""
+    h, w, c = arr_f32.shape
+    if h == size and w == size:
+        return arr_f32
+    resamp = Image.Resampling.BOX if h >= size else Image.Resampling.BILINEAR
+    out = np.empty((size, size, c), dtype=np.float32)
+    for ch in range(c):
+        im_f = Image.fromarray(np.ascontiguousarray(arr_f32[:, :, ch], dtype=np.float32), mode="F")
+        out[:, :, ch] = np.asarray(im_f.resize((size, size), resamp), dtype=np.float32)
+    return np.clip(out, 0.0, 1.0)
+
+
+def _load_full_sq_img_f32(path_str, size, mode="RGB", border_clamp=False, is_normal_gl=False):
+    gray = (mode == "L")
+    arr = _read_image_f32_hwc(path_str, gray=gray)
+    arr = _fix_tall_rect_f32_hwc(arr, border_clamp=border_clamp, is_normal_gl=(is_normal_gl and not gray))
+    arr = _resize_f32_hwc(arr, size)
+    return arr[:, :, 0] if gray else arr
+
+
+def _load_full_sq_img(path_str, size, mode="RGB", border_clamp=False, is_normal_gl=False):
+    arr_f32 = _load_full_sq_img_f32(
+        path_str, size, mode=mode, border_clamp=border_clamp, is_normal_gl=is_normal_gl
+    )
+    return np.clip(np.round(arr_f32 * 255.0), 0.0, 255.0).astype(np.uint8)
+
+
+def decode_unit_normal_from_uv(u, v, normal_range=1.0):
+    """Unified symmetric physical normal decode:
+    p = R * (2*uv - 1); q = p / max(1, ||p||); n = (qx, qy, sqrt(max(0, 1 - q.q))).
+    """
+    px = (np.asarray(u, dtype=np.float64) * 2.0 - 1.0) * float(normal_range)
+    py = (np.asarray(v, dtype=np.float64) * 2.0 - 1.0) * float(normal_range)
+    r = np.hypot(px, py)
+    scale = np.where(r > 1.0, 1.0 / np.maximum(r, 1e-12), 1.0)
+    qx = px * scale
+    qy = py * scale
+    qz = np.sqrt(np.maximum(0.0, 1.0 - (qx * qx + qy * qy)))
+    return qx, qy, qz
+
+
+def compute_normal_angular_deg(u_a, v_a, u_b, v_b, range_a=1.0, range_b=1.0):
+    """Exact symmetric physical normal angular error in degrees via atan2(||n1 x n2||, n1 . n2)."""
+    ax, ay, az = decode_unit_normal_from_uv(u_a, v_a, range_a)
+    bx, by, bz = decode_unit_normal_from_uv(u_b, v_b, range_b)
+    cx = ay * bz - az * by
+    cy = az * bx - ax * bz
+    cz = ax * by - ay * bx
+    cross_norm = np.sqrt(cx * cx + cy * cy + cz * cz)
+    dot = ax * bx + ay * by + az * bz
+    return np.degrees(np.arctan2(cross_norm, dot))
 
 
 def _derive_gt_metallic_np(diff_u8, arm_u8, mat_cat, explicit_metallic=False):
@@ -1122,20 +1231,21 @@ def _load_resolved_arm_u8(req, size):
     ao_path = req.get("aoPath")
     rgh_path = req.get("roughnessPath")
     met_path = req.get("metallicPath")
+    border_clamp = (req.get("borderMode", "wrap") == "clamp")
 
     if arm_path:
-        arm = _load_full_sq_img(arm_path, size, "RGB").copy()
+        arm = _load_full_sq_img(arm_path, size, "RGB", border_clamp=border_clamp).copy()
     else:
         if not ao_path or not rgh_path:
             raise ValueError("Reference material requires either armPath or both aoPath and roughnessPath")
         arm = np.zeros((size, size, 3), dtype=np.uint8)
 
     if ao_path:
-        arm[..., 0] = _load_full_sq_img(ao_path, size, "L")
+        arm[..., 0] = _load_full_sq_img(ao_path, size, "L", border_clamp=border_clamp)
     if rgh_path:
-        arm[..., 1] = _load_full_sq_img(rgh_path, size, "L")
+        arm[..., 1] = _load_full_sq_img(rgh_path, size, "L", border_clamp=border_clamp)
     if met_path:
-        arm[..., 2] = _load_full_sq_img(met_path, size, "L")
+        arm[..., 2] = _load_full_sq_img(met_path, size, "L", border_clamp=border_clamp)
 
     sources = {
         "diff": req.get("diffPath"),
@@ -1179,8 +1289,9 @@ def _encode_authored_anisotropy_double_angle_np(aniso_u8, encoding="gltf"):
 def handle_save_gt_rgba(req):
     """Writes exact full-square GT 1024^2 RGBA8 t0 & t1 binaries for Dawn hardware Source->BC7 ceiling test."""
     size = int(req["size"])
-    d = _load_full_sq_img(req["diffPath"], size, "RGB")
-    n = _load_full_sq_img(req["norPath"], size, "RGB")
+    border_clamp = (req.get("borderMode", "wrap") == "clamp")
+    d = _load_full_sq_img(req["diffPath"], size, "RGB", border_clamp=border_clamp)
+    n = _load_full_sq_img(req["norPath"], size, "RGB", border_clamp=border_clamp, is_normal_gl=True)
     a, ref_sources = _load_resolved_arm_u8(req, size)
     t0 = np.concatenate([d, a[..., 1:2]], axis=-1)
     t1 = np.concatenate([n[..., 0:2], a[..., 0:1], np.full((size, size, 1), 128, dtype=np.uint8)], axis=-1)
@@ -1219,9 +1330,10 @@ def handle_audit_v6_1to1(req):
     rng = np.random.default_rng(int(req.get("seed", 6060)) & 0xFFFFFFFF)
     vgg_dev = req.get("vggDevice", "cpu")
     mat_cat = req.get("category", "")
+    border_clamp = (req.get("borderMode", "wrap") == "clamp")
 
-    d_gt = _load_full_sq_img(req["diffPath"], size, "RGB")
-    n_gt = _load_full_sq_img(req["norPath"], size, "RGB")
+    d_gt = _load_full_sq_img(req["diffPath"], size, "RGB", border_clamp=border_clamp)
+    n_gt = _load_full_sq_img(req["norPath"], size, "RGB", border_clamp=border_clamp, is_normal_gl=True)
     a_gt, ref_sources = _load_resolved_arm_u8(req, size)
     t0_gt = np.concatenate([d_gt, a_gt[..., 1:2]], axis=-1)
     t1_gt = np.concatenate([n_gt[..., 0:2], a_gt[..., 0:1], np.full((size, size, 1), 128, dtype=np.uint8)], axis=-1)
@@ -1250,26 +1362,25 @@ def handle_audit_v6_1to1(req):
 
     if req.get("normalPath"):
         nrm_syn = np.fromfile(req["normalPath"], dtype=np.uint8).reshape(size, size, 4)
-        nx_syn = (nrm_syn[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-        ny_syn = (nrm_syn[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+        nu_syn = nrm_syn[..., 0].astype(np.float32) / 255.0
+        nv_syn = nrm_syn[..., 1].astype(np.float32) / 255.0
+        nx_syn = nu_syn * 2.0 - 1.0
+        ny_syn = nv_syn * 2.0 - 1.0
         nz_tex = (nrm_syn[..., 2].astype(np.float32) / 255.0) * 2.0 - 1.0
         norm_viol = int(np.sum(nz_tex <= 0.0))
     else:
-        nx_syn = (t1_syn[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-        ny_syn = (t1_syn[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+        nu_syn = t1_syn[..., 0].astype(np.float32) / 255.0
+        nv_syn = t1_syn[..., 1].astype(np.float32) / 255.0
+        nx_syn = nu_syn * 2.0 - 1.0
+        ny_syn = nv_syn * 2.0 - 1.0
         norm_viol = int(np.sum((nx_syn * nx_syn + ny_syn * ny_syn) >= 1.0))
 
     nxy_sq_syn = nx_syn * nx_syn + ny_syn * ny_syn
     post_bc7_nxy_overshoot = int(np.sum(nxy_sq_syn >= 1.0))
-    nz_syn = np.sqrt(np.maximum(1.0 - nxy_sq_syn, 1e-4))
-    n_len_s = np.sqrt(nx_syn * nx_syn + ny_syn * ny_syn + nz_syn * nz_syn)
-    nx_s_u, ny_s_u, nz_s_u = nx_syn / n_len_s, ny_syn / n_len_s, nz_syn / n_len_s
-
-    nx_gt = (n_gt[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_gt = (n_gt[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_gt = np.sqrt(np.maximum(1.0 - np.minimum(nx_gt * nx_gt + ny_gt * ny_gt, 0.99), 1e-4))
-    n_len_g = np.sqrt(nx_gt * nx_gt + ny_gt * ny_gt + nz_gt * nz_gt)
-    nx_g_u, ny_g_u, nz_g_u = nx_gt / n_len_g, ny_gt / n_len_g, nz_gt / n_len_g
+    nu_gt = n_gt[..., 0].astype(np.float32) / 255.0
+    nv_gt = n_gt[..., 1].astype(np.float32) / 255.0
+    nx_gt = nu_gt * 2.0 - 1.0
+    ny_gt = nv_gt * 2.0 - 1.0
 
     ao_gt = a_gt[..., 0].astype(np.float32) / 255.0
     rgh_gt = np.clip(a_gt[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
@@ -1284,7 +1395,7 @@ def handle_audit_v6_1to1(req):
     alpha_gt_f = None
     cutoff = float(req.get("alphaCutoff", 0.5))
     if req.get("hasOpacity") and req.get("opacityPath"):
-        alpha_gt_f = _load_full_sq_img(req["opacityPath"], size, "L").astype(np.float32) / 255.0
+        alpha_gt_f = _load_full_sq_img_f32(req["opacityPath"], size, "L", border_clamp=border_clamp)
         fg_mask = (alpha_gt_f >= cutoff)
 
     # 1. Albedo 1:1 Fidelity (PSNR, MS-SSIM, VGG-19 LPIPS, OKLab DeltaE)
@@ -1308,9 +1419,8 @@ def handle_audit_v6_1to1(req):
     vgg_l1 = vgg_res["vggL1"]
     de_mean, de_p95 = compute_oklab_delta_e(alb_syn_u8, d_gt, mask=fg_mask)
 
-    # 2. Normal Angular Error (deg) & Roughness / AO / Metallic MAE
-    ndot = np.clip(nx_s_u * nx_g_u + ny_s_u * ny_g_u + nz_s_u * nz_g_u, -1.0, 1.0)
-    ang_deg = np.degrees(np.arccos(ndot))
+    # 2. Normal Angular Error (deg) & Roughness / AO / Metallic MAE (unified symmetric unit-disk atan2)
+    ang_deg = compute_normal_angular_deg(nu_syn, nv_syn, nu_gt, nv_gt)
     ang_vals = ang_deg[fg_mask] if fg_mask is not None else ang_deg.ravel()
     nrm_ang_mean = float(np.mean(ang_vals))
     nrm_ang_p95 = float(np.percentile(ang_vals, 95))
@@ -1359,7 +1469,7 @@ def handle_audit_v6_1to1(req):
         em_syn_lin = SRGB_LUT[em_syn_u8] * em_intensity
         em_syn_max = np.max(em_syn_lin, axis=-1)
         if req.get("emissivePathGt"):
-            em_gt_u8 = _load_full_sq_img(req["emissivePathGt"], size, "RGB")
+            em_gt_u8 = _load_full_sq_img(req["emissivePathGt"], size, "RGB", border_clamp=border_clamp)
             em_gt_lin = SRGB_LUT[em_gt_u8] * em_intensity
             gt_cold_mask = (np.max(em_gt_lin, axis=-1) <= 1e-3)
         else:
@@ -1397,7 +1507,7 @@ def handle_audit_v6_1to1(req):
         ax_s = s_s * (ct_s * ct_s - st_s * st_s)
         ay_s = s_s * (2.0 * ct_s * st_s)
         if req.get("anisoPathGt"):
-            an_gt_u8 = _load_full_sq_img(req["anisoPathGt"], size, "RGB")
+            an_gt_u8 = _load_full_sq_img(req["anisoPathGt"], size, "RGB", border_clamp=border_clamp)
             ax_gt, ay_gt = _encode_authored_anisotropy_double_angle_np(an_gt_u8, req.get("anisoEncoding", "gltf"))
         else:
             ax_gt, ay_gt = compute_gt_anisotropy_double_angle(t0_gt, t1_gt)
@@ -1576,7 +1686,8 @@ def _get_mr_gt_cached(req, opa_path, size, cutoff, want_baseline):
     ao_path = req.get("aoPath") or ""
     rgh_path = req.get("roughnessPath") or ""
     met_path = req.get("metallicPath") or ""
-    key = (diff_path, nor_path, arm_path, ao_path, rgh_path, met_path, opa_path or "", int(size), round(float(cutoff), 4), bool(want_baseline))
+    border_clamp = (req.get("borderMode", "wrap") == "clamp")
+    key = (diff_path, nor_path, arm_path, ao_path, rgh_path, met_path, opa_path or "", int(size), round(float(cutoff), 4), bool(want_baseline), border_clamp)
     if key in _MR_GT_CACHE:
         return _MR_GT_CACHE[key]
     # Keep cache bounded to current material only (<= 3 resolutions -> low RAM)
@@ -1584,27 +1695,24 @@ def _get_mr_gt_cached(req, opa_path, size, cutoff, want_baseline):
         if old_k[0] != diff_path:
             del _MR_GT_CACHE[old_k]
 
-    d_gt = _load_full_sq_img(diff_path, size, "RGB")
-    n_gt = _load_full_sq_img(nor_path, size, "RGB")
+    d_gt = _load_full_sq_img(diff_path, size, "RGB", border_clamp=border_clamp)
+    n_gt = _load_full_sq_img(nor_path, size, "RGB", border_clamp=border_clamp, is_normal_gl=True)
     a_gt, ref_sources = _load_resolved_arm_u8(req, size)
     fg_mask = None
     if opa_path:
-        opa_gt = _load_full_sq_img(opa_path, size, "L").astype(np.float32) / 255.0
+        opa_gt = _load_full_sq_img_f32(opa_path, size, "L", border_clamp=border_clamp)
         fg_mask = (opa_gt >= cutoff)
 
     alb_gt_f = d_gt.astype(np.float32) / 255.0
-    nx_g = (n_gt[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_g = (n_gt[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_g = np.sqrt(np.maximum(1.0 - np.minimum(nx_g * nx_g + ny_g * ny_g, 0.99), 1e-4))
-    lg = np.sqrt(nx_g * nx_g + ny_g * ny_g + nz_g * nz_g)
-    nx_gu, ny_gu, nz_gu = nx_g / lg, ny_g / lg, nz_g / lg
+    nu_g = n_gt[..., 0].astype(np.float32) / 255.0
+    nv_g = n_gt[..., 1].astype(np.float32) / 255.0
     rgh_g = np.clip(a_gt[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
     fc_gt = _compute_fine_contrast_std(d_gt)
 
     baseline = None
     if size > 1024 and want_baseline:
-        d_1k = _load_full_sq_img(diff_path, 1024, "RGB")
-        n_1k = _load_full_sq_img(nor_path, 1024, "RGB")
+        d_1k = _load_full_sq_img(diff_path, 1024, "RGB", border_clamp=border_clamp)
+        n_1k = _load_full_sq_img(nor_path, 1024, "RGB", border_clamp=border_clamp, is_normal_gl=True)
         a_1k, _ = _load_resolved_arm_u8(req, 1024)
         d_up_bilin = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BILINEAR), dtype=np.uint8)
         d_up_bicub = np.asarray(Image.fromarray(d_1k).resize((size, size), Image.Resampling.BICUBIC), dtype=np.uint8)
@@ -1614,12 +1722,12 @@ def _get_mr_gt_cached(req, opa_path, size, cutoff, want_baseline):
         b_psnr_bilin = compute_psnr_f(d_up_bilin.astype(np.float32) / 255.0, alb_gt_f, mask=fg_mask)
         b_psnr_bicub = compute_psnr_f(d_up_bicub.astype(np.float32) / 255.0, alb_gt_f, mask=fg_mask)
         b_ssim_bilin = _compute_ms_ssim_fast(d_up_bilin, d_gt)
-        nx_b = (n_up_bilin[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-        ny_b = (n_up_bilin[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-        nz_b = np.sqrt(np.maximum(1.0 - np.minimum(nx_b * nx_b + ny_b * ny_b, 0.99), 1e-4))
-        lb = np.sqrt(nx_b * nx_b + ny_b * ny_b + nz_b * nz_b)
-        nd_b = np.clip((nx_b / lb) * nx_gu + (ny_b / lb) * ny_gu + (nz_b / lb) * nz_gu, -1.0, 1.0)
-        ang_b = np.degrees(np.arccos(nd_b))
+        ang_b = compute_normal_angular_deg(
+            n_up_bilin[..., 0].astype(np.float32) / 255.0,
+            n_up_bilin[..., 1].astype(np.float32) / 255.0,
+            nu_g,
+            nv_g,
+        )
         b_nrm_ang = float(np.mean(ang_b[fg_mask])) if fg_mask is not None else float(np.mean(ang_b))
         rgh_b = np.clip(a_up_bilin[..., 1].astype(np.float32) / 255.0, 0.045, 0.98)
         b_rgh_mae = float(np.mean(np.abs((rgh_b - rgh_g)[fg_mask]))) if fg_mask is not None else float(np.mean(np.abs(rgh_b - rgh_g)))
@@ -1633,7 +1741,7 @@ def _get_mr_gt_cached(req, opa_path, size, cutoff, want_baseline):
             "centreFineContrast": round(fc_1k, 3),
         }
 
-    val = (d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline, ref_sources)
+    val = (d_gt, alb_gt_f, fg_mask, nu_g, nv_g, rgh_g, fc_gt, baseline, ref_sources)
     _MR_GT_CACHE[key] = val
     return val
 
@@ -1644,7 +1752,7 @@ def handle_audit_v6_multires(req):
     cutoff = float(req.get("alphaCutoff", 0.5))
     opa_path = req.get("opacityPath") if req.get("hasOpacity") else None
     want_base = bool(req.get("compare1kBaseline", True))
-    d_gt, alb_gt_f, fg_mask, nx_gu, ny_gu, nz_gu, rgh_g, fc_gt, baseline, ref_sources = _get_mr_gt_cached(
+    d_gt, alb_gt_f, fg_mask, nu_g, nv_g, rgh_g, fc_gt, baseline, ref_sources = _get_mr_gt_cached(
         req, opa_path, size, cutoff, want_base
     )
 
@@ -1656,13 +1764,13 @@ def handle_audit_v6_multires(req):
     alb_psnr = compute_psnr_f(alb_syn_f, alb_gt_f, mask=fg_mask)
     ms_ssim = _compute_ms_ssim_fast(alb_syn, d_gt)
 
-    # Normal angular error (deg)
-    nx_s = (t1_syn[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_s = (t1_syn[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_s = np.sqrt(np.maximum(1.0 - np.minimum(nx_s * nx_s + ny_s * ny_s, 0.99), 1e-4))
-    ls = np.sqrt(nx_s * nx_s + ny_s * ny_s + nz_s * nz_s)
-    ndot = np.clip((nx_s / ls) * nx_gu + (ny_s / ls) * ny_gu + (nz_s / ls) * nz_gu, -1.0, 1.0)
-    ang = np.degrees(np.arccos(ndot))
+    # Normal angular error (deg) — unified symmetric unit-disk atan2
+    ang = compute_normal_angular_deg(
+        t1_syn[..., 0].astype(np.float32) / 255.0,
+        t1_syn[..., 1].astype(np.float32) / 255.0,
+        nu_g,
+        nv_g,
+    )
     nrm_ang = float(np.mean(ang[fg_mask])) if fg_mask is not None else float(np.mean(ang))
 
     rgh_s = np.clip(t0_syn[..., 3].astype(np.float32) / 255.0, 0.045, 0.98)

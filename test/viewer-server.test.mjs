@@ -15,6 +15,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -32,6 +33,7 @@ import { createDecodeWorkerPool, decodeS6kAsync } from '../src/s6k-worker-decode
 import { GpuResourceLedger } from '../src/s6k-ledger.js';
 import { S6K_SDK_VERSION, S6K_VERSION_MAJOR, S6K_VERSION_MINOR } from '../src/s6k-schema.js';
 import { S6K_SDK_VERSION as GELATIN_SDK_VERSION } from '../src/gelatin-synth6k.js';
+import { computeFileSha256 } from '../tools/verify-native-parity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_DIR = path.join(ROOT, 'viewer');
@@ -383,15 +385,17 @@ test('viewer/index.html v6.6.1 lifecycle guards (D12-D16): mid-bake split switch
     'D13/D15: rebakeAll() must rebuildBindGroup() before disposing oldA/oldB',
   );
 
-  // D16: handleDroppedFiles rolls back droppedS6k & UI on error; preset selectors clear droppedS6k + syncDropStatusUi()
+  // D16 / W6: handleDroppedFiles & rebakeAll track committedDroppedS6k separately from pending candidates;
+  // preset selectors clear both droppedS6k & committedDroppedS6k + syncDropStatusUi()
   const dropMatch = js.match(/async function handleDroppedFiles\([\s\S]*?\n      \}/);
-  assert.ok(dropMatch, 'D16: handleDroppedFiles must exist');
+  assert.ok(dropMatch, 'D16/W6: handleDroppedFiles must exist');
   const dropBody = dropMatch[0];
-  assert.match(dropBody, /const\s+prevDropped\s*=\s*droppedS6k;/, 'D16: handleDroppedFiles must snapshot prevDropped before replacing droppedS6k');
-  assert.match(dropBody, /catch\s*\(err\)\s*\{\s*if\s*\(droppedS6k\s*===\s*candidate\)\s*\{\s*droppedS6k\s*=\s*prevDropped;\s*syncDropStatusUi\(\);\s*\}\s*throw\s+err;/, 'D16: failed dropped .s6k must restore prevDropped and update drop status UI');
-  assert.match(js, /tierSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: tierSel change must clear Custom .s6k label via syncDropStatusUi()');
-  assert.match(js, /matSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: matSel change must clear Custom .s6k label via syncDropStatusUi()');
-  assert.match(js, /btn\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: planner preset click must clear Custom .s6k label via syncDropStatusUi()');
+  assert.match(dropBody, /if\s*\(!droppedS6k\s*\|\|\s*!droppedS6k\._pending\)\s*\{\s*committedDroppedS6k\s*=\s*droppedS6k;\s*\}/, 'W6: handleDroppedFiles must only snapshot committed (non-pending) droppedS6k');
+  assert.match(dropBody, /_pending:\s*true,/, 'W6: candidate drop must be tagged _pending: true until rebakeAll commits');
+  assert.match(dropBody, /catch\s*\(err\)\s*\{\s*if\s*\(droppedS6k\s*===\s*candidate\s*&&\s*!pendingBake\)\s*\{\s*droppedS6k\s*=\s*\(committedDroppedS6k\s*&&\s*!committedDroppedS6k\._pending\)\s*\?\s*committedDroppedS6k\s*:\s*null;\s*syncDropStatusUi\(\);\s*\}\s*throw\s+err;/, 'W6: failed dropped .s6k must restore committedDroppedS6k (never an uncommitted pending drop) and update drop status UI');
+  assert.match(js, /tierSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*committedDroppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16/W6: tierSel change must clear droppedS6k & committedDroppedS6k via syncDropStatusUi()');
+  assert.match(js, /matSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*committedDroppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16/W6: matSel change must clear droppedS6k & committedDroppedS6k via syncDropStatusUi()');
+  assert.match(js, /btn\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*committedDroppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16/W6: planner preset click must clear droppedS6k & committedDroppedS6k via syncDropStatusUi()');
 });
 
 test('viewer/index.html v7.1 Studio hardening (V01-V11): paint parity, split UV clamp, GGX/aniso, opacity/cutoff/emissive, planner, on-demand render, races, ASTC cleanup & Worker fallback', async () => {
@@ -624,6 +628,8 @@ test('viewer/index.html v7.1.1 hardening (D1 V09 mixed drop+Clear, D2 zero-stren
     const env = Function(`
       return function makeEnv({ bmpWaiters, onCreateTex, onDestroyTex }) {
         let droppedS6k = null;
+        let committedDroppedS6k = null;
+        let pendingBake = false;
         let droppedS6kSeq = 0;
         let droppedSource = null;
         let s6kDropGen = 0;
@@ -673,7 +679,7 @@ test('viewer/index.html v7.1.1 hardening (D1 V09 mixed drop+Clear, D2 zero-stren
         function syncDropStatusUi() {}
         function syncSplitUi() {}
         function rebuildBindGroup() {}
-        async function rebakeAll() {}
+        async function rebakeAll() { return true; }
         function disposeSlot(slot) {
           if (slot?.ownedTextures) {
             for (const t of slot.ownedTextures) t.destroy();
@@ -685,6 +691,7 @@ test('viewer/index.html v7.1.1 hardening (D1 V09 mixed drop+Clear, D2 zero-stren
           s6kDropGen++;
           const oldSource = droppedSource;
           droppedS6k = null;
+          committedDroppedS6k = null;
           droppedSource = null;
           disposeSlot(oldSource);
         }
@@ -870,4 +877,370 @@ test('D3: 6-way single-source SDK version sync (package.json, package-lock.json,
   const hPat = hdrSrc.match(/#define\s+S6K_SDK_VERSION_PATCH\s+(\d+)u?/);
   assert.ok(hMaj && hMin && hPat, 'native/include/synth6k/synth6k.h must define S6K_SDK_VERSION_{MAJOR,MINOR,PATCH}');
   assert.equal(`${hMaj[1]}.${hMin[1]}.${hPat[1]}`, expected, `synth6k.h S6K_SDK_VERSION (${hMaj[1]}.${hMin[1]}.${hPat[1]}) must equal package.json (${expected})`);
+});
+
+test('viewer/index.html v7.1.2 hardening (W6 concurrent failed drops rollback + verify-native-parity cliSha256 provenance)', async () => {
+  const html = readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\s+type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  const js = scripts[0];
+
+  // Extract the REAL rebakeAll() AND handleDroppedFiles() from viewer/index.html and run them in an isolated harness!
+  const rebakeMatch = js.match(/async function rebakeAll\(\)\s*\{[\s\S]*?\n      \}/);
+  assert.ok(rebakeMatch, 'W6: could not extract rebakeAll() from viewer/index.html');
+  const dropMatch = js.match(/async function handleDroppedFiles\(fileList\)\s*\{[\s\S]*?\n      \}/);
+  assert.ok(dropMatch, 'W6: could not extract handleDroppedFiles() from viewer/index.html');
+  const rebakeSrc = rebakeMatch[0];
+  const dropSrc = dropMatch[0];
+
+  const mkDeferred = () => {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  function createW6Harness() {
+    const bakeGates = new Map(); // title -> deferred[] (FIFO queue per title)
+    const uiLog = [];
+    const env = Function(`
+      return function makeW6Env({ bakeGates, uiLog }) {
+        const S6K_SDK_VERSION = '7.1.2';
+        let slotA = null;
+        let slotB = null;
+        let droppedS6k = null;
+        let committedDroppedS6k = null;
+        let droppedSource = null;
+        let detailSeed = 101;
+        let bakeGen = 0;
+        let sideBGen = 0;
+        let sourceDropGen = 0;
+        let s6kDropGen = 0;
+        let paintStampCount = 0;
+        let pendingBake = false;
+        let droppedS6kSeq = 0;
+        let uncapturedErrors = 0;
+        const window = {};
+        const presetLookup = new Map([['ntc-4k/catalog_mat', { id: 'catalog_mat', path: '../presets/blueprint/red_brick.s6k' }]]);
+        const presetsByTier = { 'ntc-4k': { shortName: 'NTC-4K' } };
+        const tierSel = { value: 'ntc-4k' };
+        const matSel = { value: 'catalog_mat', selectedOptions: [{ value: 'catalog_mat', dataset: { url: 'catalog://mat' } }] };
+        const sizeSel = { value: '1024' };
+        const fmtSel = { value: 'bc7' };
+        const splitModeSel = { value: 'off' };
+        const splitTierBSel = { value: '' };
+        const splitFmtBSel = { value: 'rgba8' };
+        const domEls = new Map();
+        const getEl = (id) => {
+          if (!domEls.has(id)) domEls.set(id, { checked: false, value: '1', textContent: '', innerHTML: '' });
+          return domEls.get(id);
+        };
+        const document = { getElementById: getEl };
+        const camera = { setBakedSize() {} };
+        async function fetch() { return { ok: true, async arrayBuffer() { return new Uint8Array([0x53, 0x36, 0x4b, 0x32, 1, 2, 3, 4]).buffer; } }; }
+        function desiredSlotAKey() {
+          const srcKey = droppedS6k ? ('drop:' + droppedS6k.seq) : ('preset:' + tierSel.value + '/' + matSel.value);
+          return srcKey + '|' + sizeSel.value + '|' + fmtSel.value;
+        }
+        function fmtBytes(n) { return n + ' B'; }
+        function setStatus() {}
+        function setLiveStatusForSlot() {}
+        function syncDropStatusUi() { uiLog.push(droppedS6k ? droppedS6k.fileName : null); }
+        function syncZoomUi() {}
+        function syncMicroUi() {}
+        function rebuildBindGroup() {}
+        function disposeSlot() {}
+        function renderChannelPills() {}
+        async function loadDroppedSourceImages() {}
+        async function bakeBytesToSlot(bytes, opts) {
+          const queue = bakeGates.get(opts.title);
+          if (queue && queue.length > 0) {
+            const gate = queue.shift();
+            await gate.promise;
+          }
+          // Reject invalid/truncated .s6k bytes just like real decodeS6k()
+          if (bytes.byteLength < 8 || bytes[0] !== 0x53 || bytes[1] !== 0x36) {
+            const err = new Error('TRUNCATED_HEADER: ' + opts.title);
+            err.name = 'S6kFormatError';
+            throw err;
+          }
+          return {
+            title: opts.title,
+            bytes: bytes.byteLength,
+            decMs: 1,
+            bakeMs: 2,
+            residentMiB: 1.5,
+            gpuFmt: opts.requestedFmt,
+            bakedW: opts.size,
+            bakedH: opts.size,
+            isClamp: false,
+          };
+        }
+        ${rebakeSrc}
+        ${dropSrc}
+        function triggerClearDrop() {
+          sourceDropGen++;
+          s6kDropGen++;
+          const hadS6k = Boolean(droppedS6k || committedDroppedS6k);
+          droppedS6k = null;
+          committedDroppedS6k = null;
+          droppedSource = null;
+          syncDropStatusUi();
+          if (hadS6k) return rebakeAll();
+          return Promise.resolve(false);
+        }
+        function triggerCatalogPick(nextMatId = 'catalog_mat') {
+          droppedS6k = null;
+          committedDroppedS6k = null;
+          syncDropStatusUi();
+          s6kDropGen++;
+          matSel.value = nextMatId;
+          return rebakeAll();
+        }
+        function triggerSizeChange(newSize) {
+          sizeSel.value = String(newSize);
+          return rebakeAll();
+        }
+        return {
+          rebakeAll,
+          handleDroppedFiles,
+          triggerClearDrop,
+          triggerCatalogPick,
+          triggerSizeChange,
+          state: () => ({
+            dropped: droppedS6k?.fileName ?? null,
+            droppedPending: droppedS6k?._pending ?? null,
+            committed: committedDroppedS6k?.fileName ?? null,
+            slotTitle: slotA?.title ?? null,
+          }),
+        };
+      };
+    `)()({ bakeGates, uiLog });
+
+    const queueGate = (title) => {
+      const d = mkDeferred();
+      if (!bakeGates.has(title)) bakeGates.set(title, []);
+      bakeGates.get(title).push(d);
+      return d;
+    };
+    const mkFile = (name, bytes) => ({
+      name,
+      size: bytes.byteLength,
+      async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
+    });
+    const VALID_BYTES = new Uint8Array([0x53, 0x36, 0x4b, 0x32, 0x10, 0x20, 0x30, 0x40]);
+    const BAD_BYTES = new Uint8Array([0x00, 0x01, 0x02]);
+    return { env, queueGate, mkFile, uiLog, VALID_BYTES, BAD_BYTES };
+  }
+
+  // W6 Case 1 (exact proof711/runtime/studio711.mjs repro):
+  // red_brick committed -> concurrent invalidA + invalidB failing A then B -> restores red_brick & subsequent rebakeAll() succeeds!
+  {
+    const { env, queueGate, mkFile, uiLog, VALID_BYTES, BAD_BYTES } = createW6Harness();
+    await env.handleDroppedFiles([mkFile('red_brick.s6k', VALID_BYTES)]);
+    assert.deepEqual(env.state(), {
+      dropped: 'red_brick.s6k',
+      droppedPending: false,
+      committed: 'red_brick.s6k',
+      slotTitle: 'red_brick',
+    });
+
+    const gateA = queueGate('invalidA');
+    const gateB = queueGate('invalidB');
+    const pA = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    const pB = env.handleDroppedFiles([mkFile('invalidB.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    // Both invalidA and invalidB are in-flight; fail A first, then B
+    gateA.resolve();
+    await assert.rejects(pA, /TRUNCATED_HEADER: invalidA/);
+    gateB.resolve();
+    await assert.rejects(pB, /TRUNCATED_HEADER: invalidB/);
+
+    assert.deepEqual(env.state(), {
+      dropped: 'red_brick.s6k',
+      droppedPending: false,
+      committed: 'red_brick.s6k',
+      slotTitle: 'red_brick',
+    }, 'W6 Case 1: failing A then B must restore committed red_brick.s6k (never uncommitted invalidA)');
+    assert.equal(uiLog[uiLog.length - 1], 'red_brick.s6k', 'W6 Case 1: drop status UI must show red_brick.s6k');
+    assert.equal(await env.rebakeAll(), true, 'W6 Case 1: subsequent rebakeAll() must succeed on restored red_brick.s6k');
+  }
+
+  // W6 Case 2: red_brick committed -> concurrent invalidA + invalidB failing in reverse order (B then A) -> restores red_brick!
+  {
+    const { env, queueGate, mkFile, VALID_BYTES, BAD_BYTES } = createW6Harness();
+    await env.handleDroppedFiles([mkFile('red_brick.s6k', VALID_BYTES)]);
+
+    const gateA = queueGate('invalidA');
+    const gateB = queueGate('invalidB');
+    const pA = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    const pB = env.handleDroppedFiles([mkFile('invalidB.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    // Fail B first, then A
+    gateB.resolve();
+    await assert.rejects(pB, /TRUNCATED_HEADER: invalidB/);
+    gateA.resolve();
+    await assert.rejects(pA, /TRUNCATED_HEADER: invalidA/);
+
+    assert.deepEqual(env.state(), {
+      dropped: 'red_brick.s6k',
+      droppedPending: false,
+      committed: 'red_brick.s6k',
+      slotTitle: 'red_brick',
+    }, 'W6 Case 2: failing B then A must restore red_brick.s6k');
+    assert.equal(await env.rebakeAll(), true, 'W6 Case 2: subsequent rebakeAll() must succeed');
+  }
+
+  // W6 Case 3: Catalog preset (droppedS6k === null) -> concurrent invalidA + invalidB failing A then B -> restores null!
+  {
+    const { env, queueGate, mkFile, uiLog, BAD_BYTES } = createW6Harness();
+    await env.rebakeAll();
+    assert.deepEqual(env.state(), {
+      dropped: null,
+      droppedPending: null,
+      committed: null,
+      slotTitle: 'catalog_mat',
+    });
+
+    const gateA = queueGate('invalidA');
+    const gateB = queueGate('invalidB');
+    const pA = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    const pB = env.handleDroppedFiles([mkFile('invalidB.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    gateA.resolve();
+    await assert.rejects(pA, /TRUNCATED_HEADER: invalidA/);
+    gateB.resolve();
+    await assert.rejects(pB, /TRUNCATED_HEADER: invalidB/);
+
+    assert.deepEqual(env.state(), {
+      dropped: null,
+      droppedPending: null,
+      committed: null,
+      slotTitle: 'catalog_mat',
+    }, 'W6 Case 3: catalog preset must restore null after concurrent failed drops');
+    assert.equal(uiLog[uiLog.length - 1], null, 'W6 Case 3: drop status UI must clear custom .s6k label');
+    assert.equal(await env.rebakeAll(), true, 'W6 Case 3: subsequent catalog rebakeAll() must succeed');
+  }
+
+  // W6 Case 4: red_brick committed -> invalidA in-flight -> btnClearDrop -> invalidA fails -> stays null!
+  {
+    const { env, queueGate, mkFile, VALID_BYTES, BAD_BYTES } = createW6Harness();
+    await env.handleDroppedFiles([mkFile('red_brick.s6k', VALID_BYTES)]);
+
+    const gateA = queueGate('invalidA');
+    const pA = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    await env.triggerClearDrop();
+    assert.deepEqual(env.state(), {
+      dropped: null,
+      droppedPending: null,
+      committed: null,
+      slotTitle: 'catalog_mat',
+    });
+    gateA.resolve();
+    await assert.rejects(pA, /TRUNCATED_HEADER: invalidA/);
+    assert.deepEqual(env.state(), {
+      dropped: null,
+      droppedPending: null,
+      committed: null,
+      slotTitle: 'catalog_mat',
+    }, 'W6 Case 4: failed in-flight drop must not resurrect red_brick after Clear');
+  }
+
+  // W6 Case 5: red_brick committed -> invalidA in-flight -> tierSel/matSel/planner preset pick -> invalidA fails -> stays null!
+  {
+    const { env, queueGate, mkFile, VALID_BYTES, BAD_BYTES } = createW6Harness();
+    await env.handleDroppedFiles([mkFile('red_brick.s6k', VALID_BYTES)]);
+
+    const gateA = queueGate('invalidA');
+    const pA = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    await env.triggerCatalogPick('catalog_mat');
+    gateA.resolve();
+    await assert.rejects(pA, /TRUNCATED_HEADER: invalidA/);
+    assert.deepEqual(env.state(), {
+      dropped: null,
+      droppedPending: null,
+      committed: null,
+      slotTitle: 'catalog_mat',
+    }, 'W6 Case 5: failed in-flight drop must not resurrect red_brick after catalog selection');
+  }
+
+  // W6 Case 6: red_brick committed -> invalidA in-flight (gen 1) -> sizeSel triggers gen 2 -> gen 1 rejects, gen 2 rejects -> restores red_brick!
+  // Plus Case 6B: validA fails on gen 1 (e.g. 4096 OOM) while superseded sizeSel=1024 gen 2 succeeds -> validA commits cleanly!
+  {
+    const { env, queueGate, mkFile, VALID_BYTES, BAD_BYTES } = createW6Harness();
+    await env.handleDroppedFiles([mkFile('red_brick.s6k', VALID_BYTES)]);
+
+    const gateA1 = queueGate('invalidA');
+    const gateA2 = queueGate('invalidA');
+    const pDrop = env.handleDroppedFiles([mkFile('invalidA.s6k', BAD_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    const pSize = env.triggerSizeChange(2048);
+    await new Promise((r) => setTimeout(r, 0));
+    gateA1.resolve();
+    await assert.rejects(pDrop, /TRUNCATED_HEADER: invalidA/);
+    gateA2.resolve();
+    await assert.rejects(pSize, /TRUNCATED_HEADER: invalidA/);
+    assert.deepEqual(env.state(), {
+      dropped: 'red_brick.s6k',
+      droppedPending: false,
+      committed: 'red_brick.s6k',
+      slotTitle: 'red_brick',
+    }, 'W6 Case 6: superseded sizeSel rebake failure on pending drop must still roll back to committed red_brick.s6k');
+
+    // Case 6B: gen 1 fails transiently (e.g. OOM at 4096) while superseded gen 2 succeeds at 1024 -> validA commits!
+    const gateV1 = queueGate('validA');
+    const gateV2 = queueGate('validA');
+    const pDropValid = env.handleDroppedFiles([mkFile('validA.s6k', VALID_BYTES)]);
+    await new Promise((r) => setTimeout(r, 0));
+    const pSizeValid = env.triggerSizeChange(1024);
+    await new Promise((r) => setTimeout(r, 0));
+    gateV1.reject(new Error('SIMULATED_4K_OOM'));
+    await assert.rejects(pDropValid, /SIMULATED_4K_OOM/);
+    gateV2.resolve();
+    assert.equal(await pSizeValid, true);
+    assert.deepEqual(env.state(), {
+      dropped: 'validA.s6k',
+      droppedPending: false,
+      committed: 'validA.s6k',
+      slotTitle: 'validA',
+    }, 'W6 Case 6B: stale gen 1 failure must not clobber validA while superseding gen 2 commits it');
+  }
+
+  // Provenance: computeFileSha256 & tools/verify-native-parity.mjs cliSha256 / cliBytes / untrackedCount
+  {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-cli-sha-'));
+    try {
+      const sampleBin = path.join(tmpDir, 'mock-cli.bin');
+      const payload = Buffer.from('Synth-6K native CLI provenance check payload\x00\xff\x7f', 'binary');
+      writeFileSync(sampleBin, payload);
+      const expectedHex = createHash('sha256').update(payload).digest('hex');
+
+      const d1 = computeFileSha256(sampleBin);
+      assert.equal(d1.sha256, expectedHex);
+      assert.equal(d1.bytes, payload.byteLength);
+      assert.match(d1.sha256, /^[0-9a-f]{64}$/);
+
+      // Real preset file check
+      const realPreset = path.join(ROOT, 'presets', 'blueprint', 'red_brick.s6k');
+      const dPreset = computeFileSha256(realPreset);
+      assert.equal(dPreset.bytes, statSync(realPreset).size);
+      assert.match(dPreset.sha256, /^[0-9a-f]{64}$/);
+
+      // Missing / null / directory paths fail safe to nulls
+      assert.deepEqual(computeFileSha256(null), { sha256: null, bytes: null });
+      assert.deepEqual(computeFileSha256(path.join(tmpDir, 'does-not-exist.exe')), { sha256: null, bytes: null });
+      assert.deepEqual(computeFileSha256(tmpDir), { sha256: null, bytes: null });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    const paritySrc = readFileSync(path.join(ROOT, 'tools', 'verify-native-parity.mjs'), 'utf8');
+    assert.match(paritySrc, /cliSha256:\s*cliDigest\.sha256,/, 'Provenance: verify-native-parity must record cliSha256 per backend');
+    assert.match(paritySrc, /cliBytes:\s*cliDigest\.bytes,/, 'Provenance: verify-native-parity must record cliBytes per backend');
+    assert.match(paritySrc, /untrackedCount:\s*git\.untrackedCount,/, 'Provenance: verify-native-parity must record untrackedCount in report');
+  }
 });

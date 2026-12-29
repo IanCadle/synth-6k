@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Synth6K VERSION 7.1.1 LANGUAGES C)
+project(Synth6K VERSION 7.1.2 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

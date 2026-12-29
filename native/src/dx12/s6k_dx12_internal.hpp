@@ -102,7 +102,7 @@ private:
 constexpr uint64_t kCbvAlign       = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT; // 256
 constexpr uint64_t kRowPitchAlign  = D3D12_TEXTURE_DATA_PITCH_ALIGNMENT;             // 256
 constexpr uint64_t kTexOffsetAlign = D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;         // 512
-constexpr uint64_t kZeroPrefixSize = 4096u; // Permanently zeroed prefix for CopyBufferRegion clears (>= 1032 B, 512 B aligned)
+constexpr uint64_t kZeroPrefixSize = 266240u; // Permanently zeroed prefix for CopyBufferRegion clears (>= 263,200 B S1 Bayer sub-hist, 4096 B aligned)
 
 inline uint64_t align_up(uint64_t v, uint64_t a) noexcept {
     return (v + (a - 1u)) & ~(a - 1u);

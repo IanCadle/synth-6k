@@ -156,22 +156,41 @@ test('2. Q01: evaluateCutoutMips never waives absolute coverage drift and never 
     RangeError,
   );
 
-  // Small (<16 texels) mip without smallMipAlphaScales must NEVER report smallScaleOk: true
+  // S4e: Non-contiguous mip lists (e.g. [0, 8] or [0, 2]) MUST throw RangeError by default
   const m0 = mkMip(0, 4, 0.8);
   const m8 = mkMip(8, 2, 0.8);
-  const unmeasured = evaluateCutoutMips([m0, m8], [m0, m8]);
+  assert.throws(
+    () => evaluateCutoutMips([m0, m8], [m0, m8]),
+    RangeError,
+    'Non-contiguous mip list [0, 8] must throw RangeError unless allowSparseMips=true',
+  );
+  // S4e: NaN alphaCutoff and NaN alpha texels MUST throw RangeError
+  assert.throws(
+    () => evaluateCutoutMips(collapseMips, collapseMips, { alphaCutoff: NaN }),
+    RangeError,
+    'NaN alphaCutoff must throw RangeError',
+  );
+  const nanMips = [mkMip(0, 4, NaN), mkMip(1, 2, 0.8)];
+  assert.throws(
+    () => evaluateCutoutMips(nanMips, [mkMip(0, 4, 0.8), mkMip(1, 2, 0.8)]),
+    RangeError,
+    'NaN alpha texels must throw RangeError',
+  );
+
+  // Small (<16 texels) mip without smallMipAlphaScales must NEVER report smallScaleOk: true
+  const unmeasured = evaluateCutoutMips([m0, m8], [m0, m8], { allowSparseMips: true });
   const m8Entry = unmeasured.mips.find((m) => m.mip === 8);
   assert.equal(m8Entry.smallScaleMeasured, false);
   assert.equal(m8Entry.smallScaleOk, null);
   assert.equal(unmeasured.gates.smallMipsScaleMeasured, false);
   assert.equal(unmeasured.gates.smallMipsScaleOne, null);
 
-  const reqUnmeasured = evaluateCutoutMips([m0, m8], [m0, m8], { requireSmallMipScales: true });
+  const reqUnmeasured = evaluateCutoutMips([m0, m8], [m0, m8], { requireSmallMipScales: true, allowSparseMips: true });
   assert.equal(reqUnmeasured.gates.smallMipsScaleMeasured, false);
   assert.equal(reqUnmeasured.gates.smallMipsScaleOne, false);
   assert.equal(reqUnmeasured.passed, false, 'Missing small-mip scales must fail when requireSmallMipScales=true');
 
-  const badScale = evaluateCutoutMips([m0, m8], [m0, m8], { smallMipAlphaScales: { '8': 1.25 } });
+  const badScale = evaluateCutoutMips([m0, m8], [m0, m8], { smallMipAlphaScales: { '8': 1.25 }, allowSparseMips: true });
   assert.equal(badScale.gates.smallMipsScaleMeasured, true);
   assert.equal(badScale.gates.smallMipsScaleOne, false);
   assert.equal(badScale.passed, false);
@@ -179,6 +198,7 @@ test('2. Q01: evaluateCutoutMips never waives absolute coverage drift and never 
   const goodScale = evaluateCutoutMips([m0, m8], [m0, m8], {
     smallMipAlphaScales: { '8': 1.0 },
     requireSmallMipScales: true,
+    allowSparseMips: true,
   });
   assert.equal(goodScale.gates.smallMipsScaleMeasured, true);
   assert.equal(goodScale.gates.smallMipsScaleOne, true);
@@ -567,7 +587,7 @@ test('12. T06 & T08: verify-micro-presets aligns unscaled (R-B) chroma and fails
   const cfPassRaw = {
     compressedVsUncompressed: {
       bc5NormalAngErr: { meanDeg: 0.12 },
-      bc7ScalarPsnrDb: { roughness: 45, ao: 44, height: 42, microLuma: 46 },
+      bc7ScalarPsnrDb: { roughness: 45, poreAo: 44, height: 42, microLuma: 46 },
     },
     compact1TexCompressedVsUncompressed: {
       normalAngErr: { meanDeg: 0.3 },
@@ -581,7 +601,7 @@ test('12. T06 & T08: verify-micro-presets aligns unscaled (R-B) chroma and fails
   const cfFailRaw = {
     compressedVsUncompressed: {
       bc5NormalAngErr: { meanDeg: 2.5 },
-      bc7ScalarPsnrDb: { roughness: 25, ao: 44, height: 42, microLuma: 46 },
+      bc7ScalarPsnrDb: { roughness: 25, poreAo: 44, height: 42, microLuma: 46 },
     },
   };
   const cfFail = evaluateCodecFidelityGates(cfFailRaw);

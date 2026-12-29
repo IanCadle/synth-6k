@@ -8,7 +8,8 @@
 // enabled features, validation/debug error counts, skips, and per-case pass/fail results.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +77,19 @@ function toPosixRel(p) {
   if (!p) return null;
   const rel = path.relative(ROOT, p).split(path.sep).join('/');
   return rel.startsWith('..') ? path.basename(p) : rel;
+}
+
+export function computeFileSha256(absPath) {
+  if (!absPath || !existsSync(absPath)) {
+    return { sha256: null, bytes: null };
+  }
+  const st = statSync(absPath);
+  if (!st.isFile()) {
+    return { sha256: null, bytes: null };
+  }
+  const buf = readFileSync(absPath);
+  const sha256 = createHash('sha256').update(buf).digest('hex');
+  return { sha256, bytes: buf.byteLength };
 }
 
 export function getGitInfo() {
@@ -508,6 +522,7 @@ async function main() {
       commit: git.commit,
       branch: git.branch,
       dirty: git.dirty,
+      untrackedCount: git.untrackedCount,
       platform: process.platform,
       arch: os.arch(),
       targetBackends,
@@ -515,6 +530,7 @@ async function main() {
       caseCount: cases.length,
       fixtures,
       cliProbe: Object.fromEntries(targetBackends.map((b) => [b, toPosixRel(locateNativeCli(args.cli, b))])),
+      cliDigests: Object.fromEntries(targetBackends.map((b) => [b, computeFileSha256(locateNativeCli(args.cli, b))])),
     };
     console.log(JSON.stringify(dryReport, null, 2));
     return;
@@ -553,9 +569,12 @@ async function main() {
         ? ((args.software !== isSoftwareFallback) ? 'hw-vs-sw' : 'same-device')
         : args.mode;
 
+      const cliDigest = computeFileSha256(cliPath);
       const bReport = {
         backend,
         cliPath: toPosixRel(cliPath),
+        cliSha256: cliDigest.sha256,
+        cliBytes: cliDigest.bytes,
         software: args.software,
         validate: args.validate,
         compareMode: resolvedMode,
@@ -745,6 +764,7 @@ async function main() {
     shortCommit: git.shortCommit,
     branch: git.branch,
     dirty: git.dirty,
+    untrackedCount: git.untrackedCount,
     platform: process.platform,
     arch: os.arch(),
     referenceAdapter: refAdapterInfo,

@@ -2456,8 +2456,8 @@ uint32_t s6k_preset_struct_size(void) {
 int s6k_abi_compatible(uint32_t header_abi_version, size_t header_preset_size) {
     const size_t min_v70_size = offsetof(s6k_preset, allocator) + sizeof(((const s6k_preset*)0)->allocator);
     return (header_abi_version == S6K_CORE_ABI_VERSION
-            && header_preset_size >= min_v70_size
-            && header_preset_size <= sizeof(s6k_preset)) ? 1 : 0;
+            && (header_preset_size == min_v70_size
+                || header_preset_size == sizeof(s6k_preset))) ? 1 : 0;
 }
 
 s6k_status s6k_decode(

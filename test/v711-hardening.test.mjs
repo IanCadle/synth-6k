@@ -43,6 +43,7 @@ import {
 import { encodeMesoSection } from '../src/s6k-codec.js';
 import { S6K_MESO_CODEC } from '../src/s6k-schema.js';
 import { evaluateCutoutMips } from '../tools/compare-native-vs-webgpu.mjs';
+import { buildShaderV71Vectors } from '../tools/generate-golden-v71.mjs';
 import { repackS6kBytes, replaceOrAppendS6kSection } from '../tools/s6k-repack.mjs';
 import { buildMicroVerifierSummary, evaluateCodecFidelityGates } from '../tools/verify-micro-presets.mjs';
 import {
@@ -354,7 +355,7 @@ test('C6/C7 (CPU): verify-micro-presets rejects NaN/missing codec metrics & veri
   const infGate = evaluateCodecFidelityGates({
     compressedVsUncompressed: {
       bc5NormalAngErr: { meanDeg: 0.0 },
-      bc7ScalarPsnrDb: { r: Number.POSITIVE_INFINITY, g: 45.0 },
+      bc7ScalarPsnrDb: { roughness: Number.POSITIVE_INFINITY, poreAo: 45.0, height: 45.0, microLuma: 45.0 },
     },
   });
   assert.equal(infGate.checks.bc7MinPsnrDb, true, '+Infinity exact-match PSNR must pass');
@@ -579,15 +580,157 @@ test('E1 (CPU): All 11 MIT skin & textile packs embed 128x128 LZ4 MESO with neut
   assert.equal(totalChecked, 11, `Expected 11 MIT skin+textile packs, checked ${totalChecked}`);
 });
 
+function assertHexDigest(val, expectedLen, label) {
+  assert.equal(typeof val, 'string', `${label}: expected hex string`);
+  assert.equal(val.length, expectedLen, `${label}: expected ${expectedLen}-char hex, got len=${val.length}`);
+  assert.match(val, /^[0-9a-f]+$/i, `${label}: invalid hex "${val}"`);
+}
+
+/**
+ * Verify stored `golden_v71.json` `shaderV71` invariants and (when `live` is provided)
+ * live GPU parity across M01, M09, M12, and C5 vectors (S4f).
+ */
+export function verifyShaderV71Fixture(fixtureShaderV71, live = null, { supportsBC = true } = {}) {
+  assert.ok(fixtureShaderV71 && typeof fixtureShaderV71 === 'object', 'shaderV71 must be an object');
+
+  // --- M01: Toksvig low roughness ---
+  const m01 = fixtureShaderV71.m01ToksvigLowRoughness;
+  assert.ok(m01 && typeof m01 === 'object', 'shaderV71.m01ToksvigLowRoughness missing');
+  assert.equal(m01.size, 64);
+  assert.equal(m01.sourceRoughness, 0.08);
+  assert.ok(Array.isArray(m01.mipRoughnessMeans0To4) && m01.mipRoughnessMeans0To4.length === 5);
+  for (let i = 0; i < 5; i++) {
+    const v = m01.mipRoughnessMeans0To4[i];
+    assert.ok(Number.isFinite(v) && v >= 0.06 && v <= 0.12, `m01 mip${i} roughness=${v} outside [0.06, 0.12]`);
+  }
+  for (const m of [0, 1, 3]) {
+    assertHexDigest(m01[`mip${m}Tex0Crc32cHex`], 8, `m01.mip${m}Tex0Crc32cHex`);
+    assertHexDigest(m01[`mip${m}Tex0Sha256`], 64, `m01.mip${m}Tex0Sha256`);
+  }
+  if (live) {
+    const lm01 = live.m01ToksvigLowRoughness;
+    assert.ok(lm01 && Array.isArray(lm01.mipRoughnessMeans0To4) && lm01.mipRoughnessMeans0To4.length === 5);
+    for (let i = 0; i < 5; i++) {
+      assert.ok(
+        Math.abs(lm01.mipRoughnessMeans0To4[i] - m01.mipRoughnessMeans0To4[i]) <= 0.004,
+        `m01 mip${i} live roughness ${lm01.mipRoughnessMeans0To4[i]} vs fixture ${m01.mipRoughnessMeans0To4[i]}`,
+      );
+    }
+  }
+
+  // --- M09: Low hexScale seamless wrap ---
+  const m09 = fixtureShaderV71.m09AntiRepeatLowHexScale;
+  assert.ok(m09 && typeof m09 === 'object', 'shaderV71.m09AntiRepeatLowHexScale missing');
+  assert.equal(m09.scale, 0.2);
+  assert.equal(m09.uvRepeat, 10);
+  assert.equal(m09.seamless, true);
+  assert.equal(m09.seed, 42);
+  for (const mode of ['blend', 'flow']) {
+    const entry = m09[mode];
+    assert.ok(entry && typeof entry === 'object', `m09.${mode} missing`);
+    assertHexDigest(entry.tex0Crc32cHex, 8, `m09.${mode}.tex0Crc32cHex`);
+    assertHexDigest(entry.tex0Sha256, 64, `m09.${mode}.tex0Sha256`);
+    assertHexDigest(entry.tex1Crc32cHex, 8, `m09.${mode}.tex1Crc32cHex`);
+    assertHexDigest(entry.tex1Sha256, 64, `m09.${mode}.tex1Sha256`);
+    assert.ok(Number.isFinite(entry.seamXMeanDiff) && entry.seamXMeanDiff >= 0 && entry.seamXMeanDiff <= 0.15,
+      `m09.${mode}.seamXMeanDiff=${entry.seamXMeanDiff} out of bounds`);
+    assert.ok(Number.isFinite(entry.seamYMeanDiff) && entry.seamYMeanDiff >= 0 && entry.seamYMeanDiff <= 0.15,
+      `m09.${mode}.seamYMeanDiff=${entry.seamYMeanDiff} out of bounds`);
+    if (live) {
+      const le = live.m09AntiRepeatLowHexScale?.[mode];
+      assert.ok(le, `live m09.${mode} missing`);
+      assert.ok(Math.abs(le.seamXMeanDiff - entry.seamXMeanDiff) <= 0.01,
+        `m09.${mode} seamX live=${le.seamXMeanDiff} vs fixture=${entry.seamXMeanDiff}`);
+      assert.ok(Math.abs(le.seamYMeanDiff - entry.seamYMeanDiff) <= 0.01,
+        `m09.${mode} seamY live=${le.seamYMeanDiff} vs fixture=${entry.seamYMeanDiff}`);
+    }
+  }
+
+  // --- M12: Fractional flowStrength=0.5 ---
+  const m12 = fixtureShaderV71.m12FractionalFlowStrength;
+  assert.ok(m12 && typeof m12 === 'object', 'shaderV71.m12FractionalFlowStrength missing');
+  assert.equal(m12.scale, 4);
+  assert.equal(m12.uvRepeat, 1);
+  assert.equal(m12.flowTurnsX, 4);
+  assert.equal(m12.flowStrength, 0.5);
+  assert.equal(m12.seed, 42);
+  assertHexDigest(m12.tex0Crc32cHex, 8, 'm12.tex0Crc32cHex');
+  assertHexDigest(m12.tex0Sha256, 64, 'm12.tex0Sha256');
+  assertHexDigest(m12.tex1Crc32cHex, 8, 'm12.tex1Crc32cHex');
+  assertHexDigest(m12.tex1Sha256, 64, 'm12.tex1Sha256');
+  assert.ok(Number.isFinite(m12.maxAdjLumaStep) && m12.maxAdjLumaStep >= 0 && m12.maxAdjLumaStep <= 0.40,
+    `m12.maxAdjLumaStep=${m12.maxAdjLumaStep} out of bounds`);
+  assert.ok(Number.isFinite(m12.seamXMeanDiff) && m12.seamXMeanDiff >= 0 && m12.seamXMeanDiff <= 0.15);
+  assert.ok(Number.isFinite(m12.seamYMeanDiff) && m12.seamYMeanDiff >= 0 && m12.seamYMeanDiff <= 0.15);
+  if (live) {
+    const lm12 = live.m12FractionalFlowStrength;
+    assert.ok(lm12, 'live m12FractionalFlowStrength missing');
+    assert.ok(Math.abs(lm12.maxAdjLumaStep - m12.maxAdjLumaStep) <= 0.03,
+      `m12 maxAdjLumaStep live=${lm12.maxAdjLumaStep} vs fixture=${m12.maxAdjLumaStep}`);
+    assert.ok(Math.abs(lm12.seamXMeanDiff - m12.seamXMeanDiff) <= 0.01,
+      `m12 seamX live=${lm12.seamXMeanDiff} vs fixture=${m12.seamXMeanDiff}`);
+    assert.ok(Math.abs(lm12.seamYMeanDiff - m12.seamYMeanDiff) <= 0.01,
+      `m12 seamY live=${lm12.seamYMeanDiff} vs fixture=${m12.seamYMeanDiff}`);
+  }
+
+  // --- C5: Cutout tie-break (RGBA8 & BC7) ---
+  const c5 = fixtureShaderV71.c5CutoutTieBreak;
+  assert.ok(c5 && typeof c5 === 'object', 'shaderV71.c5CutoutTieBreak missing');
+  assert.equal(c5.size, 512);
+  assert.ok(c5.rgba8 && typeof c5.rgba8 === 'object', 'c5.rgba8 missing');
+  const fmtEntries = [['rgba8', c5.rgba8]];
+  if (c5.bc7) fmtEntries.push(['bc7', c5.bc7]);
+  else if (live && supportsBC) assert.fail('c5.bc7 missing from fixture when BC7 is supported');
+
+  for (const [fmt, entry] of fmtEntries) {
+    assert.equal(entry.format, fmt);
+    assert.ok(Number.isFinite(entry.alphaCutoff) && entry.alphaCutoff > 0 && entry.alphaCutoff < 1);
+    assert.ok(Array.isArray(entry.mipCoverage0To6) && entry.mipCoverage0To6.length === 7, `c5.${fmt}.mipCoverage0To6 length !== 7`);
+    for (let m = 0; m < 7; m++) {
+      const c = entry.mipCoverage0To6[m];
+      assert.ok(Number.isFinite(c) && c > 0 && c < 1, `c5.${fmt}.mipCoverage0To6[${m}]=${c} out of (0,1)`);
+    }
+    let expectedDriftPp = 0;
+    for (let m = 1; m < 7; m++) {
+      expectedDriftPp = Math.max(expectedDriftPp, Math.abs(entry.mipCoverage0To6[m] - entry.mipCoverage0To6[0]) * 100.0);
+    }
+    assert.ok(Number.isFinite(entry.maxAbsDriftPp) && entry.maxAbsDriftPp >= 0 && entry.maxAbsDriftPp < 5.0,
+      `c5.${fmt}.maxAbsDriftPp=${entry.maxAbsDriftPp} violates < 5.0 pp gate`);
+    assert.ok(Math.abs(entry.maxAbsDriftPp - expectedDriftPp) <= 0.01,
+      `c5.${fmt}.maxAbsDriftPp=${entry.maxAbsDriftPp} inconsistent with mipCoverage0To6 drift=${expectedDriftPp.toFixed(4)}`);
+    for (const m of [0, 3, 6]) {
+      assertHexDigest(entry[`mip${m}AlphaCrc32cHex`], 8, `c5.${fmt}.mip${m}AlphaCrc32cHex`);
+      assertHexDigest(entry[`mip${m}AlphaSha256`], 64, `c5.${fmt}.mip${m}AlphaSha256`);
+    }
+    if (live && (fmt === 'rgba8' || supportsBC)) {
+      const le = live.c5CutoutTieBreak?.[fmt];
+      assert.ok(le, `live c5.${fmt} missing`);
+      assert.ok(le.maxAbsDriftPp < 5.0, `live c5.${fmt}.maxAbsDriftPp=${le.maxAbsDriftPp} >= 5.0`);
+      for (let m = 0; m < 7; m++) {
+        assert.ok(
+          Math.abs(le.mipCoverage0To6[m] - entry.mipCoverage0To6[m]) <= 0.02,
+          `c5.${fmt} mip${m} live cov=${le.mipCoverage0To6[m]} vs fixture=${entry.mipCoverage0To6[m]}`,
+        );
+      }
+      const driftTolPp = fmt === 'rgba8' ? 0.5 : 1.5;
+      assert.ok(
+        Math.abs(le.maxAbsDriftPp - entry.maxAbsDriftPp) <= driftTolPp,
+        `c5.${fmt} maxAbsDriftPp live=${le.maxAbsDriftPp} vs fixture=${entry.maxAbsDriftPp} (tol=${driftTolPp})`,
+      );
+    }
+  }
+}
+
 // =============================================================================
-// 8. E2 (CPU): Cross-language test/fixtures/golden_v71.json verifier
+// 8. E2 (CPU): Cross-language test/fixtures/golden_v71.json verifier (+ S4f negative control)
 // =============================================================================
-test('E2 (CPU): test/fixtures/golden_v71.json MESO (RAW/LZ4) & NTCB fast-grid parity CRC32C + SHA-256 checks', () => {
+test('E2 (CPU): test/fixtures/golden_v71.json MESO (RAW/LZ4), NTCB fast-grid parity & S4f shaderV71 fixture integrity', () => {
   const goldenPath = path.join(ROOT, 'test/fixtures/golden_v71.json');
   assert.ok(existsSync(goldenPath), 'test/fixtures/golden_v71.json must exist');
   const golden = JSON.parse(readFileSync(goldenPath, 'utf8'));
   assert.ok(Array.isArray(golden.meso) && golden.meso.length >= 2, 'golden_v71.json must include RAW & LZ4 meso entries');
   assert.ok(Array.isArray(golden.ntcbGridParity) && golden.ntcbGridParity.length >= 1, 'golden_v71.json must include ntcbGridParity entries');
+  assert.ok(golden.shaderV71 && typeof golden.shaderV71 === 'object', 'golden_v71.json must include shaderV71');
 
   for (const m of golden.meso) {
     const raw = m.s6kBase64
@@ -624,6 +767,51 @@ test('E2 (CPU): test/fixtures/golden_v71.json MESO (RAW/LZ4) & NTCB fast-grid pa
     assert.deepEqual(dLz4.g1Rgba, dRans.g1Rgba);
     assert.deepEqual(dRaw.g1Rgba, dRans.g1Rgba);
   }
+
+  // S4f: Stored shaderV71 structural & invariant verification + negative-control mutations
+  verifyShaderV71Fixture(golden.shaderV71);
+
+  const mutatedDrift = structuredClone(golden.shaderV71);
+  mutatedDrift.c5CutoutTieBreak.rgba8.maxAbsDriftPp = 99.9;
+  assert.throws(
+    () => verifyShaderV71Fixture(mutatedDrift),
+    /maxAbsDriftPp/,
+    'S4f negative control: mutating c5CutoutTieBreak.rgba8.maxAbsDriftPp to 99.9 MUST fail',
+  );
+
+  const mutatedLiveMismatch = structuredClone(golden.shaderV71);
+  mutatedLiveMismatch.c5CutoutTieBreak.rgba8.mipCoverage0To6[5] = +(mutatedLiveMismatch.c5CutoutTieBreak.rgba8.mipCoverage0To6[0] + 0.035).toFixed(6);
+  let recomputedMutDrift = 0;
+  for (let m = 1; m < 7; m++) {
+    recomputedMutDrift = Math.max(
+      recomputedMutDrift,
+      Math.abs(mutatedLiveMismatch.c5CutoutTieBreak.rgba8.mipCoverage0To6[m] - mutatedLiveMismatch.c5CutoutTieBreak.rgba8.mipCoverage0To6[0]) * 100.0,
+    );
+  }
+  mutatedLiveMismatch.c5CutoutTieBreak.rgba8.maxAbsDriftPp = +recomputedMutDrift.toFixed(4);
+  // Passes stored < 5 pp self-check, MUST fail live-vs-fixture comparison!
+  verifyShaderV71Fixture(mutatedLiveMismatch);
+  assert.throws(
+    () => verifyShaderV71Fixture(mutatedLiveMismatch, golden.shaderV71, { supportsBC: true }),
+    /live cov/,
+    'S4f negative control: subtle 3.5 pp fixture-vs-live divergence MUST fail live parity check',
+  );
+
+  const mutatedM01 = structuredClone(golden.shaderV71);
+  mutatedM01.m01ToksvigLowRoughness.mipRoughnessMeans0To4[1] = 0.25;
+  assert.throws(
+    () => verifyShaderV71Fixture(mutatedM01),
+    /roughness/,
+    'S4f negative control: mutating m01 mip1 roughness to 0.25 MUST fail',
+  );
+
+  const mutatedM12 = structuredClone(golden.shaderV71);
+  mutatedM12.m12FractionalFlowStrength.maxAdjLumaStep = 0.9;
+  assert.throws(
+    () => verifyShaderV71Fixture(mutatedM12),
+    /maxAdjLumaStep/,
+    'S4f negative control: mutating m12 maxAdjLumaStep to 0.9 MUST fail',
+  );
 });
 
 // =============================================================================
@@ -900,6 +1088,14 @@ test('B1/C1/C2/C3/C5/E2 (GPU): Dawn WebGPU v7.1.1 hardening regressions with 0 v
         assert.equal(rep.passed, true, `C5 chainlink_fence (${fmt}) failed [cov0=${rep.cov0.toFixed(4)}; ${mipSummary}]`);
         mat.destroy();
       }
+    }
+
+    // --- E2 / S4f: Live Dawn GPU verification of stored test/fixtures/golden_v71.json shaderV71 vectors ---
+    {
+      const goldenPath = path.join(ROOT, 'test/fixtures/golden_v71.json');
+      const golden = JSON.parse(readFileSync(goldenPath, 'utf8'));
+      const liveShaderV71 = await buildShaderV71Vectors(device, supportsBC);
+      verifyShaderV71Fixture(golden.shaderV71, liveShaderV71, { supportsBC });
     }
 
     const err = await device.popErrorScope();
