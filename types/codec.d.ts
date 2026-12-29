@@ -147,8 +147,35 @@ export interface S6kNtcbEncodeInput {
   w0_q: Int8Array;
   w1_q: Int8Array;
   w2_q: Int8Array;
-  g0_q: Uint8Array;
-  g1_q: Uint8Array;
+  g0_q?: Uint8Array;
+  g1_q?: Uint8Array;
+  g0Rgba?: Uint8Array;
+  g1Rgba?: Uint8Array;
+  gridCodec?: 'rans' | 'raw' | 'lz4';
+}
+
+export interface S6kMesoSection {
+  mesoTileMm: number;
+  mesoNormalRange: number;
+  width: number;
+  height: number;
+  payloadCodec: 0 | 1;
+  rgba: Uint8Array;
+  encodedBytes: number;
+}
+
+export interface S6kMesoEncodeInput {
+  mesoTileMm: number;
+  mesoNormalRange?: number;
+  width: number;
+  height: number;
+  payloadCodec?: 0 | 1;
+  rgba: Uint8Array | ArrayBuffer | ArrayBufferView;
+}
+
+export interface S6kF32ToF16Options {
+  nonFinite?: 'throw' | 'ieee' | 'zero';
+  overflow?: 'clamp' | 'inf';
 }
 
 export interface S6kDecodedPreset {
@@ -173,7 +200,8 @@ export interface S6kDecodedPreset {
     OT3P?: Float32Array;
     NCAP?: S6kNcapSection;
     NTCB?: S6kNtcbSection;
-    [name: string]: Float32Array | S6kNcapSection | S6kNtcbSection | undefined;
+    MESO?: S6kMesoSection;
+    [name: string]: Float32Array | S6kNcapSection | S6kNtcbSection | S6kMesoSection | undefined;
   };
   sectionStats: Array<{
     name: string;
@@ -186,7 +214,16 @@ export interface S6kDecodedPreset {
 export type S6kPresetInput = Uint8Array | ArrayBuffer | ArrayBufferView | Float32Array | S6kDecodedPreset;
 
 export declare function f16ToF32(h: number): number;
-export declare function f32ToF16(val: number): number;
+export declare function f32ToF16(val: number, opts?: S6kF32ToF16Options): number;
+export declare function lz4BlockEncode(src: Uint8Array | ArrayBuffer | ArrayBufferView): Uint8Array;
+export declare function lz4BlockDecode(
+  src: Uint8Array | ArrayBuffer | ArrayBufferView,
+  dstLen: number,
+  dstOut?: Uint8Array | null,
+  dstOffset?: number,
+): Uint8Array;
+export declare function encodeMesoSection(meso: S6kMesoEncodeInput): { bytes: Uint8Array };
+export declare function decodeMesoSection(slice: Uint8Array | ArrayBuffer | ArrayBufferView): S6kMesoSection;
 export declare function crc32c(bytes: Uint8Array, start?: number, end?: number): number;
 export declare function abac32Encode(rawBytes: Uint8Array): Uint8Array;
 export declare function abac32Decode(packed: Uint8Array, rawLen: number): Uint8Array;
@@ -206,7 +243,15 @@ export declare function encodeS6k(opts: {
   physSizeM?: number;
   heightScaleM?: number;
   coreF32: Float32Array;
-  extraSections?: { HARM?: Float32Array; ATOM?: Float32Array; MPDE?: Float32Array; OT3P?: Float32Array; NCAP?: S6kNcapEncodeInput; NTCB?: S6kNtcbEncodeInput };
+  extraSections?: {
+    HARM?: Float32Array;
+    ATOM?: Float32Array;
+    MPDE?: Float32Array;
+    OT3P?: Float32Array;
+    NCAP?: S6kNcapEncodeInput;
+    NTCB?: S6kNtcbEncodeInput;
+    MESO?: S6kMesoEncodeInput;
+  };
   useAbac?: boolean;
 }): Uint8Array;
 export declare function decodeS6k(input: Uint8Array | ArrayBuffer): S6kDecodedPreset;

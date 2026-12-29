@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Synth6K VERSION 7.0.0 LANGUAGES C)
+project(Synth6K VERSION 7.1.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -80,6 +80,12 @@ target_include_directories(synth6k_core
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(synth6k_core PUBLIC m)
+endif()
+
+if(NOT WIN32)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+    target_link_libraries(synth6k_core PUBLIC Threads::Threads)
 endif()
 
 s6k_apply_compile_options(synth6k_core)

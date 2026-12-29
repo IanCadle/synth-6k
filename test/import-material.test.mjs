@@ -788,3 +788,60 @@ Image.fromarray(np.full((4, 4), 200, dtype=np.uint16)).save(os.path.join(d, "m_M
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('16. v7.1 I01: Paths containing "#" in BOTH directory and filename resolve & preprocess cleanly across all ARM modes', (t) => {
+  // 1. Pure JS resolveImportPlan check across gltf-mr, rma, mra, arm-ao (always runs even without Pillow)
+  const dirHash = '/assets/dir#1/stone#2';
+  for (const [label, opts, expectedConv, expectedAo] of [
+    ['gltf-mr', { inputFiles: [`${dirHash}/Mat#1_Color.png`, `${dirHash}/Mat#1_Normal.png`, `${dirHash}/Mat#1_MetallicRoughness.png`, `${dirHash}/Mat#1_AO.png`] }, 'gltf-mr', `${dirHash}/Mat#1_AO.png`],
+    ['rma', { inputFiles: [`${dirHash}/Mat#1_Color.png`, `${dirHash}/Mat#1_Normal.png`, `${dirHash}/Mat#1_RMA.png`] }, 'rma', null],
+    ['mra', { inputFiles: [`${dirHash}/Mat#1_Color.png`, `${dirHash}/Mat#1_Normal.png`, `${dirHash}/Mat#1_MRA.png`] }, 'mra', null],
+    ['arm-ao', { inputFiles: [`${dirHash}/Mat#1_Color.png`, `${dirHash}/Mat#1_Normal.png`, `${dirHash}/Mat#1_ORM.png`], ao: `${dirHash}/Mat#1_AO.png` }, 'arm-ao', path.resolve(`${dirHash}/Mat#1_AO.png`)],
+  ]) {
+    const plan = resolveImportPlan({ ...opts, skipFileExistsCheck: true });
+    assert.equal(plan.preprocessing.armChannels.convention, expectedConv, `${label} convention mismatch`);
+    assert.equal(plan.preprocessing.armChannels.aoPath, expectedAo, `${label} must carry explicit aoPath`);
+  }
+
+  // 2. End-to-end Pillow preprocessing when Pillow/NumPy are available
+  const pyExe = process.env.S6K_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  const probe = spawnSync(pyExe, ['-c', 'import PIL, numpy'], { encoding: 'utf8' });
+  if (probe.error || probe.status !== 0) {
+    t.skip('Python Pillow/NumPy not installed in this environment');
+    return;
+  }
+
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-import-i01#hash-'));
+  try {
+    const matDir = path.join(tmpDir, 'dir#2', 'rock#set');
+    const workDir = path.join(tmpDir, 'work#dir');
+    const gen = `
+import os, sys, numpy as np
+from PIL import Image
+d, w = sys.argv[1], sys.argv[2]
+os.makedirs(d, exist_ok=True); os.makedirs(w, exist_ok=True)
+Image.fromarray(np.full((4, 4, 3), [128, 128, 128], dtype=np.uint8)).save(os.path.join(d, "Rock#1_BaseColor.png"))
+Image.fromarray(np.full((4, 4, 3), [128, 128, 255], dtype=np.uint8)).save(os.path.join(d, "Rock#1_Normal.png"))
+# glTF MetallicRoughness: R=ignored, G=Roughness(128), B=Metallic(64); separate AO(210) with # in filename!
+Image.fromarray(np.full((4, 4, 3), [10, 128, 64], dtype=np.uint8)).save(os.path.join(d, "Rock#1_MetallicRoughness.png"))
+Image.fromarray(np.full((4, 4), 210, dtype=np.uint8)).save(os.path.join(d, "Rock#1_AO.png"))
+`;
+    const gRes = spawnSync(pyExe, ['-c', gen, matDir, workDir], { encoding: 'utf8' });
+    assert.equal(gRes.status, 0, gRes.stderr);
+
+    const plan = resolveImportPlan({ input: matDir, workDir, pythonExe: pyExe });
+    assert.equal(plan.preprocessing.armChannels.convention, 'gltf-mr');
+    assert.equal(plan.preprocessing.armChannels.aoPath, path.join(matDir, 'Rock#1_AO.png'));
+
+    const prep = preprocessPbrMaps(plan, workDir);
+    const readPx = spawnSync(
+      pyExe,
+      ['-c', 'import json, sys, numpy as np; from PIL import Image; print(json.dumps(np.asarray(Image.open(sys.argv[1]).convert("RGB"))[0,0].tolist()))', prep.armPath],
+      { encoding: 'utf8' },
+    );
+    assert.equal(readPx.status, 0, readPx.stderr);
+    assert.deepEqual(JSON.parse(readPx.stdout), [210, 128, 64], 'I01: AO/Roughness/Metallic must all be read despite "#" in dir & filename');
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

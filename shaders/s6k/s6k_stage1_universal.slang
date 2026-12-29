@@ -31,7 +31,8 @@ int4 p_lat(uint k) {
 }
 
 float nyq_w(float freq, float fullSz) {
-    return smoothstep(0.46 * fullSz, 0.24 * fullSz, freq);
+    float fs = max(fullSz, 1.0);
+    return 1.0 - smoothstep(0.24 * fs, 0.46 * fs, freq);
 }
 
 struct ScafOut {

@@ -6,7 +6,8 @@
 //   - 64-byte atomic GPU feedback buffer + frame-budgeted async LRU (max 1 quadrant/frame)
 
 import { QUAD_CORE, VIRTUAL_APRON } from './s6k-schema.js';
-import { S6kBakeError, validateBakeSize } from './s6k-baker.js';
+import { S6kBakeError, textureMipChainBytes, validateBakeSize } from './s6k-baker.js';
+import { decodeS6kAsync } from './s6k-worker-decode.js';
 
 function normalizeCacheNormalRange(raw) {
   if (raw === undefined || raw === null) return 1.0;
@@ -138,6 +139,7 @@ export class S6kVirtualTileCache {
     this.presets = new Array(maxMaterials).fill(null);
     this._matOpts = new Array(maxMaterials).fill(null);
     this.matGen = new Uint32Array(maxMaterials);
+    this._regToken = new Uint32Array(maxMaterials);
     this.materialCount = 0;
 
     // LRU page table: key = matId * 16 + qy * 4 + qx
@@ -163,6 +165,9 @@ export class S6kVirtualTileCache {
     const mkBuf = (desc, cat) => this.ledger ? this.ledger.createBuffer(desc, cat) : this.device.createBuffer(desc);
 
     const coarseMips = Math.floor(Math.log2(coarseSize)) + 1;
+    this.coarseMips = coarseMips;
+    this._usage0 = usage0;
+    this._usage1 = usage1;
     this.coarseTex0 = mkTex({ label: 's6k-vcache-coarse0', size: [coarseSize, coarseSize, maxMaterials], mipLevelCount: coarseMips, format: fmt0, usage: usage0 }, 'vcache-coarse');
     this.coarseTex1 = mkTex({ label: 's6k-vcache-coarse1', size: [coarseSize, coarseSize, maxMaterials], mipLevelCount: coarseMips, format: fmt1, usage: usage1 }, 'vcache-coarse');
 
@@ -236,54 +241,169 @@ export class S6kVirtualTileCache {
     this.device.queue.writeBuffer(this.pageTableBuf, baseKey * 4, this.pageTableCpu, baseKey, 16);
   }
 
-  // Register material and immediately populate its pinned Tier-0 coarse layer
+  _countRegisteredMaterials() {
+    let n = 0;
+    for (let i = 0; i < this.presets.length; i++) {
+      if (this.presets[i] !== null) n++;
+    }
+    return n;
+  }
+
+  async _predecodePreset(presetInput) {
+    // W14: Decode raw binary .s6k containers ONCE per registration so coarse bake and all
+    // 16 virtual quadrants share the decoded object (and hit Synth6kBaker._ntcGridCache!).
+    const isRawBinary = (presetInput instanceof Uint8Array)
+      || (presetInput instanceof ArrayBuffer)
+      || (ArrayBuffer.isView(presetInput) && !(presetInput instanceof Float32Array));
+    if (!isRawBinary) return presetInput;
+    const u8 = presetInput instanceof Uint8Array
+      ? presetInput
+      : (presetInput instanceof ArrayBuffer
+        ? new Uint8Array(presetInput)
+        : new Uint8Array(presetInput.buffer, presetInput.byteOffset, presetInput.byteLength));
+    // Only pre-decode valid S6K2 binary containers; pass synthetic/mock buffers through untouched.
+    if (u8.byteLength >= 4 && u8[0] === 0x53 && u8[1] === 0x36 && u8[2] === 0x4b && u8[3] === 0x32) {
+      return decodeS6kAsync(u8);
+    }
+    if (typeof this.baker._resolvePreset === 'function') {
+      return this.baker._resolvePreset(presetInput);
+    }
+    return presetInput;
+  }
+
+  // Register material atomically (W11): validate & bake BEFORE mutating existing slot/pages!
   async registerMaterial(matId, presetInput, matOpts = {}) {
     this.baker._assertNotLost?.();
     if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
     this._validateMatId(matId);
-    this.matGen[matId] = (this.matGen[matId] + 1) >>> 0;
-    this._evictMaterialPages(matId);
+    if (presetInput === null || presetInput === undefined) {
+      throw new S6kBakeError('[S6kVirtualTileCache] presetInput is required', { code: 'INVALID_PRESET' });
+    }
     const matNormalRange = matOpts.normalRange !== undefined ? normalizeCacheNormalRange(matOpts.normalRange) : this.normalRange;
     const matLinearAlbedoMips = matOpts.linearAlbedoMips !== undefined ? Boolean(matOpts.linearAlbedoMips) : this.linearAlbedoMips;
-    this.presets[matId] = presetInput;
-    this._matOpts[matId] = { normalRange: matNormalRange, linearAlbedoMips: matLinearAlbedoMips };
-    this.materialCount = Math.max(this.materialCount, matId + 1);
 
-    const bakeOpts = this.outputProfile === 'detail-hybrid'
-      ? {
-        size: this.coarseSize,
-        mode: 'monolithic',
-        outputProfile: 'detail-hybrid',
-        compression: this.compression,
-        scalarScale: 1,
-        normalPrecision: '8bit',
-        normalRange: matNormalRange,
-        linearAlbedoMips: matLinearAlbedoMips,
-        generateMips: true,
-        targetTex0: this.coarseTex0,
-        targetTex1: this.coarseTex1,
-        targetLayer: matId,
+    // Validate & pre-decode before mutating any state or GPU textures
+    const decodedPreset = await this._predecodePreset(presetInput);
+    this.baker._assertNotLost?.();
+    if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+
+    const myToken = (this._regToken[matId] = (this._regToken[matId] + 1) >>> 0);
+    const prevPreset = this.presets[matId];
+    const hadExisting = prevPreset !== null;
+
+    // When replacing an already-registered material on a real WebGPU device, bake into temp
+    // staging coarse textures so a mid-bake failure leaves the existing coarse layer untouched!
+    const canStageCoarse = hadExisting
+      && typeof this.coarseTex0?.createView === 'function'
+      && typeof this.device?.createTexture === 'function'
+      && typeof this.device?.createCommandEncoder === 'function';
+
+    let stage0 = null;
+    let stage1 = null;
+    const mkTex = (desc, cat) => this.ledger ? this.ledger.createTexture(desc, cat) : this.device.createTexture(desc);
+    try {
+      if (canStageCoarse) {
+        stage0 = mkTex({
+          label: `s6k-vcache-stage0-${matId}`,
+          size: [this.coarseSize, this.coarseSize, 1],
+          mipLevelCount: this.coarseMips,
+          format: this.format0,
+          usage: this._usage0,
+        }, 'materials-scratch');
+        stage1 = mkTex({
+          label: `s6k-vcache-stage1-${matId}`,
+          size: [this.coarseSize, this.coarseSize, 1],
+          mipLevelCount: this.coarseMips,
+          format: this.format1,
+          usage: this._usage1,
+        }, 'materials-scratch');
       }
-      : {
-        size: this.coarseSize,
-        mode: 'monolithic',
-        format: this.compression === 'uncompressed'
-          ? 'rgba8'
-          : (this.compression === 'astc' ? 'astc' : (this.bc5Normals ? 'bc7+bc5' : 'auto')),
-        outputProfile: 'pbr-2tex',
-        compression: this.compression,
-        normalRange: matNormalRange,
-        linearAlbedoMips: matLinearAlbedoMips,
-        generateMips: true,
-        targetTex0: this.coarseTex0,
-        targetTex1: this.coarseTex1,
-        targetLayer: matId,
-      };
-    const res = await this.baker.bakeMaterial(presetInput, bakeOpts);
-    return { matId, coarseBakeMs: res.bakeMs };
+
+      const targetTex0 = canStageCoarse ? stage0 : this.coarseTex0;
+      const targetTex1 = canStageCoarse ? stage1 : this.coarseTex1;
+      const targetLayer = canStageCoarse ? 0 : matId;
+
+      const bakeOpts = this.outputProfile === 'detail-hybrid'
+        ? {
+          size: this.coarseSize,
+          mode: 'monolithic',
+          outputProfile: 'detail-hybrid',
+          compression: this.compression,
+          scalarScale: 1,
+          normalPrecision: '8bit',
+          normalRange: matNormalRange,
+          linearAlbedoMips: matLinearAlbedoMips,
+          generateMips: true,
+          targetTex0,
+          targetTex1,
+          targetLayer,
+        }
+        : {
+          size: this.coarseSize,
+          mode: 'monolithic',
+          format: this.compression === 'uncompressed'
+            ? 'rgba8'
+            : (this.compression === 'astc' ? 'astc' : (this.bc5Normals ? 'bc7+bc5' : 'auto')),
+          outputProfile: 'pbr-2tex',
+          compression: this.compression,
+          normalRange: matNormalRange,
+          linearAlbedoMips: matLinearAlbedoMips,
+          generateMips: true,
+          targetTex0,
+          targetTex1,
+          targetLayer,
+        };
+      const res = await this.baker.bakeMaterial(decodedPreset, bakeOpts);
+
+      if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
+      // If a newer concurrent registerMaterial() superseded us while awaiting, abort without clobbering!
+      if (this._regToken[matId] !== myToken) {
+        return { matId, coarseBakeMs: res.bakeMs, stale: true };
+      }
+
+      if (canStageCoarse) {
+        const enc = this.device.createCommandEncoder();
+        const isComp0 = /^(?:bc[1-7]|astc-4x4)/.test(this.format0);
+        const isComp1 = /^(?:bc[1-7]|astc-4x4)/.test(this.format1);
+        for (let m = 0; m < this.coarseMips; m++) {
+          const rawW = Math.max(1, this.coarseSize >> m);
+          const w0 = isComp0 ? ((rawW + 3) & ~3) : rawW;
+          const w1 = isComp1 ? ((rawW + 3) & ~3) : rawW;
+          enc.copyTextureToTexture(
+            { texture: stage0, mipLevel: m, origin: [0, 0, 0] },
+            { texture: this.coarseTex0, mipLevel: m, origin: [0, 0, matId] },
+            [w0, w0, 1],
+          );
+          enc.copyTextureToTexture(
+            { texture: stage1, mipLevel: m, origin: [0, 0, 0] },
+            { texture: this.coarseTex1, mipLevel: m, origin: [0, 0, matId] },
+            [w1, w1, 1],
+          );
+        }
+        this.device.queue.submit([enc.finish()]);
+        if (typeof this.device.queue.onSubmittedWorkDone === 'function') {
+          const doneP = this.device.queue.onSubmittedWorkDone();
+          await (this.baker._raceLost ? this.baker._raceLost(doneP) : doneP);
+        }
+      }
+
+      // Commit atomically ONLY after coarse bake (and staged copy) succeeded!
+      this.matGen[matId] = (this.matGen[matId] + 1) >>> 0;
+      this._evictMaterialPages(matId);
+      if (prevPreset && prevPreset !== decodedPreset) {
+        this.baker.evictNtcGridCache?.(prevPreset);
+      }
+      this.presets[matId] = decodedPreset;
+      this._matOpts[matId] = { normalRange: matNormalRange, linearAlbedoMips: matLinearAlbedoMips };
+      this.materialCount = this._countRegisteredMaterials();
+      return { matId, coarseBakeMs: res.bakeMs };
+    } finally {
+      stage0?.destroy();
+      stage1?.destroy();
+    }
   }
 
-  _evictLruSlot(reserveKey = -1) {
+  _evictLruSlot(reserveKey = -1, avoidPages = null) {
     let best = null;
     for (const s of this.slotMeta) {
       if (s.pending) continue;
@@ -291,6 +411,7 @@ export class S6kVirtualTileCache {
         best = s;
         break;
       }
+      if (avoidPages && avoidPages.has(s.key)) continue;
       if (!best || s.lastUsedFrame < best.lastUsedFrame) best = s;
     }
     if (!best) return null;
@@ -312,7 +433,7 @@ export class S6kVirtualTileCache {
   }
 
   // Request one quadrant (matId, qx, qy) into the aproned fine tile pool (LRU-managed)
-  async ensureQuadrant(matId, qx, qy) {
+  async ensureQuadrant(matId, qx, qy, { _avoidEvictPages = null } = {}) {
     this.baker._assertNotLost?.();
     if (this._disposed) throw new Error('S6kVirtualTileCache has been disposed');
     this._validateQuadrant(matId, qx, qy);
@@ -363,8 +484,11 @@ export class S6kVirtualTileCache {
             return { hit: true, slot: nowSlot, bakeMs: 0 };
           }
 
-          victim = this._evictLruSlot(key);
+          victim = this._evictLruSlot(key, _avoidEvictPages);
           if (!victim) {
+            if (_avoidEvictPages && this._activeSlotBakes.size === 0) {
+              return { hit: false, slot: -1, deferred: true, bakeMs: 0 };
+            }
             if (this._activeSlotBakes.size === 0) {
               throw new Error('S6kVirtualTileCache has no available pool slots');
             }
@@ -455,8 +579,9 @@ export class S6kVirtualTileCache {
 
       if (this._disposed) return [];
 
-      // Pass 1: Warm LRU timestamps for ALL visible resident tiles first so they stay hot
-      // and cannot be evicted while streaming newly missed tiles from the same frame.
+      // Pass 1: Collect ALL visible pages and warm LRU timestamps for visible resident tiles first
+      // so visible pages stay hot and cannot be evicted while streaming misses (W12 churn guard!).
+      const visiblePages = new Set();
       const missingPages = [];
       for (let w = 0; w < words.length; w++) {
         let mask = words[w];
@@ -466,6 +591,7 @@ export class S6kVirtualTileCache {
           const pageId = w * 32 + bit;
           const matId = pageId >> 4;
           if (matId >= this.maxMaterials || !this.presets[matId]) continue;
+          visiblePages.add(pageId);
 
           const hitSlot = this.pageToSlot.get(pageId);
           if (hitSlot !== undefined) {
@@ -483,14 +609,23 @@ export class S6kVirtualTileCache {
         }
       }
 
-      // Pass 2: Stream up to maxTilesPerFrame actual misses (never counting cache hits).
+      // W12: Never thrash by evicting a currently visible page when visible pages oversubscribe poolSlots!
+      let evictableSlots = 0;
+      for (const s of this.slotMeta) {
+        if (!s.pending && (s.key === -1 || !visiblePages.has(s.key))) {
+          evictableSlots++;
+        }
+      }
+      const streamBudget = Math.min(maxTilesPerFrame, evictableSlots);
+
+      // Pass 2: Stream up to streamBudget actual misses without evicting currently visible pages.
       const streamed = [];
-      for (let i = 0; i < missingPages.length && streamed.length < maxTilesPerFrame; i++) {
+      for (let i = 0; i < missingPages.length && streamed.length < streamBudget; i++) {
         const pageId = missingPages[i];
         const matId = pageId >> 4;
         const q = pageId & 15;
-        const res = await this.ensureQuadrant(matId, q & 3, q >> 2);
-        if (!res.hit && !res.stale) {
+        const res = await this.ensureQuadrant(matId, q & 3, q >> 2, { _avoidEvictPages: visiblePages });
+        if (!res.hit && !res.stale && !res.deferred) {
           streamed.push(res);
         }
       }
@@ -501,13 +636,21 @@ export class S6kVirtualTileCache {
   }
 
   stats() {
-    const snap = this.ledger ? this.ledger.snapshot() : null;
-    const coarseBytes = snap?.byCategoryBytes?.['vcache-coarse'] ?? null;
-    const finePoolBytes = snap?.byCategoryBytes?.['vcache-fine-pool'] ?? null;
-    const totalResidentBytes = (coarseBytes !== null && finePoolBytes !== null) ? (coarseBytes + finePoolBytes) : null;
+    // W13: Count non-null presets directly and derive coarse/finePool bytes from THIS cache's descriptors
+    // (accurate even when ledger is null or multiple caches share one ledger, and 0 after dispose!).
+    const registeredMaterials = this._disposed ? 0 : this._countRegisteredMaterials();
+    const coarseBytes = this._disposed
+      ? 0
+      : (textureMipChainBytes(this.coarseSize, this.coarseMips, this.format0)
+        + textureMipChainBytes(this.coarseSize, this.coarseMips, this.format1)) * this.maxMaterials;
+    const finePoolBytes = this._disposed
+      ? 0
+      : (textureMipChainBytes(this.apronW, 2, this.format0)
+        + textureMipChainBytes(this.apronW, 2, this.format1)) * this.poolSlots;
+    const totalResidentBytes = coarseBytes + finePoolBytes;
     return {
       maxMaterials: this.maxMaterials,
-      registeredMaterials: this.materialCount,
+      registeredMaterials,
       poolSlots: this.poolSlots,
       occupiedSlots: this.pageToSlot.size,
       outputProfile: this.outputProfile,
@@ -524,14 +667,22 @@ export class S6kVirtualTileCache {
       coarseBytes,
       finePoolBytes,
       totalResidentBytes,
-      coarseMiB: snap?.byCategoryMiB?.['vcache-coarse'] ?? null,
-      finePoolMiB: snap?.byCategoryMiB?.['vcache-fine-pool'] ?? null,
-      totalResidentMiB: totalResidentBytes !== null ? +(totalResidentBytes / 1048576).toFixed(3) : null,
+      coarseMiB: +(coarseBytes / 1048576).toFixed(3),
+      finePoolMiB: +(finePoolBytes / 1048576).toFixed(3),
+      totalResidentMiB: +(totalResidentBytes / 1048576).toFixed(3),
     };
   }
 
   dispose() {
     this._disposed = true;
+    for (let i = 0; i < this.presets.length; i++) {
+      if (this.presets[i]) {
+        this.baker.evictNtcGridCache?.(this.presets[i]);
+        this.presets[i] = null;
+      }
+      this._matOpts[i] = null;
+    }
+    this.materialCount = 0;
     this.coarseTex0?.destroy();
     this.coarseTex1?.destroy();
     this.poolTex0?.destroy();

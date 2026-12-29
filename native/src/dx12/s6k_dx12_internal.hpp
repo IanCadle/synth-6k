@@ -658,6 +658,7 @@ struct s6k_dx12_context {
     s6k::dx12::ComPtr<ID3D12Fence>               standalone_fence;
     HANDLE                                       standalone_fence_event = nullptr;
     uint64_t                                     standalone_fence_val   = 0u;
+    uint32_t                                     device_lost            = 0u;
     std::mutex                                   standalone_mutex;
 
     s6k_dx12_caps                                caps{};
@@ -714,6 +715,12 @@ struct s6k_dx12_material {
     uint8_t                    emissive_mode      = 0u;
     float                      alpha_cutoff       = 0.5f;
     float                      emissive_intensity = 0.0f;
+    s6k::dx12::TrackedResource meso_tex;
+    uint32_t                   has_meso           = 0u;
+    uint32_t                   meso_width         = 0u;
+    uint32_t                   meso_height        = 0u;
+    float                      meso_tile_mm       = 0.0f;
+    float                      meso_normal_range  = 0.0f;
 };
 
 #endif /* SYNTH6K_DX12_INTERNAL_HPP */

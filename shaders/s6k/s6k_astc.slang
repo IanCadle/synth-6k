@@ -206,18 +206,23 @@ void astc_pack_bise8(
 // 4D PCA + 1-step least-squares endpoint solver for ASTC 4x4
 void astc_pca_endpoints4(float4 px[16], float4 chW, out float4 ep0, out float4 ep1) {
     float4 mu = float4(0.0, 0.0, 0.0, 0.0);
-    float4 cMin = float4(255.0, 255.0, 255.0, 255.0);
-    float4 cMax = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         mu += px[i];
-        cMin = min(cMin, px[i]);
-        cMax = max(cMax, px[i]);
     }
     mu *= 0.0625;
 
-    float4 dir = (cMax - cMin) * chW;
-    if (dot(dir, dir) < 1e-6) dir = float4(1.0, 1.0, 1.0, 1.0);
-    dir = normalize(dir);
+    float4 dSeed = float4(0.0, 0.0, 0.0, 0.0);
+    float dSeedLen2 = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        float4 d = (px[i] - mu) * chW;
+        float dl2 = dot(d, d);
+        if (dl2 > dSeedLen2) {
+            dSeedLen2 = dl2;
+            dSeed = d;
+        }
+    }
+    float4 dir = (dSeedLen2 > 1e-6) ? (dSeed * rsqrt(dSeedLen2)) : float4(0.5, 0.5, 0.5, 0.5);
+    float4 seedDir = dir;
     for (uint it = 0u; it < 3u; it++) {
         float4 acc = float4(0.0, 0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
@@ -226,6 +231,7 @@ void astc_pca_endpoints4(float4 px[16], float4 chW, out float4 ep0, out float4 e
         }
         float l2 = dot(acc, acc);
         if (l2 > 1e-6) dir = acc * rsqrt(l2);
+        else dir = seedDir;
     }
 
     float tMin = 1e9;
@@ -448,21 +454,28 @@ AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
     float sMin = 255.0, sMax = 0.0;
     float4 p0W = astc_set_ch(chW, ccs, 0.0);
     float4 mu = float4(0.0, 0.0, 0.0, 0.0);
-    float4 cMin = float4(255.0, 255.0, 255.0, 255.0);
-    float4 cMax = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         float s = astc_pick_ch(px[i], ccs);
         sMin = min(sMin, s);
         sMax = max(sMax, s);
         mu += px[i];
-        cMin = min(cMin, px[i]);
-        cMax = max(cMax, px[i]);
     }
     mu *= 0.0625;
 
-    float4 dir = (cMax - cMin) * p0W;
-    if (dot(dir, dir) < 1e-6) dir = astc_set_ch(float4(1.0, 1.0, 1.0, 1.0), ccs, 0.0);
-    dir = normalize(dir);
+    float4 dSeed = float4(0.0, 0.0, 0.0, 0.0);
+    float dSeedLen2 = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        float4 d = (px[i] - mu) * p0W;
+        float dl2 = dot(d, d);
+        if (dl2 > dSeedLen2) {
+            dSeedLen2 = dl2;
+            dSeed = d;
+        }
+    }
+    float4 dir = (dSeedLen2 > 1e-6)
+        ? (dSeed * rsqrt(dSeedLen2))
+        : normalize(astc_set_ch(float4(1.0, 1.0, 1.0, 1.0), ccs, 0.0));
+    float4 seedDir = dir;
     for (uint it = 0u; it < 2u; it++) {
         float4 acc = float4(0.0, 0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
@@ -471,6 +484,7 @@ AstcCand astc_encode_dual_2b_48(float4 px[16], uint ccs, float4 chW) {
         }
         float l2 = dot(acc, acc);
         if (l2 > 1e-6) dir = acc * rsqrt(l2);
+        else dir = seedDir;
     }
     float tMin = 1e9, tMax = -1e9;
     for (uint i = 0u; i < 16u; i++) {

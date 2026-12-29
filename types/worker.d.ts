@@ -25,7 +25,10 @@ export declare class S6kDecodeWorkerPool {
   workerUrl: string | URL | null;
   fallbackMainThread: boolean;
   constructor(opts?: S6kDecodeWorkerPoolOptions);
-  decode(input: S6kDecodeInput, opts?: { transferInput?: boolean }): Promise<S6kDecodedPreset>;
+  decode(
+    input: S6kDecodeInput,
+    opts?: { transferInput?: boolean; fallbackMainThread?: boolean },
+  ): Promise<S6kDecodedPreset>;
   stats(): S6kDecodeWorkerPoolStats;
   terminate(): void;
   dispose(): void;

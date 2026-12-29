@@ -131,9 +131,10 @@ float3 linear_to_srgb_0(float3 c_in_0)
 [numthreads(8, 8, 1)]
 void cs_pt_mip(uint3 gid_0 : SV_DispatchThreadID)
 {
+    uint dstW_0 = u_pt_0.dims_0.x;
     uint dstH_0 = u_pt_0.dims_0.y;
     bool _S10;
-    if((gid_0.x) >= (u_pt_0.dims_0.x))
+    if((gid_0.x) >= dstW_0)
     {
         _S10 = true;
     }
@@ -145,14 +146,102 @@ void cs_pt_mip(uint3 gid_0 : SV_DispatchThreadID)
     {
         return;
     }
-    int2 srcDim_1 = int2(int(u_pt_0.dims_0.z), int(u_pt_0.dims_0.w));
+    uint srcW_0 = u_pt_0.dims_0.z;
+    uint srcH_0 = u_pt_0.dims_0.w;
+    int _S11 = int(srcW_0);
+    int _S12 = int(srcH_0);
+    int2 srcDim_1 = int2(_S11, _S12);
     bool srgb_0 = (u_pt_0.flags_0.x) != 0U;
-    int2 _S11 = int2(gid_0.xy * 2U);
-    float4 c00_0 = pt_load_0(_S11, srcDim_1, false, srgb_0);
-    float4 c10_0 = pt_load_0(_S11 + int2(1L, int(0)), srcDim_1, false, srgb_0);
-    float4 c01_0 = pt_load_0(_S11 + int2(int(0), 1L), srcDim_1, false, srgb_0);
-    float4 c11_0 = pt_load_0(_S11 + int2(1L, 1L), srcDim_1, false, srgb_0);
-    float4 avg_0 = 0.25f * (c00_0 + c10_0 + c01_0 + c11_0);
+    if(srcW_0 == (dstW_0 * 2U))
+    {
+        _S10 = srcH_0 == (dstH_0 * 2U);
+    }
+    else
+    {
+        _S10 = false;
+    }
+    float4 avg_0;
+    if(_S10)
+    {
+        int2 _S13 = int2(gid_0.xy * 2U);
+        float4 c00_0 = pt_load_0(_S13, srcDim_1, false, srgb_0);
+        float4 c10_0 = pt_load_0(_S13 + int2(1L, int(0)), srcDim_1, false, srgb_0);
+        float4 c01_0 = pt_load_0(_S13 + int2(int(0), 1L), srcDim_1, false, srgb_0);
+        float4 c11_0 = pt_load_0(_S13 + int2(1L, 1L), srcDim_1, false, srgb_0);
+        avg_0 = 0.25f * (c00_0 + c10_0 + c01_0 + c11_0);
+    }
+    else
+    {
+        float _S14 = float(srcW_0);
+        float _S15 = float(dstW_0);
+        float aX_0 = float(gid_0.x) * _S14 / _S15;
+        float bX_0 = float(gid_0.x + 1U) * _S14 / _S15;
+        float _S16 = float(srcH_0);
+        float _S17 = float(dstH_0);
+        float aY_0 = float(gid_0.y) * _S16 / _S17;
+        float bY_0 = float(gid_0.y + 1U) * _S16 / _S17;
+        int x0_0 = int(floor(aX_0));
+        int _S18 = min(min(int(ceil(bX_0)) - 1L, _S11 - 1L), x0_0 + 3L);
+        int y0_0 = int(floor(aY_0));
+        int _S19 = min(min(int(ceil(bY_0)) - 1L, _S12 - 1L), y0_0 + 3L);
+        float4 _S20 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        int iy_0 = y0_0;
+        avg_0 = _S20;
+        float wSum_0 = 0.0f;
+        for(;;)
+        {
+            if(iy_0 <= _S19)
+            {
+            }
+            else
+            {
+                break;
+            }
+            int _S21 = iy_0 + 1L;
+            float _S22 = max(min(float(_S21), bY_0) - max(float(iy_0), aY_0), 0.0f);
+            float4 acc_0;
+            float wSum_1;
+            if(_S22 <= 9.99999997475242708e-07f)
+            {
+                acc_0 = avg_0;
+                wSum_1 = wSum_0;
+                iy_0 = _S21;
+                avg_0 = acc_0;
+                wSum_0 = wSum_1;
+                continue;
+            }
+            int ix_0 = x0_0;
+            acc_0 = avg_0;
+            wSum_1 = wSum_0;
+            for(;;)
+            {
+                if(ix_0 <= _S18)
+                {
+                }
+                else
+                {
+                    break;
+                }
+                int _S23 = ix_0 + 1L;
+                float _S24 = max(min(float(_S23), bX_0) - max(float(ix_0), aX_0), 0.0f);
+                if(_S24 <= 9.99999997475242708e-07f)
+                {
+                    ix_0 = _S23;
+                    continue;
+                }
+                float w_0 = _S24 * _S22;
+                float4 _S25 = pt_load_0(int2(ix_0, iy_0), srcDim_1, false, srgb_0);
+                float wSum_2 = wSum_1 + w_0;
+                acc_0 = acc_0 + w_0 * _S25;
+                wSum_1 = wSum_2;
+                ix_0 = _S23;
+            }
+            iy_0 = _S21;
+            avg_0 = acc_0;
+            wSum_0 = wSum_1;
+        }
+        avg_0 = avg_0 / max(wSum_0, 9.99999997475242708e-07f);
+    }
     float3 rgbOut_0;
     if(srgb_0)
     {

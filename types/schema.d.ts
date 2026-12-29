@@ -53,6 +53,7 @@ export declare const S6K_CODEC: Readonly<{
   ABAC32_F16: 2;
   ABAC32_NCAP: 3;
   RANS_NTCB: 4;
+  MESO_TILE: 5;
 }>;
 
 export declare const S6K_AUX_TYPE: Readonly<{
@@ -93,6 +94,7 @@ export declare const S6K_FOURCC: Readonly<{
   OT3P: number;
   NCAP: number;
   NTCB: number;
+  MESO: number;
 }>;
 
 export declare const S6K_NTCB_FLAG: Readonly<{
@@ -100,6 +102,20 @@ export declare const S6K_NTCB_FLAG: Readonly<{
   HAS_FINE_NCA: 0x02;
   ALPHA_META: 0x04;
   EMISSIVE_HDR: 0x08;
+  RAW_GRIDS: 0x10;
+  LZ4_GRIDS: 0x20;
+}>;
+
+export declare const S6K_MESO_CODEC: Readonly<{
+  RAW: 0;
+  LZ4: 1;
+}>;
+
+export declare const S6K_MESO_LIMITS: Readonly<{
+  HEADER_BYTES: 16;
+  MIN_DIM: 16;
+  MAX_DIM: 512;
+  MAX_RGBA_BYTES: number;
 }>;
 
 export declare const S6K_NTCB_LIMITS: Readonly<{

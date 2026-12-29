@@ -358,12 +358,12 @@ static int test_gate3_cutout(
 ) {
     printf("\n--- Gate 3: 2048^2 Asymmetric 4-Tile Cutout & 512^2 chainlink_fence.s6k ---\n");
 
-    /* 3a. 2048^2 asymmetric 4-quadrant cutout via s6k_plan_cutout_mip_chain */
+    /* 3a. 2048^2 asymmetric 4-quadrant cutout via s6k_plan_cutout_mip_chain (v7.1 2-pass M08 contract) */
     {
         const uint32_t sz = 2048u;
         const uint32_t core_w = 1024u;
-        const uint32_t coarse_w = sz >> 2u; /* 512 */
-        const uint32_t coarse_mips = calc_mip_count(coarse_w); /* 10: mips 2..11 */
+        const uint32_t coarse_w = sz >> 1u; /* 1024: global mips 1..11 (2-pass M08 contract!) */
+        const uint32_t coarse_mips = calc_mip_count(coarse_w); /* 11: mips 1..11 */
 
         s6k_vk_texture t_alb, t_nrm, t_ext_box, t_ext_scaled;
         VkImageUsageFlags u = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT
@@ -404,8 +404,8 @@ static int test_gate3_cutout(
                 else if (phys->ops[i].u.clear_buf.size == 1024u) c1024++;
             }
         }
-        CHECK(c1032 == 1u && c1024 == 18u,
-              "Expected 1x1032 + 18x1024 cutout clears at 2048^2, got %ux1032 + %ux1024", c1032, c1024);
+        CHECK(c1032 == 1u && c1024 == 11u,
+              "Expected 1x1032 + 11x1024 cutout clears at 2048^2 (2-pass M08), got %ux1032 + %ux1024", c1032, c1024);
 
         /* Prepare synthetic 2048^2 asymmetric 4-tile input if planner uses external inputs */
         s6k_vk_texture in_alb = {0}, in_nrm = {0}, in_ext = {0};
@@ -435,7 +435,7 @@ static int test_gate3_cutout(
         memset(ins, 0, sizeof(ins));
         uint32_t in_cnt = 0u;
         if (has_ext_in) {
-            const uint32_t local_mips = 3u;
+            const uint32_t local_mips = 2u; /* mip 0 + unscaled box mip 1 (2-pass M08 contract) */
             REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, core_w, core_w, local_mips, 1u, u, 0u, &in_alb) == S6K_OK, "in_alb");
             REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, core_w, core_w, local_mips, 1u, u, 0u, &in_nrm) == S6K_OK, "in_nrm");
             REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, core_w, core_w, local_mips, 1u, u, 0u, &in_ext) == S6K_OK, "in_ext");
@@ -1128,6 +1128,523 @@ static int test_gate5_multi_bake_and_isolation(s6k_vk_context* ctx, const char* 
     return 0;
 }
 
+/* =========================================================================
+ * Gate 6: v7.1 Vulkan Hardening (G07 Async Submit, G08 Pool Rollback, G09 Abandoned Recording, 2.1/2.2 RAW/LZ4/MESO)
+ * ========================================================================= */
+static void wr_u16_le(uint8_t* p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFFu);
+    p[1] = (uint8_t)((v >> 8u) & 0xFFu);
+}
+
+static void wr_u32_le(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFFu);
+    p[1] = (uint8_t)((v >> 8u) & 0xFFu);
+    p[2] = (uint8_t)((v >> 16u) & 0xFFu);
+    p[3] = (uint8_t)((v >> 24u) & 0xFFu);
+}
+
+static uint16_t rd_u16_le(const uint8_t* p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8u));
+}
+
+static uint32_t rd_u32_le(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8u) | ((uint32_t)p[2] << 16u) | ((uint32_t)p[3] << 24u);
+}
+
+/* Minimal spec-compliant LZ4 raw block encoder (emits real match when first half repeats, else exact literal run) */
+static uint8_t* lz4_encode_block_simple(const uint8_t* src, size_t len, size_t* out_len) {
+    /* Worst-case size: 1 token + len/255 + 1 ext bytes + len literals */
+    size_t cap = len + (len / 255u) + 32u;
+    uint8_t* dst = (uint8_t*)malloc(cap);
+    if (!dst) return NULL;
+    size_t op = 0u;
+    /* Check if src[len/2..len) == src[0..len/2) (exercises real LZ4 match decoding!) */
+    if (len >= 16u && (len & 1u) == 0u && memcmp(src, src + (len / 2u), len / 2u) == 0) {
+        size_t half = len / 2u;
+        size_t mlen = half - 4u;
+        uint8_t ltok = (half >= 15u) ? 15u : (uint8_t)half;
+        uint8_t mtok = (mlen >= 15u) ? 15u : (uint8_t)mlen;
+        dst[op++] = (uint8_t)((ltok << 4u) | mtok);
+        if (half >= 15u) {
+            size_t rem = half - 15u;
+            while (rem >= 255u) { dst[op++] = 255u; rem -= 255u; }
+            dst[op++] = (uint8_t)rem;
+        }
+        memcpy(dst + op, src, half);
+        op += half;
+        wr_u16_le(dst + op, (uint16_t)half);
+        op += 2u;
+        if (mlen >= 15u) {
+            size_t rem = mlen - 15u;
+            while (rem >= 255u) { dst[op++] = 255u; rem -= 255u; }
+            dst[op++] = (uint8_t)rem;
+        }
+    } else {
+        uint8_t ltok = (len >= 15u) ? 15u : (uint8_t)len;
+        dst[op++] = (uint8_t)(ltok << 4u);
+        if (len >= 15u) {
+            size_t rem = len - 15u;
+            while (rem >= 255u) { dst[op++] = 255u; rem -= 255u; }
+            dst[op++] = (uint8_t)rem;
+        }
+        memcpy(dst + op, src, len);
+        op += len;
+    }
+    *out_len = op;
+    return dst;
+}
+
+/* Repack a real decoded NTCB .s6k container into RAW_GRIDS or LZ4_GRIDS + attached MESO section */
+static uint8_t* repack_ntcb_with_meso_s6k(
+    const uint8_t*    orig_raw,
+    size_t            orig_len,
+    const s6k_preset* orig_preset,
+    int               use_lz4,
+    const uint8_t*    meso_rgba,
+    uint16_t          meso_w,
+    uint16_t          meso_h,
+    float             meso_tile_mm,
+    float             meso_normal_range,
+    size_t*           out_len
+) {
+    if (!orig_raw || orig_len < 64u || !orig_preset || !orig_preset->has_ntcb) return NULL;
+    uint16_t sec_cnt = rd_u16_le(orig_raw + 0x1Cu);
+    if (sec_cnt == 0u || sec_cnt >= 16u) return NULL;
+
+    /* Locate original NTCB section */
+    uint32_t ntcb_off = 0u, ntcb_len = 0u;
+    int found_ntcb = 0;
+    for (uint32_t i = 0u; i < sec_cnt; ++i) {
+        const uint8_t* de = orig_raw + 64u + (size_t)i * 16u;
+        if (rd_u32_le(de + 0u) == S6K_FOURCC_NTCB) {
+            ntcb_off = rd_u32_le(de + 8u);
+            ntcb_len = rd_u32_le(de + 12u);
+            found_ntcb = 1;
+            break;
+        }
+    }
+    if (!found_ntcb) return NULL;
+
+    /* Prefix = NTCB header + MLP length + MLP bytes */
+    size_t prefix_len = (size_t)ntcb_len - (size_t)orig_preset->ntcb.g0_encoded_bytes - (size_t)orig_preset->ntcb.g1_encoded_bytes;
+    uint32_t g0_layer_b = orig_preset->ntcb.g0_rgba_bytes / 4u;
+    uint32_t g1_layer_b = orig_preset->ntcb.g1_rgba_bytes / 2u;
+
+    /* Encode the 6 NTCB groups */
+    uint8_t* grp_bufs[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
+    size_t   grp_lens[6] = { 0u, 0u, 0u, 0u, 0u, 0u };
+    uint8_t* meso_lz4 = NULL;
+    size_t   new_ntcb_len = prefix_len;
+    for (uint32_t g = 0u; g < 6u; ++g) {
+        const uint8_t* src = (g < 4u)
+            ? (orig_preset->ntcb.g0_rgba + (size_t)g * g0_layer_b)
+            : (orig_preset->ntcb.g1_rgba + (size_t)(g - 4u) * g1_layer_b);
+        size_t slen = (g < 4u) ? (size_t)g0_layer_b : (size_t)g1_layer_b;
+        if (use_lz4) {
+            grp_bufs[g] = lz4_encode_block_simple(src, slen, &grp_lens[g]);
+            if (!grp_bufs[g]) goto fail;
+        } else {
+            grp_lens[g] = slen;
+        }
+        new_ntcb_len += 4u + grp_lens[g];
+    }
+
+    /* Encode MESO section */
+    size_t meso_raw_bytes = (size_t)meso_w * (size_t)meso_h * 4u;
+    size_t meso_payload_len = meso_raw_bytes;
+    if (use_lz4) {
+        meso_lz4 = lz4_encode_block_simple(meso_rgba, meso_raw_bytes, &meso_payload_len);
+        if (!meso_lz4) goto fail;
+    }
+    size_t meso_sec_len = 16u + meso_payload_len;
+
+    /* Compute total new file size */
+    uint16_t new_sec_cnt = (uint16_t)(sec_cnt + 1u);
+    size_t total = 64u + (size_t)new_sec_cnt * 16u;
+    for (uint32_t i = 0u; i < sec_cnt; ++i) {
+        const uint8_t* de = orig_raw + 64u + (size_t)i * 16u;
+        uint32_t fcc = rd_u32_le(de + 0u);
+        total += (fcc == S6K_FOURCC_NTCB) ? new_ntcb_len : (size_t)rd_u32_le(de + 12u);
+    }
+    total += meso_sec_len;
+
+    uint8_t* out = (uint8_t*)calloc(1u, total);
+    if (!out) goto fail;
+    memcpy(out, orig_raw, 64u);
+    wr_u32_le(out + 0x0Cu, (uint32_t)total);
+    wr_u16_le(out + 0x1Cu, new_sec_cnt);
+
+    size_t data_pos = 64u + (size_t)new_sec_cnt * 16u;
+    for (uint32_t i = 0u; i < sec_cnt; ++i) {
+        const uint8_t* ode = orig_raw + 64u + (size_t)i * 16u;
+        uint8_t*       nde = out + 64u + (size_t)i * 16u;
+        uint32_t fcc = rd_u32_le(ode + 0u);
+        memcpy(nde, ode, 8u); /* fourcc, codec, words */
+        wr_u32_le(nde + 8u, (uint32_t)data_pos);
+        if (fcc == S6K_FOURCC_NTCB) {
+            wr_u32_le(nde + 12u, (uint32_t)new_ntcb_len);
+            uint8_t* dst = out + data_pos;
+            memcpy(dst, orig_raw + ntcb_off, prefix_len);
+            dst[1] = (uint8_t)((dst[1] & (uint8_t)(0xFFu & ~(uint32_t)(S6K_NTCB_FLAG_RAW_GRIDS | S6K_NTCB_FLAG_LZ4_GRIDS)))
+                               | (uint8_t)(use_lz4 ? S6K_NTCB_FLAG_LZ4_GRIDS : S6K_NTCB_FLAG_RAW_GRIDS));
+            size_t p = prefix_len;
+            for (uint32_t g = 0u; g < 6u; ++g) {
+                const uint8_t* src = use_lz4 ? grp_bufs[g]
+                    : ((g < 4u) ? (orig_preset->ntcb.g0_rgba + (size_t)g * g0_layer_b)
+                                : (orig_preset->ntcb.g1_rgba + (size_t)(g - 4u) * g1_layer_b));
+                wr_u32_le(dst + p, (uint32_t)grp_lens[g]);
+                p += 4u;
+                memcpy(dst + p, src, grp_lens[g]);
+                p += grp_lens[g];
+            }
+            data_pos += new_ntcb_len;
+        } else {
+            uint32_t ooff = rd_u32_le(ode + 8u);
+            uint32_t olen = rd_u32_le(ode + 12u);
+            wr_u32_le(nde + 12u, olen);
+            memcpy(out + data_pos, orig_raw + ooff, olen);
+            data_pos += olen;
+        }
+    }
+
+    /* Append MESO directory entry & payload */
+    {
+        uint8_t* mde = out + 64u + (size_t)sec_cnt * 16u;
+        wr_u32_le(mde + 0u, S6K_FOURCC_MESO);
+        wr_u16_le(mde + 4u, S6K_CODEC_MESO_TILE);
+        wr_u16_le(mde + 6u, 0u);
+        wr_u32_le(mde + 8u, (uint32_t)data_pos);
+        wr_u32_le(mde + 12u, (uint32_t)meso_sec_len);
+
+        uint8_t* md = out + data_pos;
+        uint32_t tm_bits = 0u, nr_bits = 0u;
+        memcpy(&tm_bits, &meso_tile_mm, 4u);
+        memcpy(&nr_bits, &meso_normal_range, 4u);
+        wr_u32_le(md + 0u, tm_bits);
+        wr_u32_le(md + 4u, nr_bits);
+        wr_u16_le(md + 8u, meso_w);
+        wr_u16_le(md + 10u, meso_h);
+        wr_u32_le(md + 12u, use_lz4 ? S6K_MESO_CODEC_LZ4 : S6K_MESO_CODEC_RAW);
+        memcpy(md + 16u, use_lz4 ? meso_lz4 : meso_rgba, meso_payload_len);
+    }
+
+    /* Finalize Castagnoli CRC32C over bytes [0x14 .. total) */
+    wr_u32_le(out + 0x10u, s6k_crc32c(out + 0x14u, total - 0x14u));
+
+    for (uint32_t g = 0u; g < 6u; ++g) free(grp_bufs[g]);
+    free(meso_lz4);
+    *out_len = total;
+    return out;
+
+fail:
+    for (uint32_t g = 0u; g < 6u; ++g) free(grp_bufs[g]);
+    free(meso_lz4);
+    return NULL;
+}
+
+static int test_gate6_v71_hardening_and_codec(s6k_vk_context* ctx, const char* repo_root) {
+    printf("\n--- Gate 6: v7.1 Hardening (G07 Async Submit, G08 Pool Rollback, G09 Abandoned Retry, 2.1/2.2 RAW/LZ4/MESO) ---\n");
+    s6k_preset* skin = load_preset(repo_root, "presets/skin/skin_fine_young.s6k");
+    REQUIRE(skin != NULL, "Failed to load skin_fine_young.s6k");
+
+    VkImageUsageFlags u_rw = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT
+        | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkImageUsageFlags u_rg8 = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+    /* 6a. G09: Abandon first recording without vkQueueSubmit -> reset -> retry with unbound dummy slots (0 val errors!) */
+    {
+        s6k_vk_frame_scratch* ab_sc = NULL;
+        REQUIRE(s6k_vk_frame_scratch_create(ctx, 0u, &ab_sc) == S6K_OK, "create ab_sc");
+        s6k_vk_texture t0, t1;
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8_UNORM, 64u, 64u, 1u, 1u, u_rg8, 0u, &t0) == S6K_OK, "ab t0");
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &t1) == S6K_OK, "ab t1");
+
+        s6k_bake_material_desc bd;
+        memset(&bd, 0, sizeof(bd));
+        bd.struct_size = (uint32_t)sizeof(bd);
+        bd.size = 64u;
+        bd.output_profile = S6K_OUTPUT_DETAIL_HYBRID;
+        bd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        bd.generate_mips = 0u;
+        bd.linear_albedo_mips = 1u;
+        bd.normal_range = 0.45f;
+
+        s6k_vk_output_binding ob[2] = {
+            { 0u, t0.image, t0.view, t0.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            { 1u, t1.image, t1.view, t1.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }
+        };
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 2u, ob, 0u, NULL };
+
+        VkCommandBufferAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        ai.commandPool = ctx->standalone_cmd_pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cmd1 = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd1) == VK_SUCCESS, "alloc cmd1");
+        VkCommandBufferBeginInfo bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd1, &bi) == VK_SUCCESS, "begin cmd1");
+        REQUIRE(s6k_vk_record_bake(ctx, ab_sc, cmd1, skin, &bd, &bt) == S6K_OK, "record cmd1");
+        CHECK(ab_sc->dummies_initialized == 1u && ab_sc->dummies_confirmed == 0u,
+              "G09: unsubmitted recording must keep dummies_confirmed == 0");
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd1) == VK_SUCCESS, "end cmd1");
+        /* Abandon cmd1 WITHOUT submitting! */
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd1);
+
+        REQUIRE(s6k_vk_frame_scratch_reset(ab_sc) == S6K_OK, "reset after abandon");
+        CHECK(ab_sc->dummies_initialized == 0u, "G09: reset after abandoned recording must clear dummies_initialized!");
+
+        /* Retry in cmd2 and submit cleanly -> 0 Vulkan validation errors! */
+        VkCommandBuffer cmd2 = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd2) == VK_SUCCESS, "alloc cmd2");
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd2, &bi) == VK_SUCCESS, "begin cmd2");
+        REQUIRE(s6k_vk_record_bake(ctx, ab_sc, cmd2, skin, &bd, &bt) == S6K_OK, "record cmd2");
+        CHECK(ab_sc->dummies_initialized == 1u, "G09: retry cmd2 must re-emit dummy init!");
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd2) == VK_SUCCESS, "end cmd2");
+        REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "reset fence");
+        VkSubmitInfo si;
+        memset(&si, 0, sizeof(si));
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1u;
+        si.pCommandBuffers = &cmd2;
+        REQUIRE(ctx->fn.QueueSubmit(ctx->standalone_queue, 1u, &si, ctx->standalone_fence) == VK_SUCCESS, "submit cmd2");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait cmd2");
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd2);
+
+        CHECK(s6k_vk_context_get_validation_errors(ctx) == 0u, "G09: validation errors after abandoned retry!");
+        s6k_vk_texture_destroy(ctx, &t0);
+        s6k_vk_texture_destroy(ctx, &t1);
+        s6k_vk_frame_scratch_destroy(ab_sc);
+        printf("  [PASS] Gate 6a (G09 + 2.3): Abandoned first recording -> reset -> retry with split SRV/UAV dummies (0 val errors)\n");
+    }
+
+    /* 6b. G07: Non-blocking async s6k_vk_submit_bake_on_queue lifecycle (with fence AND NULL fence, 0 cmd leaks!) */
+    {
+        s6k_vk_frame_scratch* async_sc = NULL;
+        REQUIRE(s6k_vk_frame_scratch_create(ctx, 0u, &async_sc) == S6K_OK, "create async_sc");
+        s6k_vk_texture q0, q1;
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &q0) == S6K_OK, "q0");
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &q1) == S6K_OK, "q1");
+
+        s6k_bake_material_desc bd;
+        memset(&bd, 0, sizeof(bd));
+        bd.struct_size = (uint32_t)sizeof(bd);
+        bd.size = 64u;
+        bd.output_profile = S6K_OUTPUT_PBR_2TEX;
+        bd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        bd.generate_mips = 0u;
+
+        s6k_vk_output_binding ob[2] = {
+            { 0u, q0.image, q0.view, q0.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            { 1u, q1.image, q1.view, q1.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }
+        };
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 2u, ob, 0u, NULL };
+
+        for (uint32_t iter = 0u; iter < 8u; ++iter) {
+            VkFence f = (iter < 4u) ? ctx->standalone_fence : VK_NULL_HANDLE;
+            if (f != VK_NULL_HANDLE) {
+                REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &f) == VK_SUCCESS, "reset f");
+            }
+            REQUIRE(s6k_vk_submit_bake_on_queue(ctx, async_sc, ctx->standalone_queue, ctx->standalone_cmd_pool,
+                    skin, &bd, &bt, f) == S6K_OK, "G07 submit iter %u", iter);
+            CHECK(async_sc->submitted_cmd_count == 1u,
+                  "G07: submitted cmd must be tracked on scratch before reset (got %u)", async_sc->submitted_cmd_count);
+            if (f != VK_NULL_HANDLE) {
+                REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &f, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "wait f");
+            } else {
+                REQUIRE(ctx->fn.QueueWaitIdle(ctx->standalone_queue) == VK_SUCCESS, "queue wait idle");
+            }
+            REQUIRE(s6k_vk_frame_scratch_reset(async_sc) == S6K_OK, "reset async_sc");
+            CHECK(async_sc->submitted_cmd_count == 0u,
+                  "G07: scratch reset must free tracked cmds (left %u)", async_sc->submitted_cmd_count);
+        }
+        s6k_vk_texture_destroy(ctx, &q0);
+        s6k_vk_texture_destroy(ctx, &q1);
+        s6k_vk_frame_scratch_destroy(async_sc);
+        printf("  [PASS] Gate 6b (G07): 8x non-blocking async queue submits (4 fenced + 4 NULL-fence, 0 leaked cmds)\n");
+    }
+
+    /* 6c. G08: 32 consecutive failing preflights on exact-fit descriptor pool leak 0 sets before final bake! */
+    {
+        s6k_bake_material_desc bd;
+        memset(&bd, 0, sizeof(bd));
+        bd.struct_size = (uint32_t)sizeof(bd);
+        bd.size = 64u;
+        bd.output_profile = S6K_OUTPUT_PBR_2TEX;
+        bd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        bd.generate_mips = 0u;
+
+        s6k_plan* lp = NULL;
+        s6k_physical_plan* pp = NULL;
+        REQUIRE(s6k_plan_bake_material(skin, &bd, NULL, &lp) == S6K_OK, "g08 lp");
+        s6k_backend_caps caps;
+        s6k_vk_context_get_backend_caps(ctx, &caps);
+        REQUIRE(s6k_lower_physical_plan(lp, &caps, NULL, &pp) == S6K_OK, "g08 pp");
+        s6k_plan_free(lp);
+
+        s6k_vk_frame_scratch* exact_sc = NULL;
+        REQUIRE(s6k_vk_frame_scratch_create(ctx, pp->dispatch_count, &exact_sc) == S6K_OK, "g08 exact_sc");
+        s6k_vk_texture t0, t1;
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &t0) == S6K_OK, "g08 t0");
+        REQUIRE(s6k_vk_texture_create(ctx, VK_FORMAT_R8G8B8A8_UNORM, 64u, 64u, 1u, 1u, u_rw, 0u, &t1) == S6K_OK, "g08 t1");
+
+        VkCommandBufferAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        ai.commandPool = ctx->standalone_cmd_pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        REQUIRE(ctx->fn.AllocateCommandBuffers(ctx->device, &ai, &cmd) == VK_SUCCESS, "g08 alloc cmd");
+        VkCommandBufferBeginInfo bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        REQUIRE(ctx->fn.BeginCommandBuffer(cmd, &bi) == VK_SUCCESS, "g08 begin");
+
+        /* Trigger 32 consecutive preflight failures (NULL preset -> fails in upload preflight BEFORE descriptor alloc) */
+        s6k_vk_output_binding ob[2] = {
+            { 0u, t0.image, t0.view, t0.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            { 1u, t1.image, t1.view, t1.format, 64u, 64u, 1u, 1u, 0u, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }
+        };
+        s6k_vk_bake_targets bt = { (uint32_t)sizeof(bt), 2u, ob, 0u, NULL };
+        for (uint32_t k = 0u; k < 32u; ++k) {
+            CHECK(s6k_vk_record_physical_plan(ctx, exact_sc, cmd, pp, NULL, &bt) == S6K_ERR_INVALID_ARG,
+                  "G08: expected preflight failure on NULL preset (iter %u)", k);
+        }
+        /* Now run the exact-fit valid bake -> MUST consume all exact_sc sets with 0 leaked! */
+        CHECK(s6k_vk_record_physical_plan(ctx, exact_sc, cmd, pp, skin, &bt) == S6K_OK,
+              "G08: exact-fit valid bake must succeed after 32 failing preflights!");
+        REQUIRE(ctx->fn.EndCommandBuffer(cmd) == VK_SUCCESS, "g08 end");
+        REQUIRE(ctx->fn.ResetFences(ctx->device, 1u, &ctx->standalone_fence) == VK_SUCCESS, "g08 reset");
+        VkSubmitInfo si;
+        memset(&si, 0, sizeof(si));
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1u; si.pCommandBuffers = &cmd;
+        REQUIRE(ctx->fn.QueueSubmit(ctx->standalone_queue, 1u, &si, ctx->standalone_fence) == VK_SUCCESS, "g08 submit");
+        REQUIRE(ctx->fn.WaitForFences(ctx->device, 1u, &ctx->standalone_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS, "g08 wait");
+        ctx->fn.FreeCommandBuffers(ctx->device, ctx->standalone_cmd_pool, 1u, &cmd);
+
+        s6k_vk_texture_destroy(ctx, &t0);
+        s6k_vk_texture_destroy(ctx, &t1);
+        s6k_vk_frame_scratch_destroy(exact_sc);
+        s6k_physical_plan_free(pp);
+        printf("  [PASS] Gate 6c (G08): 32 consecutive preflight failures leaked 0 descriptor sets on exact-fit pool\n");
+    }
+
+    /* 6d. Wave 7 2.1 + 2.2: Real .s6k container RAW_GRIDS + LZ4_GRIDS + MESO RAW/LZ4 decode_parallel & Vulkan bake */
+    {
+        char full[1024];
+        snprintf(full, sizeof(full), "%s/presets/skin/skin_fine_young.s6k", repo_root);
+        size_t raw_len = 0u;
+        uint8_t* raw = read_file_all(full, &raw_len);
+        REQUIRE(raw != NULL, "read skin raw");
+
+        /* First bake original rANS32 skin as reference */
+        s6k_vk_frame_scratch* msc = NULL;
+        REQUIRE(s6k_vk_frame_scratch_create(ctx, 0u, &msc) == S6K_OK, "create msc");
+        s6k_bake_material_desc bd;
+        memset(&bd, 0, sizeof(bd));
+        bd.struct_size = (uint32_t)sizeof(bd);
+        bd.size = 64u;
+        bd.output_profile = S6K_OUTPUT_DETAIL_HYBRID;
+        bd.compression = S6K_COMPRESS_UNCOMPRESSED;
+        bd.generate_mips = 0u;
+        bd.normal_range = 0.45f;
+        bd.linear_albedo_mips = 1u;
+
+        s6k_vk_bake_result ref_res;
+        REQUIRE(s6k_vk_bake_sync(ctx, msc, skin, &bd, &ref_res) == S6K_OK, "2.1 ref bake");
+        uint8_t* ref_t1 = (uint8_t*)malloc(64u * 64u * 4u);
+        size_t got = 0u;
+        REQUIRE(s6k_vk_read_texture_mip_sync(ctx, ref_res.tex[1].image, ref_res.tex[1].format, 64u, 64u, 0u, 0u,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                ref_t1, 64u * 64u * 4u, &got) == S6K_OK, "read ref_t1");
+        s6k_vk_bake_result_destroy(ctx, &ref_res);
+        REQUIRE(s6k_vk_frame_scratch_reset(msc) == S6K_OK, "reset msc");
+
+        /* Build 64x64 synthetic MESO tile (repeating top/bottom halves to also exercise LZ4 match copying!) */
+        const uint32_t mw = 64u, mh = 64u;
+        const uint32_t mbytes = mw * mh * 4u;
+        uint8_t* mrgba = (uint8_t*)malloc(mbytes);
+        REQUIRE(mrgba != NULL, "OOM meso");
+        for (uint32_t y = 0u; y < mh; ++y) {
+            uint32_t yy = y & 31u;
+            for (uint32_t x = 0u; x < mw; ++x) {
+                size_t idx = ((size_t)y * mw + x) * 4u;
+                mrgba[idx + 0u] = (uint8_t)((x * 4u) & 255u);
+                mrgba[idx + 1u] = (uint8_t)((yy * 8u) & 255u);
+                mrgba[idx + 2u] = (uint8_t)(128u + ((x ^ yy) & 31u));
+                mrgba[idx + 3u] = (uint8_t)(128u - ((x + yy) & 31u));
+            }
+        }
+
+        /* Test BOTH modes: pass 0 = RAW_GRIDS + MESO RAW, pass 1 = LZ4_GRIDS + MESO LZ4 */
+        const char* mode_labels[2] = { "RAW_GRIDS+MESO_RAW", "LZ4_GRIDS+MESO_LZ4" };
+        for (int use_lz4 = 0; use_lz4 <= 1; ++use_lz4) {
+            size_t pk_len = 0u;
+            uint8_t* pk = repack_ntcb_with_meso_s6k(raw, raw_len, skin, use_lz4,
+                mrgba, (uint16_t)mw, (uint16_t)mh, 120.0f, 0.35f, &pk_len);
+            REQUIRE(pk != NULL && pk_len > 64u, "repack %s failed", mode_labels[use_lz4]);
+
+            s6k_preset* p_par = NULL;
+            s6k_status dst = s6k_decode_parallel(pk, pk_len, NULL, 4u, &p_par);
+            free(pk);
+            REQUIRE(dst == S6K_OK && p_par != NULL, "s6k_decode_parallel(%s) failed: %s",
+                    mode_labels[use_lz4], s6k_status_name(dst));
+
+            CHECK(p_par->has_ntcb && p_par->has_meso, "%s: expected NTCB+MESO", mode_labels[use_lz4]);
+            CHECK(p_par->ntcb.g0_rgba_bytes == skin->ntcb.g0_rgba_bytes
+                  && memcmp(p_par->ntcb.g0_rgba, skin->ntcb.g0_rgba, skin->ntcb.g0_rgba_bytes) == 0,
+                  "%s: decoded g0_rgba differs from rANS32!", mode_labels[use_lz4]);
+            CHECK(p_par->ntcb.g1_rgba_bytes == skin->ntcb.g1_rgba_bytes
+                  && memcmp(p_par->ntcb.g1_rgba, skin->ntcb.g1_rgba, skin->ntcb.g1_rgba_bytes) == 0,
+                  "%s: decoded g1_rgba differs from rANS32!", mode_labels[use_lz4]);
+            CHECK(p_par->meso.rgba_bytes == mbytes && memcmp(p_par->meso.rgba, mrgba, mbytes) == 0,
+                  "%s: decoded meso.rgba differs!", mode_labels[use_lz4]);
+
+            s6k_vk_bake_result mres;
+            REQUIRE(s6k_vk_bake_sync(ctx, msc, p_par, &bd, &mres) == S6K_OK, "%s bake failed", mode_labels[use_lz4]);
+            CHECK(mres.has_meso == 1u, "%s: expected mres.has_meso == 1", mode_labels[use_lz4]);
+            CHECK(fabsf(mres.meso_tile_mm - 120.0f) < 1e-5f, "%s: meso_tile_mm mismatch", mode_labels[use_lz4]);
+            CHECK(fabsf(mres.meso_normal_range - 0.35f) < 1e-5f, "%s: meso_normal_range mismatch", mode_labels[use_lz4]);
+            CHECK(mres.meso_tex.image != VK_NULL_HANDLE && mres.meso_tex.width == mw && mres.meso_tex.height == mh
+                  && mres.meso_tex.format == VK_FORMAT_R8G8B8A8_UNORM, "%s: meso_tex metadata invalid", mode_labels[use_lz4]);
+
+            uint8_t* got_t1 = (uint8_t*)malloc(64u * 64u * 4u);
+            uint8_t* mread = (uint8_t*)malloc(mbytes);
+            REQUIRE(s6k_vk_read_texture_mip_sync(ctx, mres.tex[1].image, mres.tex[1].format, 64u, 64u, 0u, 0u,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    got_t1, 64u * 64u * 4u, &got) == S6K_OK, "%s read t1", mode_labels[use_lz4]);
+            CHECK(memcmp(got_t1, ref_t1, 64u * 64u * 4u) == 0, "%s: baked tex1 differs from rANS32 ref!", mode_labels[use_lz4]);
+            REQUIRE(s6k_vk_read_texture_mip_sync(ctx, mres.meso_tex.image, mres.meso_tex.format, mw, mh, 0u, 0u,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    mread, mbytes, &got) == S6K_OK && got == mbytes, "%s meso readback", mode_labels[use_lz4]);
+            CHECK(memcmp(mread, mrgba, mbytes) == 0, "%s: meso_tex GPU readback differs!", mode_labels[use_lz4]);
+
+            free(got_t1);
+            free(mread);
+            s6k_vk_bake_result_destroy(ctx, &mres);
+            REQUIRE(s6k_vk_frame_scratch_reset(msc) == S6K_OK, "reset msc");
+            s6k_preset_free(p_par);
+        }
+
+        free(raw);
+        free(ref_t1);
+        free(mrgba);
+        s6k_vk_frame_scratch_destroy(msc);
+        printf("  [PASS] Gate 6d (2.1 + 2.2): Real .s6k RAW_GRIDS & LZ4_GRIDS + MESO decode_parallel & bit-exact Vulkan bake\n");
+    }
+
+    s6k_preset_free(skin);
+    CHECK(s6k_vk_context_get_validation_errors(ctx) == 0u, "Validation errors in Gate 6");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const char* repo_root = (argc >= 2) ? argv[1] : ".";
     const char* out_dir   = (argc >= 3) ? argv[2] : "vk_milestone_out";
@@ -1155,6 +1672,7 @@ int main(int argc, char** argv) {
     if (test_gate3_cutout(ctx, scratch, repo_root, out_dir) != 0) g_failures++;
     if (test_gate4_tiles_layers_and_wrapped_edit(ctx, scratch, repo_root) != 0) g_failures++;
     if (test_gate5_multi_bake_and_isolation(ctx, repo_root) != 0) g_failures++;
+    if (test_gate6_v71_hardening_and_codec(ctx, repo_root) != 0) g_failures++;
 
     /* Strict 4-bucket VRAM ledger & post-dispose 0 B / 0 active handles check */
     s6k_vk_frame_scratch_release_scratch(scratch);
@@ -1184,6 +1702,6 @@ int main(int argc, char** argv) {
         fprintf(stderr, "\n[FAILED] test_vk_milestone finished with %d failure(s)!\n", g_failures);
         return 1;
     }
-    printf("\n[ALL PASS] Synth-6K v7.0 Step 2 Vulkan Milestone passed 5/5 gates (0 leaks, 0 validation errors)!\n");
+    printf("\n[ALL PASS] Synth-6K v7.1 Vulkan Milestone passed 6/6 gates (0 leaks, 0 validation errors)!\n");
     return 0;
 }

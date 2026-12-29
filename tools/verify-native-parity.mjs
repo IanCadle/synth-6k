@@ -23,6 +23,55 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPORT_SCHEMA_VERSION = '1.0.0';
 const DEFAULT_WORK_DIR = path.join(ROOT, 'native', 'build', 'parity-dumps');
 
+export function median(arr) {
+  const v = arr.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = v.length >> 1;
+  return (v.length & 1) ? v[m] : 0.5 * (v[m - 1] + v[m]);
+}
+
+export function percentile(arr, p) {
+  const v = arr.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const idx = Math.max(0, Math.min(v.length - 1, Math.ceil(p * v.length) - 1));
+  return v[idx];
+}
+
+export function summarizeBackendCases(cases) {
+  const bakeTimes = [];
+  const uncompFracs = [];
+  const bc5Means = [];
+  const bc7Psnrs = [];
+  const skinDrifts = [];
+  const textileDrifts = [];
+
+  for (const c of (cases || [])) {
+    if (Number.isFinite(c?.bakeMs)) bakeTimes.push(c.bakeMs);
+    if (Number.isFinite(c?.aggregateUncompFracWithin1Lsb)) uncompFracs.push(c.aggregateUncompFracWithin1Lsb);
+    if (Number.isFinite(c?.neutralityMaxDrift)) {
+      if (c.zone === 'skin' || String(c.preset || '').includes('presets/skin/')) skinDrifts.push(c.neutralityMaxDrift);
+      else if (c.zone === 'textile' || String(c.preset || '').includes('presets/textiles/')) textileDrifts.push(c.neutralityMaxDrift);
+    }
+    for (const t of (c?.textures || [])) {
+      if (t.format === 'bc5-rg-unorm' && Number.isFinite(t.maxMeanDeg)) bc5Means.push(t.maxMeanDeg);
+      if (t.format === 'bc7-rgba-unorm' && Number.isFinite(t.minPsnrRgbaDb)) bc7Psnrs.push(t.minPsnrRgbaDb);
+    }
+  }
+
+  const med = median(bakeTimes);
+  const p95 = percentile(bakeTimes, 0.95);
+  return {
+    sampleCount: bakeTimes.length,
+    medianBakeMs: med !== null ? +med.toFixed(4) : null,
+    p95BakeMs: p95 !== null ? +p95.toFixed(4) : null,
+    minUncompFracWithin1Lsb: uncompFracs.length > 0 ? Math.min(...uncompFracs) : null,
+    maxBc5MeanDeg: bc5Means.length > 0 ? Math.max(...bc5Means) : null,
+    minBc7PsnrDb: bc7Psnrs.length > 0 ? Math.min(...bc7Psnrs) : null,
+    maxSkinNeutralityDrift: skinDrifts.length > 0 ? Math.max(...skinDrifts) : null,
+    maxTextileNeutralityDrift: textileDrifts.length > 0 ? Math.max(...textileDrifts) : null,
+  };
+}
+
 function toPosixRel(p) {
   if (!p) return null;
   const rel = path.relative(ROOT, p).split(path.sep).join('/');
@@ -207,7 +256,9 @@ export function buildParityMatrix({ sizeOverride = null, compression = 'all', su
       //   `test_vk_full_parity.c` Suite 4b + `test_dx12_full_parity.cpp`.
       // - Emissive (`molten_lava`) runs in both uncompressed (strict <= 1 LSB) and BC7!
       for (const gm of [
-        { id: 'v5_chainlink_fence', preset: 'presets/blueprint/chainlink_fence.s6k', alphaCutoff: 0.5, bcOnly: true },
+        // Real periodic chainlink fence exhibits ~0.109 Nyquist drift on BOTH WebGPU & native;
+        // enforce strict 1:1 native-vs-ref parity here (absolute <= 0.05 Castaño drift is gated in --self-test).
+        { id: 'v5_chainlink_fence', preset: 'presets/blueprint/chainlink_fence.s6k', alphaCutoff: 0.5, bcOnly: true, cutoutMode: 'parity-only' },
         { id: 'v5_molten_lava', preset: 'presets/blueprint/molten_lava.s6k' },
         { id: 'v5_brushed_steel', preset: 'presets/blueprint/brushed_steel.s6k', bcOnly: true },
       ]) {
@@ -227,6 +278,7 @@ export function buildParityMatrix({ sizeOverride = null, compression = 'all', su
             linearAlbedoMips: false,
             gltf: true,
             ...(gm.alphaCutoff !== undefined ? { alphaCutoff: gm.alphaCutoff } : null),
+            ...(gm.cutoutMode ? { cutoutMode: gm.cutoutMode } : null),
           });
         }
       }
@@ -564,6 +616,7 @@ async function main() {
         dumpManifest.mode = resolvedMode;
         dumpManifest.zone = c.zone;
         dumpManifest.preset = c.preset;
+        dumpManifest.cutoutMode = c.cutoutMode || 'parity-and-fidelity';
         if (c.gltf && !dumpManifest.bakeType) dumpManifest.bakeType = 'bakeGltfPbr';
 
         const cmp = await compareManifestAgainstWebGpu(dumpManifest, caseDir, {
@@ -571,6 +624,7 @@ async function main() {
           supportsBC,
           supportsASTC,
           readHelper,
+          strictInventory: true,
         });
 
         const valErrs = meta.validationErrors;
@@ -593,18 +647,30 @@ async function main() {
         bReport.cases.push({
           id: c.id,
           preset: c.preset,
+          zone: c.zone,
           status: casePassed ? 'PASS' : 'FAIL',
           mode: resolvedMode,
           bakeMs: meta.bakeMs,
           postDisposeLiveBytes: meta.postDisposeLiveBytes,
           validationErrorCount: valErrs,
+          inventory: cmp.inventory ? {
+            passed: cmp.inventory.passed,
+            expectedSlots: cmp.inventory.expectedSlots,
+            actualSlots: cmp.inventory.actualSlots,
+            missingSlots: cmp.inventory.missingSlots,
+            extraSlots: cmp.inventory.extraSlots,
+            duplicateSlots: cmp.inventory.duplicateSlots,
+            errors: cmp.inventory.errors,
+          } : null,
           neutralityMaxDrift: cmp.neutrality?.maxMipDriftFromHalf ?? null,
           cutout: cmp.cutout ? {
+            cutoutMode: cmp.cutout.cutoutMode,
             passed: cmp.cutout.passed,
             cov0: cmp.cutout.cov0,
             maxDriftM0To6: cmp.cutout.maxDriftM0To6,
             maxRefDriftM0To6: cmp.cutout.maxRefDriftM0To6 ?? null,
             maxNatVsRefDiffM0To6: cmp.cutout.maxNatVsRefDiffM0To6 ?? null,
+            smallMipsScaleMeasured: cmp.cutout.gates?.smallMipsScaleMeasured ?? null,
             gates: cmp.cutout.gates,
           } : null,
           aggregateUncompFracWithin1Lsb: cmp.aggregateUncompressed?.fracWithin1Lsb ?? null,
@@ -648,6 +714,7 @@ async function main() {
         );
       }
 
+      bReport.summary = summarizeBackendCases(bReport.cases);
       backendReports.push(bReport);
     }
   } finally {

@@ -68,14 +68,43 @@ void cs_pt_mip(uint3 gid : SV_DispatchThreadID) {
     uint dstH = u_pt.dims.y;
     if (gid.x >= dstW || gid.y >= dstH) return;
 
-    int2 srcDim = int2(int(u_pt.dims.z), int(u_pt.dims.w));
+    uint srcW = u_pt.dims.z;
+    uint srcH = u_pt.dims.w;
+    int2 srcDim = int2(int(srcW), int(srcH));
     bool srgb = u_pt.flags.x != 0u;
-    int2 b = int2(gid.xy * 2u);
-    float4 c00 = pt_load(b + int2(0, 0), srcDim, false, srgb);
-    float4 c10 = pt_load(b + int2(1, 0), srcDim, false, srgb);
-    float4 c01 = pt_load(b + int2(0, 1), srcDim, false, srgb);
-    float4 c11 = pt_load(b + int2(1, 1), srcDim, false, srgb);
-    float4 avg = 0.25 * (c00 + c10 + c01 + c11);
+    float4 avg;
+    if (srcW == dstW * 2u && srcH == dstH * 2u) {
+        int2 b = int2(gid.xy * 2u);
+        float4 c00 = pt_load(b + int2(0, 0), srcDim, false, srgb);
+        float4 c10 = pt_load(b + int2(1, 0), srcDim, false, srgb);
+        float4 c01 = pt_load(b + int2(0, 1), srcDim, false, srgb);
+        float4 c11 = pt_load(b + int2(1, 1), srcDim, false, srgb);
+        avg = 0.25 * (c00 + c10 + c01 + c11);
+    } else {
+        // Exact 1D separable box-filter coverage weights for odd/non-POT extents!
+        float aX = float(gid.x) * float(srcW) / float(dstW);
+        float bX = float(gid.x + 1u) * float(srcW) / float(dstW);
+        float aY = float(gid.y) * float(srcH) / float(dstH);
+        float bY = float(gid.y + 1u) * float(srcH) / float(dstH);
+        int x0 = int(floor(aX));
+        int x1 = min(min(int(ceil(bX)) - 1, int(srcW) - 1), x0 + 3);
+        int y0 = int(floor(aY));
+        int y1 = min(min(int(ceil(bY)) - 1, int(srcH) - 1), y0 + 3);
+        float4 acc = float4(0.0, 0.0, 0.0, 0.0);
+        float wSum = 0.0;
+        for (int iy = y0; iy <= y1; iy++) {
+            float wy = max(min(float(iy + 1), bY) - max(float(iy), aY), 0.0);
+            if (wy <= 1e-6) continue;
+            for (int ix = x0; ix <= x1; ix++) {
+                float wx = max(min(float(ix + 1), bX) - max(float(ix), aX), 0.0);
+                if (wx <= 1e-6) continue;
+                float w = wx * wy;
+                acc += w * pt_load(int2(ix, iy), srcDim, false, srgb);
+                wSum += w;
+            }
+        }
+        avg = acc / max(wSum, 1e-6);
+    }
     float3 rgbOut = srgb ? linear_to_srgb(avg.rgb) : avg.rgb;
     ptDst.Store(gid.xy, clamp(float4(rgbOut, avg.a), float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)));
 }

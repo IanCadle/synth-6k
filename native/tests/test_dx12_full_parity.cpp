@@ -35,6 +35,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -1861,6 +1862,779 @@ static void run_check5_runtime_astc_atlas_and_all29(
 }
 
 // =========================================================================
+// Check 6 (v7.1): G01, G02, G03/N01, G04, G10, N03/N04, M01/M06, M07, 2.1/2.2 MESO
+// =========================================================================
+static std::vector<uint8_t> append_meso_section_to_s6k(
+    const std::vector<uint8_t>& orig_bytes,
+    uint16_t                    meso_w,
+    uint16_t                    meso_h,
+    float                       meso_tile_mm,
+    float                       meso_normal_range,
+    const std::vector<uint8_t>& meso_rgba
+) {
+    auto rd_u16 = [&](const uint8_t* p) -> uint16_t {
+        return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8u);
+    };
+    auto rd_u32 = [&](const uint8_t* p) -> uint32_t {
+        return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8u) |
+               (static_cast<uint32_t>(p[2]) << 16u) | (static_cast<uint32_t>(p[3]) << 24u);
+    };
+    auto wr_u16 = [](uint8_t* p, uint16_t v) {
+        p[0] = static_cast<uint8_t>(v & 0xFFu);
+        p[1] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+    };
+    auto wr_u32 = [](uint8_t* p, uint32_t v) {
+        p[0] = static_cast<uint8_t>(v & 0xFFu);
+        p[1] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+        p[2] = static_cast<uint8_t>((v >> 16u) & 0xFFu);
+        p[3] = static_cast<uint8_t>((v >> 24u) & 0xFFu);
+    };
+
+    if (orig_bytes.size() < 64u) return {};
+    const uint16_t old_sec_count = rd_u16(orig_bytes.data() + 0x1Cu);
+    const size_t old_dir_end = 64u + static_cast<size_t>(old_sec_count) * 16u;
+    if (orig_bytes.size() < old_dir_end) return {};
+
+    // Build 16-byte MESO header + raw RGBA payload
+    std::vector<uint8_t> meso_sec(16u + meso_rgba.size());
+    uint32_t tile_bits = 0u, nr_bits = 0u;
+    std::memcpy(&tile_bits, &meso_tile_mm, 4u);
+    std::memcpy(&nr_bits, &meso_normal_range, 4u);
+    wr_u32(meso_sec.data() + 0u, tile_bits);
+    wr_u32(meso_sec.data() + 4u, nr_bits);
+    wr_u16(meso_sec.data() + 8u, meso_w);
+    wr_u16(meso_sec.data() + 10u, meso_h);
+    wr_u32(meso_sec.data() + 12u, S6K_MESO_CODEC_RAW);
+    std::memcpy(meso_sec.data() + 16u, meso_rgba.data(), meso_rgba.size());
+
+    // Shift existing section offsets by +16 (one new directory entry)
+    std::vector<uint8_t> out;
+    out.reserve(orig_bytes.size() + 16u + meso_sec.size());
+    out.insert(out.end(), orig_bytes.begin(), orig_bytes.begin() + 64);
+    for (uint16_t i = 0u; i < old_sec_count; ++i) {
+        const size_t off = 64u + static_cast<size_t>(i) * 16u;
+        uint8_t ent[16]{};
+        std::memcpy(ent, orig_bytes.data() + off, 16u);
+        wr_u32(ent + 8u, rd_u32(ent + 8u) + 16u);
+        out.insert(out.end(), ent, ent + 16u);
+    }
+    const uint32_t meso_offset = static_cast<uint32_t>(orig_bytes.size() + 16u);
+    uint8_t meso_ent[16]{};
+    wr_u32(meso_ent + 0u, S6K_FOURCC_MESO);
+    wr_u16(meso_ent + 4u, static_cast<uint16_t>(S6K_CODEC_MESO_TILE));
+    wr_u16(meso_ent + 6u, 0u);
+    wr_u32(meso_ent + 8u, meso_offset);
+    wr_u32(meso_ent + 12u, static_cast<uint32_t>(meso_sec.size()));
+    out.insert(out.end(), meso_ent, meso_ent + 16u);
+
+    out.insert(out.end(), orig_bytes.begin() + static_cast<std::ptrdiff_t>(old_dir_end), orig_bytes.end());
+    out.insert(out.end(), meso_sec.begin(), meso_sec.end());
+
+    wr_u16(out.data() + 0x1Cu, static_cast<uint16_t>(old_sec_count + 1u));
+    wr_u32(out.data() + 0x0Cu, static_cast<uint32_t>(out.size()));
+    const uint32_t crc = s6k_crc32c(out.data() + 0x14u, out.size() - 0x14u);
+    wr_u32(out.data() + 0x10u, crc);
+    return out;
+}
+
+static void run_check6_v71_hardening(
+    s6k_dx12_context*       ctx,
+    s6k_dx12_frame_scratch* scratch,
+    const s6k_dx12_caps&    caps,
+    const fs::path&         repo_root,
+    bool                    is_warp
+) {
+    std::printf("\n[Check 6 (v7.1)] G01, G02, G03/N01, G04, N03/N04, M01/M06, M07, 2.1/2.2 MESO\n");
+    const D3D12_RESOURCE_STATES sr =
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+
+    s6k_preset* rb   = nullptr;
+    s6k_preset* lava = nullptr;
+    (void)decode_preset_file(repo_root / "presets/blueprint/red_brick.s6k", &rb);
+    (void)decode_preset_file(repo_root / "presets/blueprint/molten_lava.s6k", &lava);
+    CHECK(rb != nullptr && lava != nullptr, "Check 6: load red_brick & molten_lava presets");
+    if (!rb || !lava) {
+        s6k_preset_free(rb);
+        s6k_preset_free(lava);
+        return;
+    }
+
+    // ---------------------------------------------------------------------
+    // 6A. G01: glTF bake targeting layer 1 leaves layer 0 sentinel 100% untouched
+    //     and matches layer 0 standalone bake bit-for-bit across all active slots!
+    // ---------------------------------------------------------------------
+    for (int comp_i = 0; comp_i < (caps.supports_bc ? 2 : 1); ++comp_i) {
+        const bool use_bc = (comp_i == 1);
+        const uint32_t N = 256u;
+        const uint32_t M = 9u;
+
+        s6k_dx12_gltf_options go_ref{};
+        s6k_dx12_gltf_options_default(&go_ref);
+        go_ref.size           = N;
+        go_ref.compression    = use_bc ? S6K_DX12_COMPRESSION_BC : S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        go_ref.generate_mips  = 1u;
+        go_ref.emit_occlusion = 1u;
+        go_ref.emit_height    = 1u;
+        go_ref.emit_emissive  = 1u;
+        go_ref.target_layer   = 0u;
+        go_ref.array_layers   = 1u;
+
+        s6k_dx12_material* ref_mat = nullptr;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, lava, &go_ref, &ref_mat) == S6K_OK && ref_mat != nullptr,
+              "G01 ref glTF bake (%s) failed", use_bc ? "BC" : "Uncomp");
+
+        s6k_dx12_gltf_options go_arr = go_ref;
+        go_arr.target_layer = 1u;
+        go_arr.array_layers = 2u;
+
+        s6k_dx12_material* arr_mat = nullptr;
+        CHECK(s6k_dx12_create_gltf_material_targets(ctx, lava, &go_arr, &arr_mat) == S6K_OK && arr_mat != nullptr,
+              "G01 create 2-layer glTF targets (%s) failed", use_bc ? "BC" : "Uncomp");
+
+        if (ref_mat && arr_mat) {
+            s6k_dx12_gltf_material_info ref_i{}, arr_i{};
+            (void)s6k_dx12_material_get_gltf_info(ref_mat, &ref_i);
+            (void)s6k_dx12_material_get_gltf_info(arr_mat, &arr_i);
+
+            // Prefill layer 0 mips 0..1 on EVERY active slot with deterministic 0xA5 sentinel
+            for (uint32_t s = 0u; s < S6K_DX12_GLTF_MAX_SLOTS; ++s) {
+                if (!arr_i.tex[s]) continue;
+                for (uint32_t m = 0u; m < 2u; ++m) {
+                    const uint32_t mw = N >> m;
+                    const size_t sz = calc_tight_mip_bytes(arr_i.srv_format_linear[s], mw, mw);
+                    std::vector<uint8_t> sent(sz, 0xA5u);
+                    CHECK(s6k_dx12_upload_subresource_padded(
+                              ctx, arr_i.tex[s], arr_i.srv_format_linear[s], m, 0u,
+                              D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON,
+                              sent.data(), sent.size(), 0xA5u) == S6K_OK,
+                          "G01 upload sentinel slot=%u m=%u", s, m);
+                }
+            }
+
+            // Record layer-1 glTF bake on caller-owned command list (strict engine injection!)
+            ID3D12Device* dev = s6k_dx12_context_get_device(ctx);
+            D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            ID3D12CommandQueue* cq = nullptr;
+            ID3D12CommandAllocator* ca = nullptr;
+            ID3D12GraphicsCommandList* cl = nullptr;
+            ID3D12Fence* fen = nullptr;
+            ID3D12DescriptorHeap* hp = nullptr;
+            D3D12_DESCRIPTOR_HEAP_DESC hd{};
+            hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+            hd.NumDescriptors = 4096u;
+            hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+            HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+
+            if (SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&cq))) &&
+                SUCCEEDED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&ca))) &&
+                SUCCEEDED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, ca, nullptr, IID_PPV_ARGS(&cl))) &&
+                SUCCEEDED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fen))) &&
+                SUCCEEDED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&hp))) && ev) {
+                ID3D12DescriptorHeap* hs[1] = { hp };
+                cl->SetDescriptorHeaps(1u, hs);
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+                s6k_dx12_descriptor_slice slc{ hp, 0u, 4096u };
+
+                s6k_dx12_gltf_targets tgts{};
+                CHECK(s6k_dx12_material_fill_gltf_targets(arr_mat, 1u, D3D12_RESOURCE_STATE_COMMON, sr, &tgts) == S6K_OK,
+                      "G01 fill_gltf_targets(layer=1)");
+                const s6k_status rst = s6k_dx12_record_bake_gltf_pbr(ctx, scratch, cl, &slc, lava, &go_arr, &tgts);
+                CHECK(rst == S6K_OK, "G01 record_bake_gltf_pbr(layer=1, %s) failed: %s",
+                      use_bc ? "BC" : "Uncomp", s6k_status_name(rst));
+
+                CHECK(SUCCEEDED(cl->Close()), "G01 close cl");
+                ID3D12CommandList* lists[1] = { cl };
+                cq->ExecuteCommandLists(1u, lists);
+                cq->Signal(fen, 1u);
+                CHECK(s6k_dx12_wait_fence(dev, fen, ev, 1u, 60000u) == S6K_OK, "G01 wait_fence");
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+
+                // Verify layer 0 sentinel intact AND layer 1 bit-exact with standalone ref_mat across all active slots!
+                for (uint32_t s = 0u; s < S6K_DX12_GLTF_MAX_SLOTS; ++s) {
+                    if (!arr_i.tex[s]) continue;
+                    for (uint32_t m = 0u; m < 2u; ++m) {
+                        const uint32_t mw = N >> m;
+                        const size_t sz = calc_tight_mip_bytes(arr_i.srv_format_linear[s], mw, mw);
+                        std::vector<uint8_t> got_l0(sz), got_l1(sz), ref_l0(sz), exp_sent(sz, 0xA5u);
+                        size_t w0 = 0u, w1 = 0u, wr = 0u;
+                        CHECK(s6k_dx12_readback_subresource(ctx, arr_i.tex[s], arr_i.srv_format_linear[s], m, 0u,
+                                                            D3D12_RESOURCE_STATE_COMMON, got_l0.data(), sz, &w0) == S6K_OK,
+                              "G01 rb l0 s=%u m=%u", s, m);
+                        CHECK(std::memcmp(got_l0.data(), exp_sent.data(), sz) == 0,
+                              "G01 (%s): layer 0 CORRUPTED at glTF slot %u mip %u!", use_bc ? "BC" : "Uncomp", s, m);
+
+                        CHECK(s6k_dx12_readback_subresource(ctx, arr_i.tex[s], arr_i.srv_format_linear[s], m, 1u,
+                                                            sr, got_l1.data(), sz, &w1) == S6K_OK,
+                              "G01 rb l1 s=%u m=%u", s, m);
+                        CHECK(s6k_dx12_readback_subresource(ctx, ref_i.tex[s], ref_i.srv_format_linear[s], m, 0u,
+                                                            sr, ref_l0.data(), sz, &wr) == S6K_OK,
+                              "G01 rb ref s=%u m=%u", s, m);
+                        CHECK(std::memcmp(got_l1.data(), ref_l0.data(), sz) == 0,
+                              "G01 (%s): layer 1 != layer 0 reference at glTF slot %u mip %u!", use_bc ? "BC" : "Uncomp", s, m);
+                    }
+                }
+            }
+            if (ev) CloseHandle(ev);
+            if (hp) hp->Release();
+            if (fen) fen->Release();
+            if (cl) cl->Release();
+            if (ca) ca->Release();
+            if (cq) cq->Release();
+        }
+        s6k_dx12_material_destroy(arr_mat);
+        s6k_dx12_material_destroy(ref_mat);
+        (void)M;
+    }
+    std::printf("    G01 (glTF layer 1 Uncomp + BC7, 0-byte layer 0 sentinel preservation): PASS\n");
+
+    // ---------------------------------------------------------------------
+    // 6B. G02: emit_occlusion (slot 3, occ.RGB == orm.R) + bc5_normal (slot 1 BC5_UNORM)
+    // ---------------------------------------------------------------------
+    {
+        s6k_dx12_gltf_options go{};
+        s6k_dx12_gltf_options_default(&go);
+        go.size           = 256u;
+        go.compression    = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        go.generate_mips  = 1u;
+        go.emit_occlusion = 1u;
+        s6k_dx12_material* umat = nullptr;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go, &umat) == S6K_OK && umat != nullptr,
+              "G02 uncomp emit_occlusion bake failed");
+        if (umat) {
+            s6k_dx12_gltf_material_info gi{};
+            (void)s6k_dx12_material_get_gltf_info(umat, &gi);
+            CHECK((gi.slot_present_mask & (1u << 3u)) != 0u && gi.tex[3] != nullptr,
+                  "G02 slot 3 (occlusion) missing in uncomp glTF material");
+            if (gi.tex[2] && gi.tex[3]) {
+                const size_t sz = 256u * 256u * 4u;
+                std::vector<uint8_t> orm_px(sz), occ_px(sz);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[2], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, orm_px.data(), sz, &got) == S6K_OK, "G02 rb orm");
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[3], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, occ_px.data(), sz, &got) == S6K_OK, "G02 rb occ");
+                uint32_t diffs = 0u;
+                for (size_t p = 0u; p < 256u * 256u; ++p) {
+                    const uint8_t ao = orm_px[p * 4u + 0u];
+                    if (occ_px[p * 4u + 0u] != ao || occ_px[p * 4u + 1u] != ao ||
+                        occ_px[p * 4u + 2u] != ao || occ_px[p * 4u + 3u] != 255u) {
+                        ++diffs;
+                    }
+                }
+                CHECK(diffs == 0u, "G02 occlusion != (ORM.R, ORM.R, ORM.R, 255): %u pixel diffs", diffs);
+            }
+            s6k_dx12_material_destroy(umat);
+        }
+
+        if (caps.supports_bc) {
+            go.compression = S6K_DX12_COMPRESSION_BC;
+            go.bc5_normal  = 1u;
+            s6k_dx12_material* bmat = nullptr;
+            CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go, &bmat) == S6K_OK && bmat != nullptr,
+                  "G02 BC5 normal + emit_occlusion bake failed");
+            if (bmat) {
+                s6k_dx12_gltf_material_info gi{};
+                (void)s6k_dx12_material_get_gltf_info(bmat, &gi);
+                CHECK(gi.resource_format[1] == DXGI_FORMAT_BC5_UNORM &&
+                      gi.srv_format_linear[1] == DXGI_FORMAT_BC5_UNORM,
+                      "G02 slot 1 normal format=%d != DXGI_FORMAT_BC5_UNORM", static_cast<int>(gi.resource_format[1]));
+                CHECK((gi.slot_present_mask & (1u << 3u)) != 0u && gi.tex[3] != nullptr &&
+                      gi.resource_format[3] == DXGI_FORMAT_BC7_UNORM,
+                      "G02 slot 3 occlusion BC7 missing");
+                const size_t bc_sz = calc_tight_mip_bytes(DXGI_FORMAT_BC5_UNORM, 256u, 256u);
+                std::vector<uint8_t> nrm_bc5(bc_sz), occ_bc7(bc_sz);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[1], DXGI_FORMAT_BC5_UNORM, 0u, 0u, sr, nrm_bc5.data(), bc_sz, &got) == S6K_OK &&
+                      s6k_crc32c(nrm_bc5.data(), got) != 0u, "G02 BC5 normal readback");
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.tex[3], DXGI_FORMAT_BC7_UNORM, 0u, 0u, sr, occ_bc7.data(), bc_sz, &got) == S6K_OK &&
+                      s6k_crc32c(occ_bc7.data(), got) != 0u, "G02 BC7 occlusion readback");
+                s6k_dx12_material_destroy(bmat);
+            }
+        }
+        std::printf("    G02 (bc5_normal=BC5_UNORM + emit_occlusion slot 3 bit-exact with ORM.R): PASS\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // 6C. G03 + N01 + N03 + N04: bake_mode/tile_size honored, invalid 768 rejected,
+    //     NaN rejected, linear_albedo_mips & normal_range honored on glTF!
+    // ---------------------------------------------------------------------
+    {
+        s6k_dx12_gltf_options go_mono{}, go_tiled{}, go_bad{};
+        s6k_dx12_gltf_options_default(&go_mono);
+        go_mono.size          = 512u;
+        go_mono.compression   = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        go_mono.bake_mode     = S6K_DX12_BAKE_MODE_MONOLITHIC;
+        go_mono.generate_mips = 1u;
+
+        go_tiled = go_mono;
+        go_tiled.bake_mode = S6K_DX12_BAKE_MODE_TILED;
+        go_tiled.tile_size = 256u;
+
+        uint32_t slots_mono = 0u, slots_tiled = 0u, slots_bad = 0u;
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, rb, &go_mono, &slots_mono) == S6K_OK, "G03 mono slots");
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, rb, &go_tiled, &slots_tiled) == S6K_OK, "G03 tiled 256 slots");
+        CHECK(slots_tiled > slots_mono, "G03 glTF TILED(256) slots (%u) must exceed MONOLITHIC (%u)", slots_tiled, slots_mono);
+
+        // N01: 2048^2 with non-dividing tile_size=768 MUST fail with S6K_ERR_INVALID_ARG!
+        s6k_dx12_gltf_options_default(&go_bad);
+        go_bad.size      = 2048u;
+        go_bad.bake_mode = S6K_DX12_BAKE_MODE_TILED;
+        go_bad.tile_size = 768u;
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, rb, &go_bad, &slots_bad) == S6K_ERR_INVALID_ARG,
+              "G03/N01 glTF tile_size=768 at 2048^2 must be rejected");
+
+        s6k_dx12_bake_options bo_bad{};
+        s6k_dx12_bake_options_default(&bo_bad);
+        bo_bad.size       = 2048u;
+        bo_bad.use_mode_q = S6K_DX12_BAKE_MODE_TILED;
+        bo_bad.tile_size  = 768u;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, rb, &bo_bad, &slots_bad) == S6K_ERR_INVALID_ARG,
+              "G03/N01 bake_material tile_size=768 at 2048^2 must be rejected");
+
+        // Verify TILED 256 vs MONOLITHIC glTF produces 0-byte seam diff on 512^2!
+        s6k_dx12_material *m_mono = nullptr, *m_tiled = nullptr;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_mono, &m_mono) == S6K_OK &&
+              s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_tiled, &m_tiled) == S6K_OK,
+              "G03 512^2 glTF tiled vs mono bake");
+        if (m_mono && m_tiled) {
+            s6k_dx12_gltf_material_info im{}, it{};
+            (void)s6k_dx12_material_get_gltf_info(m_mono, &im);
+            (void)s6k_dx12_material_get_gltf_info(m_tiled, &it);
+            const size_t sz = 512u * 512u * 4u;
+            std::vector<uint8_t> pm(sz), pt(sz);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, im.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, pm.data(), sz, &got) == S6K_OK &&
+                  s6k_dx12_readback_subresource(ctx, it.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, pt.data(), sz, &got) == S6K_OK,
+                  "G03 rb baseColor");
+            CHECK(std::memcmp(pm.data(), pt.data(), sz) == 0, "G03 glTF TILED(256) vs MONOLITHIC baseColor mismatch!");
+        }
+        s6k_dx12_material_destroy(m_mono);
+        s6k_dx12_material_destroy(m_tiled);
+
+        // N03: NaN rejection on bake & glTF options
+        const float qnan = std::numeric_limits<float>::quiet_NaN();
+        s6k_dx12_bake_options bo_nan{};
+        s6k_dx12_bake_options_default(&bo_nan);
+        bo_nan.normal_range = qnan;
+        CHECK(s6k_dx12_required_descriptor_slots(ctx, rb, &bo_nan, &slots_bad) == S6K_ERR_INVALID_ARG,
+              "N03 NaN normal_range on bake_options rejected");
+        s6k_dx12_gltf_options go_nan{};
+        s6k_dx12_gltf_options_default(&go_nan);
+        go_nan.normal_range = qnan;
+        CHECK(s6k_dx12_required_gltf_pbr_slots(ctx, rb, &go_nan, &slots_bad) == S6K_ERR_INVALID_ARG,
+              "N03 NaN normal_range on gltf_options rejected");
+
+        // N04: linear_albedo_mips & normal_range actively propagate into glTF bakes
+        s6k_dx12_gltf_options go_n04a{}, go_n04b{};
+        s6k_dx12_gltf_options_default(&go_n04a);
+        go_n04a.size               = 256u;
+        go_n04a.compression        = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+        go_n04a.generate_mips      = 1u;
+        go_n04a.linear_albedo_mips = 0u;
+        go_n04a.normal_range       = 1.0f;
+        go_n04b = go_n04a;
+        go_n04b.linear_albedo_mips = 1u;
+        go_n04b.normal_range       = 0.45f;
+
+        s6k_dx12_material *mn0 = nullptr, *mn1 = nullptr;
+        CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_n04a, &mn0) == S6K_OK &&
+              s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_n04b, &mn1) == S6K_OK,
+              "N04 glTF linear_albedo_mips / normal_range bakes");
+        if (mn0 && mn1) {
+            s6k_dx12_gltf_material_info i0{}, i1{};
+            (void)s6k_dx12_material_get_gltf_info(mn0, &i0);
+            (void)s6k_dx12_material_get_gltf_info(mn1, &i1);
+            std::vector<uint8_t> a0(128u * 128u * 4u), a1(128u * 128u * 4u);
+            std::vector<uint8_t> n0(256u * 256u * 4u), n1(256u * 256u * 4u);
+            size_t got = 0u;
+            CHECK(s6k_dx12_readback_subresource(ctx, i0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 1u, 0u, sr, a0.data(), a0.size(), &got) == S6K_OK &&
+                  s6k_dx12_readback_subresource(ctx, i1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 1u, 0u, sr, a1.data(), a1.size(), &got) == S6K_OK, "N04 rb mip1 alb");
+            CHECK(s6k_dx12_readback_subresource(ctx, i0.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, n0.data(), n0.size(), &got) == S6K_OK &&
+                  s6k_dx12_readback_subresource(ctx, i1.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, n1.data(), n1.size(), &got) == S6K_OK, "N04 rb mip0 nrm");
+            CHECK(std::memcmp(a0.data(), a1.data(), a0.size()) != 0, "N04 linear_albedo_mips=1 must differ from sRGB mip 1");
+            CHECK(std::memcmp(n0.data(), n1.data(), n0.size()) != 0, "N04 normal_range=0.45 must differ from normal_range=1.0");
+        }
+        s6k_dx12_material_destroy(mn0);
+        s6k_dx12_material_destroy(mn1);
+        std::printf("    G03/N01 (glTF TILED 256 vs MONO 0-byte seam, 768 rejected) + N03/N04: PASS\n");
+    }
+
+    // ---------------------------------------------------------------------
+    // 6D. G04: Fresh scratch staging allocation matches exact pr.byte_size per STAGE0/STAGE1
+    //     (NOT 2x aggregate required_staging_bytes!)
+    // ---------------------------------------------------------------------
+    if (caps.supports_bc) {
+        const uint32_t g04_sz = is_warp ? 1024u : 2048u;
+        s6k_encode_rgba8_desc ed_p{};
+        ed_p.struct_size   = sizeof(ed_p);
+        ed_p.width         = g04_sz;
+        ed_p.height        = g04_sz;
+        ed_p.is_pair       = 1u;
+        ed_p.generate_mips = 0u;
+        ed_p.dst_format0   = S6K_TEX_FMT_BC7_RGBA_UNORM;
+        ed_p.dst_format1   = S6K_TEX_FMT_BC7_RGBA_UNORM;
+        s6k_plan* lp = nullptr;
+        s6k_physical_plan* pp = nullptr;
+        s6k_backend_caps bcaps{};
+        s6k_backend_caps_init_dx12(&bcaps);
+        CHECK(s6k_plan_encode_rgba8(&ed_p, nullptr, &lp) == S6K_OK &&
+              s6k_lower_physical_plan(lp, &bcaps, nullptr, &pp) == S6K_OK,
+              "G04 lower encode_rgba8_pair physical plan");
+        s6k_plan_free(lp);
+
+        if (pp) {
+            uint64_t stage0_pr_bytes = 0u, stage1_pr_bytes = 0u;
+            for (uint32_t i = 0u; i < pp->resource_count; ++i) {
+                const s6k_plan_resource_t& pr = pp->resources[i];
+                if (pr.role == S6K_ROLE_STAGE0) stage0_pr_bytes = pr.byte_size;
+                if (pr.role == S6K_ROLE_STAGE1) stage1_pr_bytes = pr.byte_size;
+            }
+            CHECK(stage0_pr_bytes > 0u && stage1_pr_bytes > 0u &&
+                  stage0_pr_bytes < pp->required_staging_bytes &&
+                  stage1_pr_bytes < pp->required_staging_bytes &&
+                  (stage0_pr_bytes + stage1_pr_bytes) == pp->required_staging_bytes,
+                  "G04 stage0=%llu stage1=%llu req=%llu",
+                  static_cast<unsigned long long>(stage0_pr_bytes),
+                  static_cast<unsigned long long>(stage1_pr_bytes),
+                  static_cast<unsigned long long>(pp->required_staging_bytes));
+
+            s6k_dx12_material *s0m = nullptr, *s1m = nullptr, *d0m = nullptr, *d1m = nullptr;
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, &s0m) == S6K_OK &&
+                  s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, &s1m) == S6K_OK &&
+                  s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_BC7_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, &d0m) == S6K_OK &&
+                  s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_BC7_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, &d1m) == S6K_OK,
+                  "G04 create pair textures");
+
+            s6k_dx12_vram_stats v_before{}, v_after{};
+            (void)s6k_dx12_context_get_vram_stats(ctx, &v_before);
+            s6k_dx12_frame_scratch_desc fsd{};
+            fsd.struct_size          = sizeof(fsd);
+            fsd.initial_upload_bytes = 256u * 1024u;
+            s6k_dx12_frame_scratch* fsc = nullptr;
+            CHECK(s6k_dx12_frame_scratch_create(ctx, &fsd, &fsc) == S6K_OK && fsc != nullptr, "G04 fresh scratch");
+            if (fsc && s0m && s1m && d0m && d1m) {
+                s6k_dx12_material_info is0{}, is1{}, id0{}, id1{};
+                (void)s6k_dx12_material_get_info(s0m, &is0);
+                (void)s6k_dx12_material_get_info(s1m, &is1);
+                (void)s6k_dx12_material_get_info(d0m, &id0);
+                (void)s6k_dx12_material_get_info(d1m, &id1);
+
+                ID3D12Device* dev = s6k_dx12_context_get_device(ctx);
+                D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+                ID3D12CommandQueue* cq = nullptr; ID3D12CommandAllocator* ca = nullptr;
+                ID3D12GraphicsCommandList* cl = nullptr; ID3D12Fence* fen = nullptr; ID3D12DescriptorHeap* hp = nullptr;
+                D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 128u; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+                HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                if (SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&cq))) &&
+                    SUCCEEDED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&ca))) &&
+                    SUCCEEDED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, ca, nullptr, IID_PPV_ARGS(&cl))) &&
+                    SUCCEEDED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fen))) &&
+                    SUCCEEDED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&hp))) && ev) {
+                    ID3D12DescriptorHeap* hs[1] = { hp };
+                    cl->SetDescriptorHeaps(1u, hs);
+                    s6k_dx12_descriptor_slice slc{ hp, 0u, 128u };
+                    s6k_dx12_encode_rgba8_desc ed{};
+                    ed.struct_size   = sizeof(ed);
+                    ed.width         = g04_sz;
+                    ed.height        = g04_sz;
+                    ed.generate_mips = 0u;
+                    const s6k_dx12_texture_target ts0{ is0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                    const s6k_dx12_texture_target ts1{ is1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                    const s6k_dx12_texture_target td0{ id0.tex[0], DXGI_FORMAT_BC7_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                    const s6k_dx12_texture_target td1{ id1.tex[0], DXGI_FORMAT_BC7_UNORM, g04_sz, g04_sz, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                    CHECK(s6k_dx12_record_encode_rgba8_layer_pair(ctx, fsc, cl, &slc, &ed, &ts0, &ts1, &td0, &td1) == S6K_OK, "G04 record pair");
+                    CHECK(SUCCEEDED(cl->Close()), "G04 close");
+                    ID3D12CommandList* lists[1] = { cl };
+                    cq->ExecuteCommandLists(1u, lists);
+                    cq->Signal(fen, 1u);
+                    CHECK(s6k_dx12_wait_fence(dev, fen, ev, 1u, 60000u) == S6K_OK, "G04 wait");
+
+                    (void)s6k_dx12_context_get_vram_stats(ctx, &v_after);
+                    const uint64_t retained_delta = (v_after.retained_scratch_bytes > v_before.retained_scratch_bytes)
+                        ? (v_after.retained_scratch_bytes - v_before.retained_scratch_bytes) : 0u;
+                    const uint64_t a64_s0 = (stage0_pr_bytes + 65535ull) & ~65535ull;
+                    const uint64_t a64_s1 = (stage1_pr_bytes + 65535ull) & ~65535ull;
+                    // Exact expected: upload arena (~256 KiB) + STAGE0 (a64_s0) + STAGE1 (a64_s1).
+                    // Old bug allocated 2x required_staging_bytes (+100% bloat!).
+                    const uint64_t exact_upper = a64_s0 + a64_s1 + 512u * 1024u;
+                    CHECK(retained_delta <= exact_upper,
+                          "G04 retained_delta=%llu B exceeded exact 1x staging bound %llu B (stage0=%llu, stage1=%llu, req=%llu)",
+                          static_cast<unsigned long long>(retained_delta),
+                          static_cast<unsigned long long>(exact_upper),
+                          static_cast<unsigned long long>(stage0_pr_bytes),
+                          static_cast<unsigned long long>(stage1_pr_bytes),
+                          static_cast<unsigned long long>(pp->required_staging_bytes));
+                    std::printf("    G04 (%u^2 BC7 pair staging): STAGE0=%.2f MiB + STAGE1=%.2f MiB | retained_delta=%.2f MiB <= %.2f MiB: PASS\n",
+                                g04_sz,
+                                static_cast<double>(stage0_pr_bytes) / (1024.0 * 1024.0),
+                                static_cast<double>(stage1_pr_bytes) / (1024.0 * 1024.0),
+                                static_cast<double>(retained_delta) / (1024.0 * 1024.0),
+                                static_cast<double>(exact_upper) / (1024.0 * 1024.0));
+                }
+                if (ev) CloseHandle(ev);
+                if (hp) hp->Release();
+                if (fen) fen->Release();
+                if (cl) cl->Release();
+                if (ca) ca->Release();
+                if (cq) cq->Release();
+            }
+            s6k_dx12_frame_scratch_destroy(fsc);
+            s6k_dx12_material_destroy(s0m);
+            s6k_dx12_material_destroy(s1m);
+            s6k_dx12_material_destroy(d0m);
+            s6k_dx12_material_destroy(d1m);
+            s6k_physical_plan_free(pp);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 6E. M01 + M06: Low-roughness Toksvig mip < 0.10 & roughBias-only spot edit
+    // ---------------------------------------------------------------------
+    {
+        const uint32_t N = 64u, M = 7u;
+        s6k_dx12_material *t0m = nullptr, *t1m = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, N, N, M, 1u, 1u, &t0m) == S6K_OK &&
+              s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, N, N, M, 1u, 1u, &t1m) == S6K_OK,
+              "M01 create 64^2 RGBA8");
+        if (t0m && t1m) {
+            s6k_dx12_material_info i0{}, i1{};
+            (void)s6k_dx12_material_get_info(t0m, &i0);
+            (void)s6k_dx12_material_get_info(t1m, &i1);
+            // Upload flat smooth tex0 (rough=128 -> roughBias=-0.45 brings to ~0.05!) and flat normal tex1=(128,128,255,128)
+            for (uint32_t m = 0u; m < M; ++m) {
+                const uint32_t mw = N >> m;
+                std::vector<uint8_t> p0(static_cast<size_t>(mw) * mw * 4u);
+                std::vector<uint8_t> p1(static_cast<size_t>(mw) * mw * 4u);
+                for (size_t p = 0u; p < static_cast<size_t>(mw) * mw; ++p) {
+                    p0[p * 4u + 0u] = 128u; p0[p * 4u + 1u] = 128u; p0[p * 4u + 2u] = 128u; p0[p * 4u + 3u] = 128u;
+                    p1[p * 4u + 0u] = 128u; p1[p * 4u + 1u] = 128u; p1[p * 4u + 2u] = 255u; p1[p * 4u + 3u] = 128u;
+                }
+                (void)s6k_dx12_upload_subresource_padded(ctx, i0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, m, 0u, D3D12_RESOURCE_STATE_COMMON, sr, p0.data(), p0.size(), 0u);
+                (void)s6k_dx12_upload_subresource_padded(ctx, i1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, m, 0u, D3D12_RESOURCE_STATE_COMMON, sr, p1.data(), p1.size(), 0u);
+            }
+
+            ID3D12Device* dev = s6k_dx12_context_get_device(ctx);
+            D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            ID3D12CommandQueue* cq = nullptr; ID3D12CommandAllocator* ca = nullptr;
+            ID3D12GraphicsCommandList* cl = nullptr; ID3D12Fence* fen = nullptr; ID3D12DescriptorHeap* hp = nullptr;
+            D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 512u; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+            HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            if (SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&cq))) &&
+                SUCCEEDED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&ca))) &&
+                SUCCEEDED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, ca, nullptr, IID_PPV_ARGS(&cl))) &&
+                SUCCEEDED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fen))) &&
+                SUCCEEDED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&hp))) && ev) {
+                ID3D12DescriptorHeap* hs[1] = { hp };
+                cl->SetDescriptorHeaps(1u, hs);
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+                s6k_dx12_descriptor_slice slc{ hp, 0u, 512u };
+                const s6k_dx12_surface_edit_segment seg = { 32.0f, 32.0f, 32.0f, 32.0f };
+                s6k_dx12_surface_edit_desc ed{};
+                ed.struct_size  = sizeof(ed);
+                ed.segments     = &seg;
+                ed.segment_count = 1u;
+                ed.radius       = 24.0f;
+                ed.rough_bias   = -0.45f; // M06: roughBias-only (wet=pat=wear=0)!
+                ed.normal_range = 1.0f;
+                const s6k_dx12_texture_target tt0{ i0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, N, N, M, 1u, 0u, sr, sr };
+                const s6k_dx12_texture_target tt1{ i1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, N, N, M, 1u, 0u, sr, sr };
+                CHECK(s6k_dx12_record_surface_edit(ctx, scratch, cl, &slc, &tt0, &tt1, &ed) == S6K_OK, "M01/M06 record_surface_edit");
+                CHECK(SUCCEEDED(cl->Close()), "M01 close");
+                ID3D12CommandList* lists[1] = { cl };
+                cq->ExecuteCommandLists(1u, lists);
+                cq->Signal(fen, 1u);
+                CHECK(s6k_dx12_wait_fence(dev, fen, ev, 1u, 60000u) == S6K_OK, "M01 wait");
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+
+                std::vector<uint8_t> m0(N * N * 4u), m1(32u * 32u * 4u);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, i0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, m0.data(), m0.size(), &got) == S6K_OK &&
+                      s6k_dx12_readback_subresource(ctx, i0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 1u, 0u, sr, m1.data(), m1.size(), &got) == S6K_OK, "M01 rb");
+                const float r_m0 = static_cast<float>(m0[(32u * N + 32u) * 4u + 3u]) / 255.0f;
+                const float r_m1 = static_cast<float>(m1[(16u * 32u + 16u) * 4u + 3u]) / 255.0f;
+                CHECK(r_m0 < 0.10f, "M06 roughBias-only mip0 center roughness=%.4f must be < 0.10", r_m0);
+                CHECK(r_m1 < 0.10f, "M01 Toksvig mip1 center roughness=%.4f must be < 0.10 (old floor was 0.212!)", r_m1);
+                std::printf("    M01/M06 (roughBias-only + Toksvig mip1 r_m0=%.4f, r_m1=%.4f < 0.10): PASS\n", r_m0, r_m1);
+            }
+            if (ev) CloseHandle(ev);
+            if (hp) hp->Release();
+            if (fen) fen->Release();
+            if (cl) cl->Release();
+            if (ca) ca->Release();
+            if (cq) cq->Release();
+        }
+        s6k_dx12_material_destroy(t0m);
+        s6k_dx12_material_destroy(t1m);
+    }
+
+    // ---------------------------------------------------------------------
+    // 6F. M07: Zero-dot orthogonal 2-color BC7 block does not collapse to flat gray
+    // ---------------------------------------------------------------------
+    if (caps.supports_bc) {
+        const uint32_t N = 16u;
+        s6k_dx12_material *src_ortho = nullptr, *src_flat = nullptr, *dst_ortho = nullptr, *dst_flat = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, N, N, 1u, 1u, 0u, &src_ortho) == S6K_OK &&
+              s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, N, N, 1u, 1u, 0u, &src_flat) == S6K_OK &&
+              s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_BC7_UNORM, N, N, 1u, 1u, 0u, &dst_ortho) == S6K_OK &&
+              s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_BC7_UNORM, N, N, 1u, 1u, 0u, &dst_flat) == S6K_OK,
+              "M07 create textures");
+        if (src_ortho && src_flat && dst_ortho && dst_flat) {
+            s6k_dx12_material_info iso{}, isf{}, ido{}, idf{};
+            (void)s6k_dx12_material_get_info(src_ortho, &iso);
+            (void)s6k_dx12_material_get_info(src_flat, &isf);
+            (void)s6k_dx12_material_get_info(dst_ortho, &ido);
+            (void)s6k_dx12_material_get_info(dst_flat, &idf);
+            std::vector<uint8_t> px_o(N * N * 4u), px_f(N * N * 4u);
+            for (uint32_t y = 0u; y < N; ++y) {
+                for (uint32_t x = 0u; x < N; ++x) {
+                    const size_t o = (static_cast<size_t>(y) * N + x) * 4u;
+                    const bool is_red = ((x & 3u) < 2u);
+                    px_o[o + 0u] = is_red ? 255u : 0u;
+                    px_o[o + 1u] = is_red ? 0u : 255u;
+                    px_o[o + 2u] = 0u;
+                    px_o[o + 3u] = 255u;
+                    px_f[o + 0u] = 128u; px_f[o + 1u] = 128u; px_f[o + 2u] = 0u; px_f[o + 3u] = 255u;
+                }
+            }
+            (void)s6k_dx12_upload_subresource_padded(ctx, iso.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, px_o.data(), px_o.size(), 0u);
+            (void)s6k_dx12_upload_subresource_padded(ctx, isf.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, px_f.data(), px_f.size(), 0u);
+
+            ID3D12Device* dev = s6k_dx12_context_get_device(ctx);
+            D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            ID3D12CommandQueue* cq = nullptr; ID3D12CommandAllocator* ca = nullptr;
+            ID3D12GraphicsCommandList* cl = nullptr; ID3D12Fence* fen = nullptr; ID3D12DescriptorHeap* hp = nullptr;
+            D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 256u; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+            HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            if (SUCCEEDED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&cq))) &&
+                SUCCEEDED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&ca))) &&
+                SUCCEEDED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, ca, nullptr, IID_PPV_ARGS(&cl))) &&
+                SUCCEEDED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fen))) &&
+                SUCCEEDED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&hp))) && ev) {
+                ID3D12DescriptorHeap* hs[1] = { hp };
+                cl->SetDescriptorHeaps(1u, hs);
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+                s6k_dx12_descriptor_slice slc{ hp, 0u, 256u };
+
+                s6k_dx12_encode_rgba8_desc ed{};
+                ed.struct_size     = sizeof(ed);
+                ed.width           = N;
+                ed.height          = N;
+                ed.generate_mips   = 0u;
+                ed.uniform_weights = 1u;
+                const s6k_dx12_texture_target so{ iso.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, N, N, 1u, 1u, 0u, sr, sr };
+                const s6k_dx12_texture_target sf{ isf.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, N, N, 1u, 1u, 0u, sr, sr };
+                const s6k_dx12_texture_target d0{ ido.tex[0], DXGI_FORMAT_BC7_UNORM, N, N, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                const s6k_dx12_texture_target d1{ idf.tex[0], DXGI_FORMAT_BC7_UNORM, N, N, 1u, 1u, 0u, D3D12_RESOURCE_STATE_COMMON, sr };
+                CHECK(s6k_dx12_record_encode_rgba8_layer_pair(ctx, scratch, cl, &slc, &ed, &so, &sf, &d0, &d1) == S6K_OK, "M07 encode");
+                CHECK(SUCCEEDED(cl->Close()), "M07 close");
+                ID3D12CommandList* lists[1] = { cl };
+                cq->ExecuteCommandLists(1u, lists);
+                cq->Signal(fen, 1u);
+                CHECK(s6k_dx12_wait_fence(dev, fen, ev, 1u, 60000u) == S6K_OK, "M07 wait");
+                (void)s6k_dx12_frame_scratch_reset(scratch);
+
+                const size_t bc_sz = calc_tight_mip_bytes(DXGI_FORMAT_BC7_UNORM, N, N);
+                std::vector<uint8_t> bo(bc_sz), bf(bc_sz);
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, ido.tex[0], DXGI_FORMAT_BC7_UNORM, 0u, 0u, sr, bo.data(), bc_sz, &got) == S6K_OK &&
+                      s6k_dx12_readback_subresource(ctx, idf.tex[0], DXGI_FORMAT_BC7_UNORM, 0u, 0u, sr, bf.data(), bc_sz, &got) == S6K_OK, "M07 rb");
+                // Old zero-dot PCA collapsed ortho red/green block to flat (128,128,0) identical to bf!
+                CHECK(std::memcmp(bo.data(), bf.data(), 16u) != 0, "M07 orthogonal 2-color BC7 block collapsed to flat mean!");
+                // Verify upper index bits (bytes 10..15 of BC7 mode 6) contain non-zero variation across the 16 pixels
+                uint32_t idx_or = 0u;
+                for (size_t k = 10u; k < 16u; ++k) idx_or |= bo[k];
+                CHECK(idx_or != 0u, "M07 orthogonal 2-color BC7 block has all-zero index bits!");
+                std::printf("    M07 (zero-dot orthogonal red/green BC7 block non-collapsed, distinct endpoints): PASS\n");
+            }
+            if (ev) CloseHandle(ev);
+            if (hp) hp->Release();
+            if (fen) fen->Release();
+            if (cl) cl->Release();
+            if (ca) ca->Release();
+            if (cq) cq->Release();
+        }
+        s6k_dx12_material_destroy(src_ortho);
+        s6k_dx12_material_destroy(src_flat);
+        s6k_dx12_material_destroy(dst_ortho);
+        s6k_dx12_material_destroy(dst_flat);
+    }
+
+    // ---------------------------------------------------------------------
+    // 6G. 2.1 + 2.2: Parallel NTCB decode + optional MESO tile upload & readback
+    // ---------------------------------------------------------------------
+    {
+        std::vector<uint8_t> skin_raw;
+        CHECK(load_file_bytes(repo_root / "presets/skin/skin_fine_young.s6k", skin_raw), "2.2 load skin_fine_young.s6k");
+        const uint16_t mw = 32u, mh = 32u;
+        std::vector<uint8_t> meso_px(static_cast<size_t>(mw) * mh * 4u);
+        for (size_t i = 0u; i < meso_px.size(); ++i) {
+            meso_px[i] = static_cast<uint8_t>((i * 37u + 19u) & 0xFFu);
+        }
+        const std::vector<uint8_t> meso_s6k = append_meso_section_to_s6k(skin_raw, mw, mh, 42.5f, 0.35f, meso_px);
+        s6k_preset* mp = nullptr;
+        CHECK(s6k_decode_parallel(meso_s6k.data(), meso_s6k.size(), nullptr, 4u, &mp) == S6K_OK && mp != nullptr,
+              "2.1/2.2 s6k_decode_parallel(MESO) failed");
+        if (mp) {
+            CHECK(mp->has_meso == 1u && mp->meso.width == mw && mp->meso.height == mh &&
+                  std::fabs(mp->meso.meso_tile_mm - 42.5f) < 1e-5f &&
+                  std::fabs(mp->meso.meso_normal_range - 0.35f) < 1e-5f,
+                  "2.2 decoded preset MESO metadata mismatch");
+
+            // Test BOTH submit_bake and bake_gltf_pbr_sync upload meso_tex byte-exact!
+            s6k_dx12_bake_options bo{};
+            s6k_dx12_bake_options_default(&bo);
+            bo.size           = 128u;
+            bo.output_profile = S6K_DX12_PROFILE_DETAIL_HYBRID;
+            bo.compression    = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            bo.generate_mips  = 0u;
+
+            s6k_dx12_material* m_det = nullptr;
+            CHECK(s6k_dx12_submit_bake(ctx, scratch, mp, &bo, &m_det) == S6K_OK && m_det != nullptr, "2.2 submit_bake MESO");
+            if (m_det) {
+                s6k_dx12_material_info mi{};
+                (void)s6k_dx12_material_get_info(m_det, &mi);
+                CHECK(mi.meso_tex != nullptr && mi.meso_width == mw && mi.meso_height == mh &&
+                      std::fabs(mi.meso_tile_mm - 42.5f) < 1e-5f &&
+                      std::fabs(mi.meso_normal_range - 0.35f) < 1e-5f,
+                      "2.2 material_info MESO fields mismatch");
+                std::vector<uint8_t> rb_meso(meso_px.size());
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, mi.meso_tex, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, rb_meso.data(), rb_meso.size(), &got) == S6K_OK &&
+                      got == meso_px.size() && std::memcmp(rb_meso.data(), meso_px.data(), meso_px.size()) == 0,
+                      "2.2 detail meso_tex readback mismatch");
+                s6k_dx12_material_destroy(m_det);
+            }
+
+            s6k_dx12_gltf_options go{};
+            s6k_dx12_gltf_options_default(&go);
+            go.size          = 128u;
+            go.compression   = S6K_DX12_COMPRESSION_UNCOMPRESSED;
+            go.generate_mips = 0u;
+            s6k_dx12_material* m_gl = nullptr;
+            CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, mp, &go, &m_gl) == S6K_OK && m_gl != nullptr, "2.2 gltf_pbr MESO");
+            if (m_gl) {
+                s6k_dx12_gltf_material_info gi{};
+                (void)s6k_dx12_material_get_gltf_info(m_gl, &gi);
+                CHECK(gi.meso_tex != nullptr && gi.meso_width == mw && gi.meso_height == mh &&
+                      std::fabs(gi.meso_tile_mm - 42.5f) < 1e-5f &&
+                      std::fabs(gi.meso_normal_range - 0.35f) < 1e-5f,
+                      "2.2 gltf_material_info MESO fields mismatch");
+                std::vector<uint8_t> rb_meso(meso_px.size());
+                size_t got = 0u;
+                CHECK(s6k_dx12_readback_subresource(ctx, gi.meso_tex, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, rb_meso.data(), rb_meso.size(), &got) == S6K_OK &&
+                      got == meso_px.size() && std::memcmp(rb_meso.data(), meso_px.data(), meso_px.size()) == 0,
+                      "2.2 gltf meso_tex readback mismatch");
+                s6k_dx12_material_destroy(m_gl);
+            }
+            s6k_preset_free(mp);
+            std::printf("    2.1/2.2 (parallel NTCB + MESO 32^2 RGBA8 upload & byte-exact readback on detail + glTF): PASS\n");
+        }
+    }
+
+    s6k_preset_free(lava);
+    s6k_preset_free(rb);
+    check_debug_clean(ctx, "Check 6 (v7.1 DX12 Hardening & MESO)");
+}
+
+// =========================================================================
 // Run Full Suite on One Adapter (HW or WARP)
 // =========================================================================
 static void run_suite_for_adapter(
@@ -1901,6 +2675,7 @@ static void run_suite_for_adapter(
         run_check3_ncap_blueprint_seam(ctx, scratch, caps, repo_root, dump_dir, use_warp);
         run_check4_v5_extended(ctx, scratch, caps, repo_root, dump_dir);
         run_check5_runtime_astc_atlas_and_all29(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+        run_check6_v71_hardening(ctx, scratch, caps, repo_root, use_warp);
 
         s6k_dx12_frame_scratch_destroy(scratch);
     }
@@ -1958,6 +2733,6 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "\n[DX12 Full Parity] FAILED with %d error(s).\n", g_failures);
         return 1;
     }
-    std::printf("\n[DX12 Full Parity] ALL 5 CHECKS / 29 KERNELS / 11 GOLDEN64 PASSED (0 errors, 0 Debug Layer issues, 0 B leaked).\n");
+    std::printf("\n[DX12 Full Parity] ALL 6 CHECKS / 29 KERNELS / 11 GOLDEN64 + v7.1 HARDENING PASSED (0 errors, 0 Debug Layer issues, 0 B leaked).\n");
     return 0;
 }

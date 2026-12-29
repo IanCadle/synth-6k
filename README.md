@@ -1,6 +1,6 @@
-# Synth-6K v7.0.0
+# Synth-6K v7.1.0
 
-**Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
+**Hardened Native Vulkan 1.2+, DirectX 12 & WebGPU / Slang 12-Channel PBR Material Synthesizer & GPU-Native Neural Texture Codec**
 
 **Live Zero-Install WebGPU Studio:** https://iancadle.github.io/synth-6k/
 
@@ -19,7 +19,7 @@ import { decodeS6kAsync } from 'synth-6k/worker';
 
 // 1. Choose the exact Blueprint / NTC / NTC-4K tier per material inside a hard download budget
 const plan = optimiseMaterials(sceneCandidates, {
-  budgetMiB: 5.35,          // matches KTX2 ETC1S q=160 11-material pack budget
+  budgetBytes: 5613472,     // exact KTX2 ETC1S q=160 11-material pack budget (5.35 MiB)
   priority: 'balanced',     // 'balanced' | 'colour' | 'normals' | 'size'
   preserveTypography: true, // keeps crisp signage/decals off stochastic Tier 1
 });
@@ -27,7 +27,8 @@ const plan = optimiseMaterials(sceneCandidates, {
 // 2. Decode off the main thread and bake directly to GPU-resident BC7 -> ASTC -> RGBA8
 const s6k = createGelatinSynth6k(renderer);
 const baked = await Promise.all(plan.selections.map(async (sel) => {
-  const decoded = await decodeS6kAsync(await fetchBytes(sel.presetUrl));
+  const url = sel.url ?? `./presets/${sel.tier}/${sel.id}.s6k`;
+  const decoded = await decodeS6kAsync(await fetchBytes(url));
   return s6k.bakeGelatinMaterial(decoded, { size: 1024, format: 'auto', includeHeight: true });
 }));
 s6k.releaseScratch(); // frees compute scratch; baked GPU textures stay resident
@@ -79,13 +80,15 @@ All showcase panels below compare **Original 4K CC0 Source** directly against **
 
 Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separated CPU/Dawn/CUDA phases, `tools/bench-native-4k-codecs.mjs` -> [`evidence/benchmark-v64-native-4k-codecs.json`](evidence/benchmark-v64-native-4k-codecs.json)) across all **4 hero 4K materials** (`ornate_mosaic`, `pebbles`, `red_brick`, `danger_sign`) at native **`4096×4096`**, including **separate AVIF normal-map `4:4:4` quality tuning** at matched wire bytes:
 
-| Codec (Native `4096²` Post-BC7, 4 Hero Mats) | Wire Size *(Total / Med)* | Resident GPU VRAM | Load -> BC7 *(Med)* | Albedo PSNR ↑ | Normal Err ↓ | Rough MAE ↓ | 4K `FC` *(Ctr / Off-4)* | `Fine Corr` ↑ | MS-SSIM ↑ | Uncalibrated VGG-19 Cos ↓ |
+| Codec (Native `4096²` Post-BC7, 4 Hero Mats) | Wire Size *(Total / Med)* | Resident GPU VRAM | Load -> 2-Tex BC7 *(Med)* | Albedo PSNR ↑ | Normal Err ↓ | Rough MAE ↓ | 4K `FC` *(Ctr / Off-4)* | `Fine Corr` *(Ctr 512²)* ↑ | MS-SSIM *(Ctr 512²)* ↑ | Uncalibrated VGG-19 Cos *(Ctr 512²)* ↓ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Synth-6K `v6.4` Sharp-4K** | **`15.95 MiB`** (`4.02`) | **`42.67 MiB`** *(2-tex packed BC7)* | `759.6 ms` | `30.70 dB` | `6.07°` | `0.0096` | **`0.933×`** / `0.899×` | `0.451` | `0.9600` | `0.1725` |
-| **AVIF Shared-Q** *(Matched Bytes, `4:2:0`)* | `15.42 MiB` (`3.87`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `773.6 ms` | **`34.06 dB`** | `5.56°` | **`0.0070`** | `0.827×` / `0.801×` | **`0.714`** | **`0.9816`** | **`0.1279`** |
-| **AVIF Normal-Tuned** *(Matched Bytes, `4:4:4` Nor)* | `15.39 MiB` (`3.86`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `721.8 ms` | `32.49 dB` | **`4.75°`** | `0.0086` | `0.728×` / `0.689×` | `0.619` | `0.9720` | `0.1775` |
+| **AVIF Shared-Q** *(Matched Bytes, `4:2:0`)* | `15.42 MiB` (`3.87`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `773.6 ms`* | **`34.06 dB`** | `5.56°` | **`0.0070`** | `0.827×` / `0.801×` | **`0.714`** | **`0.9816`** | **`0.1279`** |
+| **AVIF Normal-Tuned** *(Matched Bytes, `4:4:4` Nor)* | `15.39 MiB` (`3.86`) | `64.00 MiB` *(3-map glTF BC7; `42.67` 2-tex packed / `256.0` RGBA8)* | `721.8 ms`* | `32.49 dB` | **`4.75°`** | `0.0086` | `0.728×` / `0.689×` | `0.619` | `0.9720` | `0.1775` |
 | **KTX2 ETC1S `q=160`** *(`4096²` mipped)* | `31.68 MiB` (`9.17`) | `64.00 MiB` *(3-map glTF BC7)* | **`331.3 ms`** | `32.04 dB` | `6.68°` | `0.0110` | `1.028×` / `1.017×` | `0.649` | `0.9764` | `0.1086` |
 | **KTX2 UASTC+Zstd `rdo=2.0`** *(`4096²` mipped)* | `166.15 MiB` (`48.95`) | `64.00 MiB` *(3-map glTF BC7)* | `1,238.5 ms` | **`39.21 dB`** | **`2.93°`** | **`0.0056`** | `1.030×` / `1.034×` | **`0.881`** | **`0.9948`** | **`0.0333`** |
+
+> *Benchmark scope notes (`v7.1.0` audit transparency):* `v6.4.1` AVIF timings (`*`) measured CPU AVIF decode + GPU 2-texture packed BC7 (`42.67 MiB` layout) without including CPU RGB->RGBA channel-packing time (`tools/bench-native-4k-codecs.mjs` in `v7.1.0` now times `cpuPackMs` and 3-map `64.00 MiB` BC7 upload/encode separately, and reports unclipped hemisphere normals, raw roughness MAE, and 5-crop stratified MS-SSIM/VGG-19 on fresh runs). In the `v6.4.1` snapshot above, Albedo PSNR, Normal Err, and Rough MAE are full-`4096²` metrics while `Fine Corr`, MS-SSIM, and VGG-19 Cos were evaluated on the center `512²` crop (`Off-4` confirms 4-quadrant `FC` agreement).
 
 **Honest Native-4K Wins & Trade-Offs (Zero Spin):**
 - **AVIF Separate Normal-Map Tuning (`4:4:4` normal + boosted `q_nor`, matched bytes):** Giving AVIF's normal map `4:4:4` chroma and higher quality genuinely improves AVIF normal accuracy on `4/4` scans (`5.56° -> 4.75°`, `-0.81°` median; `4:4:4` beat `4:2:0` on `4/4`), at the cost of `-1.57 dB` PSNR (`34.06 -> 32.49 dB`), softer 4K micro-contrast (`FC 0.827× -> 0.728×`), and worse VGG-19 cosine (`0.1279 -> 0.1775`).
@@ -101,7 +104,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 1. **AVIF Beats Synth-6K on Pixel-Aligned Albedo (and Native-4K Normals) at Matched Bytes:** At `1024²` same bytes, AVIF wins albedo PSNR (`8/11` v6.0, `9/10` unseen) and VGG-19 cosine (`8/11`–`10/11`), while Synth-6K wins 1K normals (`9/11` v6.0, `10/10` unseen) and roughness (`7/11`–`9/10`). At native `4096²` matched bytes (`~4 MiB/mat`), AVIF wins pixel-aligned PSNR, normals (especially with `4:4:4` normal tuning), and roughness; Synth-6K wins on **33% lower resident BC7 VRAM** vs. conventional 3-map glTF BC7 (`42.67` vs. `64.00 MiB`, `6×` lower than mipped RGBA8 AVIF; an engine repacking AVIF into a custom 2-layer packed BC7 layout reaches the same `42.67 MiB` by adding a custom packing pass and dropping metallic/extra maps), stronger 4K micro-contrast (`0.933×`), single-file 12-channel packaging (including Height), direct GPU BC7/ASTC baking, `5 KiB` stochastic synthesis, anti-repetition, and localized spot edits.
 2. **Standard `presets/ntc/` Is 1K-Targeted:** For genuine `4096²` detail surpassing 1K-bicubic on 4/4 hero and 9/10 unseen 4K scans (10/10 vs 1K-bilinear), train with `--train-4k` (`3.63–4.49 MiB`, `presets/ntc-4k/`, `9.5×–11.8×` smaller than `42.67 MiB` 4K mipped BC7).
 3. **ASTC 4×4 Mobile Hardware Untested:** `cs_encode_astc_pair` produces `131,072/131,072` Khronos C.2 spec-valid `astc-4x4-unorm` blocks (`40.39 dB` `tex0`, `28.80 dB` `tex1`), verified bit-for-bit by an independent reference decoder on desktop — **it has not yet been hardware-sampled on a physical Android or iOS device**.
-4. **Native Vulkan 1.2+ & DirectX 12 C11/C++20 SDK (`v7.0.0`) Scope & `v7.1` Roadmap:** `v7.0.0` ships a production, CI-verified native C11/C++20 SDK (`native/`: `libsynth6k_core`, `libsynth6k_planner`, `libsynth6k_vk`, `libsynth6k_dx12`, `s6k-bake-native` CLI, `find_package(Synth6K)`) covering all **29** Phase-1 compute kernels (`33` DX12 PSOs / `29` Vulkan PSOs), full `detail-hybrid`/`detail-compact-1tex`/`pbr-2tex`/glTF PBR/Mode-Q/cutout/emissive/anisotropy/anti-repeat/spot-edit/living-preview/ASTC 4×4 paths, and **76/76 PASS** 3-way hardware parity against Dawn WebGPU (`evidence/benchmark-v70-native-parity.json`). Legacy v4 `CORE`-only synthesis (`19` kernels — returns `S6K_ERR_UNSUPPORTED_LEGACY_CORE`), native `S6kVirtualTileCache`, 2-pass global cutout mip-1, and Godot 4 GDExtension / Unreal 5 RHI wrappers are explicitly deferred to `v7.1`.
+4. **Native Vulkan 1.2+ & DirectX 12 C11/C++20 SDK (`v7.1.0`) Scope & Roadmap:** `v7.1.0` ships a production, CI-verified native C11/C++20 SDK (`native/`: `libsynth6k_core`, `libsynth6k_planner`, `libsynth6k_vk`, `libsynth6k_dx12`, `s6k-bake-native` CLI, `find_package(Synth6K)`) covering all **29** Phase-1 compute kernels (`33` DX12 PSOs / `29` Vulkan PSOs), full `detail-hybrid`/`detail-compact-1tex`/`pbr-2tex`/glTF PBR (`bc5_normal` + `emit_occlusion` + array layers)/Mode-Q/2-pass global tiled cutout/emissive/anisotropy/anti-repeat/spot-edit/living-preview/ASTC 4×4 paths, fast `RAW_GRIDS`/`LZ4_GRIDS` + multi-threaded `s6k_decode_parallel()`, optional dual-scale `"MESO"` section, and **76/76 PASS** strict-inventory 3-way hardware parity against Dawn WebGPU (`evidence/benchmark-v70-native-parity.json`). Legacy v4 `CORE`-only synthesis (`19` kernels — returns `S6K_ERR_UNSUPPORTED_LEGACY_CORE`), native `S6kVirtualTileCache`, and Godot 4 GDExtension / Unreal 5 RHI engine plugin wrappers remain on the post-`v7.1` roadmap.
 5. **Default `detailSeed` vs. `antiRepeat`:** Tier 2's built-in `detailSeed` micro-perturbation is subtle (`0.021/255` mean delta at `detailStrength = 1.0`). To visibly eliminate tile repetition on large walls and terrain, use `bakeMaterial(bytes, { antiRepeat: { enabled: true, uvRepeat: 4 } })` or `applyAntiRepeat()`.
 6. **Hardware & Runtime Support Matrix:**
 
@@ -139,7 +142,7 @@ Measured sequentially on an RTX 3060 (Dawn WebGPU `0 B` GPU leak, strictly separ
 
 ## Quick Start (Fresh Clone)
 
-> **Package availability:** `synth-6k` (`v7.0.0`, clean **`~2.0 MiB`** packed tarball via `npm pack`, keeping `native/` and `build/shaders/` out of the npm tarball) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-7.0.0.tgz`), or consume the native C11/C++20 SDK via CMake `find_package(Synth6K 7.0 REQUIRED)`.
+> **Package availability:** `synth-6k` (`v7.1.0`, clean **`~2.0 MiB`** packed tarball via `npm pack`, keeping `native/` and `build/shaders/` out of the npm tarball) is **not yet published on the public npm registry**. Clone this repo or install from a local tarball (`npm pack && npm install ./synth-6k-7.1.0.tgz`), or consume the native C11/C++20 SDK via CMake `find_package(Synth6K 7.1 REQUIRED)`.
 
 ### 1. Zero-Install WebGPU Material Studio (Chrome / Edge WebGPU)
 
@@ -336,25 +339,27 @@ All-NTC uses **`53.1%` more total bytes** than all-`ETC1S q=160` (`8.19` vs. `5.
 
 ---
 
-## Native Vulkan 1.2+ & DirectX 12 C11 / C++20 SDK (`v7.0.0`)
+## Native Vulkan 1.2+ & DirectX 12 C11 / C++20 SDK (`v7.1.0`)
 
-Synth-6K `v7.0.0` compiles the exact same single-source Slang compute shaders into embedded **SPIR-V (`vulkan1.2`)** and **signed DXIL (`cs_6_0 -O2`)** behind a zero-dependency C11 ABI (`native/include/synth6k/`) and shared two-stage CPU Bake Planner (`libsynth6k_planner`), supporting both **standalone synchronous baking** and **zero-stall engine command-buffer injection** (`0` `SetDescriptorHeaps`, `0` GPU waits, `0` hard `vulkan-1` link, 3-phase preflight-before-recording failure isolation, `0 B` post-dispose live VRAM):
+Synth-6K `v7.1.0` compiles the exact same single-source Slang compute shaders into embedded **SPIR-V (`vulkan1.2`)** and **signed DXIL (`cs_6_0 -O2`)** behind a zero-dependency C11 ABI (`native/include/synth6k/`) and shared two-stage CPU Bake Planner (`libsynth6k_planner`), supporting both **standalone synchronous baking** and **zero-stall engine command-buffer injection** (`0` `SetDescriptorHeaps`, `0` GPU waits, `0` hard `vulkan-1` link, compute-only queue support, 3-phase preflight-before-recording failure isolation, `0 B` post-dispose live VRAM, plus fast `RAW`/`LZ4` & multi-threaded `s6k_decode_parallel()` and optional `"MESO"` dual-scale tiles):
 
-### Build, Install & Consume via CMake (`find_package(Synth6K 7.0 REQUIRED)`)
+### Build, Install & Consume via CMake (`find_package(Synth6K 7.1 REQUIRED)`)
 
 ```bash
 # Configure & build native SDK (auto-enables Vulkan on Linux/Windows and DirectX 12 on Windows)
 cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build native/build --config Release --parallel
 
-# Run native codec, planner, Vulkan, and DirectX 12 CTest suites
+# Export codec corpus + live Dawn Stage-A planner traces, then run native CTest suites
 node tools/export-native-codec-fixtures.mjs
+node tools/export-js-bake-traces.mjs --out-dir native/build/traces
 ctest --test-dir native/build -C Release --output-on-failure
+./native/build/Release/test_planner native/build/traces . --require-traces
 
 # Install and consume from any external C11 / C++20 CMake project
 cmake --install native/build --config Release --prefix native/out/install
 # In consumer CMakeLists.txt:
-#   find_package(Synth6K 7.0 REQUIRED)
+#   find_package(Synth6K 7.1 REQUIRED)
 #   target_link_libraries(my_app PRIVATE Synth6K::core Synth6K::planner Synth6K::vk) # or Synth6K::dx12
 ```
 
@@ -370,14 +375,14 @@ cmake --install native/build --config Release --prefix native/out/install
 node tools/verify-native-parity.mjs --backend both --suite full --out evidence/benchmark-v70-native-parity.json
 ```
 
-**Measured 3-Way Hardware Parity (`RTX 3060`, `tools/verify-native-parity.mjs` -> [`evidence/benchmark-v70-native-parity.json`](evidence/benchmark-v70-native-parity.json)):**
+**Measured 3-Way Hardware Parity (`RTX 3060`, strict slot/mip inventory, `tools/verify-native-parity.mjs` -> [`evidence/benchmark-v70-native-parity.json`](evidence/benchmark-v70-native-parity.json)):**
 
-| Native Backend (`v7.0.0`) | Parity Cases Passed | Validation / Debug Errors | Post-Dispose VRAM | Median Bake Time | Uncomp `<= 1 LSB` Frac | Max BC5 Angular Mean | Min BC7 Decoded PSNR | Max Mip Neutrality Drift *(Skin / Textile)* |
+| Native Backend (`v7.1.0`) | Parity Cases Passed | Validation / Debug Errors | Post-Dispose VRAM | Median Bake Time *(Midpoint)* | Uncomp `<= 1 LSB` Frac | Max BC5 Angular Mean | Min BC7 Decoded PSNR | Max Mip Neutrality Drift *(Skin / Textile)* |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Vulkan 1.2+ (`Synth6K::vk`, 29 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `23.58 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`56.12 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
-| **DirectX 12 (`Synth6K::dx12`, 33 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `35.88 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`62.26 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+| **Vulkan 1.2+ (`Synth6K::vk`, 29 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `20.12 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`61.12 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+| **DirectX 12 (`Synth6K::dx12`, 33 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `24.24 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`57.67 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
 
-> Both native backends also pass **`0`-byte `4096²` Mode-Q tiled-vs-monolithic seam parity** (`0 / 134,217,728` differing bytes on `danger_sign.s6k`), **`147/147` `memcmp == 0` C11 codec parity + `4,020/4,020` fuzz parity**, **`26/26` (`2,659` ops) planner parity**, and **independent pure-CPU Khronos Spec C.2 raw ASTC 4×4 validation (`0` invalid blocks)** even on desktop GPUs without hardware sampled ASTC.
+> Both native backends also pass **`0`-byte `4096²` Mode-Q tiled-vs-monolithic seam parity** (`0 / 134,217,728` differing bytes on `danger_sign.s6k`), **`151/151` `memcmp == 0` C11 codec parity (incl. `RAW`/`LZ4`/`s6k_decode_parallel()`/`MESO`) + `4,031/4,031` fuzz parity**, **`26/26` (`2,618` ops, `--require-traces`) planner parity**, and **independent pure-CPU Khronos Spec C.2 raw ASTC 4×4 validation (`0` invalid blocks)** even on desktop GPUs without hardware sampled ASTC.
 
 ---
 

@@ -11,12 +11,19 @@
 //  6. Browser Worker constructor failure honors fallbackMainThread: true / false cleanly.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker as NodeWorker } from 'node:worker_threads';
 import { decodeS6k } from '../src/s6k-codec.js';
-import { S6kDecodeWorkerPool, createDecodeWorkerPool } from '../src/s6k-worker-decode.js';
+import {
+  S6kDecodeWorkerPool,
+  createDecodeWorkerPool,
+  decodeS6kAsync,
+  terminateDefaultDecodePool,
+} from '../src/s6k-worker-decode.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const loadPreset = (rel) => new Uint8Array(readFileSync(path.join(ROOT, rel)));
@@ -65,11 +72,13 @@ function withMockGlobalWorker(MockWorkerCtor, fn) {
   return Promise.resolve().then(fn).finally(restore);
 }
 
-test('s6k-worker-decode browser safety: zero static node:*, require(), or process. references', () => {
-  const src = readFileSync(path.join(ROOT, 'src/s6k-worker-decode.js'), 'utf8');
-  assert.equal(/(?:from|import)\s*\(?\s*['"]node:/.test(src), false, 'Must not contain static node:* import');
-  assert.equal(/\brequire\s*\(/.test(src), false, 'Must not contain require()');
-  assert.equal(/\bprocess\./.test(src), false, 'Must not contain process.');
+test('s6k-worker-decode & s6k-decode-worker-entry browser safety: zero static node:*, require(), or process. references', () => {
+  for (const rel of ['src/s6k-worker-decode.js', 'src/s6k-decode-worker-entry.js']) {
+    const src = readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.equal(/(?:from|import)\s*\(?\s*['"]node:/.test(src), false, `${rel} must not contain static node:* import`);
+    assert.equal(/\brequire\s*\(/.test(src), false, `${rel} must not contain require()`);
+    assert.equal(/\bprocess\./.test(src), false, `${rel} must not contain process.`);
+  }
 });
 
 test('Worker pool browser startup race: concurrent Promise.all of 10 distinct .s6k across maxWorkers: 2', async () => {
@@ -460,6 +469,98 @@ test('Worker constructor error respects fallbackMainThread option', async () => 
       await assert.rejects(() => strictPool.decode(PRESET_BINS[0]), /CSP blocked module worker/);
     } finally {
       strictPool.terminate();
+    }
+  });
+});
+
+test('v7.1 W08: Importing gelatin-synth6k / s6k-worker-decode inside an unrelated worker does NOT hijack parentPort', async () => {
+  const sdkUrl = pathToFileURL(path.join(ROOT, 'src/gelatin-synth6k.js')).href;
+  const workerCode = `
+    import { parentPort } from 'node:worker_threads';
+    await import(${JSON.stringify(sdkUrl)});
+    parentPort.on('message', (msg) => {
+      if (msg && msg.type === 'ping') {
+        parentPort.postMessage({ type: 'pong', value: msg.value + 1 });
+      }
+    });
+    parentPort.postMessage({ type: 'ready' });
+  `;
+  const w = new NodeWorker(workerCode, { eval: true });
+  const received = [];
+  try {
+    await withTimeout(
+      new Promise((resolve, reject) => {
+        w.on('error', reject);
+        w.on('message', (msg) => {
+          if (msg.type === 'ready') {
+            w.postMessage({ type: 'ping', value: 41 });
+            return;
+          }
+          received.push(msg);
+          if (msg.type === 'pong') {
+            setTimeout(resolve, 40);
+          }
+        });
+      }),
+      4000,
+      'unrelated worker ping-pong',
+    );
+    assert.deepEqual(received, [{ type: 'pong', value: 42 }], 'Unrelated worker received unsolicited messages from s6k-worker-decode!');
+  } finally {
+    await w.terminate();
+  }
+});
+
+test('v7.1 W09: Node process using decodeS6kAsync exits cleanly without calling terminateDefaultDecodePool()', () => {
+  const sdkUrl = pathToFileURL(path.join(ROOT, 'src/gelatin-synth6k.js')).href;
+  const presetPath = path.join(ROOT, PRESET_FILES[0]);
+  const script = `
+    import { readFileSync } from 'node:fs';
+    import { decodeS6kAsync } from ${JSON.stringify(sdkUrl)};
+    const dec = await decodeS6kAsync(readFileSync(${JSON.stringify(presetPath)}));
+    console.log(dec.slug);
+  `;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(res.error ?? null, null, `Child process hung or errored: ${res.error}`);
+  assert.equal(res.status, 0, `Expected exit 0, got ${res.status}: ${res.stderr}`);
+  assert.equal(res.stdout.trim(), SYNC_REFS[0].slug);
+});
+
+test('v7.1 W10: Per-call fallbackMainThread option is respected on shared default pool (true->false and false->true)', async () => {
+  class ThrowingWorker {
+    constructor() {
+      throw new Error('CSP blocked module worker');
+    }
+  }
+
+  await withMockGlobalWorker(ThrowingWorker, async () => {
+    // 1. Default pool initialized with fallbackMainThread: true, then overridden to false
+    terminateDefaultDecodePool();
+    try {
+      const ok = await decodeS6kAsync(PRESET_BINS[0], { fallbackMainThread: true });
+      assert.deepEqual(ok, SYNC_REFS[0]);
+      await assert.rejects(
+        () => decodeS6kAsync(PRESET_BINS[1], { fallbackMainThread: false }),
+        /CSP blocked module worker|Worker unavailable/i,
+        'Second call with fallbackMainThread: false MUST reject instead of sticking to true',
+      );
+    } finally {
+      terminateDefaultDecodePool();
+    }
+
+    // 2. Default pool initialized with fallbackMainThread: false, then overridden to true
+    try {
+      await assert.rejects(
+        () => decodeS6kAsync(PRESET_BINS[0], { fallbackMainThread: false }),
+        /CSP blocked module worker/i,
+      );
+      const ok2 = await decodeS6kAsync(PRESET_BINS[1], { fallbackMainThread: true });
+      assert.deepEqual(ok2, SYNC_REFS[1]);
+    } finally {
+      terminateDefaultDecodePool();
     }
   });
 });

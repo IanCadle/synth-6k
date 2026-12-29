@@ -22,6 +22,12 @@ float3 unpack_n(float2 xy01) {
     return normalize(float3(xy.x, xy.y, z));
 }
 
+float3 unpack_n_range(float2 xy01, float nr) {
+    float2 xy = (xy01 * 2.0 - 1.0) * nr;
+    float z = sqrt(max(1.0 - dot(xy, xy), 0.01));
+    return normalize(float3(xy.x, xy.y, z));
+}
+
 float2 disk_clamp(float2 xy) {
     float l = length(xy);
     return l > 0.96 ? xy * (0.96 / max(l, 1e-7)) : xy;
@@ -61,18 +67,23 @@ struct Bc7Cand {
 // BC7 Mode 6 Encoder (4D PCA + 1-Step LS Endpoint Refinement + 4 P-Bit Search)
 Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
     float4 mu = float4(0.0, 0.0, 0.0, 0.0);
-    float4 cMin = float4(255.0, 255.0, 255.0, 255.0);
-    float4 cMax = float4(0.0, 0.0, 0.0, 0.0);
     for (uint i = 0u; i < 16u; i++) {
         mu += px[i];
-        cMin = min(cMin, px[i]);
-        cMax = max(cMax, px[i]);
     }
     mu *= 0.0625;
 
-    float4 dir = (cMax - cMin) * chW;
-    if (dot(dir, dir) < 1e-6) dir = float4(1.0, 1.0, 1.0, 1.0);
-    dir = normalize(dir);
+    float4 dSeed = float4(0.0, 0.0, 0.0, 0.0);
+    float dSeedLen2 = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        float4 d = (px[i] - mu) * chW;
+        float dl2 = dot(d, d);
+        if (dl2 > dSeedLen2) {
+            dSeedLen2 = dl2;
+            dSeed = d;
+        }
+    }
+    float4 dir = (dSeedLen2 > 1e-6) ? (dSeed * rsqrt(dSeedLen2)) : float4(0.5, 0.5, 0.5, 0.5);
+    float4 seedDir = dir;
     for (uint it = 0u; it < 3u; it++) {
         float4 acc = float4(0.0, 0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
@@ -81,6 +92,7 @@ Bc7Cand encode_bc7_mode6(float4 px[16], float4 chW) {
         }
         float l2 = dot(acc, acc);
         if (l2 > 1e-6) dir = acc * rsqrt(l2);
+        else dir = seedDir;
     }
 
     float tMin = 1e9;
@@ -211,22 +223,27 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
     }
 
     float3 mu = float3(0.0, 0.0, 0.0);
-    float3 cMin = float3(255.0, 255.0, 255.0);
-    float3 cMax = float3(0.0, 0.0, 0.0);
     float aMin = 255.0;
     float aMax = 0.0;
     for (uint i = 0u; i < 16u; i++) {
         mu += rgb[i];
-        cMin = min(cMin, rgb[i]);
-        cMax = max(cMax, rgb[i]);
         aMin = min(aMin, alp[i]);
         aMax = max(aMax, alp[i]);
     }
     mu *= 0.0625;
 
-    float3 dir = (cMax - cMin) * wRgb;
-    if (dot(dir, dir) < 1e-6) dir = float3(1.0, 1.0, 1.0);
-    dir = normalize(dir);
+    float3 dSeed = float3(0.0, 0.0, 0.0);
+    float dSeedLen2 = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        float3 d = (rgb[i] - mu) * wRgb;
+        float dl2 = dot(d, d);
+        if (dl2 > dSeedLen2) {
+            dSeedLen2 = dl2;
+            dSeed = d;
+        }
+    }
+    float3 dir = (dSeedLen2 > 1e-6) ? (dSeed * rsqrt(dSeedLen2)) : normalize(float3(1.0, 1.0, 1.0));
+    float3 seedDir = dir;
     for (uint it = 0u; it < 3u; it++) {
         float3 acc = float3(0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
@@ -235,6 +252,7 @@ Bc7Cand encode_bc7_mode5(float4 px[16], uint rot, float4 chW) {
         }
         float l2 = dot(acc, acc);
         if (l2 > 1e-6) dir = acc * rsqrt(l2);
+        else dir = seedDir;
     }
 
     float tMin = 1e9, tMax = -1e9;
@@ -390,22 +408,27 @@ Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
     }
 
     float3 mu = float3(0.0, 0.0, 0.0);
-    float3 cMin = float3(255.0, 255.0, 255.0);
-    float3 cMax = float3(0.0, 0.0, 0.0);
     float aMin = 255.0;
     float aMax = 0.0;
     for (uint i = 0u; i < 16u; i++) {
         mu += rgb[i];
-        cMin = min(cMin, rgb[i]);
-        cMax = max(cMax, rgb[i]);
         aMin = min(aMin, alp[i]);
         aMax = max(aMax, alp[i]);
     }
     mu *= 0.0625;
 
-    float3 dir = (cMax - cMin) * wRgb;
-    if (dot(dir, dir) < 1e-6) dir = float3(1.0, 1.0, 1.0);
-    dir = normalize(dir);
+    float3 dSeed = float3(0.0, 0.0, 0.0);
+    float dSeedLen2 = 0.0;
+    for (uint i = 0u; i < 16u; i++) {
+        float3 d = (rgb[i] - mu) * wRgb;
+        float dl2 = dot(d, d);
+        if (dl2 > dSeedLen2) {
+            dSeedLen2 = dl2;
+            dSeed = d;
+        }
+    }
+    float3 dir = (dSeedLen2 > 1e-6) ? (dSeed * rsqrt(dSeedLen2)) : normalize(float3(1.0, 1.0, 1.0));
+    float3 seedDir = dir;
     for (uint it = 0u; it < 3u; it++) {
         float3 acc = float3(0.0, 0.0, 0.0);
         for (uint i = 0u; i < 16u; i++) {
@@ -414,6 +437,7 @@ Bc7Cand encode_bc7_mode4(float4 px[16], uint rot, uint idxMode, float4 chW) {
         }
         float l2 = dot(acc, acc);
         if (l2 > 1e-6) dir = acc * rsqrt(l2);
+        else dir = seedDir;
     }
 
     float tMin = 1e9, tMax = -1e9;

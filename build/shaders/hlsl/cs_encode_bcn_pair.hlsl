@@ -152,9 +152,6 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
     float4 acc_0;
     uint qLo_0;
     float4 _S5 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    float4 _S6 = float4(255.0f, 255.0f, 255.0f, 255.0f);
-    float4 cMin_0 = _S6;
-    float4 cMax_0 = _S5;
     uint i_1 = 0U;
     float4 mu_0 = _S5;
     for(;;)
@@ -167,26 +164,41 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
             break;
         }
         float4 mu_1 = mu_0 + px_0[i_1];
-        float4 _S7 = min(cMin_0, px_0[i_1]);
-        float4 _S8 = max(cMax_0, px_0[i_1]);
-        uint _S9 = i_1 + 1U;
-        cMin_0 = _S7;
-        cMax_0 = _S8;
-        i_1 = _S9;
+        i_1 = i_1 + 1U;
         mu_0 = mu_1;
     }
     float4 mu_2 = mu_0 * 0.0625f;
-    float4 dir_0 = (cMax_0 - cMin_0) * chW_0;
-    float4 dir_1;
-    if((dot(dir_0, dir_0)) < 9.99999997475242708e-07f)
+    float dSeedLen2_0 = 0.0f;
+    float4 dSeed_0 = _S5;
+    i_1 = 0U;
+    for(;;)
     {
-        dir_1 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+        if(i_1 < 16U)
+        {
+        }
+        else
+        {
+            break;
+        }
+        float4 d_1 = (px_0[i_1] - mu_2) * chW_0;
+        float dl2_0 = dot(d_1, d_1);
+        if(dl2_0 > dSeedLen2_0)
+        {
+            dSeedLen2_0 = dl2_0;
+            dSeed_0 = d_1;
+        }
+        i_1 = i_1 + 1U;
+    }
+    float4 dir_0;
+    if(dSeedLen2_0 > 9.99999997475242708e-07f)
+    {
+        dir_0 = dSeed_0 * rsqrt(dSeedLen2_0);
     }
     else
     {
-        dir_1 = dir_0;
+        dir_0 = float4(0.5f, 0.5f, 0.5f, 0.5f);
     }
-    dir_1 = normalize(dir_1);
+    float4 dir_1 = dir_0;
     uint it_0 = 0U;
     for(;;)
     {
@@ -208,8 +220,8 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
             {
                 break;
             }
-            float4 d_1 = (px_0[i_1] - mu_2) * chW_0;
-            float4 acc_1 = acc_0 + d_1 * dot(d_1, dir_1);
+            float4 d_2 = (px_0[i_1] - mu_2) * chW_0;
+            float4 acc_1 = acc_0 + d_2 * dot(d_2, dir_1);
             i_1 = i_1 + 1U;
             acc_0 = acc_1;
         }
@@ -217,6 +229,10 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
         if(l2_0 > 9.99999997475242708e-07f)
         {
             dir_1 = acc_0 * rsqrt(l2_0);
+        }
+        else
+        {
+            dir_1 = dir_0;
         }
         it_0 = it_0 + 1U;
     }
@@ -233,16 +249,17 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
             break;
         }
         float t_0 = dot((px_0[i_1] - mu_2) * chW_0, dir_1);
-        float _S10 = min(tMin_0, t_0);
-        float _S11 = max(tMax_0, t_0);
-        uint _S12 = i_1 + 1U;
-        tMin_0 = _S10;
-        tMax_0 = _S11;
-        i_1 = _S12;
+        float _S6 = min(tMin_0, t_0);
+        float _S7 = max(tMax_0, t_0);
+        uint _S8 = i_1 + 1U;
+        tMin_0 = _S6;
+        tMax_0 = _S7;
+        i_1 = _S8;
     }
     float4 invW_0 = float4(1.0f, 1.0f, 1.0f, 1.0f) / max(chW_0, float4(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
-    float4 ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S5, _S6);
-    float4 ep1_0 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S5, _S6);
+    float4 _S9 = float4(255.0f, 255.0f, 255.0f, 255.0f);
+    float4 ep0_0 = clamp(mu_2 + dir_1 * tMin_0 * invW_0, _S5, _S9);
+    float4 ep1_0 = clamp(mu_2 + dir_1 * tMax_0 * invW_0, _S5, _S9);
     float4 dSpan_0 = (ep1_0 - ep0_0) * chW_0;
     float dLen2_0 = dot(dSpan_0, dSpan_0);
     float4 ep0_1;
@@ -285,9 +302,9 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
         if(det_0 > 9.9999997473787516e-05f)
         {
             float invD_0 = 1.0f / det_0;
-            float4 _S13 = clamp((bestErr_0 * b1_0 - totErr_0 * acc_0) * invD_0, _S5, _S6);
-            ep0_1 = clamp((u_0 * acc_0 - totErr_0 * b1_0) * invD_0, _S5, _S6);
-            ep1_1 = _S13;
+            float4 _S10 = clamp((bestErr_0 * b1_0 - totErr_0 * acc_0) * invD_0, _S5, _S9);
+            ep0_1 = clamp((u_0 * acc_0 - totErr_0 * b1_0) * invD_0, _S5, _S9);
+            ep1_1 = _S10;
         }
         else
         {
@@ -300,7 +317,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
         ep0_1 = ep0_0;
         ep1_1 = ep1_0;
     }
-    uint4 _S14 = uint4(0U, 0U, 0U, 0U);
+    uint4 _S11 = uint4(0U, 0U, 0U, 0U);
     uint  bestIdx_0[16L];
     i_1 = 0U;
     for(;;)
@@ -316,8 +333,8 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
         i_1 = i_1 + 1U;
     }
     bestErr_0 = 1.00000001504746622e+30f;
-    uint4 bestE0_0 = _S14;
-    uint4 bestE1_0 = _S14;
+    uint4 bestE0_0 = _S11;
+    uint4 bestE1_0 = _S11;
     uint bestP0_0 = 0U;
     uint bestP1_0 = 0U;
     uint pBits_0 = 0U;
@@ -332,13 +349,13 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
         }
         uint p0_0 = pBits_0 & 1U;
         uint p1_0 = (pBits_0 >> 1U) & 1U;
-        float4 _S15 = float4(127.0f, 127.0f, 127.0f, 127.0f);
-        uint4 _S16 = uint4(clamp(floor((ep0_1 - float(p0_0)) * 0.5f + 0.5f), _S5, _S15));
-        uint4 _S17 = uint4(clamp(floor((ep1_1 - float(p1_0)) * 0.5f + 0.5f), _S5, _S15));
-        float4 _S18 = float4((_S16 << 1U) | p0_0);
-        float4 _S19 = float4((_S17 << 1U) | p1_0);
-        float4 span_0 = (_S19 - _S18) * chW_0;
-        float _S20 = dot(span_0, span_0);
+        float4 _S12 = float4(127.0f, 127.0f, 127.0f, 127.0f);
+        uint4 _S13 = uint4(clamp(floor((ep0_1 - float(p0_0)) * 0.5f + 0.5f), _S5, _S12));
+        uint4 _S14 = uint4(clamp(floor((ep1_1 - float(p1_0)) * 0.5f + 0.5f), _S5, _S12));
+        float4 _S15 = float4((_S13 << 1U) | p0_0);
+        float4 _S16 = float4((_S14 << 1U) | p1_0);
+        float4 span_0 = (_S16 - _S15) * chW_0;
+        float _S17 = dot(span_0, span_0);
         uint  curIdx_0[16L];
         i_1 = 0U;
         totErr_0 = 0.0f;
@@ -351,33 +368,33 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
             {
                 break;
             }
-            if(_S20 > 9.9999997473787516e-05f)
+            if(_S17 > 9.9999997473787516e-05f)
             {
-                u_0 = clamp(dot((px_0[i_1] - _S18) * chW_0, span_0) / _S20, 0.0f, 1.0f);
+                u_0 = clamp(dot((px_0[i_1] - _S15) * chW_0, span_0) / _S17, 0.0f, 1.0f);
             }
             else
             {
                 u_0 = 0.0f;
             }
-            uint _S21 = min(uint(floor(u_0 * 15.0f + 0.5f)), 15U);
-            if(_S21 > 0U)
+            uint _S18 = min(uint(floor(u_0 * 15.0f + 0.5f)), 15U);
+            if(_S18 > 0U)
             {
-                qLo_0 = _S21 - 1U;
+                qLo_0 = _S18 - 1U;
             }
             else
             {
                 qLo_0 = 0U;
             }
-            if(_S21 < 15U)
+            if(_S18 < 15U)
             {
-                it_0 = _S21 + 1U;
+                it_0 = _S18 + 1U;
             }
             else
             {
                 it_0 = 15U;
             }
             float eBest_0 = 1.00000001504746622e+30f;
-            uint qBest_0 = _S21;
+            uint qBest_0 = _S18;
             uint qc_0 = qLo_0;
             for(;;)
             {
@@ -388,7 +405,7 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
                 {
                     break;
                 }
-                float4 diff_0 = (px_0[i_1] - floor(((64.0f - W4_F_0[qc_0]) * _S18 + W4_F_0[qc_0] * _S19 + 32.0f) * 0.015625f)) * chW_0;
+                float4 diff_0 = (px_0[i_1] - floor(((64.0f - W4_F_0[qc_0]) * _S15 + W4_F_0[qc_0] * _S16 + 32.0f) * 0.015625f)) * chW_0;
                 float err_1 = dot(diff_0, diff_0);
                 if(err_1 < eBest_0)
                 {
@@ -418,8 +435,8 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
                 qLo_0 = qLo_0 + 1U;
             }
             bestErr_0 = totErr_0;
-            bestE0_0 = _S16;
-            bestE1_0 = _S17;
+            bestE0_0 = _S13;
+            bestE1_0 = _S14;
             bestP0_0 = p0_0;
             bestP1_0 = p1_0;
         }
@@ -440,14 +457,14 @@ Bc7Cand_0 encode_bc7_mode6_0(float4  px_0[16L], float4 chW_0)
             bestIdx_0[i_1] = 15U - bestIdx_0[i_1];
             i_1 = i_1 + 1U;
         }
-        uint4 _S22 = bestE0_0;
-        uint _S23 = bestP0_0;
+        uint4 _S19 = bestE0_0;
+        uint _S20 = bestP0_0;
         bestE0_0 = bestE1_0;
-        bestE1_0 = _S22;
+        bestE1_0 = _S19;
         bestP0_0 = bestP1_0;
-        bestP1_0 = _S23;
+        bestP1_0 = _S20;
     }
-    uint4 outBits_0 = _S14;
+    uint4 outBits_0 = _S11;
     uint pos_2 = 0U;
     put_bits_0(outBits_0, pos_2, 64U, 7U);
     put_bits_0(outBits_0, pos_2, bestE0_0.x, 7U);
@@ -492,8 +509,8 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
     float wAlp_0;
     if(rot_0 == 1U)
     {
-        float3 _S24 = float3(chW_1.w, chW_1.y, chW_1.z);
-        float _S25 = chW_1.x;
+        float3 _S21 = float3(chW_1.w, chW_1.y, chW_1.z);
+        float _S22 = chW_1.x;
         i_2 = 0U;
         for(;;)
         {
@@ -508,15 +525,15 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             alp_0[i_2] = px_1[i_2].x;
             i_2 = i_2 + 1U;
         }
-        wRgb_0 = _S24;
-        wAlp_0 = _S25;
+        wRgb_0 = _S21;
+        wAlp_0 = _S22;
     }
     else
     {
         if(rot_0 == 2U)
         {
-            float3 _S26 = float3(chW_1.x, chW_1.w, chW_1.z);
-            float _S27 = chW_1.y;
+            float3 _S23 = float3(chW_1.x, chW_1.w, chW_1.z);
+            float _S24 = chW_1.y;
             i_2 = 0U;
             for(;;)
             {
@@ -531,13 +548,13 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
                 alp_0[i_2] = px_1[i_2].y;
                 i_2 = i_2 + 1U;
             }
-            wRgb_0 = _S26;
-            wAlp_0 = _S27;
+            wRgb_0 = _S23;
+            wAlp_0 = _S24;
         }
         else
         {
-            float3 _S28 = float3(chW_1.x, chW_1.y, chW_1.z);
-            float _S29 = chW_1.w;
+            float3 _S25 = float3(chW_1.x, chW_1.y, chW_1.z);
+            float _S26 = chW_1.w;
             i_2 = 0U;
             for(;;)
             {
@@ -552,18 +569,15 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
                 alp_0[i_2] = px_1[i_2].w;
                 i_2 = i_2 + 1U;
             }
-            wRgb_0 = _S28;
-            wAlp_0 = _S29;
+            wRgb_0 = _S25;
+            wAlp_0 = _S26;
         }
     }
-    float3 _S30 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S31 = float3(255.0f, 255.0f, 255.0f);
-    float3 cMin_1 = _S31;
-    float3 cMax_1 = _S30;
+    float3 _S27 = float3(0.0f, 0.0f, 0.0f);
     float aMin_0 = 255.0f;
     float aMax_0 = 0.0f;
     i_2 = 0U;
-    float3 mu_3 = _S30;
+    float3 mu_3 = _S27;
     for(;;)
     {
         if(i_2 < 16U)
@@ -574,30 +588,46 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             break;
         }
         float3 mu_4 = mu_3 + rgb_0[i_2];
-        float3 _S32 = min(cMin_1, rgb_0[i_2]);
-        float3 _S33 = max(cMax_1, rgb_0[i_2]);
-        float _S34 = min(aMin_0, alp_0[i_2]);
-        float _S35 = max(aMax_0, alp_0[i_2]);
-        uint _S36 = i_2 + 1U;
-        cMin_1 = _S32;
-        cMax_1 = _S33;
-        aMin_0 = _S34;
-        aMax_0 = _S35;
-        i_2 = _S36;
+        float _S28 = min(aMin_0, alp_0[i_2]);
+        float _S29 = max(aMax_0, alp_0[i_2]);
+        uint _S30 = i_2 + 1U;
+        aMin_0 = _S28;
+        aMax_0 = _S29;
+        i_2 = _S30;
         mu_3 = mu_4;
     }
     float3 mu_5 = mu_3 * 0.0625f;
-    float3 dir_2 = (cMax_1 - cMin_1) * wRgb_0;
-    float3 dir_3;
-    if((dot(dir_2, dir_2)) < 9.99999997475242708e-07f)
+    float dSeedLen2_1 = 0.0f;
+    float3 dSeed_1 = _S27;
+    i_2 = 0U;
+    for(;;)
     {
-        dir_3 = float3(1.0f, 1.0f, 1.0f);
+        if(i_2 < 16U)
+        {
+        }
+        else
+        {
+            break;
+        }
+        float3 d_3 = (rgb_0[i_2] - mu_5) * wRgb_0;
+        float dl2_1 = dot(d_3, d_3);
+        if(dl2_1 > dSeedLen2_1)
+        {
+            dSeedLen2_1 = dl2_1;
+            dSeed_1 = d_3;
+        }
+        i_2 = i_2 + 1U;
+    }
+    float3 dir_2;
+    if(dSeedLen2_1 > 9.99999997475242708e-07f)
+    {
+        dir_2 = dSeed_1 * rsqrt(dSeedLen2_1);
     }
     else
     {
-        dir_3 = dir_2;
+        dir_2 = normalize(float3(1.0f, 1.0f, 1.0f));
     }
-    dir_3 = normalize(dir_3);
+    float3 dir_3 = dir_2;
     uint it_1 = 0U;
     for(;;)
     {
@@ -609,7 +639,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             break;
         }
         i_2 = 0U;
-        acc_2 = _S30;
+        acc_2 = _S27;
         for(;;)
         {
             if(i_2 < 16U)
@@ -619,8 +649,8 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             {
                 break;
             }
-            float3 d_2 = (rgb_0[i_2] - mu_5) * wRgb_0;
-            float3 acc_3 = acc_2 + d_2 * dot(d_2, dir_3);
+            float3 d_4 = (rgb_0[i_2] - mu_5) * wRgb_0;
+            float3 acc_3 = acc_2 + d_4 * dot(d_4, dir_3);
             i_2 = i_2 + 1U;
             acc_2 = acc_3;
         }
@@ -628,6 +658,10 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
         if(l2_1 > 9.99999997475242708e-07f)
         {
             dir_3 = acc_2 * rsqrt(l2_1);
+        }
+        else
+        {
+            dir_3 = dir_2;
         }
         it_1 = it_1 + 1U;
     }
@@ -644,16 +678,17 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             break;
         }
         float t_1 = dot((rgb_0[i_2] - mu_5) * wRgb_0, dir_3);
-        float _S37 = min(tMin_1, t_1);
-        float _S38 = max(tMax_1, t_1);
-        uint _S39 = i_2 + 1U;
-        tMin_1 = _S37;
-        tMax_1 = _S38;
-        i_2 = _S39;
+        float _S31 = min(tMin_1, t_1);
+        float _S32 = max(tMax_1, t_1);
+        uint _S33 = i_2 + 1U;
+        tMin_1 = _S31;
+        tMax_1 = _S32;
+        i_2 = _S33;
     }
     float3 invW_1 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_0, float3(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
-    float3 ep0_2 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S30, _S31);
-    float3 ep1_2 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S30, _S31);
+    float3 _S34 = float3(255.0f, 255.0f, 255.0f);
+    float3 ep0_2 = clamp(mu_5 + dir_3 * tMin_1 * invW_1, _S27, _S34);
+    float3 ep1_2 = clamp(mu_5 + dir_3 * tMax_1 * invW_1, _S27, _S34);
     float3 dSpan_1 = (ep1_2 - ep0_2) * wRgb_0;
     float dLen2_1 = dot(dSpan_1, dSpan_1);
     float3 ep0_3;
@@ -667,8 +702,8 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
         totErr_2 = 0.0f;
         eBestC_0 = 0.0f;
         eBestA_0 = 0.0f;
-        acc_2 = _S30;
-        float3 b1_2 = _S30;
+        acc_2 = _S27;
+        float3 b1_2 = _S27;
         for(;;)
         {
             if(i_2 < 16U)
@@ -696,9 +731,9 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
         if(det_1 > 9.9999997473787516e-05f)
         {
             float invD_1 = 1.0f / det_1;
-            float3 _S40 = clamp((totErr_2 * b1_2 - eBestC_0 * acc_2) * invD_1, _S30, _S31);
-            ep0_3 = clamp((eBestA_0 * acc_2 - eBestC_0 * b1_2) * invD_1, _S30, _S31);
-            ep1_3 = _S40;
+            float3 _S35 = clamp((totErr_2 * b1_2 - eBestC_0 * acc_2) * invD_1, _S27, _S34);
+            ep0_3 = clamp((eBestA_0 * acc_2 - eBestC_0 * b1_2) * invD_1, _S27, _S34);
+            ep1_3 = _S35;
         }
         else
         {
@@ -716,7 +751,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
     float ea1_0;
     if(aSpan_0 > 0.0010000000474974513f)
     {
-        float _S41 = 1.0f / aSpan_0;
+        float _S36 = 1.0f / aSpan_0;
         i_2 = 0U;
         totErr_2 = 0.0f;
         eBestC_0 = 0.0f;
@@ -732,7 +767,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             {
                 break;
             }
-            float w_4 = W2_F_0[uint(round(clamp((alp_0[i_2] - aMin_0) * _S41, 0.0f, 1.0f) * 3.0f))] * 0.015625f;
+            float w_4 = W2_F_0[uint(round(clamp((alp_0[i_2] - aMin_0) * _S36, 0.0f, 1.0f) * 3.0f))] * 0.015625f;
             float omw_2 = 1.0f - w_4;
             float a00_2 = totErr_2 + omw_2 * omw_2;
             float a01_2 = eBestC_0 + omw_2 * w_4;
@@ -750,9 +785,9 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
         if(det_2 > 9.9999997473787516e-05f)
         {
             float invD_2 = 1.0f / det_2;
-            float _S42 = clamp((totErr_2 * b1_4 - eBestC_0 * b0_2) * invD_2, 0.0f, 255.0f);
+            float _S37 = clamp((totErr_2 * b1_4 - eBestC_0 * b0_2) * invD_2, 0.0f, 255.0f);
             ea0_0 = clamp((eBestA_0 * b0_2 - eBestC_0 * b1_4) * invD_2, 0.0f, 255.0f);
-            ea1_0 = _S42;
+            ea1_0 = _S37;
         }
         else
         {
@@ -765,15 +800,15 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
         ea0_0 = aMin_0;
         ea1_0 = aMax_0;
     }
-    float3 _S43 = float3(127.0f, 127.0f, 127.0f);
-    uint3 _S44 = uint3(clamp(floor(ep0_3 * 0.49803921580314636f + 0.5f), _S30, _S43));
-    uint3 _S45 = uint3(clamp(floor(ep1_3 * 0.49803921580314636f + 0.5f), _S30, _S43));
-    float3 _S46 = float3((_S44 << 1U) | (_S44 >> 6U));
-    float3 _S47 = float3((_S45 << 1U) | (_S45 >> 6U));
+    float3 _S38 = float3(127.0f, 127.0f, 127.0f);
+    uint3 _S39 = uint3(clamp(floor(ep0_3 * 0.49803921580314636f + 0.5f), _S27, _S38));
+    uint3 _S40 = uint3(clamp(floor(ep1_3 * 0.49803921580314636f + 0.5f), _S27, _S38));
+    float3 _S41 = float3((_S39 << 1U) | (_S39 >> 6U));
+    float3 _S42 = float3((_S40 << 1U) | (_S40 >> 6U));
     uint qa0_0 = uint(clamp(round(ea0_0), 0.0f, 255.0f));
     uint qa1_0 = uint(clamp(round(ea1_0), 0.0f, 255.0f));
-    float _S48 = float(qa0_0);
-    float _S49 = float(qa1_0);
+    float _S43 = float(qa0_0);
+    float _S44 = float(qa1_0);
     uint  idxC_0[16L];
     uint  idxA_0[16L];
     i_2 = 0U;
@@ -799,7 +834,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             {
                 break;
             }
-            float3 diff_1 = (rgb_0[i_2] - floor(((64.0f - W2_F_0[qc_1]) * _S46 + W2_F_0[qc_1] * _S47 + 32.0f) * 0.015625f)) * wRgb_0;
+            float3 diff_1 = (rgb_0[i_2] - floor(((64.0f - W2_F_0[qc_1]) * _S41 + W2_F_0[qc_1] * _S42 + 32.0f) * 0.015625f)) * wRgb_0;
             float err_2 = dot(diff_1, diff_1);
             if(err_2 < eBestC_0)
             {
@@ -822,7 +857,7 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             {
                 break;
             }
-            float diff_2 = (alp_0[i_2] - floor(((64.0f - W2_F_0[qa_0]) * _S48 + W2_F_0[qa_0] * _S49 + 32.0f) * 0.015625f)) * wAlp_0;
+            float diff_2 = (alp_0[i_2] - floor(((64.0f - W2_F_0[qa_0]) * _S43 + W2_F_0[qa_0] * _S44 + 32.0f) * 0.015625f)) * wAlp_0;
             float err_3 = diff_2 * diff_2;
             if(err_3 < eBestA_0)
             {
@@ -853,13 +888,13 @@ Bc7Cand_0 encode_bc7_mode5_0(float4  px_1[16L], uint rot_0, float4 chW_1)
             idxC_0[i_2] = 3U - idxC_0[i_2];
             i_2 = i_2 + 1U;
         }
-        q0_0 = _S45;
-        q1_0 = _S44;
+        q0_0 = _S40;
+        q1_0 = _S39;
     }
     else
     {
-        q0_0 = _S44;
-        q1_0 = _S45;
+        q0_0 = _S39;
+        q1_0 = _S40;
     }
     if((idxA_0[int(0)]) >= 2U)
     {
@@ -942,8 +977,8 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
     float wAlp_1;
     if(rot_1 == 1U)
     {
-        float3 _S50 = float3(chW_2.w, chW_2.y, chW_2.z);
-        float _S51 = chW_2.x;
+        float3 _S45 = float3(chW_2.w, chW_2.y, chW_2.z);
+        float _S46 = chW_2.x;
         i_3 = 0U;
         for(;;)
         {
@@ -958,15 +993,15 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             alp_1[i_3] = px_2[i_3].x;
             i_3 = i_3 + 1U;
         }
-        wRgb_1 = _S50;
-        wAlp_1 = _S51;
+        wRgb_1 = _S45;
+        wAlp_1 = _S46;
     }
     else
     {
         if(rot_1 == 2U)
         {
-            float3 _S52 = float3(chW_2.x, chW_2.w, chW_2.z);
-            float _S53 = chW_2.y;
+            float3 _S47 = float3(chW_2.x, chW_2.w, chW_2.z);
+            float _S48 = chW_2.y;
             i_3 = 0U;
             for(;;)
             {
@@ -981,13 +1016,13 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
                 alp_1[i_3] = px_2[i_3].y;
                 i_3 = i_3 + 1U;
             }
-            wRgb_1 = _S52;
-            wAlp_1 = _S53;
+            wRgb_1 = _S47;
+            wAlp_1 = _S48;
         }
         else
         {
-            float3 _S54 = float3(chW_2.x, chW_2.y, chW_2.z);
-            float _S55 = chW_2.w;
+            float3 _S49 = float3(chW_2.x, chW_2.y, chW_2.z);
+            float _S50 = chW_2.w;
             i_3 = 0U;
             for(;;)
             {
@@ -1002,18 +1037,15 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
                 alp_1[i_3] = px_2[i_3].w;
                 i_3 = i_3 + 1U;
             }
-            wRgb_1 = _S54;
-            wAlp_1 = _S55;
+            wRgb_1 = _S49;
+            wAlp_1 = _S50;
         }
     }
-    float3 _S56 = float3(0.0f, 0.0f, 0.0f);
-    float3 _S57 = float3(255.0f, 255.0f, 255.0f);
-    float3 cMin_2 = _S57;
-    float3 cMax_2 = _S56;
+    float3 _S51 = float3(0.0f, 0.0f, 0.0f);
     float aMin_1 = 255.0f;
     float aMax_1 = 0.0f;
     i_3 = 0U;
-    float3 mu_6 = _S56;
+    float3 mu_6 = _S51;
     for(;;)
     {
         if(i_3 < 16U)
@@ -1024,30 +1056,46 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             break;
         }
         float3 mu_7 = mu_6 + rgb_1[i_3];
-        float3 _S58 = min(cMin_2, rgb_1[i_3]);
-        float3 _S59 = max(cMax_2, rgb_1[i_3]);
-        float _S60 = min(aMin_1, alp_1[i_3]);
-        float _S61 = max(aMax_1, alp_1[i_3]);
-        uint _S62 = i_3 + 1U;
-        cMin_2 = _S58;
-        cMax_2 = _S59;
-        aMin_1 = _S60;
-        aMax_1 = _S61;
-        i_3 = _S62;
+        float _S52 = min(aMin_1, alp_1[i_3]);
+        float _S53 = max(aMax_1, alp_1[i_3]);
+        uint _S54 = i_3 + 1U;
+        aMin_1 = _S52;
+        aMax_1 = _S53;
+        i_3 = _S54;
         mu_6 = mu_7;
     }
     float3 mu_8 = mu_6 * 0.0625f;
-    float3 dir_4 = (cMax_2 - cMin_2) * wRgb_1;
-    float3 dir_5;
-    if((dot(dir_4, dir_4)) < 9.99999997475242708e-07f)
+    float dSeedLen2_2 = 0.0f;
+    float3 dSeed_2 = _S51;
+    i_3 = 0U;
+    for(;;)
     {
-        dir_5 = float3(1.0f, 1.0f, 1.0f);
+        if(i_3 < 16U)
+        {
+        }
+        else
+        {
+            break;
+        }
+        float3 d_5 = (rgb_1[i_3] - mu_8) * wRgb_1;
+        float dl2_2 = dot(d_5, d_5);
+        if(dl2_2 > dSeedLen2_2)
+        {
+            dSeedLen2_2 = dl2_2;
+            dSeed_2 = d_5;
+        }
+        i_3 = i_3 + 1U;
+    }
+    float3 dir_4;
+    if(dSeedLen2_2 > 9.99999997475242708e-07f)
+    {
+        dir_4 = dSeed_2 * rsqrt(dSeedLen2_2);
     }
     else
     {
-        dir_5 = dir_4;
+        dir_4 = normalize(float3(1.0f, 1.0f, 1.0f));
     }
-    dir_5 = normalize(dir_5);
+    float3 dir_5 = dir_4;
     uint it_2 = 0U;
     for(;;)
     {
@@ -1059,7 +1107,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             break;
         }
         i_3 = 0U;
-        acc_4 = _S56;
+        acc_4 = _S51;
         for(;;)
         {
             if(i_3 < 16U)
@@ -1069,8 +1117,8 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             {
                 break;
             }
-            float3 d_3 = (rgb_1[i_3] - mu_8) * wRgb_1;
-            float3 acc_5 = acc_4 + d_3 * dot(d_3, dir_5);
+            float3 d_6 = (rgb_1[i_3] - mu_8) * wRgb_1;
+            float3 acc_5 = acc_4 + d_6 * dot(d_6, dir_5);
             i_3 = i_3 + 1U;
             acc_4 = acc_5;
         }
@@ -1078,6 +1126,10 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
         if(l2_2 > 9.99999997475242708e-07f)
         {
             dir_5 = acc_4 * rsqrt(l2_2);
+        }
+        else
+        {
+            dir_5 = dir_4;
         }
         it_2 = it_2 + 1U;
     }
@@ -1094,16 +1146,17 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             break;
         }
         float t_2 = dot((rgb_1[i_3] - mu_8) * wRgb_1, dir_5);
-        float _S63 = min(tMin_2, t_2);
-        float _S64 = max(tMax_2, t_2);
-        uint _S65 = i_3 + 1U;
-        tMin_2 = _S63;
-        tMax_2 = _S64;
-        i_3 = _S65;
+        float _S55 = min(tMin_2, t_2);
+        float _S56 = max(tMax_2, t_2);
+        uint _S57 = i_3 + 1U;
+        tMin_2 = _S55;
+        tMax_2 = _S56;
+        i_3 = _S57;
     }
     float3 invW_2 = float3(1.0f, 1.0f, 1.0f) / max(wRgb_1, float3(9.9999997473787516e-05f, 9.9999997473787516e-05f, 9.9999997473787516e-05f));
-    float3 ep0_4 = clamp(mu_8 + dir_5 * tMin_2 * invW_2, _S56, _S57);
-    float3 ep1_4 = clamp(mu_8 + dir_5 * tMax_2 * invW_2, _S56, _S57);
+    float3 _S58 = float3(255.0f, 255.0f, 255.0f);
+    float3 ep0_4 = clamp(mu_8 + dir_5 * tMin_2 * invW_2, _S51, _S58);
+    float3 ep1_4 = clamp(mu_8 + dir_5 * tMax_2 * invW_2, _S51, _S58);
     bool rgb3Bit_0 = idxMode_0 != 0U;
     uint nC_0;
     if(rgb3Bit_0)
@@ -1125,19 +1178,19 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
     }
     if(rgb3Bit_0)
     {
-        tMin_2 = 7.0f;
+        dSeedLen2_2 = 7.0f;
     }
     else
     {
-        tMin_2 = 3.0f;
+        dSeedLen2_2 = 3.0f;
     }
     if(rgb3Bit_0)
     {
-        tMax_2 = 3.0f;
+        tMin_2 = 3.0f;
     }
     else
     {
-        tMax_2 = 7.0f;
+        tMin_2 = 7.0f;
     }
     float3 dSpan_2 = (ep1_4 - ep0_4) * wRgb_1;
     float dLen2_2 = dot(dSpan_2, dSpan_2);
@@ -1146,15 +1199,14 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
     float totErr_5;
     float eBestC_1;
     float eBestA_1;
-    float w_5;
     if(dLen2_2 > 9.9999997473787516e-05f)
     {
         i_3 = 0U;
         totErr_5 = 0.0f;
         eBestC_1 = 0.0f;
         eBestA_1 = 0.0f;
-        acc_4 = _S56;
-        float3 b1_6 = _S56;
+        acc_4 = _S51;
+        float3 b1_6 = _S51;
         for(;;)
         {
             if(i_3 < 16U)
@@ -1164,23 +1216,23 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             {
                 break;
             }
-            uint _S66 = i_3;
-            uint q_0 = uint(round(clamp(dot((rgb_1[_S66] - ep0_4) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * tMin_2));
+            uint _S59 = i_3;
+            uint q_0 = uint(round(clamp(dot((rgb_1[_S59] - ep0_4) * wRgb_1, dSpan_2) / dLen2_2, 0.0f, 1.0f) * dSeedLen2_2));
             if(rgb3Bit_0)
             {
-                w_5 = W3_F_0[q_0];
+                tMax_2 = W3_F_0[q_0];
             }
             else
             {
-                w_5 = W2_F_0[q_0];
+                tMax_2 = W2_F_0[q_0];
             }
-            float w_6 = w_5 * 0.015625f;
-            float omw_3 = 1.0f - w_6;
+            float w_5 = tMax_2 * 0.015625f;
+            float omw_3 = 1.0f - w_5;
             float a00_3 = totErr_5 + omw_3 * omw_3;
-            float a01_3 = eBestC_1 + omw_3 * w_6;
-            float a11_3 = eBestA_1 + w_6 * w_6;
-            float3 b0_4 = acc_4 + omw_3 * rgb_1[_S66];
-            float3 b1_7 = b1_6 + w_6 * rgb_1[_S66];
+            float a01_3 = eBestC_1 + omw_3 * w_5;
+            float a11_3 = eBestA_1 + w_5 * w_5;
+            float3 b0_4 = acc_4 + omw_3 * rgb_1[_S59];
+            float3 b1_7 = b1_6 + w_5 * rgb_1[_S59];
             i_3 = i_3 + 1U;
             totErr_5 = a00_3;
             eBestC_1 = a01_3;
@@ -1192,9 +1244,9 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
         if(det_3 > 9.9999997473787516e-05f)
         {
             float invD_3 = 1.0f / det_3;
-            float3 _S67 = clamp((totErr_5 * b1_6 - eBestC_1 * acc_4) * invD_3, _S56, _S57);
-            ep0_5 = clamp((eBestA_1 * acc_4 - eBestC_1 * b1_6) * invD_3, _S56, _S57);
-            ep1_5 = _S67;
+            float3 _S60 = clamp((totErr_5 * b1_6 - eBestC_1 * acc_4) * invD_3, _S51, _S58);
+            ep0_5 = clamp((eBestA_1 * acc_4 - eBestC_1 * b1_6) * invD_3, _S51, _S58);
+            ep1_5 = _S60;
         }
         else
         {
@@ -1208,16 +1260,17 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
         ep1_5 = ep1_4;
     }
     float aSpan_1 = aMax_1 - aMin_1;
+    float w_6;
     float ea0_1;
     float ea1_1;
     if(aSpan_1 > 0.0010000000474974513f)
     {
-        float _S68 = 1.0f / aSpan_1;
+        float _S61 = 1.0f / aSpan_1;
         i_3 = 0U;
         totErr_5 = 0.0f;
         eBestC_1 = 0.0f;
         eBestA_1 = 0.0f;
-        w_5 = 0.0f;
+        w_6 = 0.0f;
         float b1_8 = 0.0f;
         for(;;)
         {
@@ -1228,37 +1281,37 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             {
                 break;
             }
-            uint _S69 = i_3;
-            uint q_1 = uint(round(clamp((alp_1[_S69] - aMin_1) * _S68, 0.0f, 1.0f) * tMax_2));
+            uint _S62 = i_3;
+            uint q_1 = uint(round(clamp((alp_1[_S62] - aMin_1) * _S61, 0.0f, 1.0f) * tMin_2));
             if(rgb3Bit_0)
             {
-                tMin_2 = W2_F_0[q_1];
+                dSeedLen2_2 = W2_F_0[q_1];
             }
             else
             {
-                tMin_2 = W3_F_0[q_1];
+                dSeedLen2_2 = W3_F_0[q_1];
             }
-            float w_7 = tMin_2 * 0.015625f;
+            float w_7 = dSeedLen2_2 * 0.015625f;
             float omw_4 = 1.0f - w_7;
             float a00_4 = totErr_5 + omw_4 * omw_4;
             float a01_4 = eBestC_1 + omw_4 * w_7;
             float a11_4 = eBestA_1 + w_7 * w_7;
-            float b0_5 = w_5 + omw_4 * alp_1[_S69];
-            float b1_9 = b1_8 + w_7 * alp_1[_S69];
+            float b0_5 = w_6 + omw_4 * alp_1[_S62];
+            float b1_9 = b1_8 + w_7 * alp_1[_S62];
             i_3 = i_3 + 1U;
             totErr_5 = a00_4;
             eBestC_1 = a01_4;
             eBestA_1 = a11_4;
-            w_5 = b0_5;
+            w_6 = b0_5;
             b1_8 = b1_9;
         }
         float det_4 = totErr_5 * eBestA_1 - eBestC_1 * eBestC_1;
         if(det_4 > 9.9999997473787516e-05f)
         {
             float invD_4 = 1.0f / det_4;
-            float _S70 = clamp((totErr_5 * b1_8 - eBestC_1 * w_5) * invD_4, 0.0f, 255.0f);
-            ea0_1 = clamp((eBestA_1 * w_5 - eBestC_1 * b1_8) * invD_4, 0.0f, 255.0f);
-            ea1_1 = _S70;
+            float _S63 = clamp((totErr_5 * b1_8 - eBestC_1 * w_6) * invD_4, 0.0f, 255.0f);
+            ea0_1 = clamp((eBestA_1 * w_6 - eBestC_1 * b1_8) * invD_4, 0.0f, 255.0f);
+            ea1_1 = _S63;
         }
         else
         {
@@ -1271,15 +1324,15 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
         ea0_1 = aMin_1;
         ea1_1 = aMax_1;
     }
-    float3 _S71 = float3(31.0f, 31.0f, 31.0f);
-    uint3 _S72 = uint3(clamp(floor(ep0_5 * 0.12156862765550613f + 0.5f), _S56, _S71));
-    uint3 _S73 = uint3(clamp(floor(ep1_5 * 0.12156862765550613f + 0.5f), _S56, _S71));
-    float3 _S74 = float3((_S72 << 3U) | (_S72 >> 2U));
-    float3 _S75 = float3((_S73 << 3U) | (_S73 >> 2U));
+    float3 _S64 = float3(31.0f, 31.0f, 31.0f);
+    uint3 _S65 = uint3(clamp(floor(ep0_5 * 0.12156862765550613f + 0.5f), _S51, _S64));
+    uint3 _S66 = uint3(clamp(floor(ep1_5 * 0.12156862765550613f + 0.5f), _S51, _S64));
+    float3 _S67 = float3((_S65 << 3U) | (_S65 >> 2U));
+    float3 _S68 = float3((_S66 << 3U) | (_S66 >> 2U));
     uint qa0_1 = uint(clamp(floor(ea0_1 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
     uint qa1_1 = uint(clamp(floor(ea1_1 * 0.24705882370471954f + 0.5f), 0.0f, 63.0f));
-    float _S76 = float((qa0_1 << 2U) | (qa0_1 >> 4U));
-    float _S77 = float((qa1_1 << 2U) | (qa1_1 >> 4U));
+    float _S69 = float((qa0_1 << 2U) | (qa0_1 >> 4U));
+    float _S70 = float((qa1_1 << 2U) | (qa1_1 >> 4U));
     uint  idxC_1[16L];
     uint  idxA_1[16L];
     i_3 = 0U;
@@ -1307,13 +1360,13 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             }
             if(rgb3Bit_0)
             {
-                w_5 = W3_F_0[qc_2];
+                w_6 = W3_F_0[qc_2];
             }
             else
             {
-                w_5 = W2_F_0[qc_2];
+                w_6 = W2_F_0[qc_2];
             }
-            float3 diff_3 = (rgb_1[i_3] - floor(((64.0f - w_5) * _S74 + w_5 * _S75 + 32.0f) * 0.015625f)) * wRgb_1;
+            float3 diff_3 = (rgb_1[i_3] - floor(((64.0f - w_6) * _S67 + w_6 * _S68 + 32.0f) * 0.015625f)) * wRgb_1;
             float err_4 = dot(diff_3, diff_3);
             if(err_4 < eBestC_1)
             {
@@ -1338,13 +1391,13 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             }
             if(rgb3Bit_0)
             {
-                w_5 = W2_F_0[qa_1];
+                w_6 = W2_F_0[qa_1];
             }
             else
             {
-                w_5 = W3_F_0[qa_1];
+                w_6 = W3_F_0[qa_1];
             }
-            float diff_4 = (alp_1[i_3] - floor(((64.0f - w_5) * _S76 + w_5 * _S77 + 32.0f) * 0.015625f)) * wAlp_1;
+            float diff_4 = (alp_1[i_3] - floor(((64.0f - w_6) * _S69 + w_6 * _S70 + 32.0f) * 0.015625f)) * wAlp_1;
             float err_5 = diff_4 * diff_4;
             if(err_5 < eBestA_1)
             {
@@ -1358,7 +1411,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
         i_3 = i_3 + 1U;
         totErr_5 = totErr_7;
     }
-    uint _S78 = nC_0 - 1U;
+    uint _S71 = nC_0 - 1U;
     uint3 q0_1;
     uint3 q1_1;
     if((idxC_1[int(0)]) >= (nC_0 >> 1U))
@@ -1373,18 +1426,18 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             {
                 break;
             }
-            idxC_1[i_3] = _S78 - idxC_1[i_3];
+            idxC_1[i_3] = _S71 - idxC_1[i_3];
             i_3 = i_3 + 1U;
         }
-        q0_1 = _S73;
-        q1_1 = _S72;
+        q0_1 = _S66;
+        q1_1 = _S65;
     }
     else
     {
-        q0_1 = _S72;
-        q1_1 = _S73;
+        q0_1 = _S65;
+        q1_1 = _S66;
     }
-    uint _S79 = nA_0 - 1U;
+    uint _S72 = nA_0 - 1U;
     if((idxA_1[int(0)]) >= (nA_0 >> 1U))
     {
         i_3 = 0U;
@@ -1397,7 +1450,7 @@ Bc7Cand_0 encode_bc7_mode4_0(float4  px_2[16L], uint rot_1, uint idxMode_0, floa
             {
                 break;
             }
-            idxA_1[i_3] = _S79 - idxA_1[i_3];
+            idxA_1[i_3] = _S72 - idxA_1[i_3];
             i_3 = i_3 + 1U;
         }
         bestC_1 = qa1_1;
@@ -1494,7 +1547,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
 {
     uint srcW_0 = u_bcn_0.dims_0.x;
     uint srcH_0 = u_bcn_0.dims_0.y;
-    uint _S80 = max((srcH_0 + 3U) >> 2U, 1U);
+    uint _S73 = max((srcH_0 + 3U) >> 2U, 1U);
     bool normalW_0;
     if((gid_0.x) >= (max((srcW_0 + 3U) >> 2U, 1U)))
     {
@@ -1502,7 +1555,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
     }
     else
     {
-        normalW_0 = (gid_0.y) >= _S80;
+        normalW_0 = (gid_0.y) >= _S73;
     }
     if(normalW_0)
     {
@@ -1523,13 +1576,13 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
     {
         return;
     }
-    int2 _S81 = int2(int(srcW_0) - 1L, int(srcH_0) - 1L);
-    int2 _S82 = int2(gid_0.xy * 4U);
+    int2 _S74 = int2(int(srcW_0) - 1L, int(srcH_0) - 1L);
+    int2 _S75 = int2(gid_0.xy * 4U);
     uint outIdx_0 = gid_0.y * u_bcn_0.dims_0.z + gid_0.x;
     bool uniW_0 = (flags_0 & 16U) != 0U;
     bool detailHybrid_0 = (flags_0 & 512U) != 0U;
     bool detailCompact_0 = (flags_0 & 1024U) != 0U;
-    bool _S83 = (flags_0 & 2048U) != 0U;
+    bool _S76 = (flags_0 & 2048U) != 0U;
     uint dy_0;
     uint dx_0;
     float4 wS_0;
@@ -1559,7 +1612,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    float4 n_0 = clamp(src1_0.Load(int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f));
+                    float4 n_0 = clamp(src1_0.Load(int3(min(_S75 + int2(int(dx_0), int(dy_0)), _S74), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f));
                     uint idx_1 = dy_0 * 4U + dx_0;
                     nx_0[idx_1] = round(n_0.x * 255.0f);
                     ny_0[idx_1] = round(n_0.y * 255.0f);
@@ -1594,7 +1647,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    px0_0[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                    px0_0[dy_0 * 4U + dx_0] = round(clamp(src0_0.Load(int3(min(_S75 + int2(int(dx_0), int(dy_0)), _S74), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
                     dx_0 = dx_0 + 1U;
                 }
                 dy_0 = dy_0 + 1U;
@@ -1636,11 +1689,11 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                     {
                         break;
                     }
-                    int3 _S84 = int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0));
-                    float4 _S85 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-                    float4 _S86 = float4(1.0f, 1.0f, 1.0f, 1.0f);
-                    float4 a_0 = clamp(src0_0.Load(_S84), _S85, _S86);
-                    float4 n_1 = clamp(src1_0.Load(_S84), _S85, _S86);
+                    int3 _S77 = int3(min(_S75 + int2(int(dx_0), int(dy_0)), _S74), int(0));
+                    float4 _S78 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+                    float4 _S79 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+                    float4 a_0 = clamp(src0_0.Load(_S77), _S78, _S79);
+                    float4 n_1 = clamp(src1_0.Load(_S77), _S78, _S79);
                     px1_0[dy_0 * 4U + dx_0] = round(float4(a_0.w, n_1.z, n_1.w, dot(a_0.xyz, float3(0.29899999499320984f, 0.58700001239776611f, 0.11400000005960464f))) * 255.0f);
                     dx_0 = dx_0 + 1U;
                 }
@@ -1732,13 +1785,13 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             break;
                         }
-                        int3 _S87 = int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0));
-                        float4 _S88 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-                        float4 _S89 = float4(1.0f, 1.0f, 1.0f, 1.0f);
-                        float4 a_1 = clamp(src0_0.Load(_S87), _S88, _S89);
-                        float4 n_2 = clamp(src1_0.Load(_S87), _S88, _S89);
+                        int3 _S80 = int3(min(_S75 + int2(int(dx_0), int(dy_0)), _S74), int(0));
+                        float4 _S81 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+                        float4 _S82 = float4(1.0f, 1.0f, 1.0f, 1.0f);
+                        float4 a_1 = clamp(src0_0.Load(_S80), _S81, _S82);
+                        float4 n_2 = clamp(src1_0.Load(_S80), _S81, _S82);
                         float alphaCh_0;
-                        if(_S83)
+                        if(_S76)
                         {
                             alphaCh_0 = n_2.z;
                         }
@@ -1759,10 +1812,10 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                 {
                     wS_0 = float4(2.7999999523162842f, 2.7999999523162842f, 1.5f, 0.89999997615814209f);
                 }
-                Bc7Cand_0 _S90 = encode_bc7_mode6_0(px1_1, wS_0);
+                Bc7Cand_0 _S83 = encode_bc7_mode6_0(px1_1, wS_0);
                 if((flags_0 & 1U) != 0U)
                 {
-                    best1_0 = _S90;
+                    best1_0 = _S83;
                     dx_0 = 1U;
                     for(;;)
                     {
@@ -1810,7 +1863,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                 }
                 else
                 {
-                    best1_0 = _S90;
+                    best1_0 = _S83;
                 }
                 bcOut1_0[outIdx_0] = best1_0.bits_1;
             }
@@ -1837,7 +1890,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             break;
                         }
-                        px1_2[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S82 + int2(int(dx_0), int(dy_0)), _S81), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
+                        px1_2[dy_0 * 4U + dx_0] = round(clamp(src1_0.Load(int3(min(_S75 + int2(int(dx_0), int(dy_0)), _S74), int(0))), float4(0.0f, 0.0f, 0.0f, 0.0f), float4(1.0f, 1.0f, 1.0f, 1.0f)) * 255.0f);
                         dx_0 = dx_0 + 1U;
                     }
                     dy_0 = dy_0 + 1U;
@@ -1856,9 +1909,9 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                         {
                             break;
                         }
-                        uint _S91 = dx_0;
-                        nx_1[dx_0] = px1_2[_S91].x;
-                        ny_1[dx_0] = px1_2[_S91].y;
+                        uint _S84 = dx_0;
+                        nx_1[dx_0] = px1_2[_S84].x;
+                        ny_1[dx_0] = px1_2[_S84].y;
                         dx_0 = dx_0 + 1U;
                     }
                     uint2 rBlk_1 = encode_bc4_channel_0(nx_1);
@@ -1890,10 +1943,10 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                             wS_0 = float4(1.4500000476837158f, 1.4500000476837158f, 1.0f, 0.85000002384185791f);
                         }
                     }
-                    Bc7Cand_0 _S92 = encode_bc7_mode6_0(px1_2, wS_0);
+                    Bc7Cand_0 _S85 = encode_bc7_mode6_0(px1_2, wS_0);
                     if((flags_0 & 1U) != 0U)
                     {
-                        best1_0 = _S92;
+                        best1_0 = _S85;
                         dx_0 = 1U;
                         for(;;)
                         {
@@ -1945,7 +1998,7 @@ void cs_encode_bcn_pair(uint3 gid_0 : SV_DispatchThreadID)
                     }
                     else
                     {
-                        best1_0 = _S92;
+                        best1_0 = _S85;
                     }
                     bcOut1_0[outIdx_0] = best1_0.bits_1;
                 }

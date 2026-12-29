@@ -167,9 +167,41 @@ typedef struct cli_options {
     uint8_t                linear_albedo_mips;
     uint8_t                generate_mips;
     uint8_t                gltf_mode;
+    uint8_t                bc5_normal;
+    uint8_t                emit_occlusion;
     uint8_t                software;
     uint8_t                validate;
 } cli_options;
+
+static int cli_parse_u32(const char* s, uint32_t* out) {
+    if (!s || !out || s[0] < '0' || s[0] > '9') return 0;
+    errno = 0;
+    char* end = NULL;
+    unsigned long long v = strtoull(s, &end, 10);
+    if (errno == ERANGE || !end || *end != '\0' || v > 0xFFFFFFFFULL) return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
+static int cli_parse_f32(const char* s, float* out) {
+    if (!s || !out || s[0] == '\0' || s[0] == ' ' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n') {
+        return 0;
+    }
+    errno = 0;
+    char* end = NULL;
+    float v = strtof(s, &end);
+    if (errno == ERANGE || !end || *end != '\0' || !isfinite(v)) return 0;
+    *out = v;
+    return 1;
+}
+
+static int cli_is_pow2_u32(uint32_t v) {
+    return v != 0u && (v & (v - 1u)) == 0u;
+}
+
+static double cli_safe_json_num(double v) {
+    return isfinite(v) ? v : 0.0;
+}
 
 #define CLI_MAX_MIPS 16u
 #define CLI_MAX_TEX  8u
@@ -215,6 +247,12 @@ typedef struct cli_run_report {
     uint32_t       small_mip_index;
     float          cutout_alpha_cutoff;
     float          small_mip_scale;
+    uint8_t        has_meso;
+    uint32_t       meso_codec;
+    uint32_t       meso_width;
+    uint32_t       meso_height;
+    float          meso_tile_mm;
+    float          meso_normal_range;
     uint32_t       texture_count;
     cli_tex_record textures[CLI_MAX_TEX];
 } cli_run_report;
@@ -320,7 +358,7 @@ static int cli_write_report_json(
     fputs("  },\n", f);
 
     fprintf(f, "  \"validationErrors\": %u,\n", rep->validation_errors + rep->corruption_errors);
-    fprintf(f, "  \"bakeMs\": %.3f,\n", rep->bake_ms);
+    fprintf(f, "  \"bakeMs\": %.3f,\n", cli_safe_json_num(rep->bake_ms));
 
     fputs("  \"vram\": {\n", f);
     fprintf(f, "    \"residentTexturesBytes\": %llu,\n", (unsigned long long)rep->resident_textures_bytes);
@@ -343,22 +381,38 @@ static int cli_write_report_json(
         fputs("    \"format\": ", f); cli_write_json_str(f, gfmt); fputs(",\n", f);
     }
     fputs("    \"detailAlpha\": ", f); cli_write_json_str(f, opts->detail_alpha == S6K_DETAIL_ALPHA_AO ? "ao" : "height"); fputs(",\n", f);
-    fprintf(f, "    \"scalarScale\": %.6g,\n", (double)opts->scalar_scale);
+    fprintf(f, "    \"scalarScale\": %.6g,\n", cli_safe_json_num((double)opts->scalar_scale));
     fputs("    \"normalPrecision\": ", f); cli_write_json_str(f, opts->normal_precision == S6K_NORMAL_PREC_16BIT ? "16bit" : "8bit"); fputs(",\n", f);
-    fprintf(f, "    \"normalRange\": %.6g,\n", (double)opts->normal_range);
+    fprintf(f, "    \"normalRange\": %.6g,\n", cli_safe_json_num((double)opts->normal_range));
     if (opts->alpha_cutoff > 0.0f) {
-        fprintf(f, "    \"alphaCutoff\": %.6g,\n", (double)opts->alpha_cutoff);
+        fprintf(f, "    \"alphaCutoff\": %.6g,\n", cli_safe_json_num((double)opts->alpha_cutoff));
+    }
+    if (opts->bc5_normal) {
+        fputs("    \"bc5Normal\": true,\n", f);
+    }
+    if (opts->emit_occlusion) {
+        fputs("    \"emitOcclusion\": true,\n", f);
     }
     fprintf(f, "    \"linearAlbedoMips\": %s,\n", opts->linear_albedo_mips ? "true" : "false");
     fprintf(f, "    \"generateMips\": %s\n", opts->generate_mips ? "true" : "false");
     fputs("  },\n", f);
 
+    if (rep->has_meso) {
+        fputs("  \"meso\": {\n", f);
+        fprintf(f, "    \"width\": %u,\n", rep->meso_width);
+        fprintf(f, "    \"height\": %u,\n", rep->meso_height);
+        fprintf(f, "    \"mesoTileMm\": %.6g,\n", cli_safe_json_num((double)rep->meso_tile_mm));
+        fprintf(f, "    \"mesoNormalRange\": %.6g,\n", cli_safe_json_num((double)rep->meso_normal_range));
+        fprintf(f, "    \"payloadCodec\": %u\n", (unsigned int)rep->meso_codec);
+        fputs("  },\n", f);
+    }
+
     if (rep->has_cutout) {
         fputs("  \"cutout\": {\n", f);
-        fprintf(f, "    \"alphaCutoff\": %.6g", (double)rep->cutout_alpha_cutoff);
+        fprintf(f, "    \"alphaCutoff\": %.6g", cli_safe_json_num((double)rep->cutout_alpha_cutoff));
         if (rep->has_small_mip_scale) {
             fprintf(f, ",\n    \"smallMipAlphaScales\": { \"%u\": %.6g }\n",
-                rep->small_mip_index, (double)rep->small_mip_scale);
+                rep->small_mip_index, cli_safe_json_num((double)rep->small_mip_scale));
         } else {
             fputs("\n", f);
         }
@@ -468,6 +522,8 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         gd.compression           = opts->compression;
         gd.generate_mips         = opts->generate_mips;
         gd.linear_albedo_mips    = opts->linear_albedo_mips;
+        gd.bc5_normal            = opts->bc5_normal;
+        gd.emit_occlusion        = opts->emit_occlusion;
         gd.supports_bc           = ainfo.supports_bc;
         gd.supports_astc         = ainfo.supports_astc;
         gd.emit_height           = 1u;
@@ -488,6 +544,7 @@ static int cli_run_vk(const cli_options* opts, const s6k_preset* preset, cli_run
         md.normal_precision   = opts->normal_precision;
         md.generate_mips      = opts->generate_mips;
         md.linear_albedo_mips = opts->linear_albedo_mips;
+        md.bc5_normal         = opts->bc5_normal;
         md.supports_bc        = ainfo.supports_bc;
         md.supports_astc      = ainfo.supports_astc;
         md.supports_unorm16   = ainfo.supports_r16g16_unorm;
@@ -687,30 +744,49 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         return 1;
     }
 
-    s6k_dx12_bake_options bopt;
-    s6k_dx12_bake_options_default(&bopt);
-    bopt.size               = opts->size;
-    bopt.scalar_scale       = opts->scalar_scale;
-    bopt.normal_range       = opts->normal_range;
-    bopt.linear_albedo_mips = opts->linear_albedo_mips ? 1u : 0u;
-    bopt.generate_mips      = opts->generate_mips ? 1u : 0u;
-    bopt.bake_gltf_pbr      = opts->gltf_mode ? 1u : 0u;
-    bopt.alpha_cutoff       = opts->alpha_cutoff;
-    bopt.normal_precision   = (opts->normal_precision == S6K_NORMAL_PREC_16BIT) ? S6K_DX12_NORMAL_16BIT : S6K_DX12_NORMAL_8BIT;
-    bopt.detail_alpha       = (opts->detail_alpha == S6K_DETAIL_ALPHA_AO) ? S6K_DX12_DETAIL_ALPHA_AO : S6K_DX12_DETAIL_ALPHA_HEIGHT;
-
-    if (opts->profile == S6K_OUTPUT_DETAIL_HYBRID)            bopt.output_profile = S6K_DX12_PROFILE_DETAIL_HYBRID;
-    else if (opts->profile == S6K_OUTPUT_DETAIL_COMPACT_1TEX) bopt.output_profile = S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX;
-    else                                                      bopt.output_profile = S6K_DX12_PROFILE_PBR_2TEX;
-
-    if (opts->compression == S6K_COMPRESS_BC)                bopt.compression = S6K_DX12_COMPRESSION_BC;
-    else if (opts->compression == S6K_COMPRESS_ASTC)         bopt.compression = S6K_DX12_COMPRESSION_ASTC;
-    else if (opts->compression == S6K_COMPRESS_UNCOMPRESSED) bopt.compression = S6K_DX12_COMPRESSION_UNCOMPRESSED;
-    else                                                     bopt.compression = S6K_DX12_COMPRESSION_AUTO;
+    s6k_dx12_compression dx_comp = S6K_DX12_COMPRESSION_AUTO;
+    if (opts->compression == S6K_COMPRESS_BC)                dx_comp = S6K_DX12_COMPRESSION_BC;
+    else if (opts->compression == S6K_COMPRESS_ASTC)         dx_comp = S6K_DX12_COMPRESSION_ASTC;
+    else if (opts->compression == S6K_COMPRESS_UNCOMPRESSED) dx_comp = S6K_DX12_COMPRESSION_UNCOMPRESSED;
 
     s6k_dx12_material* mat = NULL;
     double t0 = cli_now_ms();
-    st = s6k_dx12_submit_bake(ctx, scratch, preset, &bopt, &mat);
+    if (opts->gltf_mode) {
+        s6k_dx12_gltf_options gopt;
+        s6k_dx12_gltf_options_default(&gopt);
+        gopt.size                  = opts->size;
+        gopt.compression           = dx_comp;
+        gopt.generate_mips         = opts->generate_mips ? 1u : 0u;
+        gopt.linear_albedo_mips    = opts->linear_albedo_mips ? 1u : 0u;
+        gopt.bc5_normal            = opts->bc5_normal ? 1u : 0u;
+        gopt.emit_occlusion        = opts->emit_occlusion ? 1u : 0u;
+        gopt.emit_height           = 1u;
+        gopt.emit_thickness        = 1u;
+        gopt.emit_emissive         = 1u;
+        gopt.emit_aniso            = 1u;
+        gopt.normal_range          = opts->normal_range;
+        gopt.alpha_cutoff_override = opts->alpha_cutoff;
+        st = s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, preset, &gopt, &mat);
+    } else {
+        s6k_dx12_bake_options bopt;
+        s6k_dx12_bake_options_default(&bopt);
+        bopt.size               = opts->size;
+        bopt.compression        = dx_comp;
+        bopt.scalar_scale       = opts->scalar_scale;
+        bopt.normal_range       = opts->normal_range;
+        bopt.linear_albedo_mips = opts->linear_albedo_mips ? 1u : 0u;
+        bopt.generate_mips      = opts->generate_mips ? 1u : 0u;
+        bopt.bake_gltf_pbr      = 0u;
+        bopt.alpha_cutoff       = opts->alpha_cutoff;
+        bopt.normal_precision   = (opts->normal_precision == S6K_NORMAL_PREC_16BIT) ? S6K_DX12_NORMAL_16BIT : S6K_DX12_NORMAL_8BIT;
+        bopt.detail_alpha       = (opts->detail_alpha == S6K_DETAIL_ALPHA_AO) ? S6K_DX12_DETAIL_ALPHA_AO : S6K_DX12_DETAIL_ALPHA_HEIGHT;
+
+        if (opts->profile == S6K_OUTPUT_DETAIL_HYBRID)            bopt.output_profile = S6K_DX12_PROFILE_DETAIL_HYBRID;
+        else if (opts->profile == S6K_OUTPUT_DETAIL_COMPACT_1TEX) bopt.output_profile = S6K_DX12_PROFILE_DETAIL_COMPACT_1TEX;
+        else                                                      bopt.output_profile = S6K_DX12_PROFILE_PBR_2TEX;
+
+        st = s6k_dx12_submit_bake(ctx, scratch, preset, &bopt, &mat);
+    }
     rep->bake_ms = cli_now_ms() - t0;
 
     if (st != S6K_OK || !mat) {
@@ -727,11 +803,6 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
     rep->resident_textures_bytes = vmid.resident_textures_bytes;
     rep->retained_scratch_bytes  = vmid.retained_scratch_bytes;
 
-    s6k_dx12_material_info minfo;
-    memset(&minfo, 0, sizeof(minfo));
-    minfo.struct_size = (uint32_t)sizeof(minfo);
-    s6k_dx12_material_get_info(mat, &minfo);
-
     int io_ok = 1;
     if (opts->out_dir) {
         if (!cli_mkdir_p(opts->out_dir)) {
@@ -740,25 +811,64 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         }
     }
 
-    for (uint32_t slot = 0u; slot < 4u && io_ok; ++slot) {
-        if (!minfo.tex[slot]) continue;
+    ID3D12Resource* slot_tex[CLI_MAX_TEX];
+    DXGI_FORMAT     slot_fmt[CLI_MAX_TEX];
+    uint32_t        slot_w[CLI_MAX_TEX];
+    uint32_t        slot_h[CLI_MAX_TEX];
+    uint32_t        slot_mips[CLI_MAX_TEX];
+    uint32_t        slot_limit = 0u;
+    memset(slot_tex, 0, sizeof(slot_tex));
+    memset(slot_fmt, 0, sizeof(slot_fmt));
+    memset(slot_w, 0, sizeof(slot_w));
+    memset(slot_h, 0, sizeof(slot_h));
+    memset(slot_mips, 0, sizeof(slot_mips));
+
+    if (opts->gltf_mode) {
+        s6k_dx12_gltf_material_info ginfo;
+        memset(&ginfo, 0, sizeof(ginfo));
+        ginfo.struct_size = (uint32_t)sizeof(ginfo);
+        s6k_dx12_material_get_gltf_info(mat, &ginfo);
+        slot_limit = (S6K_DX12_GLTF_MAX_SLOTS <= CLI_MAX_TEX) ? S6K_DX12_GLTF_MAX_SLOTS : CLI_MAX_TEX;
+        for (uint32_t s = 0u; s < slot_limit; ++s) {
+            slot_tex[s]  = ginfo.tex[s];
+            slot_fmt[s]  = ginfo.srv_format_linear[s];
+            slot_w[s]    = ginfo.width[s];
+            slot_h[s]    = ginfo.height[s];
+            slot_mips[s] = ginfo.mip_levels[s];
+        }
+    } else {
+        s6k_dx12_material_info minfo;
+        memset(&minfo, 0, sizeof(minfo));
+        minfo.struct_size = (uint32_t)sizeof(minfo);
+        s6k_dx12_material_get_info(mat, &minfo);
+        slot_limit = 4u;
+        for (uint32_t s = 0u; s < slot_limit; ++s) {
+            slot_tex[s]  = minfo.tex[s];
+            slot_fmt[s]  = minfo.srv_format_linear[s];
+            slot_w[s]    = minfo.width[s];
+            slot_h[s]    = minfo.height[s];
+            slot_mips[s] = minfo.mip_levels[s];
+        }
+    }
+
+    for (uint32_t slot = 0u; slot < slot_limit && io_ok; ++slot) {
+        if (!slot_tex[slot]) continue;
         if (rep->texture_count >= CLI_MAX_TEX) break;
 
         cli_tex_record* tr = &rep->textures[rep->texture_count++];
         memset(tr, 0, sizeof(*tr));
         if (opts->gltf_mode) {
-            const uint32_t gslot = (slot == 3u) ? 6u : slot;
-            snprintf(tr->slot_name, sizeof(tr->slot_name), "%s", cli_gltf_slot_name(gslot));
+            snprintf(tr->slot_name, sizeof(tr->slot_name), "%s", cli_gltf_slot_name(slot));
         } else {
             snprintf(tr->slot_name, sizeof(tr->slot_name), "tex%u", slot);
         }
-        DXGI_FORMAT concrete_fmt = minfo.srv_format_linear[slot];
+        DXGI_FORMAT concrete_fmt = slot_fmt[slot];
         s6k_tex_format_t pfmt = cli_plan_fmt_from_dxgi(concrete_fmt);
         snprintf(tr->format_name, sizeof(tr->format_name), "%s", cli_comparator_fmt_name(pfmt));
-        tr->width     = minfo.width[slot];
-        tr->height    = minfo.height[slot];
+        tr->width     = slot_w[slot];
+        tr->height    = slot_h[slot];
         tr->layer     = 0u;
-        tr->mip_count = (minfo.mip_levels[slot] <= CLI_MAX_MIPS) ? minfo.mip_levels[slot] : CLI_MAX_MIPS;
+        tr->mip_count = (slot_mips[slot] <= CLI_MAX_MIPS) ? slot_mips[slot] : CLI_MAX_MIPS;
 
         for (uint32_t m = 0u; m < tr->mip_count; ++m) {
             uint32_t mw = (tr->width >> m) > 0u ? (tr->width >> m) : 1u;
@@ -779,7 +889,7 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
                 if (!buf) { io_ok = 0; break; }
                 size_t written = 0u;
                 s6k_status rst = s6k_dx12_readback_subresource(
-                    ctx, minfo.tex[slot], concrete_fmt, m, 0u,
+                    ctx, slot_tex[slot], concrete_fmt, m, 0u,
                     D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
                     buf, tight_sz, &written);
                 if (rst != S6K_OK || written != tight_sz) {
@@ -807,6 +917,14 @@ static int cli_run_dx12(const cli_options* opts, const s6k_preset* preset, cli_r
         if (cli_preset_has_opacity(preset, &default_co)) {
             rep->has_cutout = 1u;
             rep->cutout_alpha_cutoff = (opts->alpha_cutoff > 0.0f) ? opts->alpha_cutoff : default_co;
+            if (opts->generate_mips && rep->texture_count > 0u && rep->textures[0].mip_count > 0u) {
+                float sc[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+                if (s6k_dx12_read_last_alpha_scale_sync(ctx, scratch, sc) == S6K_OK) {
+                    rep->has_small_mip_scale = 1u;
+                    rep->small_mip_index = rep->textures[0].mip_count - 1u;
+                    rep->small_mip_scale = sc[0];
+                }
+            }
         }
     }
 
@@ -871,7 +989,9 @@ static void cli_print_usage(void) {
         "  --linear-albedo-mips                Use unbiased checkerboard linear albedo mips\n"
         "  --no-mips                           Disable mip chain generation (mip 0 only)\n"
         "  --gltf                              Run glTF 2.0 PBR bake instead of bakeMaterial\n"
-        "  --alpha-cutoff <f>                  Override cutout alpha threshold\n"
+        "  --bc5-normal                        Encode normal slot as BC5_RG_UNORM when compressed\n"
+        "  --emit-occlusion                    Emit separate glTF occlusion map (packMode=2)\n"
+        "  --alpha-cutoff <f>                  Override cutout alpha threshold (0 < f < 1)\n"
         "  --mode same-device|hw-vs-sw         Comparator mode field in dump.json\n"
         "  --software | --warp                 Prefer software adapter (Lavapipe / WARP)\n"
         "  --validate                          Enable Vulkan validation / DX12 Debug Layer\n"
@@ -922,7 +1042,11 @@ int main(int argc, char** argv) {
         } else if (strcmp(a, "--json-out") == 0 && i + 1 < argc) {
             opts.json_out = argv[++i];
         } else if (strcmp(a, "--size") == 0 && i + 1 < argc) {
-            opts.size = (uint32_t)strtoul(argv[++i], NULL, 10);
+            const char* v = argv[++i];
+            if (!cli_parse_u32(v, &opts.size) || opts.size < 64u || opts.size > 4096u || !cli_is_pow2_u32(opts.size)) {
+                fprintf(stderr, "[s6k-bake-native] Invalid --size '%s' (expected power-of-two in 64..4096)\n", v);
+                return 2;
+            }
         } else if (strcmp(a, "--profile") == 0 && i + 1 < argc) {
             const char* v = argv[++i];
             if (strcmp(v, "pbr-2tex") == 0)                 opts.profile = S6K_OUTPUT_PBR_2TEX;
@@ -942,16 +1066,28 @@ int main(int argc, char** argv) {
             else if (strcmp(v, "ao") == 0) opts.detail_alpha = S6K_DETAIL_ALPHA_AO;
             else { fprintf(stderr, "[s6k-bake-native] Unknown --detail-alpha '%s'\n", v); return 2; }
         } else if (strcmp(a, "--scalar-scale") == 0 && i + 1 < argc) {
-            opts.scalar_scale = (float)atof(argv[++i]);
+            const char* v = argv[++i];
+            if (!cli_parse_f32(v, &opts.scalar_scale) || (opts.scalar_scale != 1.0f && opts.scalar_scale != 0.5f)) {
+                fprintf(stderr, "[s6k-bake-native] Invalid --scalar-scale '%s' (expected 1 or 0.5)\n", v);
+                return 2;
+            }
         } else if (strcmp(a, "--normal-range") == 0 && i + 1 < argc) {
-            opts.normal_range = (float)atof(argv[++i]);
+            const char* v = argv[++i];
+            if (!cli_parse_f32(v, &opts.normal_range) || opts.normal_range < 0.05f || opts.normal_range > 1.0f) {
+                fprintf(stderr, "[s6k-bake-native] Invalid --normal-range '%s' (expected finite float in [0.05, 1.0])\n", v);
+                return 2;
+            }
         } else if (strcmp(a, "--normal-precision") == 0 && i + 1 < argc) {
             const char* v = argv[++i];
             if (strcmp(v, "8bit") == 0)       opts.normal_precision = S6K_NORMAL_PREC_8BIT;
             else if (strcmp(v, "16bit") == 0) opts.normal_precision = S6K_NORMAL_PREC_16BIT;
             else { fprintf(stderr, "[s6k-bake-native] Unknown --normal-precision '%s'\n", v); return 2; }
         } else if (strcmp(a, "--alpha-cutoff") == 0 && i + 1 < argc) {
-            opts.alpha_cutoff = (float)atof(argv[++i]);
+            const char* v = argv[++i];
+            if (!cli_parse_f32(v, &opts.alpha_cutoff) || opts.alpha_cutoff <= 0.0f || opts.alpha_cutoff >= 1.0f) {
+                fprintf(stderr, "[s6k-bake-native] Invalid --alpha-cutoff '%s' (expected finite float in (0, 1))\n", v);
+                return 2;
+            }
         } else if (strcmp(a, "--mode") == 0 && i + 1 < argc) {
             opts.mode_override = argv[++i];
         } else if (strcmp(a, "--linear-albedo-mips") == 0) {
@@ -960,6 +1096,10 @@ int main(int argc, char** argv) {
             opts.generate_mips = 0u;
         } else if (strcmp(a, "--gltf") == 0) {
             opts.gltf_mode = 1u;
+        } else if (strcmp(a, "--bc5-normal") == 0) {
+            opts.bc5_normal = 1u;
+        } else if (strcmp(a, "--emit-occlusion") == 0) {
+            opts.emit_occlusion = 1u;
         } else if (strcmp(a, "--software") == 0 || strcmp(a, "--warp") == 0) {
             opts.software = 1u;
         } else if (strcmp(a, "--validate") == 0) {
@@ -995,6 +1135,14 @@ int main(int argc, char** argv) {
 
     cli_run_report rep;
     memset(&rep, 0, sizeof(rep));
+    if (preset->has_meso) {
+        rep.has_meso          = 1u;
+        rep.meso_codec        = preset->meso.payload_codec;
+        rep.meso_width        = preset->meso.width;
+        rep.meso_height       = preset->meso.height;
+        rep.meso_tile_mm      = preset->meso.meso_tile_mm;
+        rep.meso_normal_range = preset->meso.meso_normal_range;
+    }
 
     int rc = 1;
     if (strcmp(opts.backend, "vk") == 0 || strcmp(opts.backend, "vulkan") == 0) {

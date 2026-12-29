@@ -22,6 +22,14 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { MIME, createViewerServer, resolveSafeFile } from '../viewer/serve.mjs';
+import {
+  candidatesFromBenchmarkJson,
+  estimateBudgetBounds,
+  optimiseMaterials,
+} from '../src/s6k-pack-planner.js';
+import { decodeS6k } from '../src/s6k-codec.js';
+import { createDecodeWorkerPool, decodeS6kAsync } from '../src/s6k-worker-decode.js';
+import { GpuResourceLedger } from '../src/s6k-ledger.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_DIR = path.join(ROOT, 'viewer');
@@ -351,11 +359,11 @@ test('viewer/index.html v6.6.1 lifecycle guards (D12-D16): mid-bake split switch
     'D13: loadDroppedSourceImages must rebuildBindGroup() BEFORE disposing previous droppedSource',
   );
 
-  // D14: boot() starts requestAnimationFrame(frame) BEFORE initial await rebakeAll() and catches initial load failure
-  const idxRafBoot = js.lastIndexOf('requestAnimationFrame(frame);');
-  const idxInitRebake = js.indexOf('await rebakeAll();', idxRafBoot);
-  assert.ok(idxRafBoot > 0 && idxInitRebake > idxRafBoot, 'D14: requestAnimationFrame(frame) must start BEFORE initial await rebakeAll()');
-  const bootTail = js.slice(idxRafBoot);
+  // D14: boot() arms on-demand renderer BEFORE initial await rebakeAll() and catches initial load failure
+  const idxRenderArm = js.indexOf('renderFrameFn = frame;\n      requestRender();');
+  const idxInitRebake = js.indexOf('await rebakeAll();', idxRenderArm);
+  assert.ok(idxRenderArm > 0 && idxInitRebake > idxRenderArm, 'D14: on-demand renderer must be armed BEFORE initial await rebakeAll()');
+  const bootTail = js.slice(idxRenderArm);
   assert.match(
     bootTail,
     /try\s*\{\s*await\s+rebakeAll\(\);\s*\}\s*catch\s*\(err\)\s*\{[\s\S]*?setStatus\(/,
@@ -382,4 +390,204 @@ test('viewer/index.html v6.6.1 lifecycle guards (D12-D16): mid-bake split switch
   assert.match(js, /tierSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: tierSel change must clear Custom .s6k label via syncDropStatusUi()');
   assert.match(js, /matSel\.addEventListener\('change',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: matSel change must clear Custom .s6k label via syncDropStatusUi()');
   assert.match(js, /btn\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*droppedS6k\s*=\s*null;\s*syncDropStatusUi\(\);/, 'D16: planner preset click must clear Custom .s6k label via syncDropStatusUi()');
+});
+
+test('viewer/index.html v7.1 Studio hardening (V01-V11): paint parity, split UV clamp, GGX/aniso, opacity/cutoff/emissive, planner, on-demand render, races, ASTC cleanup & Worker fallback', async () => {
+  const html = readFileSync(path.join(VIEWER_DIR, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\s+type="module">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  const js = scripts[0];
+
+  // V01: Paint mode layout parity across Side A & Side B, accurate channel pills, and rebakeSideBOnly preserving slotA & strokes
+  assert.match(js, /async function rebakeSideBOnly\s*\(\)/, 'V01: rebakeSideBOnly() must exist');
+  assert.match(js, /splitTierBSel\.addEventListener\('change',\s*\(\)\s*=>\s*rebakeSideBOnly\(\)/, 'V01: splitTierBSel change must call rebakeSideBOnly()');
+  assert.match(js, /splitFmtBSel\.addEventListener\('change',\s*\(\)\s*=>\s*rebakeSideBOnly\(\)/, 'V01: splitFmtBSel change must call rebakeSideBOnly()');
+  assert.equal(/paintOn:\s*false/.test(js), false, 'V01: Side B split bake must match Side A paintOn layout instead of hardcoding paintOn: false');
+  const pillsMatch = js.match(/function renderChannelPills\(slot\)\s*\{([\s\S]*?)\n      \}/);
+  assert.ok(pillsMatch, 'V01: renderChannelPills(slot) must exist');
+  assert.match(pillsMatch[1], /const\s+p2\s*=\s*Boolean\(slot\?\.packed2Tex\)/, 'V01: renderChannelPills must check slot.packed2Tex');
+  assert.match(pillsMatch[1], /\['MET',\s*!p2\s*&&\s*!!m\.hasMetallic/, 'V01: packed2Tex must dim MET pill');
+  assert.match(pillsMatch[1], /\['OPA',\s*!p2\s*&&\s*!!m\.hasOpacity/, 'V01: packed2Tex must dim OPA pill');
+  assert.match(pillsMatch[1], /\['EMI',\s*!p2\s*&&\s*!!m\.hasEmissive/, 'V01: packed2Tex must dim EMI pill');
+  assert.match(pillsMatch[1], /\['ANI',\s*!p2\s*&&\s*!!m\.hasAnisotropy/, 'V01: packed2Tex must dim ANI pill');
+
+  // V02: Unified split geometry UV scale & Wall [0,1] clip from Side A + matching Side B sampler clamping in source split
+  assert.match(js, /let\s+isClampGeom\s*=\s*select\(isClamp,\s*\(fbitsA\s*&\s*8u\)\s*!=\s*0u,\s*splitOn\);/, 'V02: fs_main must derive isClampGeom from Side A during split');
+  assert.match(js, /if\s*\(isClampGeom\s*&&\s*\(uv\.x\s*<\s*0\.0/, 'V02: Wall clipping must use isClampGeom');
+  const tileMatches = [...js.matchAll(/let\s+tile\s*=\s*select\(2\.0,\s*1\.0,\s*isClampGeom\);/g)];
+  assert.equal(tileMatches.length, 2, 'V02: Both Sphere and Cylinder must use isClampGeom for tile scale');
+  assert.match(js, /bClampOverride\s*=\s*splitModeSel\.value\s*===\s*'source'\s*\?\s*Boolean\(slotA\.isClamp\)\s*:\s*null/, 'V02: rebuildBindGroup must match Side B sampler clamping to Side A in source mode');
+
+  // V03 & V04: GGX denominator floor (1e-15 + cancellation-free form) & orthonormal anisotropic tangent frame
+  assert.match(js, /let\s+ndh2\s*=\s*ndh\s*\*\s*ndh;\s*let\s+den\s*=\s*\(1\.0\s*-\s*ndh2\)\s*\+\s*ndh2\s*\*\s*a2;\s*D\s*=\s*a2\s*\/\s*max\(3\.14159265\s*\*\s*den\s*\*\s*den,\s*1e-15\);/, 'V03: isotropic GGX must use cancellation-free den and 1e-15 floor');
+  assert.match(js, /let\s+Tproj\s*=\s*Traw\s*-\s*Nw\s*\*\s*dot\(Nw,\s*Traw\);/, 'V04: anisotropic GGX must project Traw orthogonal to Nw');
+  assert.match(js, /D\s*=\s*1\.0\s*\/\s*max\(3\.14159265\s*\*\s*at\s*\*\s*ab\s*\*\s*d_a\s*\*\s*d_a,\s*1e-12\);/, 'V04: anisotropic GGX denominator clamp must be 1e-12');
+
+  // V05: Dropped opacity merged into tex0.a + hasOpa flag, alphaCutoff unpacked from FrameU, emission floor removed
+  assert.match(js, /uploadBitmapTex\(assigned\.albedo,\s*\{\s*opacityFile:\s*assigned\.opacity\s*\|\|\s*null,\s*detectAlpha:\s*true\s*\}\)/, 'V05: loadDroppedSourceImages must merge assigned.opacity into tex0.a and detect alpha');
+  assert.match(js, /flags:\s*\(alb\.hasOpacity\s*\?\s*1\s*:\s*0\)\s*\|\s*\(emi\s*\?\s*2\s*:\s*0\)\s*\|\s*32/, 'V05: dropped source must set hasOpa bit when opacity or alpha is present');
+  assert.match(js, /if\s*\(hasOpa\s*&&\s*!packed2\s*&&\s*mode\s*==\s*0\s*&&\s*alpha\s*<\s*slotAlphaCutoff\)/, 'V05: cutout discard must honor slotAlphaCutoff');
+  assert.match(js, /col\s*\+=\s*srgb_to_lin\(s4\.rgb\)\s*\*\s*max\(slotMeta\.x,\s*0\.0\);/, 'V05: emission must not clamp emissiveIntensity up to 1.0');
+  assert.equal(/max\(slotMeta\.x,\s*1\.0\)/.test(js), false, 'V05: old max(slotMeta.x, 1.0) emission floor must be removed');
+
+  // V06: Exact etc1sBytes Match KTX2, ceiled slider min strictly feasible on both v60 & v62, overBudgetBytes shown
+  assert.match(js, /Math\.ceil\(\(bounds\.minBytes\s*\/\s*1048576\)\s*\*\s*100\)\s*\/\s*100/, 'V06: planner slider.min must ceil minBytes to 2 decimals');
+  assert.match(js, /exactBudgetBytes:\s*null/, 'V06: plannerState must track exactBudgetBytes');
+  assert.match(js, /plan\.overBudgetBytes\.toLocaleString/, 'V06: updatePlannerView must display overBudgetBytes when infeasible');
+
+  for (const [label, relPath, expectedEtcBytes] of [
+    ['v60', 'evidence/benchmark-vs-codecs.json', 5613472],
+    ['v62', 'evidence/benchmark-v62-unseen-10.json', 5395505],
+  ]) {
+    const json = JSON.parse(readFileSync(path.join(ROOT, relPath), 'utf8'));
+    const mats = candidatesFromBenchmarkJson(json, ['blueprint', 'ntc']);
+    const bounds = estimateBudgetBounds(mats);
+    const minMiBCeil = Math.ceil((bounds.minBytes / 1048576) * 100) / 100;
+    const minPlan = optimiseMaterials(mats, { budgetMiB: minMiBCeil, priority: 'balanced', infeasiblePolicy: 'best-effort' });
+    assert.equal(minPlan.feasible, true, `V06 (${label}): ceiled slider min ${minMiBCeil} MiB must be strictly feasible`);
+    assert.equal(minPlan.overBudgetBytes, 0, `V06 (${label}): ceiled slider min must have 0 overBudgetBytes`);
+
+    const etcBytes = (json.materials || []).reduce((s, m) => s + (m.codecs?.ktx2_etc1s_q160?.totalBytes || 0), 0);
+    assert.equal(etcBytes, expectedEtcBytes, `V06 (${label}): expected exact etc1sBytes=${expectedEtcBytes}, got ${etcBytes}`);
+    const matchPlan = optimiseMaterials(mats, { budgetBytes: etcBytes, priority: 'balanced', infeasiblePolicy: 'best-effort' });
+    assert.equal(matchPlan.budgetBytes, expectedEtcBytes, `V06 (${label}): Match KTX2 must pass exact budgetBytes without MiB rounding drift`);
+    assert.equal(matchPlan.feasible, true, `V06 (${label}): Match KTX2 exact plan must be feasible`);
+  }
+
+  // V07: Honest VGG-19 Cos label and 1K evaluation note on unseen 4K scans
+  assert.ok(js.includes('VGG-19 Cos:'), 'V07: planner must label metric as "VGG-19 Cos:"');
+  assert.equal(js.includes('LPIPS:'), false, 'V07: planner must not label uncalibrated VGG cosine distance as "LPIPS:"');
+  assert.ok(
+    js.includes('1K (1024²) evaluation on held-out unseen 4K source scans.'),
+    'V07: planner must clearly state 1K (1024²) evaluation on held-out unseen 4K source scans',
+  );
+
+  // V08: On-demand renderDirty loop + early return before textureSampleGrad + single-side if (useB)
+  assert.match(js, /let\s+renderDirty\s*=\s*true;[\s\S]*?function\s+requestRender\s*\(\)/, 'V08: must define renderDirty & requestRender()');
+  const frameFnMatch = js.match(/function\s+frame\(now\)\s*\{([\s\S]*?)\n      \}/);
+  assert.ok(frameFnMatch, 'V08: frame(now) must exist');
+  assert.match(frameFnMatch[1], /if\s*\(!renderDirty\)\s*return;/, 'V08: frame() must bail out when !renderDirty');
+  assert.match(frameFnMatch[1], /if\s*\(renderDirty\s*&&\s*!rafId\)\s*\{\s*rafId\s*=\s*requestAnimationFrame\(frame\);\s*\}/, 'V08: frame() must only reschedule RAF when renderDirty was re-dirtied');
+  const fsMainStart = js.indexOf('@fragment fn fs_main');
+  const fsMainEnd = js.indexOf('`;', fsMainStart);
+  const fsMain = js.slice(fsMainStart, fsMainEnd);
+  const idxNotHit = fsMain.indexOf('if (!hit) { return');
+  const idxMode10 = fsMain.indexOf('if (mode == 10)');
+  const idxSampleGrad = fsMain.indexOf('textureSampleGrad(');
+  const idxIfUseB = fsMain.indexOf('if (useB) {\n    s0 = textureSampleGrad(');
+  assert.ok(idxNotHit > 0 && idxNotHit < idxSampleGrad, 'V08: !hit early return must precede textureSampleGrad');
+  assert.ok(idxMode10 > 0 && idxMode10 < idxSampleGrad, 'V08: mode == 10 early return must precede textureSampleGrad');
+  assert.ok(idxIfUseB > 0 && idxIfUseB < idxSampleGrad, 'V08: if (useB) branch must guard textureSampleGrad so only active side is sampled');
+
+  // V09: Monotonic sourceDropGen & s6kDropGen captured BEFORE await + async race verification
+  assert.match(js, /async function loadDroppedSourceImages\(imgFiles\)\s*\{\s*const\s+gen\s*=\s*\+\+sourceDropGen;/, 'V09: loadDroppedSourceImages must capture ++sourceDropGen before any await');
+  assert.match(js, /if\s*\(gen\s*!==\s*sourceDropGen\)\s*\{\s*for\s*\(const\s+t\s+of\s+ownedTextures\)\s*t\.destroy\(\);\s*return;/, 'V09: stale loadDroppedSourceImages must destroy ownedTextures and abort');
+  const dropFn = js.match(/async function handleDroppedFiles\(fileList\)\s*\{([\s\S]*?)\n      \}/);
+  assert.ok(dropFn, 'V09: handleDroppedFiles must exist');
+  assert.ok(
+    dropFn[1].indexOf('const s6kGen = ++s6kDropGen;') < dropFn[1].indexOf('await s6kFile.arrayBuffer()'),
+    'V09: handleDroppedFiles must capture ++s6kDropGen BEFORE awaiting arrayBuffer()',
+  );
+  const clearFn = js.match(/document\.getElementById\('btnClearDrop'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{([\s\S]*?)\n      \}\);/);
+  assert.ok(clearFn && clearFn[1].includes('sourceDropGen++') && clearFn[1].includes('s6kDropGen++'), 'V09: btnClearDrop must invalidate both sourceDropGen and s6kDropGen');
+
+  // Executable V09 async race simulation (slow drop A vs fast drop B, and slow drop A vs Clear Source)
+  {
+    const mkDeferred = () => {
+      let resolve;
+      const promise = new Promise((r) => { resolve = r; });
+      return { promise, resolve };
+    };
+    let simGen = 0;
+    let simDropped = null;
+    const destroyed = [];
+    async function simLoad(id, deferred) {
+      const gen = ++simGen;
+      const tex = { id, destroy() { destroyed.push(id); } };
+      await deferred.promise;
+      if (gen !== simGen) { tex.destroy(); return; }
+      const old = simDropped;
+      simDropped = tex;
+      old?.destroy();
+    }
+    const dA = mkDeferred();
+    const dB = mkDeferred();
+    const pA = simLoad('dropA', dA);
+    const pB = simLoad('dropB', dB);
+    dB.resolve();
+    await pB;
+    assert.equal(simDropped.id, 'dropB');
+    dA.resolve();
+    await pA;
+    assert.equal(simDropped.id, 'dropB', 'V09 race: slower drop A must not overwrite newer drop B');
+    assert.deepEqual(destroyed, ['dropA'], 'V09 race: stale drop A textures must be destroyed');
+
+    // Slow drop C superseded by Clear Source
+    const dC = mkDeferred();
+    const pC = simLoad('dropC', dC);
+    simGen++;
+    simDropped.destroy();
+    simDropped = null;
+    dC.resolve();
+    await pC;
+    assert.equal(simDropped, null, 'V09 race: slow drop C must not undo Clear Source');
+    assert.ok(destroyed.includes('dropC'), 'V09 race: cancelled drop C textures must be destroyed');
+  }
+
+  // V10: Committed guard in bakeBytesToSlot frees primary baked on ASTC failure (verified against real GpuResourceLedger)
+  const bakeSlotFn = js.match(/async function bakeBytesToSlot\([\s\S]*?\)\s*\{([\s\S]*?)\n      \}/);
+  assert.ok(bakeSlotFn, 'V10: bakeBytesToSlot must exist');
+  assert.match(bakeSlotFn[1], /let\s+committed\s*=\s*false;[\s\S]*?finally\s*\{[\s\S]*?if\s*\(!committed\s*&&\s*baked\)/, 'V10: bakeBytesToSlot must free primary baked in finally when !committed');
+  {
+    const mockDevice = {
+      createTexture(desc) { return { label: desc.label, width: desc.size[0], height: desc.size[1], destroy() {} }; },
+      createBuffer(desc) { return { label: desc.label, size: desc.size, destroy() {} }; },
+    };
+    const ledger = new GpuResourceLedger(mockDevice);
+    async function simBakeAstcFail() {
+      let baked = null;
+      let committed = false;
+      try {
+        const t0 = ledger.createTexture({ label: 'primary-alb', size: [1024, 1024, 1], mipLevelCount: 11, format: 'rgba8unorm', usage: 0 }, 'studio');
+        const t1 = ledger.createTexture({ label: 'primary-nrm', size: [1024, 1024, 1], mipLevelCount: 11, format: 'rgba8unorm', usage: 0 }, 'studio');
+        baked = { tex0: t0, tex1: t1, dispose() { t0.destroy(); t1.destroy(); } };
+        assert.ok(ledger.snapshot().liveBytes > 0);
+        throw new Error('simulated ASTC compute failure');
+      } finally {
+        if (!committed && baked) baked.dispose();
+      }
+    }
+    await assert.rejects(() => simBakeAstcFail(), /simulated ASTC compute failure/);
+    assert.equal(ledger.snapshot().liveBytes, 0, 'V10: failed ASTC validation must leak 0 liveBytes');
+    assert.equal(ledger.snapshot().activeHandles, 0, 'V10: failed ASTC validation must leak 0 handles');
+  }
+
+  // V11: Dedicated Studio decode pool { fallbackMainThread: false } so main-thread fallback accurately reports usedWorker: false ('JS')
+  assert.match(js, /createDecodeWorkerPool\(\{\s*fallbackMainThread:\s*false\s*\}\)/, 'V11: Studio must create a dedicated decode pool with fallbackMainThread: false');
+  assert.match(js, /studioDecodePool\?\.terminate\(\);/, 'V11: beforeunload must terminate studioDecodePool');
+  {
+    const presetBytes = new Uint8Array(readFileSync(path.join(ROOT, 'presets', 'blueprint', 'red_brick.s6k')));
+    const origWorker = globalThis.Worker;
+    const pool = createDecodeWorkerPool({ fallbackMainThread: false });
+    try {
+      globalThis.Worker = class FailingWorker {
+        constructor() { throw new Error('Worker blocked by CSP'); }
+      };
+      let usedWorker = null;
+      let decoded = null;
+      try {
+        decoded = await decodeS6kAsync(presetBytes, { pool, fallbackMainThread: false });
+        usedWorker = true;
+      } catch (err) {
+        if (err && err.name === 'S6kFormatError') throw err;
+        decoded = decodeS6k(presetBytes);
+        usedWorker = false;
+      }
+      assert.ok(decoded && decoded.sections, 'V11: fallback decode must succeed');
+      assert.equal(usedWorker, false, 'V11: when Worker throws, decodePresetFast must report usedWorker: false ("JS")');
+    } finally {
+      globalThis.Worker = origWorker;
+      pool.terminate();
+    }
+  }
 });

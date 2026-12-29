@@ -133,9 +133,10 @@ vec3 linear_to_srgb_0(vec3 c_in_0)
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main()
 {
+    uint dstW_0 = u_pt_0.dims_0.x;
     uint dstH_0 = u_pt_0.dims_0.y;
     bool _S11;
-    if((gl_GlobalInvocationID.x) >= (u_pt_0.dims_0.x))
+    if((gl_GlobalInvocationID.x) >= dstW_0)
     {
         _S11 = true;
     }
@@ -147,14 +148,102 @@ void main()
     {
         return;
     }
-    ivec2 srcDim_1 = ivec2(int(u_pt_0.dims_0.z), int(u_pt_0.dims_0.w));
+    uint srcW_0 = u_pt_0.dims_0.z;
+    uint srcH_0 = u_pt_0.dims_0.w;
+    int _S12 = int(srcW_0);
+    int _S13 = int(srcH_0);
+    ivec2 srcDim_1 = ivec2(_S12, _S13);
     bool srgb_0 = (u_pt_0.flags_0.x) != 0U;
-    ivec2 _S12 = ivec2(gl_GlobalInvocationID.xy * 2U);
-    vec4 c00_0 = pt_load_0(_S12, srcDim_1, false, srgb_0);
-    vec4 c10_0 = pt_load_0(_S12 + ivec2(1, 0), srcDim_1, false, srgb_0);
-    vec4 c01_0 = pt_load_0(_S12 + ivec2(0, 1), srcDim_1, false, srgb_0);
-    vec4 c11_0 = pt_load_0(_S12 + ivec2(1, 1), srcDim_1, false, srgb_0);
-    vec4 avg_0 = 0.25 * (c00_0 + c10_0 + c01_0 + c11_0);
+    if(srcW_0 == (dstW_0 * 2U))
+    {
+        _S11 = srcH_0 == (dstH_0 * 2U);
+    }
+    else
+    {
+        _S11 = false;
+    }
+    vec4 avg_0;
+    if(_S11)
+    {
+        ivec2 _S14 = ivec2(gl_GlobalInvocationID.xy * 2U);
+        vec4 c00_0 = pt_load_0(_S14, srcDim_1, false, srgb_0);
+        vec4 c10_0 = pt_load_0(_S14 + ivec2(1, 0), srcDim_1, false, srgb_0);
+        vec4 c01_0 = pt_load_0(_S14 + ivec2(0, 1), srcDim_1, false, srgb_0);
+        vec4 c11_0 = pt_load_0(_S14 + ivec2(1, 1), srcDim_1, false, srgb_0);
+        avg_0 = 0.25 * (c00_0 + c10_0 + c01_0 + c11_0);
+    }
+    else
+    {
+        float _S15 = float(srcW_0);
+        float _S16 = float(dstW_0);
+        float aX_0 = float(gl_GlobalInvocationID.x) * _S15 / _S16;
+        float bX_0 = float(gl_GlobalInvocationID.x + 1U) * _S15 / _S16;
+        float _S17 = float(srcH_0);
+        float _S18 = float(dstH_0);
+        float aY_0 = float(gl_GlobalInvocationID.y) * _S17 / _S18;
+        float bY_0 = float(gl_GlobalInvocationID.y + 1U) * _S17 / _S18;
+        int x0_0 = int(floor(aX_0));
+        int _S19 = min(min(int(ceil(bX_0)) - 1, _S12 - 1), x0_0 + 3);
+        int y0_0 = int(floor(aY_0));
+        int _S20 = min(min(int(ceil(bY_0)) - 1, _S13 - 1), y0_0 + 3);
+        const vec4 _S21 = vec4(0.0, 0.0, 0.0, 0.0);
+        int iy_0 = y0_0;
+        avg_0 = _S21;
+        float wSum_0 = 0.0;
+        for(;;)
+        {
+            if(iy_0 <= _S20)
+            {
+            }
+            else
+            {
+                break;
+            }
+            int _S22 = iy_0 + 1;
+            float _S23 = max(min(float(_S22), bY_0) - max(float(iy_0), aY_0), 0.0);
+            vec4 acc_0;
+            float wSum_1;
+            if(_S23 <= 9.99999997475242708e-07)
+            {
+                acc_0 = avg_0;
+                wSum_1 = wSum_0;
+                iy_0 = _S22;
+                avg_0 = acc_0;
+                wSum_0 = wSum_1;
+                continue;
+            }
+            int ix_0 = x0_0;
+            acc_0 = avg_0;
+            wSum_1 = wSum_0;
+            for(;;)
+            {
+                if(ix_0 <= _S19)
+                {
+                }
+                else
+                {
+                    break;
+                }
+                int _S24 = ix_0 + 1;
+                float _S25 = max(min(float(_S24), bX_0) - max(float(ix_0), aX_0), 0.0);
+                if(_S25 <= 9.99999997475242708e-07)
+                {
+                    ix_0 = _S24;
+                    continue;
+                }
+                float w_0 = _S25 * _S23;
+                vec4 _S26 = pt_load_0(ivec2(ix_0, iy_0), srcDim_1, false, srgb_0);
+                float wSum_2 = wSum_1 + w_0;
+                acc_0 = acc_0 + w_0 * _S26;
+                wSum_1 = wSum_2;
+                ix_0 = _S24;
+            }
+            iy_0 = _S22;
+            avg_0 = acc_0;
+            wSum_0 = wSum_1;
+        }
+        avg_0 = avg_0 / max(wSum_0, 9.99999997475242708e-07);
+    }
     vec3 rgbOut_0;
     if(srgb_0)
     {

@@ -28,6 +28,8 @@ import {
 import {
   S6K_CODEC,
   S6K_FOURCC,
+  S6K_MESO_CODEC,
+  S6K_NTCB_FLAG,
   S6K_PROFILE,
   createDefaultCorePreset,
 } from '../src/s6k-schema.js';
@@ -91,17 +93,17 @@ function writeSlots(w, slots) {
 }
 
 /**
- * Version-1 padding-free canonical little-endian decode dump.
- * Matches native/tests/test_codec.c::dump_preset_canonical_v1() byte-for-byte.
+ * Version-2 padding-free canonical little-endian decode dump (includes v7.1 MESO).
+ * Matches native/tests/test_codec.c::dump_preset_canonical_v2() byte-for-byte.
  */
-function buildCanonicalDumpV1(rawBytes, decoded) {
+function buildCanonicalDumpV2(rawBytes, decoded) {
   const w = new BinaryWriter(16384);
   const [majorStr, minorStr] = String(decoded.version).split('.');
   const major = Number(majorStr) | 0;
   const minor = Number(minorStr) | 0;
 
   w.u32(0x444B3653); // "S6KD"
-  w.u32(1);          // version 1
+  w.u32(2);          // version 2
 
   w.u32(decoded.magic);
   w.u16(major);
@@ -212,8 +214,21 @@ function buildCanonicalDumpV1(rawBytes, decoded) {
     w.u32(ntcb.byteBreakdown.totalBytes);
   }
 
+  const meso = decoded.sections.MESO ?? null;
+  w.u8(meso ? 1 : 0);
+  if (meso) {
+    w.f32(meso.mesoTileMm);
+    w.f32(meso.mesoNormalRange);
+    w.u16(meso.width);
+    w.u16(meso.height);
+    w.u32(meso.payloadCodec);
+    w.u32(meso.rgba.byteLength);
+    w.bytes(meso.rgba);
+    w.u32(meso.encodedBytes);
+  }
+
   const floatStats = decoded.sectionStats.filter(
-    (s) => s.name !== 'CORE' && s.name !== 'NCAP' && s.name !== 'NTCB',
+    (s) => s.name !== 'CORE' && s.name !== 'NCAP' && s.name !== 'NTCB' && s.name !== 'MESO',
   );
   w.u32(floatStats.length);
   for (const st of floatStats) {
@@ -290,6 +305,70 @@ function buildRawF32Container({ slug, seed, coreF32, extraName, extraFourcc, ext
   return u8;
 }
 
+function buildSyntheticNtcbPayload(gridCodec) {
+  const W0 = 32, H0 = 32, W1 = 16, H1 = 16;
+  const bits0 = 4, bits1 = 5;
+  const g0_q = new Uint8Array(16 * W0 * H0);
+  for (let c = 0; c < 16; c++) {
+    for (let i = 0; i < W0 * H0; i++) {
+      g0_q[c * W0 * H0 + i] = ((i * 7 + c * 3 + (i >> 5)) & 15);
+    }
+  }
+  const g1_q = new Uint8Array(8 * W1 * H1);
+  for (let c = 0; c < 8; c++) {
+    for (let i = 0; i < W1 * H1; i++) {
+      g1_q[c * W1 * H1 + i] = ((i * 5 + c * 9) & 31);
+    }
+  }
+  const fillI8 = (n, bias) => {
+    const a = new Int8Array(n);
+    for (let i = 0; i < n; i++) a[i] = ((i * 13 + bias) % 21) - 10;
+    return a;
+  };
+  const fillF32 = (n, base, step) => {
+    const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) a[i] = base + (i % 7) * step;
+    return a;
+  };
+  return {
+    W0, H0, W1, H1, bits0, bits1,
+    channelMask: 0,
+    maxResidual: 0.25,
+    gridCodec,
+    outMean: fillF32(8, 0.5, 0.02),
+    outStd: fillF32(8, 0.15, 0.01),
+    g0Min: fillF32(16, -0.5, 0.05),
+    g0Scale: fillF32(16, 0.05, 0.005),
+    g1Min: fillF32(8, -0.4, 0.04),
+    g1Scale: fillF32(8, 0.03, 0.004),
+    w0_s: fillF32(64, 0.02, 0.002),
+    b0: fillF32(64, -0.05, 0.01),
+    w1_s: fillF32(64, 0.02, 0.002),
+    b1: fillF32(64, 0.01, 0.005),
+    w2_s: fillF32(16, 0.03, 0.003),
+    b2: fillF32(16, 0.0, 0.01),
+    w0_q: fillI8(64 * 56, 3),
+    w1_q: fillI8(64 * 64, 7),
+    w2_q: fillI8(16 * 64, 11),
+    g0_q,
+    g1_q,
+  };
+}
+
+function buildSyntheticMesoRgba(w, h, seed) {
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      rgba[o + 0] = (128 + ((x * 3 + y * 5 + seed) & 31) - 16) & 0xff;
+      rgba[o + 1] = (128 + (((x >> 2) * 7 + seed) & 15) - 8) & 0xff;
+      rgba[o + 2] = (128 + ((x ^ y) & 15) - 8) & 0xff;
+      rgba[o + 3] = (128 + (((x + y) >> 1) & 15) - 8) & 0xff;
+    }
+  }
+  return rgba;
+}
+
 function buildSyntheticOptionalSectionFixtures() {
   const mkSeq = (n, scale, offset) => {
     const f = new Float32Array(n);
@@ -301,6 +380,10 @@ function buildSyntheticOptionalSectionFixtures() {
   core1[2143] = 0.18; // low meanRoughness -> tests GLAZE AUTO micro-detail fallback on CORE-only
   const core2 = createDefaultCorePreset(7003);
   const core3 = createDefaultCorePreset(7004);
+  const core4 = createDefaultCorePreset(7005);
+  const core5 = createDefaultCorePreset(7006);
+  const core6 = createDefaultCorePreset(7007);
+  const core7 = createDefaultCorePreset(7008);
 
   return [
     {
@@ -350,6 +433,64 @@ function buildSyntheticOptionalSectionFixtures() {
           OT3P: mkSeq(49 + 7 * 64, 0.85, 1.7),
         },
         useAbac: true,
+      }),
+    },
+    {
+      name: 'synthetic/ntcb_raw_grids.s6k',
+      bytes: encodeS6k({
+        slug: 'synth_ntcb_raw',
+        profile: S6K_PROFILE.BLUEPRINT_160K,
+        seed: 7005,
+        coreF32: core4,
+        extraSections: { NTCB: buildSyntheticNtcbPayload('raw') },
+      }),
+    },
+    {
+      name: 'synthetic/ntcb_lz4_grids.s6k',
+      bytes: encodeS6k({
+        slug: 'synth_ntcb_lz4',
+        profile: S6K_PROFILE.BLUEPRINT_160K,
+        seed: 7006,
+        coreF32: core5,
+        extraSections: { NTCB: buildSyntheticNtcbPayload('lz4') },
+      }),
+    },
+    {
+      name: 'synthetic/meso_raw.s6k',
+      bytes: encodeS6k({
+        slug: 'synth_meso_raw',
+        profile: S6K_PROFILE.BLUEPRINT_160K,
+        seed: 7007,
+        coreF32: core6,
+        extraSections: {
+          MESO: {
+            mesoTileMm: 35.0,
+            mesoNormalRange: 0.45,
+            width: 64,
+            height: 64,
+            payloadCodec: S6K_MESO_CODEC.RAW,
+            rgba: buildSyntheticMesoRgba(64, 64, 17),
+          },
+        },
+      }),
+    },
+    {
+      name: 'synthetic/meso_lz4.s6k',
+      bytes: encodeS6k({
+        slug: 'synth_meso_lz4',
+        profile: S6K_PROFILE.BLUEPRINT_160K,
+        seed: 7008,
+        coreF32: core7,
+        extraSections: {
+          MESO: {
+            mesoTileMm: 22.5,
+            mesoNormalRange: 0.65,
+            width: 128,
+            height: 128,
+            payloadCodec: S6K_MESO_CODEC.LZ4,
+            rgba: buildSyntheticMesoRgba(128, 128, 41),
+          },
+        },
       }),
     },
   ];
@@ -496,6 +637,128 @@ function buildTargetedCases(baseBuffers) {
     ], new Uint8Array(0), 0, 1, m);
   }
 
+  // Targeted v7.1 NTCB RAW/LZ4 & MESO attack cases
+  const synthRawNtcb = encodeS6k({
+    slug: 'atk_ntcb_raw',
+    profile: S6K_PROFILE.BLUEPRINT_160K,
+    seed: 901,
+    coreF32: createDefaultCorePreset(901),
+    extraSections: { NTCB: buildSyntheticNtcbPayload('raw') },
+  });
+  const synthLz4Ntcb = encodeS6k({
+    slug: 'atk_ntcb_lz4',
+    profile: S6K_PROFILE.BLUEPRINT_160K,
+    seed: 902,
+    coreF32: createDefaultCorePreset(902),
+    extraSections: { NTCB: buildSyntheticNtcbPayload('lz4') },
+  });
+  const synthMesoRaw = encodeS6k({
+    slug: 'atk_meso_raw',
+    profile: S6K_PROFILE.BLUEPRINT_160K,
+    seed: 903,
+    coreF32: createDefaultCorePreset(903),
+    extraSections: {
+      MESO: {
+        mesoTileMm: 25.0,
+        mesoNormalRange: 0.5,
+        width: 16,
+        height: 16,
+        payloadCodec: S6K_MESO_CODEC.RAW,
+        rgba: buildSyntheticMesoRgba(16, 16, 3),
+      },
+    },
+  });
+  const synthMesoLz4 = encodeS6k({
+    slug: 'atk_meso_lz4',
+    profile: S6K_PROFILE.BLUEPRINT_160K,
+    seed: 904,
+    coreF32: createDefaultCorePreset(904),
+    extraSections: {
+      MESO: {
+        mesoTileMm: 25.0,
+        mesoNormalRange: 0.5,
+        width: 32,
+        height: 32,
+        payloadCodec: S6K_MESO_CODEC.LZ4,
+        rgba: buildSyntheticMesoRgba(32, 32, 9),
+      },
+    },
+  });
+
+  const rawNtcbDir = findSectionDir(synthRawNtcb, S6K_FOURCC.NTCB);
+  {
+    const m = new Uint8Array(synthRawNtcb);
+    m[rawNtcbDir.offset + 1] |= S6K_NTCB_FLAG.RAW_GRIDS | S6K_NTCB_FLAG.LZ4_GRIDS;
+    fixCrcOnly(m);
+    pushRaw('ntcb_raw_and_lz4_both', m);
+  }
+  const lz4NtcbDir = findSectionDir(synthLz4Ntcb, S6K_FOURCC.NTCB);
+  {
+    const m = new Uint8Array(synthLz4Ntcb);
+    // Corrupt first token byte of G0[0] LZ4 payload to 0x00 (0 literals -> impossible match at op==0)
+    const mlpLen = new DataView(m.buffer, m.byteOffset + lz4NtcbDir.offset).getUint32(724, true);
+    const g0FirstByte = lz4NtcbDir.offset + 724 + 4 + mlpLen + 4;
+    m[g0FirstByte] = 0x00;
+    fixCrcOnly(m);
+    pushRaw('ntcb_lz4_corrupt_token', m);
+  }
+  const mesoRawDir = findSectionDir(synthMesoRaw, S6K_FOURCC.MESO);
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint32(mesoRawDir.dirOff + 12, 8, true);
+    fixCrcOnly(m);
+    pushRaw('meso_truncated_hdr', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setFloat32(mesoRawDir.offset + 0, -5.0, true);
+    fixCrcOnly(m);
+    pushRaw('meso_neg_tile_mm', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setFloat32(mesoRawDir.offset + 4, Number.NaN, true);
+    fixCrcOnly(m);
+    pushRaw('meso_nan_normal_range', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint16(mesoRawDir.offset + 8, 48, true);
+    fixCrcOnly(m);
+    pushRaw('meso_non_pow2_dim', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint32(mesoRawDir.offset + 12, 99, true);
+    fixCrcOnly(m);
+    pushRaw('meso_bad_payload_codec', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint32(mesoRawDir.dirOff + 12, mesoRawDir.length - 4, true);
+    fixCrcOnly(m);
+    pushRaw('meso_raw_len_mismatch', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint16(mesoRawDir.dirOff + 6, 1, true);
+    fixCrcOnly(m);
+    pushRaw('meso_nonzero_words', m);
+  }
+  {
+    const m = new Uint8Array(synthMesoRaw);
+    new DataView(m.buffer).setUint32(mesoRawDir.dirOff, S6K_FOURCC.HARM, true);
+    fixCrcOnly(m);
+    pushRaw('meso_codec_wrong_fourcc', m);
+  }
+  const mesoLz4Dir = findSectionDir(synthMesoLz4, S6K_FOURCC.MESO);
+  {
+    const m = new Uint8Array(synthMesoLz4);
+    m[mesoLz4Dir.offset + 16] = 0xff; // huge literal len -> INVALID_LZ4_STREAM
+    fixCrcOnly(m);
+    pushRaw('meso_lz4_corrupt_token', m);
+  }
+
   return cases;
 }
 
@@ -599,7 +862,7 @@ function main() {
   for (const rel of tracked) {
     const raw = new Uint8Array(readFileSync(path.join(ROOT, rel)));
     const dec = decodeS6k(raw);
-    const dump = buildCanonicalDumpV1(raw, dec);
+    const dump = buildCanonicalDumpV2(raw, dec);
     presetWriter.str(rel);
     presetWriter.u32(raw.byteLength);
     presetWriter.bytes(raw);
@@ -608,7 +871,7 @@ function main() {
   }
   for (const syn of synthetics) {
     const dec = decodeS6k(syn.bytes);
-    const dump = buildCanonicalDumpV1(syn.bytes, dec);
+    const dump = buildCanonicalDumpV2(syn.bytes, dec);
     presetWriter.str(syn.name);
     presetWriter.u32(syn.bytes.byteLength);
     presetWriter.bytes(syn.bytes);

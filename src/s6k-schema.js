@@ -44,6 +44,7 @@ export const S6K_CODEC = Object.freeze({
   ABAC32_F16: 2,
   ABAC32_NCAP: 3,
   RANS_NTCB: 4,
+  MESO_TILE: 5,
 });
 
 export const S6K_AUX_TYPE = Object.freeze({
@@ -128,6 +129,7 @@ export const S6K_FOURCC = Object.freeze({
   OT3P: 0x5033544F, // "OT3P" (Ultra pass-3 7D FOBI-OT)
   NCAP: 0x5041434E, // "NCAP" (Synth-6K v3-v5 Full-PBR Multi-Scale Neural Cellular Automaton)
   NTCB: 0x4243544E, // "NTCB" (Synth-6K v6.0 Neural Texture Compression / Blueprint Pyramid + MLP)
+  MESO: 0x4F53454D, // "MESO" (Synth-6K v7.1 Optional Dual-Scale Meso Detail Tile)
 });
 
 export const S6K_NTCB_FLAG = Object.freeze({
@@ -135,6 +137,20 @@ export const S6K_NTCB_FLAG = Object.freeze({
   HAS_FINE_NCA: 0x02,
   ALPHA_META: 0x04,
   EMISSIVE_HDR: 0x08,
+  RAW_GRIDS: 0x10,
+  LZ4_GRIDS: 0x20,
+});
+
+export const S6K_MESO_CODEC = Object.freeze({
+  RAW: 0,
+  LZ4: 1,
+});
+
+export const S6K_MESO_LIMITS = Object.freeze({
+  HEADER_BYTES: 16,
+  MIN_DIM: 16,
+  MAX_DIM: 512,
+  MAX_RGBA_BYTES: 512 * 512 * 4,
 });
 
 export const S6K_NTCB_LIMITS = Object.freeze({

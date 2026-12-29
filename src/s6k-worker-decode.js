@@ -5,34 +5,6 @@
 
 import { S6kFormatError, decodeS6k } from './s6k-codec.js';
 
-function collectTransferables(value, outSet = new Set()) {
-  if (!value || typeof value !== 'object') return outSet;
-  if (value instanceof ArrayBuffer) {
-    outSet.add(value);
-    return outSet;
-  }
-  if (ArrayBuffer.isView(value)) {
-    if (value.buffer instanceof ArrayBuffer) outSet.add(value.buffer);
-    return outSet;
-  }
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) collectTransferables(value[i], outSet);
-    return outSet;
-  }
-  for (const k of Object.keys(value)) {
-    collectTransferables(value[k], outSet);
-  }
-  return outSet;
-}
-
-function serializeError(err) {
-  return {
-    name: err?.name || 'Error',
-    message: err?.message || String(err),
-    code: err?.code ?? null,
-  };
-}
-
 function deserializeError(info) {
   const name = info?.name || 'Error';
   const message = info?.message || 'Synth-6K worker decode failed';
@@ -74,54 +46,12 @@ function toDecodeBytes(input, transferInput) {
   throw new TypeError('decodeS6kAsync expects a Uint8Array, ArrayBuffer, or TypedArray view');
 }
 
-// -----------------------------------------------------------------------------
-// Dual Worker Entry Point (Browser ESM WorkerGlobalScope OR Node worker_threads)
-// -----------------------------------------------------------------------------
-const _isBrowserWorker = (
-  typeof self !== 'undefined'
-  && typeof window === 'undefined'
-  && typeof document === 'undefined'
-  && typeof self.postMessage === 'function'
-  && typeof WorkerGlobalScope !== 'undefined'
-  && self instanceof WorkerGlobalScope
-);
-
-if (_isBrowserWorker) {
-  self.onmessage = (ev) => {
-    const { id, bytes } = ev.data || {};
-    try {
-      const decoded = decodeS6k(bytes);
-      const transfers = [...collectTransferables(decoded)];
-      self.postMessage({ id, ok: true, decoded }, transfers);
-    } catch (err) {
-      self.postMessage({ id, ok: false, error: serializeError(err) });
-    }
-  };
-}
-
 const _nodeProc = globalThis['process'];
 const _isNodeRuntime = Boolean(_nodeProc && _nodeProc.versions && _nodeProc.versions.node);
 
-if (_isNodeRuntime) {
-  const _wtSpec = ['node', 'worker_threads'].join(':');
-  import(_wtSpec).then((wt) => {
-    if (!wt.isMainThread && wt.parentPort) {
-      wt.parentPort.on('message', (msg) => {
-        const { id, bytes } = msg || {};
-        try {
-          const decoded = decodeS6k(bytes);
-          const transfers = [...collectTransferables(decoded)];
-          wt.parentPort.postMessage({ id, ok: true, decoded }, transfers);
-        } catch (err) {
-          wt.parentPort.postMessage({ id, ok: false, error: serializeError(err) });
-        }
-      });
-    }
-  }).catch(() => {});
-}
-
 // -----------------------------------------------------------------------------
 // Worker Pool Implementation (Browser Web Worker / Node worker_threads / Safe Fallback)
+// (Zero top-level worker message side effects; spawned workers load ./s6k-decode-worker-entry.js)
 // -----------------------------------------------------------------------------
 export class S6kDecodeWorkerPool {
   constructor({
@@ -173,7 +103,7 @@ export class S6kDecodeWorkerPool {
   }
 
   _handleNoWorker(job) {
-    if (this.fallbackMainThread && !this._terminated) {
+    if (job.fallbackMainThread && !this._terminated) {
       this._runMainThreadFallback(job);
     } else {
       this._rejectJob(job, new Error('Web Workers are unavailable in this environment'));
@@ -181,7 +111,7 @@ export class S6kDecodeWorkerPool {
   }
 
   _handleSpawnFailure(job, err) {
-    if (this.fallbackMainThread && !this._terminated) {
+    if (job.fallbackMainThread && !this._terminated) {
       this._runMainThreadFallback(job);
     } else {
       this._rejectJob(job, err instanceof Error ? err : new Error(String(err)));
@@ -192,12 +122,14 @@ export class S6kDecodeWorkerPool {
     if (this._terminated || slot.terminated || job.settled) return;
     slot.busy = true;
     slot.current = job;
+    if (slot.kind === 'node') slot.raw.ref?.();
     try {
       slot.raw.postMessage({ id: job.id, bytes: job.bytes }, job.transfer);
     } catch (err) {
       if (slot.current === job) {
         slot.busy = false;
         slot.current = null;
+        if (slot.kind === 'node') slot.raw.unref?.();
       }
       this._rejectJob(job, err);
       this._pump();
@@ -206,7 +138,7 @@ export class S6kDecodeWorkerPool {
 
   async _spawnNodeWorker(job) {
     if (this._terminated) return null;
-    const url = this.workerUrl ?? new URL('./s6k-worker-decode.js', import.meta.url);
+    const url = this.workerUrl ?? new URL('./s6k-decode-worker-entry.js', import.meta.url);
     if (!this._wtModP) {
       const wtSpec = ['node', 'worker_threads'].join(':');
       this._wtModP = import(wtSpec);
@@ -214,8 +146,7 @@ export class S6kDecodeWorkerPool {
     const wt = await this._wtModP;
     if (this._terminated) return null;
 
-    const w = new wt.Worker(url);
-    w.unref?.();
+    const w = new wt.Worker(url, { execArgv: [] });
     if (this._terminated) {
       try { w.terminate?.(); } catch {}
       return null;
@@ -241,6 +172,8 @@ export class S6kDecodeWorkerPool {
         if (idx >= 0) this._workers.splice(idx, 1);
       }
     });
+    // Attach listeners BEFORE unref() so Node MessagePort never re-refs an idle worker!
+    w.unref?.();
     return slot;
   }
 
@@ -254,7 +187,7 @@ export class S6kDecodeWorkerPool {
       let slot = null;
       let spawnErr = null;
       try {
-        const url = this.workerUrl ?? new URL('./s6k-worker-decode.js', import.meta.url);
+        const url = this.workerUrl ?? new URL('./s6k-decode-worker-entry.js', import.meta.url);
         const w = new WorkerCtor(url, { type: 'module', name: `s6k-decode-${this._workerSeq++}` });
         if (this._terminated) {
           try { w.terminate?.(); } catch {}
@@ -346,6 +279,7 @@ export class S6kDecodeWorkerPool {
     if (!job || !data || data.id !== job.id) return;
     slot.current = null;
     slot.busy = false;
+    if (slot.kind === 'node') slot.raw.unref?.();
     if (data.ok) {
       if (!job.settled) {
         this._decodedCount++;
@@ -363,6 +297,7 @@ export class S6kDecodeWorkerPool {
     const job = slot.current;
     slot.current = null;
     slot.busy = false;
+    if (slot.kind === 'node') slot.raw.unref?.();
     const idx = this._workers.indexOf(slot);
     if (idx >= 0) this._workers.splice(idx, 1);
     try { slot.raw.terminate?.(); } catch {}
@@ -392,7 +327,7 @@ export class S6kDecodeWorkerPool {
     }
   }
 
-  decode(input, { transferInput = false } = {}) {
+  decode(input, { transferInput = false, fallbackMainThread } = {}) {
     if (this._terminated) {
       return Promise.reject(new Error('S6kDecodeWorkerPool has been terminated'));
     }
@@ -402,11 +337,15 @@ export class S6kDecodeWorkerPool {
     } catch (err) {
       return Promise.reject(err);
     }
+    const allowFallback = fallbackMainThread === undefined
+      ? this.fallbackMainThread
+      : Boolean(fallbackMainThread);
     return new Promise((resolve, reject) => {
       this._queue.push({
         id: this._nextId++,
         bytes: payload.bytes,
         transfer: payload.transfer,
+        fallbackMainThread: allowFallback,
         settled: false,
         resolve,
         reject,
@@ -460,12 +399,15 @@ export function createDecodeWorkerPool(opts = {}) {
 
 let _defaultPool = null;
 
-export function decodeS6kAsync(input, { pool = null, transferInput = false, fallbackMainThread = true } = {}) {
-  if (pool) return pool.decode(input, { transferInput });
+export function decodeS6kAsync(input, { pool = null, transferInput = false, fallbackMainThread } = {}) {
+  if (pool) return pool.decode(input, { transferInput, fallbackMainThread });
   if (!_defaultPool || _defaultPool._terminated) {
-    _defaultPool = new S6kDecodeWorkerPool({ fallbackMainThread });
+    _defaultPool = new S6kDecodeWorkerPool({ fallbackMainThread: true });
   }
-  return _defaultPool.decode(input, { transferInput });
+  return _defaultPool.decode(input, {
+    transferInput,
+    fallbackMainThread: fallbackMainThread === undefined ? true : Boolean(fallbackMainThread),
+  });
 }
 
 export function terminateDefaultDecodePool() {

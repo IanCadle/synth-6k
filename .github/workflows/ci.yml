@@ -134,13 +134,21 @@ jobs:
           echo "S6K_VK_PREFER_SOFTWARE=1" >> "$GITHUB_ENV"
           VK_DRIVER_FILES="$LVP_ICD" VK_ICD_FILENAMES="$LVP_ICD" vulkaninfo --summary || true
 
+      - name: Install Node dependencies for Dawn Stage-A trace export
+        run: npm ci
+
       - name: Export native codec & fuzz parity fixtures (143 presets + 4 synthetics + 4,020 fuzz)
         run: |
           node tools/export-native-codec-fixtures.mjs --out-dir native/build-asan/fixtures
           mkdir -p native/build-vk
           cp -r native/build-asan/fixtures native/build-vk/fixtures
 
-      - name: Build & run C11 core codec + planner under Clang ASan + UBSan
+      - name: Export live Dawn Stage-A logical bake traces on Mesa Lavapipe
+        run: |
+          node tools/export-js-bake-traces.mjs --out-dir native/build-asan/traces
+          cp -r native/build-asan/traces native/build-vk/traces
+
+      - name: Build & run C11 core codec + planner (with mandatory Dawn traces) under Clang ASan + UBSan
         run: |
           cmake -S native -B native/build-asan -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -153,6 +161,9 @@ jobs:
           UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
             ctest --test-dir native/build-asan --output-on-failure \
             -R "^(s6k_core_codec_parity|s6k_planner_parity)$"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ./native/build-asan/test_planner native/build-asan/traces . --require-traces
 
       - name: Build & run Vulkan 1.2+ native backend tests on Lavapipe with VK_LAYER_KHRONOS_validation
         run: |

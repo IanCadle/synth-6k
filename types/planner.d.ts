@@ -9,7 +9,7 @@ export type S6kPlannerErrorCode =
   | 'NO_ELIGIBLE_CANDIDATES'
   | 'INFEASIBLE_BUDGET';
 
-export type S6kPlannerSolver = 'exact-bnb' | 'dp-refined' | 'trivial' | 'size-min' | 'best-effort';
+export type S6kPlannerSolver = 'exact-bnb' | 'exact-mitm' | 'dp-refined' | 'trivial' | 'size-min' | 'best-effort';
 
 export interface S6kPlannerMetrics {
   albedoPsnrDb?: number | null;
@@ -162,6 +162,7 @@ export interface S6kOptimiseMaterialsResult {
   overBudgetBytes: number;
   priority: 'balanced' | 'colour' | 'normals' | 'size';
   solver: S6kPlannerSolver;
+  optimalProved: boolean;
   summary: S6kPlannerSummary;
   savingsVsAllBest: S6kPlannerSavings;
 }

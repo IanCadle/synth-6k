@@ -34,7 +34,7 @@ const EVIDENCE_DIR = path.join(ROOT, 'evidence');
 const HERO_IDS = ['ornate_mosaic', 'pebbles', 'red_brick', 'danger_sign'];
 const SIZE = 4096;
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const opts = {
     pythonExe: process.env.S6K_PYTHON || process.env.PYTHON || 'python',
     basisuExe: process.env.BASISU_EXE || 'basisu',
@@ -46,6 +46,7 @@ function parseArgs(argv) {
     cooldownSec: 3,
     vggDevice: 'cuda',
     keepWork: false,
+    allowNoBc: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     else if (a === '--cooldown-sec' && argv[i + 1]) opts.cooldownSec = Math.max(0, Number(argv[++i]));
     else if (a === '--vgg-device' && argv[i + 1]) opts.vggDevice = argv[++i];
     else if (a === '--keep-work') opts.keepWork = true;
+    else if (a === '--allow-no-bc') opts.allowNoBc = true;
   }
   return opts;
 }
@@ -68,7 +70,7 @@ function resolveMatFile(rel) {
   return existsSync(p) ? p : path.join(BENCH_DIR, path.basename(rel));
 }
 
-function median(arr) {
+export function median(arr) {
   const v = arr.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
   if (!v.length) return null;
   const m = v.length >> 1;
@@ -160,7 +162,7 @@ function transcodeKtx2WasmToBc7(basisMod, ktx2Paths, iters = 2) {
   return { wasmTranscodeMs: +median(times).toFixed(2), transcodedMaps };
 }
 
-const PY_PHASE1_CPU = `
+export const PY_PHASE1_CPU = `
 import json, math, os, subprocess, sys, time
 from pathlib import Path
 import numpy as np
@@ -176,18 +178,24 @@ def log(msg):
     sys.stderr.write(msg + "\\n")
     sys.stderr.flush()
 
+def _reconstruct_unit_hemisphere(rg_u8):
+    nx = (rg_u8[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+    ny = (rg_u8[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+    r2 = nx * nx + ny * ny
+    over = r2 > 1.0
+    if np.any(over):
+        inv = 1.0 / np.sqrt(np.where(over, r2, 1.0))
+        nx = np.where(over, nx * inv, nx)
+        ny = np.where(over, ny * inv, ny)
+    nz = np.sqrt(np.maximum(0.0, 1.0 - np.minimum(r2, 1.0)))
+    return nx, ny, nz
+
 def fast_psnr_nrm(base_u8, nor_u8, d_gt, n_gt):
     df = (base_u8[::2, ::2, :3].astype(np.float32) - d_gt[::2, ::2, :3].astype(np.float32)) / 255.0
     psnr = 10.0 * math.log10(1.0 / max(float(np.mean(df * df)), 1e-12))
-    nx_s = (nor_u8[::2, ::2, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_s = (nor_u8[::2, ::2, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_s = np.sqrt(np.maximum(1.0 - np.minimum(nx_s*nx_s + ny_s*ny_s, 0.99), 1e-4))
-    ls = np.sqrt(nx_s*nx_s + ny_s*ny_s + nz_s*nz_s)
-    nx_g = (n_gt[::2, ::2, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
-    ny_g = (n_gt[::2, ::2, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
-    nz_g = np.sqrt(np.maximum(1.0 - np.minimum(nx_g*nx_g + ny_g*ny_g, 0.99), 1e-4))
-    lg = np.sqrt(nx_g*nx_g + ny_g*ny_g + nz_g*nz_g)
-    ndot = np.clip((nx_s/ls)*(nx_g/lg) + (ny_s/ls)*(ny_g/lg) + (nz_s/ls)*(nz_g/lg), -1.0, 1.0)
+    nx_s, ny_s, nz_s = _reconstruct_unit_hemisphere(nor_u8[::2, ::2])
+    nx_g, ny_g, nz_g = _reconstruct_unit_hemisphere(n_gt[::2, ::2])
+    ndot = np.clip(nx_s * nx_g + ny_s * ny_g + nz_s * nz_g, -1.0, 1.0)
     nrm = float(np.mean(np.degrees(np.arccos(ndot))))
     return round(psnr, 2), round(nrm, 2)
 
@@ -195,6 +203,16 @@ def pack_t0_t1(dec, sz):
     t0 = np.concatenate([dec["base"][..., :3], dec["arm"][..., 1:2]], axis=-1).astype(np.uint8)
     t1 = np.concatenate([dec["nor"][..., 0:2], dec["arm"][..., 0:1], np.full((sz, sz, 1), 128, np.uint8)], axis=-1).astype(np.uint8)
     return t0, t1
+
+def time_pack_t0_t1(dec, sz, iters=3):
+    t0, t1 = pack_t0_t1(dec, sz)
+    times = []
+    for _ in range(iters):
+        ts = time.perf_counter()
+        _a, _b = pack_t0_t1(dec, sz)
+        times.append((time.perf_counter() - ts) * 1000.0)
+    times.sort()
+    return t0, t1, round(float(times[len(times) // 2]), 2)
 
 def time_avif_decode(paths, iters=3):
     dec = {}
@@ -208,7 +226,7 @@ def time_avif_decode(paths, iters=3):
         for k, p in paths.items():
             with Image.open(p) as im:
                 im.load()
-                _ = np.asarray(im)
+                _ = np.asarray(im.convert("RGB"), np.uint8)
         times.append((time.perf_counter() - t0) * 1000.0)
     times.sort()
     return dec, round(float(times[len(times) // 2]), 2)
@@ -257,6 +275,9 @@ for idx, m in enumerate(cfg["materials"]):
                     "qBase": qb, "qNor": qn, "qArm": qa,
                     "subsamplingNor": sub_nor, "deltaNor": d_nor, "deltaArm": d_arm,
                     "totalBytes": tot,
+                    "budgetBytes": budget,
+                    "feasible": True,
+                    "overBudgetBytes": 0,
                     "perMapBytes": {"base": sb, "nor": sn, "arm": sa},
                     "paths": {"base": pb, "nor": pn, "arm": pa},
                 }
@@ -267,10 +288,14 @@ for idx, m in enumerate(cfg["materials"]):
             sb, pb = enc_one("base", 1, "4:2:0")
             sn, pn = enc_one("nor", 1, sub_nor)
             sa, pa = enc_one("arm", 1, "4:2:0")
+            tot = sb + sn + sa
             best = {
                 "qBase": 1, "qNor": 1, "qArm": 1,
                 "subsamplingNor": sub_nor, "deltaNor": d_nor, "deltaArm": d_arm,
-                "totalBytes": sb + sn + sa,
+                "totalBytes": tot,
+                "budgetBytes": budget,
+                "feasible": bool(tot <= budget),
+                "overBudgetBytes": int(max(0, tot - budget)),
                 "perMapBytes": {"base": sb, "nor": sn, "arm": sa},
                 "paths": {"base": pb, "nor": pn, "arm": pa},
             }
@@ -280,12 +305,12 @@ for idx, m in enumerate(cfg["materials"]):
     sh = bsearch_triplet(0, 0, "4:2:0")
     sh_dec, sh_dec_ms = time_avif_decode(sh["paths"], iters=3)
     sh_psnr, sh_nrm = fast_psnr_nrm(sh_dec["base"], sh_dec["nor"], d, n)
-    sh_t0, sh_t1 = pack_t0_t1(sh_dec, size)
+    sh_t0, sh_t1, sh_pack_ms = time_pack_t0_t1(sh_dec, size, iters=3)
     sh_t0_p = str(mdir / "avif_shared_raw_t0.raw")
     sh_t1_p = str(mdir / "avif_shared_raw_t1.raw")
     sh_t0.tofile(sh_t0_p); sh_t1.tofile(sh_t1_p)
     del sh_dec, sh_t0, sh_t1
-    log(f"  AVIF shared: q={sh['qBase']} | {sh['totalBytes']/1048576:.2f} MiB | fastPsnr={sh_psnr} dB, nrm={sh_nrm} deg, dec={sh_dec_ms}ms")
+    log(f"  AVIF shared: q={sh['qBase']} | {sh['totalBytes']/1048576:.2f} MiB (feasible={sh['feasible']}) | fastPsnr={sh_psnr} dB, nrm={sh_nrm} deg, dec={sh_dec_ms}ms, pack={sh_pack_ms}ms")
 
     # 2. AVIF Separate Normal-Map Quality Tuning (matched <= s6kBytes)
     # Sweep 4 normal-priority profiles (4:4:4 zero-subsampling normal maps + boosted q_nor vs 4:2:0 boosted q_nor)
@@ -297,7 +322,7 @@ for idx, m in enumerate(cfg["materials"]):
     ]
     sweep_rows = []
     best_nt = None
-    best_score = -1e9
+    best_key = None
     for dn, da, sub_n in sweep_specs:
         cand = bsearch_triplet(dn, da, sub_n)
         c_dec = {}
@@ -316,20 +341,23 @@ for idx, m in enumerate(cfg["materials"]):
         sweep_rows.append({
             "qBase": cand["qBase"], "qNor": cand["qNor"], "qArm": cand["qArm"],
             "subsamplingNor": sub_n, "totalBytes": cand["totalBytes"],
+            "feasible": cand["feasible"], "overBudgetBytes": cand["overBudgetBytes"],
             "perMapBytes": cand["perMapBytes"],
             "fastAlbedoPsnrDb": cp, "fastNormalAngDeg": cn,
         })
-        if comp_score > best_score:
-            best_score = comp_score
+        # Strictly prefer feasible candidates; if all infeasible, prefer smallest overBudgetBytes then score
+        rank_key = (1 if cand["feasible"] else 0, -cand["overBudgetBytes"], comp_score)
+        if best_key is None or rank_key > best_key:
+            best_key = rank_key
             best_nt = cand
 
     nt_dec, nt_dec_ms = time_avif_decode(best_nt["paths"], iters=3)
-    nt_t0, nt_t1 = pack_t0_t1(nt_dec, size)
+    nt_t0, nt_t1, nt_pack_ms = time_pack_t0_t1(nt_dec, size, iters=3)
     nt_t0_p = str(mdir / "avif_ntuned_raw_t0.raw")
     nt_t1_p = str(mdir / "avif_ntuned_raw_t1.raw")
     nt_t0.tofile(nt_t0_p); nt_t1.tofile(nt_t1_p)
     del nt_dec, nt_t0, nt_t1
-    log(f"  AVIF nrm-tuned: q=({best_nt['qBase']},{best_nt['qNor']},{best_nt['qArm']}) nor={best_nt['subsamplingNor']} | {best_nt['totalBytes']/1048576:.2f} MiB | fastPsnr={best_nt['fastAlbedoPsnrDb']} dB, nrm={best_nt['fastNormalAngDeg']} deg, dec={nt_dec_ms}ms")
+    log(f"  AVIF nrm-tuned: q=({best_nt['qBase']},{best_nt['qNor']},{best_nt['qArm']}) nor={best_nt['subsamplingNor']} | {best_nt['totalBytes']/1048576:.2f} MiB (feasible={best_nt['feasible']}) | fastPsnr={best_nt['fastAlbedoPsnrDb']} dB, nrm={best_nt['fastNormalAngDeg']} deg, dec={nt_dec_ms}ms, pack={nt_pack_ms}ms")
 
     # Clean up unused AVIF cache files (keep winning paths only for debugging/size check)
     keep_av = set(sh["paths"].values()) | set(best_nt["paths"].values())
@@ -391,9 +419,14 @@ for idx, m in enumerate(cfg["materials"]):
             "quality": sh["qBase"],
             "subsampling": "4:2:0",
             "downloadBytes": sh["totalBytes"],
+            "budgetBytes": budget,
+            "feasible": sh["feasible"],
+            "overBudgetBytes": sh["overBudgetBytes"],
             "perMapBytes": sh["perMapBytes"],
             "mapCount": 3,
             "cpuDecodeMs": sh_dec_ms,
+            "cpuPackMs": sh_pack_ms,
+            "cpuDecodeAndPackMs": round(sh_dec_ms + sh_pack_ms, 2),
             "rawT0Path": sh_t0_p,
             "rawT1Path": sh_t1_p,
         },
@@ -403,9 +436,14 @@ for idx, m in enumerate(cfg["materials"]):
             "qArm": best_nt["qArm"],
             "subsamplingNor": best_nt["subsamplingNor"],
             "downloadBytes": best_nt["totalBytes"],
+            "budgetBytes": budget,
+            "feasible": best_nt["feasible"],
+            "overBudgetBytes": best_nt["overBudgetBytes"],
             "perMapBytes": best_nt["perMapBytes"],
             "mapCount": 3,
             "cpuDecodeMs": nt_dec_ms,
+            "cpuPackMs": nt_pack_ms,
+            "cpuDecodeAndPackMs": round(nt_dec_ms + nt_pack_ms, 2),
             "rawT0Path": nt_t0_p,
             "rawT1Path": nt_t1_p,
             "normalTuningSweep": sweep_rows,
@@ -420,7 +458,7 @@ for idx, m in enumerate(cfg["materials"]):
 print(json.dumps(out))
 `;
 
-const PY_PHASE3_SCORE = `
+export const PY_PHASE3_SCORE = `
 import importlib.util, json, math, sys
 from pathlib import Path
 import numpy as np
@@ -441,6 +479,18 @@ def hp_luma(rgb_u8):
     l = 0.299 * c[..., 0] + 0.587 * c[..., 1] + 0.114 * c[..., 2]
     return l[1:-1, 1:-1] - 0.25 * (l[:-2, 1:-1] + l[2:, 1:-1] + l[1:-1, :-2] + l[1:-1, 2:])
 
+def _unit_hemi_normals(rg_u8):
+    nx = (rg_u8[..., 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+    ny = (rg_u8[..., 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+    r2 = nx * nx + ny * ny
+    over = r2 > 1.0
+    if np.any(over):
+        inv = 1.0 / np.sqrt(np.where(over, r2, 1.0))
+        nx = np.where(over, nx * inv, nx)
+        ny = np.where(over, ny * inv, ny)
+    nz = np.sqrt(np.maximum(0.0, 1.0 - np.minimum(r2, 1.0)))
+    return nx, ny, nz
+
 def score_pair(p0, p1, d4, n4, a4):
     t0 = np.fromfile(p0, np.uint8).reshape(size, size, 4)
     t1 = np.fromfile(p1, np.uint8).reshape(size, size, 4)
@@ -450,12 +500,21 @@ def score_pair(p0, p1, d4, n4, a4):
     mse = float(np.mean(diff * diff))
     psnr = 99.0 if mse <= 1e-12 else 10.0 * math.log10(1.0 / mse)
 
-    # Full 4096^2 Normal Angular Error (chunked 4 strips of 1024x4096 to keep RAM calm)
+    # Full 4096^2 Normal Angular Error & Roughness MAE (chunked 1024-row strips to keep RAM calm)
+    # Primary metrics are unclipped unit-hemisphere & raw unclamped [0,1] roughness; shader-clamped variants reported separately!
     nrm_sum = 0.0
+    nrm_clamped_sum = 0.0
     rgh_sum = 0.0
+    rgh_clamped_sum = 0.0
     n_tot = float(size * size)
     for y0 in range(0, size, 1024):
-        y1 = y0 + 1024
+        y1 = min(size, y0 + 1024)
+        nx_su, ny_su, nz_su = _unit_hemi_normals(t1[y0:y1, :, :2])
+        nx_gu, ny_gu, nz_gu = _unit_hemi_normals(n4[y0:y1, :, :2])
+        ndot_u = np.clip(nx_su * nx_gu + ny_su * ny_gu + nz_su * nz_gu, -1.0, 1.0)
+        nrm_sum += float(np.sum(np.degrees(np.arccos(ndot_u))))
+
+        # Diagnostic shader-clamped normal (nz^2 >= 0.01)
         nx_s = (t1[y0:y1, :, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
         ny_s = (t1[y0:y1, :, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
         nz_s = np.sqrt(np.maximum(1.0 - np.minimum(nx_s*nx_s + ny_s*ny_s, 0.99), 1e-4))
@@ -464,17 +523,23 @@ def score_pair(p0, p1, d4, n4, a4):
         ny_g = (n4[y0:y1, :, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
         nz_g = np.sqrt(np.maximum(1.0 - np.minimum(nx_g*nx_g + ny_g*ny_g, 0.99), 1e-4))
         lg = np.sqrt(nx_g*nx_g + ny_g*ny_g + nz_g*nz_g)
-        ndot = np.clip((nx_s/ls)*(nx_g/lg) + (ny_s/ls)*(ny_g/lg) + (nz_s/ls)*(nz_g/lg), -1.0, 1.0)
-        nrm_sum += float(np.sum(np.degrees(np.arccos(ndot))))
+        ndot_c = np.clip((nx_s/ls)*(nx_g/lg) + (ny_s/ls)*(ny_g/lg) + (nz_s/ls)*(nz_g/lg), -1.0, 1.0)
+        nrm_clamped_sum += float(np.sum(np.degrees(np.arccos(ndot_c))))
 
-        rgh_s = np.clip(t0[y0:y1, :, 3].astype(np.float32) / 255.0, 0.045, 0.98)
-        rgh_g = np.clip(a4[y0:y1, :, 1].astype(np.float32) / 255.0, 0.045, 0.98)
-        rgh_sum += float(np.sum(np.abs(rgh_s - rgh_g)))
+        rgh_s_raw = t0[y0:y1, :, 3].astype(np.float32) / 255.0
+        rgh_g_raw = a4[y0:y1, :, 1].astype(np.float32) / 255.0
+        rgh_sum += float(np.sum(np.abs(rgh_s_raw - rgh_g_raw)))
+
+        rgh_s_cl = np.clip(rgh_s_raw, 0.045, 0.98)
+        rgh_g_cl = np.clip(rgh_g_raw, 0.045, 0.98)
+        rgh_clamped_sum += float(np.sum(np.abs(rgh_s_cl - rgh_g_cl)))
 
     nrm_deg = nrm_sum / n_tot
+    nrm_clamped_deg = nrm_clamped_sum / n_tot
     rgh_mae = rgh_sum / n_tot
+    rgh_clamped_mae = rgh_clamped_sum / n_tot
 
-    # 1:1 native 4K center 512x512 crop perceptual + high-frequency detail metrics
+    # 1:1 native 4K center 512x512 + 4 off-center 512x512 stratified perceptual & high-frequency detail metrics
     c_syn = np.ascontiguousarray(t0[1792:2304, 1792:2304, :3])
     c_gt  = np.ascontiguousarray(d4[1792:2304, 1792:2304, :3])
     hp_cs, hp_cg = hp_luma(c_syn), hp_luma(c_gt)
@@ -484,23 +549,37 @@ def score_pair(p0, p1, d4, n4, a4):
     ms_c = vw.compute_ms_ssim(c_syn, c_gt)
     vgg_res = vw.compute_vgg19_feature_distance(c_syn, c_gt, device=vgg_dev)
 
-    fcs_o, corrs_o = [], []
+    fcs_o, corrs_o, ms_o, vgg_o = [], [], [], []
     for oy, ox in OFF_CROPS:
-        hs, hg = hp_luma(t0[oy:oy+512, ox:ox+512, :3]), hp_luma(d4[oy:oy+512, ox:ox+512, :3])
+        o_syn = np.ascontiguousarray(t0[oy:oy+512, ox:ox+512, :3])
+        o_gt  = np.ascontiguousarray(d4[oy:oy+512, ox:ox+512, :3])
+        hs, hg = hp_luma(o_syn), hp_luma(o_gt)
         fcs_o.append(float(np.std(hs) / max(np.std(hg), 1e-6)))
         corrs_o.append(float(np.corrcoef(hs.ravel(), hg.ravel())[0, 1]) if np.std(hs) > 1e-6 else 0.0)
+        ms_o.append(float(vw.compute_ms_ssim(o_syn, o_gt)))
+        vgg_o.append(float(vw.compute_vgg19_feature_distance(o_syn, o_gt, device=vgg_dev)["vgg19FeatureCosine"]))
+
+    strat_ms = float(np.mean([ms_c, *ms_o]))
+    strat_vgg = float(np.mean([vgg_res["vgg19FeatureCosine"], *vgg_o]))
 
     return {
         "albedoPsnrDb": round(psnr, 2),
         "normalAngMeanDeg": round(nrm_deg, 2),
+        "normalAngShaderClampedDeg": round(nrm_clamped_deg, 2),
         "roughnessMae": round(rgh_mae, 4),
+        "roughnessShaderClampedMae": round(rgh_clamped_mae, 4),
         "fineContrastRatio4k": round(fc_c, 3),
         "offCenter4MeanFc": round(float(np.mean(fcs_o)), 3),
         "fineDetailCorr": round(corr_c, 3),
+        "center512FineDetailCorr": round(corr_c, 3),
         "offCenter4MeanCorr": round(float(np.mean(corrs_o)), 3),
         "fineDetailRmse": round(rmse_c, 2),
         "center512MsSsim": round(ms_c, 4),
+        "offCenter4MeanMsSsim": round(float(np.mean(ms_o)), 4),
+        "stratified5CropMsSsim": round(strat_ms, 4),
         "center512Vgg19FeatureCosine": round(vgg_res["vgg19FeatureCosine"], 4),
+        "offCenter4MeanVgg19FeatureCosine": round(float(np.mean(vgg_o)), 4),
+        "stratified5CropVgg19FeatureCosine": round(strat_vgg, 4),
         "center512VggLpips": round(vgg_res["lpips"], 4),
         "center512VggL1": round(vgg_res["vggL1"], 4),
         "perceptualMetric": vgg_res["perceptualMetric"],
@@ -527,6 +606,86 @@ for m in cfg["materials"]:
 
 print(json.dumps({"perceptualMetric": perceptual_meta, "scored": scored}))
 `;
+
+export function summarizeCodecFromMaterials(materialsOut, cKey, stage) {
+  const allEntries = materialsOut
+    .filter((m) => m.codecs?.[cKey]?.metrics?.[stage])
+    .map((m) => ({
+      meta: m.codecs[cKey],
+      sc: m.codecs[cKey].metrics[stage],
+    }));
+  const list = allEntries.filter((x) => x.meta.feasible !== false);
+  const excludedInfeasibleCount = allEntries.length - list.length;
+  if (list.length === 0) {
+    return {
+      stage,
+      includedCount: 0,
+      excludedInfeasibleCount,
+      allFeasible: false,
+      feasible: false,
+    };
+  }
+  const totalBytes = list.reduce((a, x) => a + x.meta.downloadBytes, 0);
+  const medOrNull = (vals, dp) => {
+    const m = median(vals);
+    return m === null ? null : +m.toFixed(dp);
+  };
+  const out = {
+    stage,
+    includedCount: list.length,
+    excludedInfeasibleCount,
+    allFeasible: excludedInfeasibleCount === 0,
+    totalDownloadBytes: totalBytes,
+    totalDownloadMiB: +(totalBytes / 1048576).toFixed(2),
+    medianDownloadMiB: medOrNull(list.map((x) => x.meta.downloadMiB), 3),
+    residentVramMippedBc7MiB: list[0].meta.residentVramMippedBc7MiB,
+    packed2TexMippedBc7MiB: list[0].meta.packed2TexMippedBc7MiB,
+    conventionalGltf3MapMippedBc7MiB: list[0].meta.conventionalGltf3MapMippedBc7MiB,
+    ...(stage === 'bc7' && list[0].meta.timedBc7Layout ? { timedBc7Layout: list[0].meta.timedBc7Layout } : {}),
+    ...(list[0].meta.residentVramMippedRgba8MiB ? {
+      residentVramMippedRgba8MiB: list[0].meta.residentVramMippedRgba8MiB,
+      residentVramMip0Rgba8MiB: list[0].meta.residentVramMip0Rgba8MiB,
+    } : {}),
+    medianPsnr4kDb: medOrNull(list.map((x) => x.sc.albedoPsnrDb), 2),
+    medianNormal4kDeg: medOrNull(list.map((x) => x.sc.normalAngMeanDeg), 2),
+    medianRoughnessMae4k: medOrNull(list.map((x) => x.sc.roughnessMae), 4),
+    medianFineContrastRatio4k: medOrNull(list.map((x) => x.sc.fineContrastRatio4k), 3),
+    medianOffCenter4Fc: medOrNull(list.map((x) => x.sc.offCenter4MeanFc), 3),
+    medianFineDetailCorr: medOrNull(list.map((x) => x.sc.fineDetailCorr), 3),
+    medianOffCenter4Corr: medOrNull(list.map((x) => x.sc.offCenter4MeanCorr), 3),
+    medianFineDetailRmse: medOrNull(list.map((x) => x.sc.fineDetailRmse), 2),
+    medianCenter512MsSsim: medOrNull(list.map((x) => x.sc.center512MsSsim), 4),
+    medianStratified5CropMsSsim: medOrNull(list.map((x) => x.sc.stratified5CropMsSsim), 4),
+    medianCenter512Vgg19FeatureCosine: medOrNull(list.map((x) => x.sc.center512Vgg19FeatureCosine), 4),
+    medianStratified5CropVgg19FeatureCosine: medOrNull(list.map((x) => x.sc.stratified5CropVgg19FeatureCosine), 4),
+  };
+  if (cKey === 's6k_ntc_4k') {
+    out.decodeMode = list[0].meta.decodeMode;
+    out.medianJsDecodeMs = medOrNull(list.map((x) => x.meta.jsDecodeMs), 2);
+    if (stage === 'bc7') {
+      out.medianGpuBakeBc7Ms = medOrNull(list.map((x) => x.meta.gpuBakeBc7Ms), 2);
+      out.medianTotalDecodeBakeBc7Ms = medOrNull(list.map((x) => x.meta.totalDecodeBakeBc7Ms), 2);
+    } else {
+      out.medianGpuBakeRgba8Ms = medOrNull(list.map((x) => x.meta.gpuBakeRgba8Ms), 2);
+    }
+  } else if (cKey.startsWith('avif_')) {
+    out.medianCpuDecodeMs = medOrNull(list.map((x) => x.meta.cpuDecodeMs), 2);
+    out.medianCpuPackMs = medOrNull(list.map((x) => x.meta.cpuPackMs), 2);
+    if (stage === 'bc7') {
+      out.medianGpuBc7EncodeMs = medOrNull(list.map((x) => x.meta.gpuBc7EncodeMs), 2);
+      out.medianTotalDecodeToBc7Ms = medOrNull(list.map((x) => x.meta.totalDecodeToBc7Ms), 2);
+      if (list.every((x) => Number.isFinite(x.meta.gpuBc7Encode3MapMs))) {
+        out.medianGpuBc7Encode3MapMs = medOrNull(list.map((x) => x.meta.gpuBc7Encode3MapMs), 2);
+        out.medianTotalDecodeToBc73MapMs = medOrNull(list.map((x) => x.meta.totalDecodeToBc73MapMs), 2);
+      }
+    }
+  } else {
+    out.medianWasmTranscodeMs = medOrNull(list.map((x) => x.meta.wasmTranscodeMs), 2);
+    out.medianGpuBc7UploadMs = medOrNull(list.map((x) => x.meta.gpuBc7UploadMs), 2);
+    out.medianTotalTranscodeUploadMs = medOrNull(list.map((x) => x.meta.totalTranscodeUploadMs), 2);
+  }
+  return out;
+}
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
@@ -576,8 +735,11 @@ async function main() {
   // PHASE 2: Dawn WebGPU GPU-Only (Zero CUDA) — Synth-6K Bake + AVIF GPU BC7 + KTX2 WASM->BC7
   // -------------------------------------------------------------------------
   console.log('[Phase 2] Dawn WebGPU native-4K baking, AVIF GPU BC7 encoding & KTX2 WASM->BC7 transcoding...');
-  const basisMod = await loadBasisWasm(opts.basisWasmDir);
-  const { device, supportsBC } = await createDawnDevice();
+  const { device, supportsBC } = await createDawnDevice({ requireBC: !opts.allowNoBc });
+  const basisMod = supportsBC ? await loadBasisWasm(opts.basisWasmDir) : null;
+  if (!supportsBC) {
+    console.log('[Phase 2] --allow-no-bc enabled and adapter lacks texture-compression-bc: skipping all BC7 stages (emitting pre-BC7 RGBA8 only).');
+  }
   const s6k = createGelatinSynth6k(device, { label: 'native-4k-codec-bench' });
   await s6k.ensureReady({ nca: true, v5Ext: true, v6Ntc: true });
 
@@ -618,6 +780,7 @@ async function main() {
   }
 
   async function encodeAvifPairOnGpu(rawT0Path, rawT1Path) {
+    if (!supportsBC) throw new Error('encodeAvifPairOnGpu requires texture-compression-bc');
     const rawT0 = new Uint8Array(readFileSync(rawT0Path));
     const rawT1 = new Uint8Array(readFileSync(rawT1Path));
     const mipCount = Math.floor(Math.log2(SIZE)) + 1;
@@ -627,7 +790,7 @@ async function main() {
 
     const dstBc = s6k.ledger.createTexture({
       size: [SIZE, SIZE, 2], mipLevelCount: mipCount,
-      format: supportsBC ? 'bc7-rgba-unorm' : 'rgba8unorm',
+      format: 'bc7-rgba-unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     }, 'verify-tmp');
 
@@ -637,12 +800,34 @@ async function main() {
     await s6k.baker.encodeRGBA8LayerPair(srcA, srcB, dstBc, 0, 1, { size: SIZE, generateMips: true, mipCount, wait: true });
     const gpuBc7EncodeMs = +(performance.now() - t0).toFixed(2);
 
-    const bcT0 = supportsBC ? await hwDecodeLayer(dstBc, 0, SIZE) : rawT0;
-    const bcT1 = supportsBC ? await hwDecodeLayer(dstBc, 1, SIZE) : rawT1;
+    const bcT0 = await hwDecodeLayer(dstBc, 0, SIZE);
+    const bcT1 = await hwDecodeLayer(dstBc, 1, SIZE);
     srcA.destroy();
     srcB.destroy();
     dstBc.destroy();
-    return { gpuBc7EncodeMs, bcT0, bcT1 };
+
+    // Also time conventional 3-map glTF BC7 layout (base, normal, ARM -> 64.00 MiB, zero CPU repack)
+    const srcBase = s6k.ledger.createTexture({ size: [SIZE, SIZE, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'verify-tmp');
+    const srcNor = s6k.ledger.createTexture({ size: [SIZE, SIZE, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'verify-tmp');
+    const srcArm = s6k.ledger.createTexture({ size: [SIZE, SIZE, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'verify-tmp');
+    const dstBc3 = s6k.ledger.createTexture({
+      size: [SIZE, SIZE, 3], mipLevelCount: mipCount,
+      format: 'bc7-rgba-unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    }, 'verify-tmp');
+    const t3 = performance.now();
+    device.queue.writeTexture({ texture: srcBase }, rawT0, { bytesPerRow: SIZE * 4, rowsPerImage: SIZE }, [SIZE, SIZE, 1]);
+    device.queue.writeTexture({ texture: srcNor }, rawT1, { bytesPerRow: SIZE * 4, rowsPerImage: SIZE }, [SIZE, SIZE, 1]);
+    device.queue.writeTexture({ texture: srcArm }, rawT1, { bytesPerRow: SIZE * 4, rowsPerImage: SIZE }, [SIZE, SIZE, 1]);
+    await s6k.baker.encodeRGBA8LayerPair(srcBase, srcNor, dstBc3, 0, 1, { size: SIZE, generateMips: true, mipCount, wait: false });
+    await s6k.baker.encodeRGBA8Layer(srcArm, dstBc3, 2, { size: SIZE, generateMips: true, mipCount, wait: true });
+    const gpuBc7Encode3MapMs = +(performance.now() - t3).toFixed(2);
+    srcBase.destroy();
+    srcNor.destroy();
+    srcArm.destroy();
+    dstBc3.destroy();
+
+    return { gpuBc7EncodeMs, gpuBc7Encode3MapMs, bcT0, bcT1 };
   }
 
   async function uploadAndDecodeKtx2(transcodedMaps) {
@@ -723,64 +908,74 @@ async function main() {
     const s6kRawT1 = await mRaw.readMipRGBA8(1, 0);
     mRaw.destroy();
 
-    const tB0 = performance.now();
-    const mBc = await s6k.bakeMaterial(dec, { size: SIZE, mode: 'tiled', format: supportsBC ? 'bc7' : 'rgba8', generateMips: true });
-    const gpuBakeBc7Ms = +(performance.now() - tB0).toFixed(2);
-    const s6kBcT0 = supportsBC ? await hwDecodeLayer(mBc.tex0, 0, SIZE) : s6kRawT0;
-    const s6kBcT1 = supportsBC ? await hwDecodeLayer(mBc.tex1, 0, SIZE) : s6kRawT1;
-    mBc.destroy();
-
     const pS6kRaw0 = path.join(mdir, 's6k_raw_t0.raw');
     const pS6kRaw1 = path.join(mdir, 's6k_raw_t1.raw');
-    const pS6kBc0 = path.join(mdir, 's6k_bc7_t0.raw');
-    const pS6kBc1 = path.join(mdir, 's6k_bc7_t1.raw');
     writeFileSync(pS6kRaw0, s6kRawT0); writeFileSync(pS6kRaw1, s6kRawT1);
-    writeFileSync(pS6kBc0, s6kBcT0); writeFileSync(pS6kBc1, s6kBcT1);
-    jobs.push(
-      { codec: 's6k_ntc_4k', stage: 'rgba8', t0Path: pS6kRaw0, t1Path: pS6kRaw1 },
-      { codec: 's6k_ntc_4k', stage: 'bc7', t0Path: pS6kBc0, t1Path: pS6kBc1 },
-    );
+    jobs.push({ codec: 's6k_ntc_4k', stage: 'rgba8', t0Path: pS6kRaw0, t1Path: pS6kRaw1 });
 
-    // 2. AVIF Shared Quality (post-BC7 encode via Dawn GPU)
-    const avShGpu = await encodeAvifPairOnGpu(p1.avif_shared_matched.rawT0Path, p1.avif_shared_matched.rawT1Path);
-    const pAvShBc0 = path.join(mdir, 'avif_shared_bc7_t0.raw');
-    const pAvShBc1 = path.join(mdir, 'avif_shared_bc7_t1.raw');
-    writeFileSync(pAvShBc0, avShGpu.bcT0); writeFileSync(pAvShBc1, avShGpu.bcT1);
-    jobs.push(
-      { codec: 'avif_shared_matched', stage: 'rgba8', t0Path: p1.avif_shared_matched.rawT0Path, t1Path: p1.avif_shared_matched.rawT1Path },
-      { codec: 'avif_shared_matched', stage: 'bc7', t0Path: pAvShBc0, t1Path: pAvShBc1 },
-    );
+    let gpuBakeBc7Ms = null;
+    if (supportsBC) {
+      const tB0 = performance.now();
+      const mBc = await s6k.bakeMaterial(dec, { size: SIZE, mode: 'tiled', format: 'bc7', generateMips: true });
+      gpuBakeBc7Ms = +(performance.now() - tB0).toFixed(2);
+      const s6kBcT0 = await hwDecodeLayer(mBc.tex0, 0, SIZE);
+      const s6kBcT1 = await hwDecodeLayer(mBc.tex1, 0, SIZE);
+      mBc.destroy();
+      const pS6kBc0 = path.join(mdir, 's6k_bc7_t0.raw');
+      const pS6kBc1 = path.join(mdir, 's6k_bc7_t1.raw');
+      writeFileSync(pS6kBc0, s6kBcT0); writeFileSync(pS6kBc1, s6kBcT1);
+      jobs.push({ codec: 's6k_ntc_4k', stage: 'bc7', t0Path: pS6kBc0, t1Path: pS6kBc1 });
+    }
 
-    // 3. AVIF Separate Normal-Map Quality Tuning (post-BC7 encode via Dawn GPU)
-    const avNtGpu = await encodeAvifPairOnGpu(p1.avif_normal_tuned_matched.rawT0Path, p1.avif_normal_tuned_matched.rawT1Path);
-    const pAvNtBc0 = path.join(mdir, 'avif_ntuned_bc7_t0.raw');
-    const pAvNtBc1 = path.join(mdir, 'avif_ntuned_bc7_t1.raw');
-    writeFileSync(pAvNtBc0, avNtGpu.bcT0); writeFileSync(pAvNtBc1, avNtGpu.bcT1);
-    jobs.push(
-      { codec: 'avif_normal_tuned_matched', stage: 'rgba8', t0Path: p1.avif_normal_tuned_matched.rawT0Path, t1Path: p1.avif_normal_tuned_matched.rawT1Path },
-      { codec: 'avif_normal_tuned_matched', stage: 'bc7', t0Path: pAvNtBc0, t1Path: pAvNtBc1 },
-    );
+    // 2. AVIF Shared Quality (pre-BC7 RGBA8 + optional post-BC7 encode via Dawn GPU)
+    jobs.push({ codec: 'avif_shared_matched', stage: 'rgba8', t0Path: p1.avif_shared_matched.rawT0Path, t1Path: p1.avif_shared_matched.rawT1Path });
+    let avShGpu = null;
+    if (supportsBC) {
+      avShGpu = await encodeAvifPairOnGpu(p1.avif_shared_matched.rawT0Path, p1.avif_shared_matched.rawT1Path);
+      const pAvShBc0 = path.join(mdir, 'avif_shared_bc7_t0.raw');
+      const pAvShBc1 = path.join(mdir, 'avif_shared_bc7_t1.raw');
+      writeFileSync(pAvShBc0, avShGpu.bcT0); writeFileSync(pAvShBc1, avShGpu.bcT1);
+      jobs.push({ codec: 'avif_shared_matched', stage: 'bc7', t0Path: pAvShBc0, t1Path: pAvShBc1 });
+    }
 
-    // 4. KTX2 ETC1S q=160 (WASM transcode -> Dawn BC7 upload & HW decode)
-    const kEtcTr = transcodeKtx2WasmToBc7(basisMod, p1.ktx2_etc1s_q160.ktx2Paths, 2);
-    const kEtcGpu = await uploadAndDecodeKtx2(kEtcTr.transcodedMaps);
-    const pEtc0 = path.join(mdir, 'ktx2_etc1s_bc7_t0.raw');
-    const pEtc1 = path.join(mdir, 'ktx2_etc1s_bc7_t1.raw');
-    writeFileSync(pEtc0, kEtcGpu.t0Out); writeFileSync(pEtc1, kEtcGpu.t1Out);
-    jobs.push({ codec: 'ktx2_etc1s_q160', stage: 'bc7', t0Path: pEtc0, t1Path: pEtc1 });
+    // 3. AVIF Separate Normal-Map Quality Tuning (pre-BC7 RGBA8 + optional post-BC7 encode via Dawn GPU)
+    jobs.push({ codec: 'avif_normal_tuned_matched', stage: 'rgba8', t0Path: p1.avif_normal_tuned_matched.rawT0Path, t1Path: p1.avif_normal_tuned_matched.rawT1Path });
+    let avNtGpu = null;
+    if (supportsBC) {
+      avNtGpu = await encodeAvifPairOnGpu(p1.avif_normal_tuned_matched.rawT0Path, p1.avif_normal_tuned_matched.rawT1Path);
+      const pAvNtBc0 = path.join(mdir, 'avif_ntuned_bc7_t0.raw');
+      const pAvNtBc1 = path.join(mdir, 'avif_ntuned_bc7_t1.raw');
+      writeFileSync(pAvNtBc0, avNtGpu.bcT0); writeFileSync(pAvNtBc1, avNtGpu.bcT1);
+      jobs.push({ codec: 'avif_normal_tuned_matched', stage: 'bc7', t0Path: pAvNtBc0, t1Path: pAvNtBc1 });
+    }
 
-    // 5. KTX2 UASTC + Zstd rdo=2.0 (WASM transcode -> Dawn BC7 upload & HW decode)
-    const kUasTr = transcodeKtx2WasmToBc7(basisMod, p1.ktx2_uastc_rdo2.ktx2Paths, 2);
-    const kUasGpu = await uploadAndDecodeKtx2(kUasTr.transcodedMaps);
-    const pUas0 = path.join(mdir, 'ktx2_uastc_bc7_t0.raw');
-    const pUas1 = path.join(mdir, 'ktx2_uastc_bc7_t1.raw');
-    writeFileSync(pUas0, kUasGpu.t0Out); writeFileSync(pUas1, kUasGpu.t1Out);
-    jobs.push({ codec: 'ktx2_uastc_rdo2', stage: 'bc7', t0Path: pUas0, t1Path: pUas1 });
+    // 4 & 5. KTX2 ETC1S q=160 & UASTC+Zstd rdo=2.0 (only when BC7 is genuinely supported!)
+    let kEtcTr = null;
+    let kEtcGpu = null;
+    let kUasTr = null;
+    let kUasGpu = null;
+    if (supportsBC) {
+      kEtcTr = transcodeKtx2WasmToBc7(basisMod, p1.ktx2_etc1s_q160.ktx2Paths, 2);
+      kEtcGpu = await uploadAndDecodeKtx2(kEtcTr.transcodedMaps);
+      const pEtc0 = path.join(mdir, 'ktx2_etc1s_bc7_t0.raw');
+      const pEtc1 = path.join(mdir, 'ktx2_etc1s_bc7_t1.raw');
+      writeFileSync(pEtc0, kEtcGpu.t0Out); writeFileSync(pEtc1, kEtcGpu.t1Out);
+      jobs.push({ codec: 'ktx2_etc1s_q160', stage: 'bc7', t0Path: pEtc0, t1Path: pEtc1 });
+
+      kUasTr = transcodeKtx2WasmToBc7(basisMod, p1.ktx2_uastc_rdo2.ktx2Paths, 2);
+      kUasGpu = await uploadAndDecodeKtx2(kUasTr.transcodedMaps);
+      const pUas0 = path.join(mdir, 'ktx2_uastc_bc7_t0.raw');
+      const pUas1 = path.join(mdir, 'ktx2_uastc_bc7_t1.raw');
+      writeFileSync(pUas0, kUasGpu.t0Out); writeFileSync(pUas1, kUasGpu.t1Out);
+      jobs.push({ codec: 'ktx2_uastc_rdo2', stage: 'bc7', t0Path: pUas0, t1Path: pUas1 });
+    }
 
     phase2Meta[m.id] = {
       s6k_ntc_4k: {
         downloadBytes: m.s6kBytes,
         downloadMiB: +(m.s6kBytes / 1048576).toFixed(3),
+        feasible: true,
+        overBudgetBytes: 0,
         residentVramMippedBc7MiB: vram2TexBc7MiB,
         packed2TexMippedBc7MiB: vram2TexBc7MiB,
         conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
@@ -788,14 +983,19 @@ async function main() {
         decodeMode,
         jsDecodeMs,
         gpuBakeRgba8Ms,
-        gpuBakeBc7Ms,
-        totalDecodeBakeBc7Ms: +(jsDecodeMs + gpuBakeBc7Ms).toFixed(2),
+        ...(supportsBC ? {
+          gpuBakeBc7Ms,
+          totalDecodeBakeBc7Ms: +(jsDecodeMs + gpuBakeBc7Ms).toFixed(2),
+        } : null),
       },
       avif_shared_matched: {
         quality: p1.avif_shared_matched.quality,
         subsampling: p1.avif_shared_matched.subsampling,
         downloadBytes: p1.avif_shared_matched.downloadBytes,
         downloadMiB: +(p1.avif_shared_matched.downloadBytes / 1048576).toFixed(3),
+        budgetBytes: p1.avif_shared_matched.budgetBytes,
+        feasible: p1.avif_shared_matched.feasible,
+        overBudgetBytes: p1.avif_shared_matched.overBudgetBytes,
         perMapBytes: p1.avif_shared_matched.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
         packed2TexMippedBc7MiB: vram2TexBc7MiB,
@@ -805,8 +1005,14 @@ async function main() {
         residentVramMip0Rgba8MiB: vram3TexRgba8Mip0MiB,
         textureCount: 3,
         cpuDecodeMs: p1.avif_shared_matched.cpuDecodeMs,
-        gpuBc7EncodeMs: avShGpu.gpuBc7EncodeMs,
-        totalDecodeToBc7Ms: +(p1.avif_shared_matched.cpuDecodeMs + avShGpu.gpuBc7EncodeMs).toFixed(2),
+        cpuPackMs: p1.avif_shared_matched.cpuPackMs,
+        cpuDecodeAndPackMs: p1.avif_shared_matched.cpuDecodeAndPackMs,
+        ...(supportsBC && avShGpu ? {
+          gpuBc7EncodeMs: avShGpu.gpuBc7EncodeMs,
+          totalDecodeToBc7Ms: +(p1.avif_shared_matched.cpuDecodeMs + p1.avif_shared_matched.cpuPackMs + avShGpu.gpuBc7EncodeMs).toFixed(2),
+          gpuBc7Encode3MapMs: avShGpu.gpuBc7Encode3MapMs,
+          totalDecodeToBc73MapMs: +(p1.avif_shared_matched.cpuDecodeMs + avShGpu.gpuBc7Encode3MapMs).toFixed(2),
+        } : null),
       },
       avif_normal_tuned_matched: {
         qBase: p1.avif_normal_tuned_matched.qBase,
@@ -815,6 +1021,9 @@ async function main() {
         subsamplingNor: p1.avif_normal_tuned_matched.subsamplingNor,
         downloadBytes: p1.avif_normal_tuned_matched.downloadBytes,
         downloadMiB: +(p1.avif_normal_tuned_matched.downloadBytes / 1048576).toFixed(3),
+        budgetBytes: p1.avif_normal_tuned_matched.budgetBytes,
+        feasible: p1.avif_normal_tuned_matched.feasible,
+        overBudgetBytes: p1.avif_normal_tuned_matched.overBudgetBytes,
         perMapBytes: p1.avif_normal_tuned_matched.perMapBytes,
         residentVramMippedBc7MiB: vram3TexBc7MiB,
         packed2TexMippedBc7MiB: vram2TexBc7MiB,
@@ -824,40 +1033,50 @@ async function main() {
         residentVramMip0Rgba8MiB: vram3TexRgba8Mip0MiB,
         textureCount: 3,
         cpuDecodeMs: p1.avif_normal_tuned_matched.cpuDecodeMs,
-        gpuBc7EncodeMs: avNtGpu.gpuBc7EncodeMs,
-        totalDecodeToBc7Ms: +(p1.avif_normal_tuned_matched.cpuDecodeMs + avNtGpu.gpuBc7EncodeMs).toFixed(2),
+        cpuPackMs: p1.avif_normal_tuned_matched.cpuPackMs,
+        cpuDecodeAndPackMs: p1.avif_normal_tuned_matched.cpuDecodeAndPackMs,
+        ...(supportsBC && avNtGpu ? {
+          gpuBc7EncodeMs: avNtGpu.gpuBc7EncodeMs,
+          totalDecodeToBc7Ms: +(p1.avif_normal_tuned_matched.cpuDecodeMs + p1.avif_normal_tuned_matched.cpuPackMs + avNtGpu.gpuBc7EncodeMs).toFixed(2),
+          gpuBc7Encode3MapMs: avNtGpu.gpuBc7Encode3MapMs,
+          totalDecodeToBc73MapMs: +(p1.avif_normal_tuned_matched.cpuDecodeMs + avNtGpu.gpuBc7Encode3MapMs).toFixed(2),
+        } : null),
         normalTuningSweep: p1.avif_normal_tuned_matched.normalTuningSweep,
       },
-      ktx2_etc1s_q160: {
-        downloadBytes: p1.ktx2_etc1s_q160.totalBytes,
-        downloadMiB: +(p1.ktx2_etc1s_q160.totalBytes / 1048576).toFixed(3),
-        perMapBytes: p1.ktx2_etc1s_q160.perMapBytes,
-        residentVramMippedBc7MiB: vram3TexBc7MiB,
-        packed2TexMippedBc7MiB: vram2TexBc7MiB,
-        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
-        textureCount: 3,
-        wasmTranscodeMs: kEtcTr.wasmTranscodeMs,
-        gpuBc7UploadMs: kEtcGpu.gpuBc7UploadMs,
-        totalTranscodeUploadMs: +(kEtcTr.wasmTranscodeMs + kEtcGpu.gpuBc7UploadMs).toFixed(2),
-      },
-      ktx2_uastc_rdo2: {
-        downloadBytes: p1.ktx2_uastc_rdo2.totalBytes,
-        downloadMiB: +(p1.ktx2_uastc_rdo2.totalBytes / 1048576).toFixed(3),
-        perMapBytes: p1.ktx2_uastc_rdo2.perMapBytes,
-        residentVramMippedBc7MiB: vram3TexBc7MiB,
-        packed2TexMippedBc7MiB: vram2TexBc7MiB,
-        conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
-        textureCount: 3,
-        wasmTranscodeMs: kUasTr.wasmTranscodeMs,
-        gpuBc7UploadMs: kUasGpu.gpuBc7UploadMs,
-        totalTranscodeUploadMs: +(kUasTr.wasmTranscodeMs + kUasGpu.gpuBc7UploadMs).toFixed(2),
-      },
+      ...(supportsBC && kEtcTr && kEtcGpu ? {
+        ktx2_etc1s_q160: {
+          downloadBytes: p1.ktx2_etc1s_q160.totalBytes,
+          downloadMiB: +(p1.ktx2_etc1s_q160.totalBytes / 1048576).toFixed(3),
+          perMapBytes: p1.ktx2_etc1s_q160.perMapBytes,
+          residentVramMippedBc7MiB: vram3TexBc7MiB,
+          packed2TexMippedBc7MiB: vram2TexBc7MiB,
+          conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
+          textureCount: 3,
+          wasmTranscodeMs: kEtcTr.wasmTranscodeMs,
+          gpuBc7UploadMs: kEtcGpu.gpuBc7UploadMs,
+          totalTranscodeUploadMs: +(kEtcTr.wasmTranscodeMs + kEtcGpu.gpuBc7UploadMs).toFixed(2),
+        },
+        ktx2_uastc_rdo2: {
+          downloadBytes: p1.ktx2_uastc_rdo2.totalBytes,
+          downloadMiB: +(p1.ktx2_uastc_rdo2.totalBytes / 1048576).toFixed(3),
+          perMapBytes: p1.ktx2_uastc_rdo2.perMapBytes,
+          residentVramMippedBc7MiB: vram3TexBc7MiB,
+          packed2TexMippedBc7MiB: vram2TexBc7MiB,
+          conventionalGltf3MapMippedBc7MiB: vram3TexBc7MiB,
+          textureCount: 3,
+          wasmTranscodeMs: kUasTr.wasmTranscodeMs,
+          gpuBc7UploadMs: kUasGpu.gpuBc7UploadMs,
+          totalTranscodeUploadMs: +(kUasTr.wasmTranscodeMs + kUasGpu.gpuBc7UploadMs).toFixed(2),
+        },
+      } : null),
     };
     scoreMaterials.push({ id: m.id, gt: m.gt, jobs });
     console.log(
-      `[Phase 2 Dawn] ${m.id.padEnd(14)} | S6K dec=${jsDecodeMs}ms bakeBC7=${gpuBakeBc7Ms}ms | `
-      + `AVIF-sh bc7=${avShGpu.gpuBc7EncodeMs}ms | AVIF-nt bc7=${avNtGpu.gpuBc7EncodeMs}ms | `
-      + `ETC1S wasm=${kEtcTr.wasmTranscodeMs}ms | UASTC wasm=${kUasTr.wasmTranscodeMs}ms`,
+      supportsBC
+        ? `[Phase 2 Dawn] ${m.id.padEnd(14)} | S6K dec=${jsDecodeMs}ms bakeBC7=${gpuBakeBc7Ms}ms | `
+          + `AVIF-sh pack=${p1.avif_shared_matched.cpuPackMs}ms bc7=${avShGpu.gpuBc7EncodeMs}ms (3map=${avShGpu.gpuBc7Encode3MapMs}ms) | `
+          + `AVIF-nt bc7=${avNtGpu.gpuBc7EncodeMs}ms | ETC1S wasm=${kEtcTr.wasmTranscodeMs}ms | UASTC wasm=${kUasTr.wasmTranscodeMs}ms`
+        : `[Phase 2 Dawn] ${m.id.padEnd(14)} | S6K dec=${jsDecodeMs}ms bakeRGBA8=${gpuBakeRgba8Ms}ms | BC7 skipped (--allow-no-bc)`,
     );
   }
 
@@ -873,7 +1092,7 @@ async function main() {
   // -------------------------------------------------------------------------
   // PHASE 3: CUDA PyTorch Verified Native-4K Scoring
   // -------------------------------------------------------------------------
-  console.log(`[Phase 3] Scoring all 5 codecs at native 4096^2 with verified VGG-19 feature distance (device=${opts.vggDevice})...`);
+  console.log(`[Phase 3] Scoring codecs at native 4096^2 with verified VGG-19 feature distance (device=${opts.vggDevice})...`);
   const phase3 = runPyJson(opts.pythonExe, PY_PHASE3_SCORE, {
     toolsDir: path.join(ROOT, 'tools'),
     size: SIZE,
@@ -882,9 +1101,13 @@ async function main() {
   }, opts.threads);
 
   // Assemble clean structured report + per-codec summaries
+  const activeCodecs = supportsBC
+    ? ['s6k_ntc_4k', 'avif_shared_matched', 'avif_normal_tuned_matched', 'ktx2_etc1s_q160', 'ktx2_uastc_rdo2']
+    : ['s6k_ntc_4k', 'avif_shared_matched', 'avif_normal_tuned_matched'];
+
   const materialsOut = matMeta.map((m) => {
     const codecs = {};
-    for (const cKey of ['s6k_ntc_4k', 'avif_shared_matched', 'avif_normal_tuned_matched', 'ktx2_etc1s_q160', 'ktx2_uastc_rdo2']) {
+    for (const cKey of activeCodecs) {
       codecs[cKey] = {
         ...phase2Meta[m.id][cKey],
         metrics: phase3.scored[m.id][cKey],
@@ -900,51 +1123,7 @@ async function main() {
     };
   });
 
-  function summarizeCodec(cKey, stage) {
-    const list = materialsOut.map((m) => ({
-      meta: m.codecs[cKey],
-      sc: m.codecs[cKey].metrics[stage],
-    }));
-    const totalBytes = list.reduce((a, x) => a + x.meta.downloadBytes, 0);
-    const out = {
-      stage,
-      totalDownloadBytes: totalBytes,
-      totalDownloadMiB: +(totalBytes / 1048576).toFixed(2),
-      medianDownloadMiB: +median(list.map((x) => x.meta.downloadMiB)).toFixed(3),
-      residentVramMippedBc7MiB: list[0].meta.residentVramMippedBc7MiB,
-      packed2TexMippedBc7MiB: list[0].meta.packed2TexMippedBc7MiB,
-      conventionalGltf3MapMippedBc7MiB: list[0].meta.conventionalGltf3MapMippedBc7MiB,
-      ...(stage === 'bc7' && list[0].meta.timedBc7Layout ? { timedBc7Layout: list[0].meta.timedBc7Layout } : {}),
-      ...(list[0].meta.residentVramMippedRgba8MiB ? {
-        residentVramMippedRgba8MiB: list[0].meta.residentVramMippedRgba8MiB,
-        residentVramMip0Rgba8MiB: list[0].meta.residentVramMip0Rgba8MiB,
-      } : {}),
-      medianPsnr4kDb: +median(list.map((x) => x.sc.albedoPsnrDb)).toFixed(2),
-      medianNormal4kDeg: +median(list.map((x) => x.sc.normalAngMeanDeg)).toFixed(2),
-      medianRoughnessMae4k: +median(list.map((x) => x.sc.roughnessMae)).toFixed(4),
-      medianFineContrastRatio4k: +median(list.map((x) => x.sc.fineContrastRatio4k)).toFixed(3),
-      medianOffCenter4Fc: +median(list.map((x) => x.sc.offCenter4MeanFc)).toFixed(3),
-      medianFineDetailCorr: +median(list.map((x) => x.sc.fineDetailCorr)).toFixed(3),
-      medianFineDetailRmse: +median(list.map((x) => x.sc.fineDetailRmse)).toFixed(2),
-      medianCenter512MsSsim: +median(list.map((x) => x.sc.center512MsSsim)).toFixed(4),
-      medianCenter512Vgg19FeatureCosine: +median(list.map((x) => x.sc.center512Vgg19FeatureCosine)).toFixed(4),
-    };
-    if (cKey === 's6k_ntc_4k') {
-      out.decodeMode = list[0].meta.decodeMode;
-      out.medianJsDecodeMs = +median(list.map((x) => x.meta.jsDecodeMs)).toFixed(2);
-      out.medianGpuBakeBc7Ms = +median(list.map((x) => x.meta.gpuBakeBc7Ms)).toFixed(2);
-      out.medianTotalDecodeBakeBc7Ms = +median(list.map((x) => x.meta.totalDecodeBakeBc7Ms)).toFixed(2);
-    } else if (cKey.startsWith('avif_')) {
-      out.medianCpuDecodeMs = +median(list.map((x) => x.meta.cpuDecodeMs)).toFixed(2);
-      out.medianGpuBc7EncodeMs = +median(list.map((x) => x.meta.gpuBc7EncodeMs)).toFixed(2);
-      out.medianTotalDecodeToBc7Ms = +median(list.map((x) => x.meta.totalDecodeToBc7Ms)).toFixed(2);
-    } else {
-      out.medianWasmTranscodeMs = +median(list.map((x) => x.meta.wasmTranscodeMs)).toFixed(2);
-      out.medianGpuBc7UploadMs = +median(list.map((x) => x.meta.gpuBc7UploadMs)).toFixed(2);
-      out.medianTotalTranscodeUploadMs = +median(list.map((x) => x.meta.totalTranscodeUploadMs)).toFixed(2);
-    }
-    return out;
-  }
+  const summarizeCodec = (cKey, stage) => summarizeCodecFromMaterials(materialsOut, cKey, stage);
 
   const report = {
     timestamp: new Date().toISOString(),
@@ -956,13 +1135,17 @@ async function main() {
     thermalPacing: { maxCpuThreads: opts.threads, cooldownSec: opts.cooldownSec, sequentialMaterials: true },
     perceptualMetric: phase3.perceptualMetric,
     leakCheck,
-    summaryBc7: {
-      s6k_ntc_4k: summarizeCodec('s6k_ntc_4k', 'bc7'),
-      avif_shared_matched: summarizeCodec('avif_shared_matched', 'bc7'),
-      avif_normal_tuned_matched: summarizeCodec('avif_normal_tuned_matched', 'bc7'),
-      ktx2_etc1s_q160: summarizeCodec('ktx2_etc1s_q160', 'bc7'),
-      ktx2_uastc_rdo2: summarizeCodec('ktx2_uastc_rdo2', 'bc7'),
-    },
+    ...(supportsBC ? {
+      summaryBc7: {
+        s6k_ntc_4k: summarizeCodec('s6k_ntc_4k', 'bc7'),
+        avif_shared_matched: summarizeCodec('avif_shared_matched', 'bc7'),
+        avif_normal_tuned_matched: summarizeCodec('avif_normal_tuned_matched', 'bc7'),
+        ktx2_etc1s_q160: summarizeCodec('ktx2_etc1s_q160', 'bc7'),
+        ktx2_uastc_rdo2: summarizeCodec('ktx2_uastc_rdo2', 'bc7'),
+      },
+    } : {
+      bc7SkippedReason: 'Adapter lacks texture-compression-bc (--allow-no-bc)',
+    }),
     summaryPreBc7Rgba8: {
       s6k_ntc_4k: summarizeCodec('s6k_ntc_4k', 'rgba8'),
       avif_shared_matched: summarizeCodec('avif_shared_matched', 'rgba8'),
@@ -978,7 +1161,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

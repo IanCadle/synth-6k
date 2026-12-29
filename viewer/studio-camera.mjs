@@ -804,7 +804,7 @@ export class StudioCamera {
    * Pack the 272-byte (`17 x vec4`, 16-byte aligned) `FrameU` uniform buffer in ONE `ArrayBuffer(272)`
    * using typed `Float32Array`, `Int32Array`, and `Uint32Array` views:
    *   0..15   viewPos:     vec4<f32> (camX, camY, camZ, tanHalfFov)
-   *  16..31   lightDir:    vec4<f32> (lx, ly, lz, 0)
+   *  16..31   lightDir:    vec4<f32> (lx, ly, lz, alphaCutoffA)
    *  32..47   live:        vec4<f32> (wet, patina, wear, roughBias)
    *  48..63   opts:        vec4<f32> (uvScale, viewMode, geoMode, aspect)
    *  64..79   cam:         vec4<f32> (yaw, pitch, splitX, splitActive)
@@ -814,7 +814,7 @@ export class StudioCamera {
    * 128..143  anchorCellA: vec4<i32> (cTexAX, cTexAY, tileAX, tileAY)
    * 144..159  anchorFracA: vec4<f32> (fTexAX, fTexAY, camFracU, camFracV)
    * 160..175  anchorCellB: vec4<i32> (cTexBX, cTexBY, tileBX, tileBY)
-   * 176..191  anchorFracB: vec4<f32> (fTexBX, fTexBY, debugMode, 0)
+   * 176..191  anchorFracB: vec4<f32> (fTexBX, fTexBY, debugMode, alphaCutoffB)
    * 192..223  microA0/A1:  2 x vec4<f32> (Slot A procedural micro-detail params)
    * 224..255  microB0/B1:  2 x vec4<f32> (Slot B procedural micro-detail params)
    * 256..271  seeds:       vec4<u32> (seedA, seedB, 0, 0)
@@ -829,6 +829,8 @@ export class StudioCamera {
     debugMode = 0,
     metaA = [1, 0, this.bakedW, this.bakedH],
     metaB = [1, 0, this.bakedW, this.bakedH],
+    alphaCutoffA = 0.5,
+    alphaCutoffB = 0.5,
     isClampA = this.isClamp,
     isClampB = this.isClamp,
     anchorCellA = null,
@@ -863,11 +865,13 @@ export class StudioCamera {
     f32[1] = basis.ro[1];
     f32[2] = basis.ro[2];
     f32[3] = this.tanHalfFov;
-    // 16..31: lightDir
+    // 16..31: lightDir (w = alphaCutoffA)
+    const cutA = Number.isFinite(Number(alphaCutoffA)) ? clamp(Number(alphaCutoffA), 0.0, 1.0) : 0.5;
+    const cutB = Number.isFinite(Number(alphaCutoffB)) ? clamp(Number(alphaCutoffB), 0.0, 1.0) : 0.5;
     f32[4] = lightDir[0];
     f32[5] = lightDir[1];
     f32[6] = lightDir[2];
-    f32[7] = 0.0;
+    f32[7] = cutA;
     // 32..47: live
     f32[8] = live[0];
     f32[9] = live[1];
@@ -913,11 +917,11 @@ export class StudioCamera {
     i32[41] = anchorCellB ? (anchorCellB[1] | 0) : ancB.cTexY;
     i32[42] = anchorCellB ? (anchorCellB[2] | 0) : ancB.tileX;
     i32[43] = anchorCellB ? (anchorCellB[3] | 0) : ancB.tileY;
-    // 176..191: anchorFracB (vec4<f32>)
+    // 176..191: anchorFracB (w = alphaCutoffB)
     f32[44] = anchorFracB ? anchorFracB[0] : ancB.fTexX;
     f32[45] = anchorFracB ? anchorFracB[1] : ancB.fTexY;
     f32[46] = debugMode;
-    f32[47] = 0.0;
+    f32[47] = cutB;
     // 192..223: microA0, microA1 (2 x vec4<f32>)
     if (microA && microA.length >= 8) {
       for (let i = 0; i < 8; i++) f32[48 + i] = microA[i];

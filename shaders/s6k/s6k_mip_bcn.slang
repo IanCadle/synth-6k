@@ -22,12 +22,6 @@ struct BcnCfg {
 [[vk::binding(5, 0)]] RWStructuredBuffer<uint4> bcOut0;
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint4> bcOut1;
 
-float3 unpack_n_range(float2 xy01, float nr) {
-    float2 xy = (xy01 * 2.0 - 1.0) * nr;
-    float z = sqrt(max(1.0 - dot(xy, xy), 0.01));
-    return normalize(float3(xy.x, xy.y, z));
-}
-
 // -----------------------------------------------------------------------------
 // Kernel 1: Joint Linear-Albedo + Toksvig/LEAN Roughness Mip Downsampler
 // -----------------------------------------------------------------------------
@@ -37,50 +31,97 @@ void cs_mip_joint(uint3 gid : SV_DispatchThreadID) {
     uint dstW = u_bcn.dims.x;
     uint dstH = u_bcn.dims.y;
     if (gid.x >= dstW || gid.y >= dstH) return;
-    int2 m = int2(int(u_bcn.dims.z) - 1, int(u_bcn.dims.w) - 1);
-    int2 b = int2(gid.xy * 2u);
-
-    float4 a00 = src0.Load(int3(min(b + int2(0, 0), m), 0));
-    float4 a10 = src0.Load(int3(min(b + int2(1, 0), m), 0));
-    float4 a01 = src0.Load(int3(min(b + int2(0, 1), m), 0));
-    float4 a11 = src0.Load(int3(min(b + int2(1, 1), m), 0));
-
-    float4 n00 = src1.Load(int3(min(b + int2(0, 0), m), 0));
-    float4 n10 = src1.Load(int3(min(b + int2(1, 0), m), 0));
-    float4 n01 = src1.Load(int3(min(b + int2(0, 1), m), 0));
-    float4 n11 = src1.Load(int3(min(b + int2(1, 1), m), 0));
-
+    uint srcW = u_bcn.dims.z;
+    uint srcH = u_bcn.dims.w;
     float nr = u_bcn.meta.x > 0.0 ? clamp(u_bcn.meta.x, 0.05, 1.0) : 1.0;
     bool linearAlb = u_bcn.meta.y >= 0.5;
-    float3 alb_out;
-    if (linearAlb) {
-        // Unbiased checkerboard tie-breaker (+/-0.125 LSB): leaves q.00/q.25/q.75 untouched
-        // and splits exact q.50 half-ties 50/50 up/down so cascaded rgba8unorm mips have 0.000 LSB drift!
-        float tie = (((gid.x ^ gid.y) & 1u) == 0u) ? (0.125 / 255.0) : (-0.125 / 255.0);
-        alb_out = clamp(0.25 * (a00.rgb + a10.rgb + a01.rgb + a11.rgb) + float3(tie, tie, tie), float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    float tie = (((gid.x ^ gid.y) & 1u) == 0u) ? (0.125 / 255.0) : (-0.125 / 255.0);
+
+    float3 alb_acc = float3(0.0, 0.0, 0.0);
+    float3 avg_N = float3(0.0, 0.0, 0.0);
+    float r_avg = 0.0;
+    float ao_avg = 0.0;
+    float h_avg = 0.0;
+
+    if (srcW == dstW * 2u && srcH == dstH * 2u) {
+        int2 m = int2(int(srcW) - 1, int(srcH) - 1);
+        int2 b = int2(gid.xy * 2u);
+
+        float4 a00 = src0.Load(int3(min(b + int2(0, 0), m), 0));
+        float4 a10 = src0.Load(int3(min(b + int2(1, 0), m), 0));
+        float4 a01 = src0.Load(int3(min(b + int2(0, 1), m), 0));
+        float4 a11 = src0.Load(int3(min(b + int2(1, 1), m), 0));
+
+        float4 n00 = src1.Load(int3(min(b + int2(0, 0), m), 0));
+        float4 n10 = src1.Load(int3(min(b + int2(1, 0), m), 0));
+        float4 n01 = src1.Load(int3(min(b + int2(0, 1), m), 0));
+        float4 n11 = src1.Load(int3(min(b + int2(1, 1), m), 0));
+
+        if (linearAlb) {
+            alb_acc = 0.25 * (a00.rgb + a10.rgb + a01.rgb + a11.rgb);
+        } else {
+            alb_acc = 0.25 * (s2l(a00.rgb) + s2l(a10.rgb) + s2l(a01.rgb) + s2l(a11.rgb));
+        }
+        if (nr < 0.9999) {
+            avg_N = 0.25 * (unpack_n_range(n00.xy, nr) + unpack_n_range(n10.xy, nr) + unpack_n_range(n01.xy, nr) + unpack_n_range(n11.xy, nr));
+        } else {
+            avg_N = 0.25 * (unpack_n(n00.xy) + unpack_n(n10.xy) + unpack_n(n01.xy) + unpack_n(n11.xy));
+        }
+        r_avg  = 0.25 * (a00.a + a10.a + a01.a + a11.a);
+        ao_avg = 0.25 * (n00.b + n10.b + n01.b + n11.b);
+        h_avg  = 0.25 * (n00.a + n10.a + n01.a + n11.a);
     } else {
-        float3 lin_avg = 0.25 * (s2l(a00.rgb) + s2l(a10.rgb) + s2l(a01.rgb) + s2l(a11.rgb));
-        alb_out = l2s(lin_avg);
+        // Exact 1D separable box-filter coverage weights for odd/non-POT extents (conserves 100% of border energy!)
+        float aX = float(gid.x) * float(srcW) / float(dstW);
+        float bX = float(gid.x + 1u) * float(srcW) / float(dstW);
+        float aY = float(gid.y) * float(srcH) / float(dstH);
+        float bY = float(gid.y + 1u) * float(srcH) / float(dstH);
+        int x0 = int(floor(aX));
+        int x1 = min(min(int(ceil(bX)) - 1, int(srcW) - 1), x0 + 3);
+        int y0 = int(floor(aY));
+        int y1 = min(min(int(ceil(bY)) - 1, int(srcH) - 1), y0 + 3);
+        float wSum = 0.0;
+        for (int iy = y0; iy <= y1; iy++) {
+            float wy = max(min(float(iy + 1), bY) - max(float(iy), aY), 0.0);
+            if (wy <= 1e-6) continue;
+            for (int ix = x0; ix <= x1; ix++) {
+                float wx = max(min(float(ix + 1), bX) - max(float(ix), aX), 0.0);
+                if (wx <= 1e-6) continue;
+                float w = wx * wy;
+                float4 aT = src0.Load(int3(ix, iy, 0));
+                float4 nT = src1.Load(int3(ix, iy, 0));
+                alb_acc += w * (linearAlb ? aT.rgb : s2l(aT.rgb));
+                avg_N   += w * (nr < 0.9999 ? unpack_n_range(nT.xy, nr) : unpack_n(nT.xy));
+                r_avg   += w * aT.a;
+                ao_avg  += w * nT.b;
+                h_avg   += w * nT.a;
+                wSum    += w;
+            }
+        }
+        float invW = 1.0 / max(wSum, 1e-6);
+        alb_acc *= invW;
+        avg_N   *= invW;
+        r_avg   *= invW;
+        ao_avg  *= invW;
+        h_avg   *= invW;
     }
 
-    float3 avg_N;
-    if (nr < 0.9999) {
-        avg_N = 0.25 * (unpack_n_range(n00.xy, nr) + unpack_n_range(n10.xy, nr) + unpack_n_range(n01.xy, nr) + unpack_n_range(n11.xy, nr));
-    } else {
-        avg_N = 0.25 * (unpack_n(n00.xy) + unpack_n(n10.xy) + unpack_n(n01.xy) + unpack_n(n11.xy));
-    }
+    float3 alb_out = linearAlb
+        ? clamp(alb_acc + float3(tie, tie, tie), float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0))
+        : l2s(alb_acc);
+
     float len_N = clamp(length(avg_N), 0.15, 1.0);
     float3 n_renorm = avg_N / len_N;
     float2 nxy_c = disk_clamp(n_renorm.xy);
     float2 nxy_out = (nr < 0.9999) ? clamp(nxy_c / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : nxy_c;
 
-    float r_avg = 0.25 * (a00.a + a10.a + a01.a + a11.a);
     float toksvig_var = max(1.0 - len_N, 0.0) / max(len_N, 0.25);
-    float alpha_sq = clamp(r_avg * r_avg * r_avg * r_avg + 0.5 * toksvig_var, 0.045 * 0.045, 0.98 * 0.98);
+    float alpha_sq = clamp(
+        r_avg * r_avg * r_avg * r_avg + 0.5 * toksvig_var,
+        0.045 * 0.045 * 0.045 * 0.045,
+        0.98 * 0.98 * 0.98 * 0.98
+    );
     float r_mip = clamp(pow(alpha_sq, 0.25), 0.045, 0.98);
-
-    float ao_avg = 0.25 * (n00.b + n10.b + n01.b + n11.b);
-    float h_avg  = 0.25 * (n00.a + n10.a + n01.a + n11.a);
 
     dst0.Store(gid.xy, float4(alb_out, r_mip));
     dst1.Store(gid.xy, float4(0.5 + 0.5 * nxy_out.x, 0.5 + 0.5 * nxy_out.y, ao_avg, h_avg));

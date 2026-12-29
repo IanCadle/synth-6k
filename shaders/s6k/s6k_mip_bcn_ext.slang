@@ -20,7 +20,7 @@ struct BcnExtCfg {
                   //   bit6 (64):  FLAG_ANISO_SIGN_ALIGN (4x4 block half-angle sign alignment on Tex1 RGB!)
                   //   bit7 (128): FLAG_ANISO_SIGN_ALIGN_TEX0 (4x4 block half-angle sign alignment on Tex0 RGB!)
                   //   bit8 (256): FLAG_NORMAL_WEIGHTED (normal-aware (Nx, Ny) weighting + Mode 4/5/6 search on Tex1!)
-    float4 meta;  // cs_mip_joint_ext: (alphaSlotF[-1 if none else 0..3], alphaCutoff, 0, 0)
+    float4 meta;  // cs_mip_joint_ext: (alphaSlotF[-1 if none else 0..3], alphaCutoff, normalRange[<=0 => 1.0], mipFlags[bit0=FLAG_LINEAR_ALBEDO_MIP])
                   // cs_alpha_hist / cs_alpha_solve: (alphaCutoff, minScale, maxScale, fallbackC0)
 };
 
@@ -59,74 +59,167 @@ void cs_mip_joint_ext(uint3 gid : SV_DispatchThreadID) {
     uint dstW = u_bcn.dims.x;
     uint dstH = u_bcn.dims.y;
     if (gid.x >= dstW || gid.y >= dstH) return;
-    int2 m = int2(int(u_bcn.dims.z) - 1, int(u_bcn.dims.w) - 1);
-    int2 b = int2(gid.xy * 2u);
-
-    int2 p00 = min(b + int2(0, 0), m);
-    int2 p10 = min(b + int2(1, 0), m);
-    int2 p01 = min(b + int2(0, 1), m);
-    int2 p11 = min(b + int2(1, 1), m);
-
-    float4 a00 = src0.Load(int3(p00, 0));
-    float4 a10 = src0.Load(int3(p10, 0));
-    float4 a01 = src0.Load(int3(p01, 0));
-    float4 a11 = src0.Load(int3(p11, 0));
-
-    float4 n00 = src1.Load(int3(p00, 0));
-    float4 n10 = src1.Load(int3(p10, 0));
-    float4 n01 = src1.Load(int3(p01, 0));
-    float4 n11 = src1.Load(int3(p11, 0));
-
-    float4 e00 = srcExt.Load(int3(p00, 0));
-    float4 e10 = srcExt.Load(int3(p10, 0));
-    float4 e01 = srcExt.Load(int3(p01, 0));
-    float4 e11 = srcExt.Load(int3(p11, 0));
+    uint srcW = u_bcn.dims.z;
+    uint srcH = u_bcn.dims.w;
 
     int alphaSlot = int(round(u_bcn.meta.x));
-    float w00 = 0.25;
-    float w10 = 0.25;
-    float w01 = 0.25;
-    float w11 = 0.25;
+    float nr = u_bcn.meta.z > 0.0 ? clamp(u_bcn.meta.z, 0.05, 1.0) : 1.0;
+    bool linearAlb = u_bcn.meta.w >= 0.5;
+    float tie = (((gid.x ^ gid.y) & 1u) == 0u) ? (0.125 / 255.0) : (-0.125 / 255.0);
+
+    float3 alb_acc = float3(0.0, 0.0, 0.0);
+    float3 avg_N = float3(0.0, 0.0, 0.0);
+    float r_avg = 0.0;
+    float ao_avg = 0.0;
+    float h_avg = 0.0;
+    float4 ext_avg = float4(0.0, 0.0, 0.0, 0.0);
     float alphaBox = 1.0;
 
-    if (alphaSlot >= 0 && alphaSlot < 4) {
-        uint as = uint(alphaSlot);
-        float c00 = pick_ch4(e00, as);
-        float c10 = pick_ch4(e10, as);
-        float c01 = pick_ch4(e01, as);
-        float c11 = pick_ch4(e11, as);
-        float wSum = c00 + c10 + c01 + c11;
-        alphaBox = 0.25 * wSum;
-        if (wSum > 1e-4) {
-            float invW = 1.0 / wSum;
-            w00 = c00 * invW;
-            w10 = c10 * invW;
-            w01 = c01 * invW;
-            w11 = c11 * invW;
+    if (srcW == dstW * 2u && srcH == dstH * 2u) {
+        int2 m = int2(int(srcW) - 1, int(srcH) - 1);
+        int2 b = int2(gid.xy * 2u);
+
+        int2 p00 = min(b + int2(0, 0), m);
+        int2 p10 = min(b + int2(1, 0), m);
+        int2 p01 = min(b + int2(0, 1), m);
+        int2 p11 = min(b + int2(1, 1), m);
+
+        float4 a00 = src0.Load(int3(p00, 0));
+        float4 a10 = src0.Load(int3(p10, 0));
+        float4 a01 = src0.Load(int3(p01, 0));
+        float4 a11 = src0.Load(int3(p11, 0));
+
+        float4 n00 = src1.Load(int3(p00, 0));
+        float4 n10 = src1.Load(int3(p10, 0));
+        float4 n01 = src1.Load(int3(p01, 0));
+        float4 n11 = src1.Load(int3(p11, 0));
+
+        float4 e00 = srcExt.Load(int3(p00, 0));
+        float4 e10 = srcExt.Load(int3(p10, 0));
+        float4 e01 = srcExt.Load(int3(p01, 0));
+        float4 e11 = srcExt.Load(int3(p11, 0));
+
+        float w00 = 0.25;
+        float w10 = 0.25;
+        float w01 = 0.25;
+        float w11 = 0.25;
+
+        if (alphaSlot >= 0 && alphaSlot < 4) {
+            uint as = uint(alphaSlot);
+            float c00 = pick_ch4(e00, as);
+            float c10 = pick_ch4(e10, as);
+            float c01 = pick_ch4(e01, as);
+            float c11 = pick_ch4(e11, as);
+            float wSum = c00 + c10 + c01 + c11;
+            alphaBox = 0.25 * wSum;
+            if (wSum > 1e-4) {
+                float invW = 1.0 / wSum;
+                w00 = c00 * invW;
+                w10 = c10 * invW;
+                w01 = c01 * invW;
+                w11 = c11 * invW;
+            }
         }
+
+        if (linearAlb) {
+            alb_acc = w00 * a00.rgb + w10 * a10.rgb + w01 * a01.rgb + w11 * a11.rgb;
+        } else {
+            alb_acc = w00 * s2l(a00.rgb) + w10 * s2l(a10.rgb) + w01 * s2l(a01.rgb) + w11 * s2l(a11.rgb);
+        }
+        if (nr < 0.9999) {
+            avg_N = w00 * unpack_n_range(n00.xy, nr) + w10 * unpack_n_range(n10.xy, nr) + w01 * unpack_n_range(n01.xy, nr) + w11 * unpack_n_range(n11.xy, nr);
+        } else {
+            avg_N = w00 * unpack_n(n00.xy) + w10 * unpack_n(n10.xy) + w01 * unpack_n(n01.xy) + w11 * unpack_n(n11.xy);
+        }
+        r_avg   = w00 * a00.a + w10 * a10.a + w01 * a01.a + w11 * a11.a;
+        ao_avg  = w00 * n00.b + w10 * n10.b + w01 * n01.b + w11 * n11.b;
+        h_avg   = w00 * n00.a + w10 * n10.a + w01 * n01.a + w11 * n11.a;
+        ext_avg = w00 * e00   + w10 * e10   + w01 * e01   + w11 * e11;
+    } else {
+        // Exact 1D separable box-filter coverage weights for odd/non-POT extents (composed with cutout alpha-weighting!)
+        float aX = float(gid.x) * float(srcW) / float(dstW);
+        float bX = float(gid.x + 1u) * float(srcW) / float(dstW);
+        float aY = float(gid.y) * float(srcH) / float(dstH);
+        float bY = float(gid.y + 1u) * float(srcH) / float(dstH);
+        int x0 = int(floor(aX));
+        int x1 = min(min(int(ceil(bX)) - 1, int(srcW) - 1), x0 + 3);
+        int y0 = int(floor(aY));
+        int y1 = min(min(int(ceil(bY)) - 1, int(srcH) - 1), y0 + 3);
+
+        bool useAlphaW = (alphaSlot >= 0 && alphaSlot < 4);
+        uint as = useAlphaW ? uint(alphaSlot) : 0u;
+        float wBoxSum = 0.0;
+        float wAlphaSum = 0.0;
+        if (useAlphaW) {
+            for (int iy = y0; iy <= y1; iy++) {
+                float wy = max(min(float(iy + 1), bY) - max(float(iy), aY), 0.0);
+                if (wy <= 1e-6) continue;
+                for (int ix = x0; ix <= x1; ix++) {
+                    float wx = max(min(float(ix + 1), bX) - max(float(ix), aX), 0.0);
+                    if (wx <= 1e-6) continue;
+                    float wb = wx * wy;
+                    float ca = pick_ch4(srcExt.Load(int3(ix, iy, 0)), as);
+                    wBoxSum += wb;
+                    wAlphaSum += wb * ca;
+                }
+            }
+            alphaBox = wAlphaSum / max(wBoxSum, 1e-6);
+        }
+
+        bool applyAlphaW = useAlphaW && (wAlphaSum > 1e-4);
+        float wSum = 0.0;
+        for (int iy = y0; iy <= y1; iy++) {
+            float wy = max(min(float(iy + 1), bY) - max(float(iy), aY), 0.0);
+            if (wy <= 1e-6) continue;
+            for (int ix = x0; ix <= x1; ix++) {
+                float wx = max(min(float(ix + 1), bX) - max(float(ix), aX), 0.0);
+                if (wx <= 1e-6) continue;
+                float wb = wx * wy;
+                float4 aT = src0.Load(int3(ix, iy, 0));
+                float4 nT = src1.Load(int3(ix, iy, 0));
+                float4 eT = srcExt.Load(int3(ix, iy, 0));
+                float w = applyAlphaW ? (wb * pick_ch4(eT, as)) : wb;
+                alb_acc += w * (linearAlb ? aT.rgb : s2l(aT.rgb));
+                avg_N   += w * (nr < 0.9999 ? unpack_n_range(nT.xy, nr) : unpack_n(nT.xy));
+                r_avg   += w * aT.a;
+                ao_avg  += w * nT.b;
+                h_avg   += w * nT.a;
+                ext_avg += w * eT;
+                wSum    += w;
+            }
+        }
+        float invW = 1.0 / max(wSum, 1e-6);
+        alb_acc *= invW;
+        avg_N   *= invW;
+        r_avg   *= invW;
+        ao_avg  *= invW;
+        h_avg   *= invW;
+        ext_avg *= invW;
     }
 
-    float3 lin_avg = w00 * s2l(a00.rgb) + w10 * s2l(a10.rgb) + w01 * s2l(a01.rgb) + w11 * s2l(a11.rgb);
-    float3 avg_N = w00 * unpack_n(n00.xy) + w10 * unpack_n(n10.xy) + w01 * unpack_n(n01.xy) + w11 * unpack_n(n11.xy);
+    float3 alb_out = linearAlb
+        ? clamp(alb_acc + float3(tie, tie, tie), float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0))
+        : l2s(alb_acc);
+
     float len_N = clamp(length(avg_N), 0.15, 1.0);
     float3 n_renorm = avg_N / len_N;
     float2 nxy_c = disk_clamp(n_renorm.xy);
+    float2 nxy_out = (nr < 0.9999) ? clamp(nxy_c / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : nxy_c;
 
-    float r_avg = w00 * a00.a + w10 * a10.a + w01 * a01.a + w11 * a11.a;
     float toksvig_var = max(1.0 - len_N, 0.0) / max(len_N, 0.25);
-    float alpha_sq = clamp(r_avg * r_avg * r_avg * r_avg + 0.5 * toksvig_var, 0.045 * 0.045, 0.98 * 0.98);
+    float alpha_sq = clamp(
+        r_avg * r_avg * r_avg * r_avg + 0.5 * toksvig_var,
+        0.045 * 0.045 * 0.045 * 0.045,
+        0.98 * 0.98 * 0.98 * 0.98
+    );
     float r_mip = clamp(pow(alpha_sq, 0.25), 0.045, 0.98);
 
-    float ao_avg = w00 * n00.b + w10 * n10.b + w01 * n01.b + w11 * n11.b;
-    float h_avg  = w00 * n00.a + w10 * n10.a + w01 * n01.a + w11 * n11.a;
-
-    float4 ext_avg = w00 * e00 + w10 * e10 + w01 * e01 + w11 * e11;
     if (alphaSlot >= 0 && alphaSlot < 4) {
         ext_avg = set_ch4(ext_avg, uint(alphaSlot), clamp(alphaBox, 0.0, 1.0));
     }
 
-    dst0.Store(gid.xy, float4(l2s(lin_avg), r_mip));
-    dst1.Store(gid.xy, float4(0.5 + 0.5 * nxy_c.x, 0.5 + 0.5 * nxy_c.y, ao_avg, h_avg));
+    dst0.Store(gid.xy, float4(alb_out, r_mip));
+    dst1.Store(gid.xy, float4(0.5 + 0.5 * nxy_out.x, 0.5 + 0.5 * nxy_out.y, ao_avg, h_avg));
     dstExt.Store(gid.xy, clamp(ext_avg, float4(0.0, 0.0, 0.0, 0.0), float4(1.0, 1.0, 1.0, 1.0)));
 }
 

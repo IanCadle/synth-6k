@@ -724,6 +724,7 @@ export function resolveImportPlan(options = {}) {
     notes.push(`Synthesizing packed ARM map: ${srcParts.join(', ')}`);
     armChannels = {
       convention: 'separate',
+      aoPath: discovery.maps.ao || null,
       rAo: discovery.maps.ao || 'default:255',
       gRoughness: discovery.maps.roughness || 'default:128',
       bMetallic: discovery.maps.metallic || 'default:0',
@@ -735,6 +736,7 @@ export function resolveImportPlan(options = {}) {
     armChannels = {
       convention: 'gltf-mr',
       packedSrc: discovery.maps.arm,
+      aoPath: discovery.maps.ao || null,
       rAo: discovery.maps.ao || 'default:255',
       gRoughness: `${discovery.maps.arm}#G`,
       bMetallic: `${discovery.maps.arm}#B`,
@@ -746,6 +748,7 @@ export function resolveImportPlan(options = {}) {
     armChannels = {
       convention: 'rma',
       packedSrc: discovery.maps.arm,
+      aoPath: hasExplicitAo ? discovery.maps.ao : null,
       rAo: hasExplicitAo ? discovery.maps.ao : `${discovery.maps.arm}#B`,
       gRoughness: `${discovery.maps.arm}#R`,
       bMetallic: `${discovery.maps.arm}#G`,
@@ -757,6 +760,7 @@ export function resolveImportPlan(options = {}) {
     armChannels = {
       convention: 'mra',
       packedSrc: discovery.maps.arm,
+      aoPath: hasExplicitAo ? discovery.maps.ao : null,
       rAo: hasExplicitAo ? discovery.maps.ao : `${discovery.maps.arm}#B`,
       gRoughness: `${discovery.maps.arm}#G`,
       bMetallic: `${discovery.maps.arm}#R`,
@@ -767,6 +771,7 @@ export function resolveImportPlan(options = {}) {
     armChannels = {
       convention: 'arm-ao',
       packedSrc: discovery.maps.arm,
+      aoPath: discovery.maps.ao || null,
       rAo: discovery.maps.ao,
       gRoughness: `${discovery.maps.arm}#G`,
       bMetallic: `${discovery.maps.arm}#B`,
@@ -1106,9 +1111,11 @@ export function preprocessPbrMaps(plan, workDir) {
     const ch = plan.preprocessing.armChannels || {};
     const conv = ch.convention || 'separate';
     if (conv === 'gltf-mr' || conv === 'rma' || conv === 'mra' || conv === 'arm-ao') {
-      const aoPath = (typeof ch.rAo === 'string' && !ch.rAo.startsWith('default:') && !ch.rAo.includes('#'))
-        ? ch.rAo
-        : null;
+      const aoPath = Object.prototype.hasOwnProperty.call(ch, 'aoPath')
+        ? (typeof ch.aoPath === 'string' && ch.aoPath.length > 0 ? ch.aoPath : null)
+        : ((typeof ch.rAo === 'string' && !ch.rAo.startsWith('default:') && !/#[RGBA]$/.test(ch.rAo))
+          ? ch.rAo
+          : null);
       prepCfg.packArm = {
         convention: conv,
         packedSrc: ch.packedSrc || plan.maps.arm,

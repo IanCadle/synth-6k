@@ -141,6 +141,62 @@ static const s6k_channel_slots& preset_channel_slots(const s6k_preset* preset) n
     return preset->has_ntcb ? preset->ntcb.slots : preset->ncap.slots;
 }
 
+static inline bool is_finite_f32(float v) noexcept {
+    return std::isfinite(v);
+}
+
+static inline bool is_finite_f32_3(const float v[3]) noexcept {
+    return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]);
+}
+
+static s6k_status create_material_meso_if_present(
+    s6k_dx12_context*  ctx,
+    const s6k_preset*  preset,
+    s6k_dx12_material* mat
+) {
+    if (!preset || !preset->has_meso) return S6K_OK;
+    if (!preset->meso.rgba || preset->meso.width == 0u || preset->meso.height == 0u) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const uint64_t expected_bytes = static_cast<uint64_t>(preset->meso.width) *
+                                    static_cast<uint64_t>(preset->meso.height) * 4u;
+    if (static_cast<uint64_t>(preset->meso.rgba_bytes) < expected_bytes) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    const s6k_status st = create_tex2d_resource(
+        ctx, DXGI_FORMAT_R8G8B8A8_UNORM,
+        preset->meso.width, preset->meso.height, 1u, 1u,
+        D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON,
+        VramBucket::ResidentTexture, L"s6k_meso_tex", mat->meso_tex
+    );
+    if (st != S6K_OK) return st;
+    mat->has_meso          = 1u;
+    mat->meso_width        = preset->meso.width;
+    mat->meso_height       = preset->meso.height;
+    mat->meso_tile_mm      = preset->meso.meso_tile_mm;
+    mat->meso_normal_range = preset->meso.meso_normal_range;
+    return S6K_OK;
+}
+
+static s6k_status upload_material_meso_if_present(
+    s6k_dx12_context*  ctx,
+    const s6k_preset*  preset,
+    s6k_dx12_material* mat
+) {
+    if (!preset || !preset->has_meso || !mat || !mat->has_meso || !mat->meso_tex) return S6K_OK;
+    const D3D12_RESOURCE_STATES final_sr =
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    const s6k_status st = s6k_dx12_upload_subresource_padded(
+        ctx, mat->meso_tex.get(), DXGI_FORMAT_R8G8B8A8_UNORM,
+        0u, 0u, D3D12_RESOURCE_STATE_COMMON, final_sr,
+        preset->meso.rgba, preset->meso.rgba_bytes, 0x00u
+    );
+    if (st == S6K_OK) {
+        mat->meso_tex.set_state(0u, final_sr);
+    }
+    return st;
+}
+
 static void fill_planner_ext_target(
     const s6k_dx12_texture_target* src,
     uint32_t                       fallback_layer,
@@ -175,6 +231,12 @@ static s6k_status build_dx12_physical_plan_for_bake(
     if (!is_power_of_two(size) || size < 64u || size > 4096u) {
         return S6K_ERR_INVALID_ARG;
     }
+    // N03: Reject NaN / +-Inf and invalid negative domains (never coerce NaN -> 1.0f!)
+    if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->scalar_scale) || !is_finite_f32(opts->alpha_cutoff) ||
+        opts->normal_range < 0.0f || opts->scalar_scale < 0.0f ||
+        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff > 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     s6k_plan* logical = nullptr;
     s6k_status st = S6K_OK;
@@ -188,7 +250,7 @@ static s6k_status build_dx12_physical_plan_for_bake(
         gd.size               = size;
         gd.compression        = to_planner_compression(opts->compression);
         gd.bake_mode          = to_planner_bake_mode(opts->use_mode_q);
-        gd.tile_size          = 1024u;
+        gd.tile_size          = opts->tile_size;
         gd.generate_mips      = opts->generate_mips ? 1u : 0u;
         gd.linear_albedo_mips = opts->linear_albedo_mips ? 1u : 0u;
         gd.bc5_normal         = 0u;
@@ -222,7 +284,7 @@ static s6k_status build_dx12_physical_plan_for_bake(
             ? S6K_NORMAL_PREC_16BIT
             : S6K_NORMAL_PREC_8BIT;
         md.bake_mode          = to_planner_bake_mode(opts->use_mode_q);
-        md.tile_size          = 1024u;
+        md.tile_size          = opts->tile_size;
         md.generate_mips      = opts->generate_mips ? 1u : 0u;
         md.linear_albedo_mips = opts->linear_albedo_mips ? 1u : 0u;
         md.bc5_normal         = 0u;
@@ -258,13 +320,20 @@ static s6k_status build_dx12_physical_plan_for_gltf(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->alpha_cutoff_override) ||
+        !is_finite_f32(opts->fallback_metallic) || !is_finite_f32(opts->fallback_thickness) ||
+        !is_finite_f32(opts->detail_strength) ||
+        opts->normal_range < 0.0f ||
+        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override > 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     s6k_bake_gltf_desc gd{};
     gd.struct_size           = sizeof(s6k_bake_gltf_desc);
     gd.size                  = size;
     gd.compression           = to_planner_compression(opts->compression);
     gd.bake_mode             = to_planner_bake_mode(opts->bake_mode);
-    gd.tile_size             = (opts->tile_size > 0u) ? opts->tile_size : 1024u;
+    gd.tile_size             = opts->tile_size;
     gd.seed_offset           = opts->seed_offset;
     gd.generate_mips         = opts->generate_mips ? 1u : 0u;
     gd.linear_albedo_mips    = opts->linear_albedo_mips ? 1u : 0u;
@@ -396,6 +465,15 @@ static s6k_status build_dx12_physical_plan_for_antirepeat(
     if (!ctx || !desc || !src0 || !src1 || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
     if (desc->struct_size != sizeof(s6k_dx12_antirepeat_desc)) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(desc->scale) || !is_finite_f32(desc->seed) ||
+        !is_finite_f32(desc->tile_offset[0]) || !is_finite_f32(desc->tile_offset[1]) ||
+        !is_finite_f32_3(desc->mean_alb) || !is_finite_f32(desc->contrast_preserve) ||
+        !is_finite_f32(desc->mean_rough) || !is_finite_f32(desc->wrap_period) ||
+        !is_finite_f32(desc->height_sharpen) || !is_finite_f32(desc->uv_repeat) ||
+        !is_finite_f32(desc->normal_range) || !is_finite_f32(desc->flow_strength) ||
+        desc->normal_range < 0.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     s6k_antirepeat_desc ad{};
     ad.struct_size        = sizeof(s6k_antirepeat_desc);
@@ -424,6 +502,9 @@ static s6k_status build_dx12_physical_plan_for_antirepeat(
     ad.has_flow_tex       = (flow_tex && flow_tex->resource) ? 1u : 0u;
     ad.src_format0        = dxgi_to_plan_format(src0->format);
     ad.src_format1        = dxgi_to_plan_format(src1->format);
+    ad.seed_u32           = desc->seed_u32;
+    ad.has_seed_u32       = desc->has_seed_u32 ? 1u : 0u;
+    ad.seamless           = desc->seamless ? 1u : 0u;
 
     fill_planner_ext_target(src0, 0u, 1u, ad.src0);
     fill_planner_ext_target(src1, 0u, 1u, ad.src1);
@@ -455,6 +536,11 @@ static s6k_status build_dx12_physical_plan_for_living_preview(
     if (!ctx || !desc || !src0 || !src1 || !out_phys) return S6K_ERR_INVALID_ARG;
     *out_phys = nullptr;
     if (desc->struct_size != sizeof(s6k_dx12_living_preview_desc)) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(desc->wetness) || !is_finite_f32(desc->patina) || !is_finite_f32(desc->wear) ||
+        !is_finite_f32(desc->rough_bias) || !is_finite_f32(desc->coat_depth) ||
+        !is_finite_f32_3(desc->coat_kc) || !is_finite_f32_3(desc->coat_sc)) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     s6k_living_preview_desc ld{};
     ld.struct_size = sizeof(s6k_living_preview_desc);
@@ -545,9 +631,22 @@ static s6k_status build_dx12_physical_plan_for_surface_edit(
     if (tex0->width == 0u || tex0->height == 0u || tex0->width != tex1->width || tex0->height != tex1->height) {
         return S6K_ERR_INVALID_ARG;
     }
+    if (!is_finite_f32(edit_desc->radius) || !is_finite_f32(edit_desc->height_delta) ||
+        !is_finite_f32(edit_desc->wetness) || !is_finite_f32(edit_desc->patina) ||
+        !is_finite_f32(edit_desc->wear) || !is_finite_f32(edit_desc->rim_strength) ||
+        !is_finite_f32(edit_desc->normal_strength) || !is_finite_f32(edit_desc->coat_depth) ||
+        !is_finite_f32(edit_desc->rough_bias) || !is_finite_f32(edit_desc->normal_range) ||
+        !is_finite_f32_3(edit_desc->coat_kc) || !is_finite_f32_3(edit_desc->coat_sc) ||
+        edit_desc->radius <= 0.0f || edit_desc->normal_range < 0.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     std::vector<s6k_spot_segment> segs(edit_desc->segment_count);
     for (uint32_t i = 0u; i < edit_desc->segment_count; ++i) {
+        if (!is_finite_f32(edit_desc->segments[i].x0) || !is_finite_f32(edit_desc->segments[i].y0) ||
+            !is_finite_f32(edit_desc->segments[i].x1) || !is_finite_f32(edit_desc->segments[i].y1)) {
+            return S6K_ERR_INVALID_ARG;
+        }
         segs[i].ax = edit_desc->segments[i].x0;
         segs[i].ay = edit_desc->segments[i].y0;
         segs[i].bx = edit_desc->segments[i].x1;
@@ -582,6 +681,8 @@ static s6k_status build_dx12_physical_plan_for_surface_edit(
     sd.coat_sc[1]      = edit_desc->coat_sc[1];
     sd.coat_sc[2]      = edit_desc->coat_sc[2];
     sd.rough_bias      = edit_desc->rough_bias;
+    sd.normal_range       = (edit_desc->normal_range > 0.0f) ? edit_desc->normal_range : 1.0f;
+    sd.linear_albedo_mips = edit_desc->linear_albedo_mips ? 1u : 0u;
 
     sd.target0.resource_key   = reinterpret_cast<uint64_t>(tex0->resource);
     sd.target0.layer          = tex0->target_layer;
@@ -1057,6 +1158,7 @@ S6K_API void s6k_dx12_bake_options_default(s6k_dx12_bake_options* out_opts) {
     out_opts->use_mode_q         = 0u;
     out_opts->bake_gltf_pbr      = 0u;
     out_opts->alpha_cutoff       = 0.0f;
+    out_opts->tile_size          = 0u;
 }
 
 S6K_API s6k_status s6k_dx12_required_descriptor_slots(
@@ -1177,6 +1279,14 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
             if (!pr.is_srgb_output && is_srgb_format(tgt->format)) {
                 return S6K_ERR_INVALID_ARG;
             }
+            if (pr.format == S6K_TEX_FMT_BC5_RG_UNORM &&
+                concrete_copy_format(tgt->format) != DXGI_FORMAT_BC5_UNORM) {
+                return S6K_ERR_INVALID_ARG;
+            }
+            if ((pr.format == S6K_TEX_FMT_BC7_RGBA_UNORM || pr.format == S6K_TEX_FMT_BC7_RGBA_SRGB) &&
+                concrete_copy_format(tgt->format) != DXGI_FORMAT_BC7_UNORM) {
+                return S6K_ERR_INVALID_ARG;
+            }
             const D3D12_RESOURCE_DESC rd = tgt->resource->GetDesc();
             if (rd.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D) {
                 return S6K_ERR_INVALID_ARG;
@@ -1295,10 +1405,9 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
             const D3D12_RESOURCE_FLAGS bflags = (pr.usage_flags & S6K_RES_USAGE_UAV)
                 ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
                 : D3D12_RESOURCE_FLAG_NONE;
+            // G04: Size each STAGE0/STAGE1 buffer strictly from its own planned pr.byte_size
+            // (never inflate each buffer to the aggregate sum plan->required_staging_bytes!)
             uint64_t min_bytes = std::max<uint64_t>(pr.byte_size, 256u);
-            if (pr.role == S6K_ROLE_STAGE0 || pr.role == S6K_ROLE_STAGE1) {
-                min_bytes = std::max<uint64_t>(min_bytes, plan->required_staging_bytes);
-            }
             if (pr.role == S6K_ROLE_ALPHA_HIST) {
                 min_bytes = std::max<uint64_t>(min_bytes, 2048u);
             }
@@ -1354,6 +1463,9 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
         const ResolvedPlanResource& src_r = resolved[cp.src_res_id];
         const ResolvedPlanResource& dst_r = resolved[cp.dst_res_id];
         if (cp.dst_mip >= dst_r.mip_levels || cp.dst_layer >= dst_r.array_size) {
+            return S6K_ERR_INVALID_ARG;
+        }
+        if (sl.byte_offset > src_r.buf_size || sl.byte_size > src_r.buf_size - sl.byte_offset) {
             return S6K_ERR_INVALID_ARG;
         }
         st = record_verified_copy_buf_to_tex(
@@ -1528,7 +1640,7 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
 
                 // Track any proxy UAV write-backs needed right after this dispatch
                 struct ProxyWriteback { uint32_t res_id; uint32_t mip; uint32_t layer; };
-                ProxyWriteback proxy_wbs[4]{};
+                ProxyWriteback proxy_wbs[8]{};
                 uint32_t proxy_wb_count = 0u;
 
                 // Pre-fill all table slots with valid dummy descriptors first so zero uninitialized slots can ever occur
@@ -1560,8 +1672,10 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
                             const uint32_t mip = b.base_mip;
                             const uint32_t mc  = std::max<uint32_t>(1u, b.mip_count);
                             if (r.proxy_2d != nullptr) {
-                                sync_proxy_from_array(cmd, batch, state_tracker, r, mip, b.base_layer);
-                                batch.transition(*r.proxy_2d, calc_subresource(mip, 0u, r.mip_levels), req_state);
+                                for (uint32_t m = 0u; m < mc; ++m) {
+                                    sync_proxy_from_array(cmd, batch, state_tracker, r, mip + m, b.base_layer);
+                                    batch.transition(*r.proxy_2d, calc_subresource(mip + m, 0u, r.mip_levels), req_state);
+                                }
                                 write_srv_tex2d(ctx->device.get(), dst_h, r.proxy_2d->get(), r.concrete_fmt, mip, mc);
                             } else {
                                 for (uint32_t m = 0u; m < mc; ++m) {
@@ -1585,7 +1699,7 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
                             if (r.proxy_2d != nullptr) {
                                 batch.transition(*r.proxy_2d, calc_subresource(mip, 0u, r.mip_levels), req_state);
                                 write_uav_tex2d(ctx->device.get(), dst_h, r.proxy_2d->get(), r.concrete_fmt, mip);
-                                if (proxy_wb_count < 4u) {
+                                if (proxy_wb_count < 8u) {
                                     proxy_wbs[proxy_wb_count++] = ProxyWriteback{ b.res_id, mip, b.base_layer };
                                 }
                             } else {
@@ -1651,7 +1765,15 @@ S6K_API s6k_status s6k_dx12_record_physical_plan(
 
                 // Sync any proxy UAV outputs back to their target slice of the external Texture2DArray
                 for (uint32_t wbi = 0u; wbi < proxy_wb_count; ++wbi) {
-                    sync_proxy_to_array(cmd, batch, state_tracker, resolved[proxy_wbs[wbi].res_id], proxy_wbs[wbi].mip, proxy_wbs[wbi].layer);
+                    const uint32_t wb_id = proxy_wbs[wbi].res_id;
+                    sync_proxy_to_array(cmd, batch, state_tracker, resolved[wb_id], proxy_wbs[wbi].mip, proxy_wbs[wbi].layer);
+                    for (uint32_t k = 0u; k < resolved.size(); ++k) {
+                        if (k != wb_id && resolved[k].d3d_res == resolved[wb_id].d3d_res &&
+                            resolved[k].proxy_2d && resolved[k].proxy_layer == proxy_wbs[wbi].layer &&
+                            proxy_wbs[wbi].mip < resolved[k].proxy_valid.size()) {
+                            resolved[k].proxy_valid[proxy_wbs[wbi].mip] = 0u;
+                        }
+                    }
                 }
                 break;
             }
@@ -1766,6 +1888,11 @@ S6K_API s6k_status s6k_dx12_create_material_targets(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->scalar_scale) || !is_finite_f32(opts->alpha_cutoff) ||
+        opts->normal_range < 0.0f || opts->scalar_scale < 0.0f ||
+        opts->alpha_cutoff < 0.0f || opts->alpha_cutoff > 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     const uint32_t mips = opts->generate_mips ? calc_mip_count(size, size) : 1u;
     const uint32_t array_size = std::max<uint32_t>(
@@ -1878,6 +2005,10 @@ S6K_API s6k_status s6k_dx12_create_material_targets(
         mat->slot_present_mask = 0x3u;
     }
 
+    if (st == S6K_OK) {
+        st = create_material_meso_if_present(ctx, preset, mat.get());
+    }
+
     if (st != S6K_OK) {
         s6k_dx12_material_destroy(mat.release());
         return st;
@@ -1909,6 +2040,14 @@ S6K_API s6k_status s6k_dx12_material_get_info(
             }
             total_gpu += mat->tex[i].gpu_bytes;
         }
+    }
+    if (mat->has_meso && mat->meso_tex) {
+        out_info->meso_tex          = mat->meso_tex.get();
+        out_info->meso_width        = mat->meso_width;
+        out_info->meso_height       = mat->meso_height;
+        out_info->meso_tile_mm      = mat->meso_tile_mm;
+        out_info->meso_normal_range = mat->meso_normal_range;
+        total_gpu += mat->meso_tex.gpu_bytes;
     }
     out_info->gpu_bytes = total_gpu;
     return S6K_OK;
@@ -1949,6 +2088,7 @@ S6K_API void s6k_dx12_material_destroy(s6k_dx12_material* mat) {
     for (uint32_t i = 0u; i < S6K_DX12_GLTF_MAX_SLOTS; ++i) {
         mat->tex[i].reset();
     }
+    mat->meso_tex.reset();
     delete mat;
 }
 
@@ -2014,6 +2154,12 @@ S6K_API s6k_status s6k_dx12_submit_bake(
         }
     }
 
+    if (st != S6K_OK) {
+        s6k_dx12_material_destroy(mat);
+        return st;
+    }
+
+    st = upload_material_meso_if_present(ctx, preset, mat);
     if (st != S6K_OK) {
         s6k_dx12_material_destroy(mat);
         return st;
@@ -2265,6 +2411,9 @@ S6K_API s6k_status s6k_dx12_run_cutout_verification(
     }
     if (ctx->caps.is_injected) return S6K_ERR_FEATURE_NOT_ENABLED;
     if (!is_power_of_two(full_size) || !is_power_of_two(tile_size) || tile_size > full_size || tile_size < 64u) {
+        return S6K_ERR_INVALID_ARG;
+    }
+    if (!is_finite_f32(alpha_cutoff) || alpha_cutoff < 0.0f || alpha_cutoff > 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
     const uint32_t tiles_per_axis = full_size / tile_size;
@@ -2822,7 +2971,7 @@ S6K_API void s6k_dx12_gltf_options_default(s6k_dx12_gltf_options* out_opts) {
     out_opts->size                  = 1024u;
     out_opts->compression           = S6K_DX12_COMPRESSION_AUTO;
     out_opts->bake_mode             = S6K_DX12_BAKE_MODE_AUTO;
-    out_opts->tile_size             = 1024u;
+    out_opts->tile_size             = 0u;
     out_opts->seed_offset           = 0u;
     out_opts->generate_mips         = 1u;
     out_opts->linear_albedo_mips    = 0u;
@@ -2872,6 +3021,13 @@ S6K_API s6k_status s6k_dx12_create_gltf_material_targets(
 
     const uint32_t size = (opts->size > 0u) ? opts->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(opts->normal_range) || !is_finite_f32(opts->alpha_cutoff_override) ||
+        !is_finite_f32(opts->fallback_metallic) || !is_finite_f32(opts->fallback_thickness) ||
+        !is_finite_f32(opts->detail_strength) ||
+        opts->normal_range < 0.0f ||
+        opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override > 1.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     const uint32_t mips = opts->generate_mips ? calc_mip_count(size, size) : 1u;
     const uint32_t array_size = std::max<uint32_t>(
@@ -2911,30 +3067,37 @@ S6K_API s6k_status s6k_dx12_create_gltf_material_targets(
     const DXGI_FORMAT fmt_typeless = use_bc ? DXGI_FORMAT_BC7_TYPELESS   : DXGI_FORMAT_R8G8B8A8_TYPELESS;
     const DXGI_FORMAT fmt_lin      = use_bc ? DXGI_FORMAT_BC7_UNORM      : DXGI_FORMAT_R8G8B8A8_UNORM;
     const DXGI_FORMAT fmt_srgb     = use_bc ? DXGI_FORMAT_BC7_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    const DXGI_FORMAT fmt_nrm      = (use_bc && opts->bc5_normal) ? DXGI_FORMAT_BC5_UNORM : fmt_lin;
 
-    auto mk_slot = [&](uint32_t s, bool allow_srgb, const wchar_t* name) -> s6k_status {
-        const DXGI_FORMAT rf = allow_srgb ? fmt_typeless : fmt_lin;
-        const D3D12_RESOURCE_FLAGS fl = use_bc ? D3D12_RESOURCE_FLAG_NONE : D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    auto mk_slot_fmt = [&](uint32_t s, DXGI_FORMAT rf, DXGI_FORMAT slin, DXGI_FORMAT ssrgb, const wchar_t* name) -> s6k_status {
+        const D3D12_RESOURCE_FLAGS fl = is_bc_format(rf) ? D3D12_RESOURCE_FLAG_NONE : D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         const s6k_status st = create_tex2d_resource(
             ctx, rf, size, size, mips, array_size, fl,
             D3D12_RESOURCE_STATE_COMMON, VramBucket::ResidentTexture, name, mat->tex[s]
         );
         if (st != S6K_OK) return st;
         mat->resource_format[s]   = rf;
-        mat->srv_format_linear[s] = fmt_lin;
-        mat->srv_format_srgb[s]   = allow_srgb ? fmt_srgb : DXGI_FORMAT_UNKNOWN;
+        mat->srv_format_linear[s] = slin;
+        mat->srv_format_srgb[s]   = ssrgb;
         mat->slot_present_mask   |= (1u << s);
         mat->texture_count       += 1u;
         return S6K_OK;
     };
 
+    auto mk_slot = [&](uint32_t s, bool allow_srgb, const wchar_t* name) -> s6k_status {
+        const DXGI_FORMAT rf = allow_srgb ? fmt_typeless : fmt_lin;
+        return mk_slot_fmt(s, rf, fmt_lin, allow_srgb ? fmt_srgb : DXGI_FORMAT_UNKNOWN, name);
+    };
+
     s6k_status st = mk_slot(0u, true, L"s6k_gltf_baseColor");
-    if (st == S6K_OK) st = mk_slot(1u, false, L"s6k_gltf_normal");
+    if (st == S6K_OK) st = mk_slot_fmt(1u, fmt_nrm, fmt_nrm, DXGI_FORMAT_UNKNOWN, L"s6k_gltf_normal");
     if (st == S6K_OK) st = mk_slot(2u, false, L"s6k_gltf_orm");
+    if (st == S6K_OK && opts->emit_occlusion) st = mk_slot(3u, false, L"s6k_gltf_occlusion");
     if (st == S6K_OK && opts->emit_height) st = mk_slot(4u, false, L"s6k_gltf_height");
     if (st == S6K_OK && opts->emit_thickness && has_thickness) st = mk_slot(5u, false, L"s6k_gltf_thickness");
     if (st == S6K_OK && opts->emit_emissive && has_emissive) st = mk_slot(6u, true, L"s6k_gltf_emissive");
     if (st == S6K_OK && opts->emit_aniso && has_aniso) st = mk_slot(7u, false, L"s6k_gltf_aniso");
+    if (st == S6K_OK) st = create_material_meso_if_present(ctx, preset, mat.get());
 
     if (st != S6K_OK) {
         s6k_dx12_material_destroy(mat.release());
@@ -2970,6 +3133,14 @@ S6K_API s6k_status s6k_dx12_material_get_gltf_info(
             out_info->mip_levels[i]        = mat->tex[i].mip_levels;
             total_gpu += mat->tex[i].gpu_bytes;
         }
+    }
+    if (mat->has_meso && mat->meso_tex) {
+        out_info->meso_tex          = mat->meso_tex.get();
+        out_info->meso_width        = mat->meso_width;
+        out_info->meso_height       = mat->meso_height;
+        out_info->meso_tile_mm      = mat->meso_tile_mm;
+        out_info->meso_normal_range = mat->meso_normal_range;
+        total_gpu += mat->meso_tex.gpu_bytes;
     }
     out_info->gpu_bytes = total_gpu;
     return S6K_OK;
@@ -3077,6 +3248,11 @@ S6K_API s6k_status s6k_dx12_bake_gltf_pbr_sync(
 
     st = standalone_execute_physical_plan(ctx, scratch, phys, &pb);
     s6k_physical_plan_free(phys);
+    if (st != S6K_OK) {
+        s6k_dx12_material_destroy(mat);
+        return st;
+    }
+    st = upload_material_meso_if_present(ctx, preset, mat);
     if (st != S6K_OK) {
         s6k_dx12_material_destroy(mat);
         return st;
@@ -3757,6 +3933,7 @@ S6K_API s6k_status s6k_dx12_record_rescale_normal_range(
     float                            normal_range
 ) {
     if (!src || !src->resource || !dst || !dst->resource) return S6K_ERR_INVALID_ARG;
+    if (!std::isfinite(normal_range) || normal_range <= 0.0f) return S6K_ERR_INVALID_ARG;
     const D3D12_RESOURCE_DESC drd = dst->resource->GetDesc();
     const uint32_t dw = std::max<uint32_t>(1u, static_cast<uint32_t>(drd.Width) >> dst_mip);
     const uint32_t dh = std::max<uint32_t>(1u, static_cast<uint32_t>(drd.Height) >> dst_mip);
@@ -3788,10 +3965,17 @@ S6K_API s6k_status s6k_dx12_bake_detail_atlas_sync(
 
     const uint32_t size = (desc->size > 0u) ? desc->size : 1024u;
     if (!is_power_of_two(size) || size < 64u || size > 4096u) return S6K_ERR_INVALID_ARG;
+    if (!is_finite_f32(desc->scalar_scale) || !is_finite_f32(desc->normal_range) ||
+        desc->scalar_scale < 0.0f || desc->normal_range < 0.0f) {
+        return S6K_ERR_INVALID_ARG;
+    }
 
     uint32_t max_layer = 0u;
     for (uint32_t i = 0u; i < desc->slot_count; ++i) {
         if (!desc->slots[i].preset) return S6K_ERR_INVALID_ARG;
+        if (!is_finite_f32(desc->slots[i].normal_range) || desc->slots[i].normal_range < 0.0f) {
+            return S6K_ERR_INVALID_ARG;
+        }
         if (desc->slots[i].layer > max_layer) max_layer = desc->slots[i].layer;
     }
     const uint32_t layer_count = (desc->layer_count > 0u) ? desc->layer_count : (max_layer + 1u);

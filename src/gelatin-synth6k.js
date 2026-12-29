@@ -15,6 +15,7 @@ import {
   Synth6kBaker,
   bcnRowStrideVec4,
   normalizeDetailOptions,
+  resolveAntiRepeatParams,
   textureMipChainBytes,
   validateBakeSize,
   validateRectDimensions,
@@ -86,6 +87,7 @@ export {
   validateBakeSize,
   validateRectDimensions,
   bcnRowStrideVec4,
+  resolveAntiRepeatParams,
   GpuResourceLedger,
   S6kVirtualTileCache,
   candidatesFromBenchmarkJson,
@@ -282,8 +284,11 @@ export function createGelatinSynth6k(deviceOrCtx, {
 
   async function bakeMaterial(presetInput, opts = {}) {
     baker._assertNotLost();
+    const cacheNtcGrid = opts._cacheNtcGrid !== undefined
+      ? Boolean(opts._cacheNtcGrid)
+      : Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const decoded = baker._resolvePreset(presetInput);
-    const mat = await baker.bakeMaterial(decoded, opts);
+    const mat = await baker.bakeMaterial(decoded, { ...opts, _cacheNtcGrid: cacheNtcGrid });
     if (mat && typeof mat === 'object') {
       mat.microDetailDefault = inferMicroDetailParams(decoded);
     }
@@ -307,11 +312,14 @@ export function createGelatinSynth6k(deviceOrCtx, {
     maxResidual = null,
     fallbackMetallic = 0.0,
     fallbackThickness = 0.0,
+    normalRange = 1.0,
+    linearAlbedoMips = false,
     label: matLabel = null,
     wait = true,
   } = {}) {
     baker._assertNotLost();
     validateBakeSize(device, size, { min: 64, max: 4096, label: 'size' });
+    const cacheNtcGrid = Boolean(presetInput && typeof presetInput === 'object' && presetInput.sections?.NTCB);
     const decoded = baker._resolvePreset(presetInput);
     const mat = await baker.bakeGltfPbr(decoded, {
       size,
@@ -325,8 +333,11 @@ export function createGelatinSynth6k(deviceOrCtx, {
       maxResidual,
       fallbackMetallic,
       fallbackThickness,
+      normalRange,
+      linearAlbedoMips,
       label: matLabel,
       wait,
+      _cacheNtcGrid: cacheNtcGrid,
     });
     if (mat && typeof mat === 'object') {
       mat.microDetailDefault = inferMicroDetailParams(decoded);
@@ -376,17 +387,19 @@ export function createGelatinSynth6k(deviceOrCtx, {
     return baker.packAuxChannel(presetInput, tex, channelIdx, opts);
   }
 
-  /** Copy all mip levels from `srcLayer` to `dstLayer` inside the same `texture_2d_array` (BC7 & RGBA8 safe). */
+  /** Copy all mip levels from `srcLayer` to `dstLayer` inside the same `texture_2d_array` (BCn, ASTC 4x4, & RGBA8 safe). */
   async function copyAtlasLayer(atlasOrTex, srcLayer, dstLayer, { mipCount = null, wait = true } = {}) {
     const tex = atlasOrTex?.texture ?? atlasOrTex;
-    const isBC = /^bc[1-7]/.test(tex.format ?? '');
+    const isComp = /^(?:bc[1-7]|astc-4x4)/.test(tex.format ?? '');
     const mips = mipCount ?? tex.mipLevelCount ?? 1;
     const w0 = tex.width;
     const h0 = tex.height;
     const enc = device.createCommandEncoder();
     for (let m = 0; m < mips; m++) {
-      const mw = isBC ? Math.max(4, w0 >> m) : Math.max(1, w0 >> m);
-      const mh = isBC ? Math.max(4, h0 >> m) : Math.max(1, h0 >> m);
+      const rawW = Math.max(1, w0 >> m);
+      const rawH = Math.max(1, h0 >> m);
+      const mw = isComp ? ((rawW + 3) & ~3) : rawW;
+      const mh = isComp ? ((rawH + 3) & ~3) : rawH;
       enc.copyTextureToTexture(
         { texture: tex, mipLevel: m, origin: [0, 0, srcLayer] },
         { texture: tex, mipLevel: m, origin: [0, 0, dstLayer] },
@@ -556,8 +569,17 @@ export function createGelatinSynth6k(deviceOrCtx, {
         let report;
 
         if (kind === 's6k') {
+          let presetForBake = slot.preset;
           let auxPack = null;
           if (auxMode !== null && auxPair) {
+            const resolvedForAux = baker._resolvePreset(slot.preset);
+            if (!resolvedForAux.sections?.NCAP && !resolvedForAux.sections?.NTCB) {
+              throw new S6kBakeError(
+                `bakeAtlasArray slot "${slot.name ?? resolvedForAux.slug}" specifies auxChannel="${slot.auxChannel}" which requires an NCAP or NTCB preset`,
+                { code: 'UNSUPPORTED_AUX_CHANNEL' },
+              );
+            }
+            presetForBake = resolvedForAux;
             const isFirst = auxWrittenCount === 0;
             const dstAuxTex = (auxWrittenCount & 1) === 0 ? auxPair.texA : auxPair.texB;
             const prevAuxTex = isFirst ? null : auxCurTex;
@@ -572,11 +594,13 @@ export function createGelatinSynth6k(deviceOrCtx, {
             auxWrittenCount++;
           }
 
-          const res = await baker.bakeMaterial(slot.preset, {
+          const cacheGridForSlot = Boolean(slot.preset && typeof slot.preset === 'object' && slot.preset.sections?.NTCB);
+          const res = await baker.bakeMaterial(presetForBake, {
             size,
             mode: slot.mode ?? mode,
             format: actualIsASTC ? 'astc' : (actualIsBC ? 'bc7' : 'rgba8'),
             generateMips: mipCount > 1,
+            mipCount,
             seedOffset: slot.seedOffset ?? 0,
             detailSeed: slot.detailSeed ?? null,
             detailStrength: slot.detailStrength ?? 1.0,
@@ -591,6 +615,8 @@ export function createGelatinSynth6k(deviceOrCtx, {
             wait: waitPerSlot,
             auxPack,
             _reentrant: true,
+            _cacheNtcGrid: cacheGridForSlot,
+            _skipMeso: true,
           });
           report = {
             kind: 's6k',
@@ -672,10 +698,7 @@ export function createGelatinSynth6k(deviceOrCtx, {
       }
     } finally {}
 
-    const perLayerBytes = actualIsCompressed
-      ? (mipCount > 1 ? mipChainBytesBC(size, 16) : ((Math.max(4, size) >> 2) ** 2) * 16)
-      : (mipCount > 1 ? mipChainBytesRGBA8(size) : size * size * 4);
-    const residentBytes = perLayerBytes * resolvedLayers;
+    const residentBytes = textureMipChainBytes(size, mipCount, gpuFormat) * resolvedLayers;
     const viewDesc = {
       dimension: '2d-array',
       baseMipLevel: 0,

@@ -35,6 +35,18 @@ S6kSample unpack_s6k_texels(float4 t0, float4 t1) {
     return s;
 }
 
+S6kSample unpack_s6k_texels_ex(float4 t0, float4 t1, float nr, bool linearAlb) {
+    S6kSample s;
+    s.albedo = linearAlb ? clamp(t0.rgb, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)) : srgb_to_linear(t0.rgb);
+    s.roughness = clamp(t0.a, 0.045, 0.99);
+    float2 nxy = (t1.rg * 2.0 - 1.0) * nr;
+    float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.01));
+    s.normalTS = normalize(float3(nxy.x, nxy.y, nz));
+    s.ao = clamp(t1.b, 0.0, 1.0);
+    s.height = clamp(t1.a, 0.0, 1.0);
+    return s;
+}
+
 // Applies zero-rebake live physical modulation (wetness + puddles + KM patina/moss + edge wear)
 S6kSample apply_s6k_living_material(S6kSample m, S6kLiveParams lp, float worldUpDot) {
     S6kSample o = m;
@@ -86,13 +98,13 @@ S6kSample apply_s6k_living_material(S6kSample m, S6kLiveParams lp, float worldUp
 //   cs_antirepeat_blend     : u_live (128 B = S6kAntiRepeatParams, height-modulated hex tiling)
 struct S6kLivingUniform {
     float4 p0; // preview: wetPatinaWearRgh | spot: (x0, y0, x1, y1) px         | antiRepeat: (outW, outH, srcW, srcH)
-    float4 p1; // preview: coatKcDepth      | spot: (radius, heightDelta, wet, pat) | antiRepeat: (scale, seed, tileOffX, tileOffY)
+    float4 p1; // preview: coatKcDepth      | spot: (radius, heightDelta, wet, pat) | antiRepeat: (scale, asfloat(seed_u32), tileOffX, tileOffY)
     float4 p2; // preview: coatScMeanRgh    | spot: (wear, rimStrength, normalStr, shape[0=circle,1=capsule]) | antiRepeat: (meanAlbLin.rgb, contrastPreserve)
     float4 p3; // preview: meanAlbNonTile   | spot: (dirtyX, dirtyY, dirtyW, dirtyH) | antiRepeat: (meanRgh, rotateFlags, wrapPeriod, sharpen)
-    float4 p4; // spot: (texW, texH, wrap, 0) | antiRepeat: (uvRepeat, normalRange, flowStrength, linearAlbFlag)
+    float4 p4; // spot: (texW, texH, wrap, normalRange[<=0 => 1.0]) | antiRepeat: (uvRepeat, normalRange, flowStrength, linearAlbFlag)
     float4 p5; // spot: (coatKc.rgb, coatDepth) | antiRepeatFlow: (flowW, flowH, 0, 0)
     float4 p6; // spot: (coatSc.rgb, roughBias)
-    float4 p7; // reserved
+    float4 p7; // spot: (flags[>=0.5 => linearAlbedoMips], 0, 0, 0)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<S6kLivingUniform> u_live;
@@ -126,17 +138,31 @@ void cs_apply_living_preview(uint3 gid : SV_DispatchThreadID) {
 // Dispatched STRICTLY over touched 32x32 texel tiles; 0 pixels outside dirtyRect touched!
 // -----------------------------------------------------------------------------
 float spot_signed_dist(float2 p, float2 a, float2 b, float isCapsule, float2 texDim, bool doWrap) {
-    float2 pa = p - a;
+    float2 pa0 = p - a;
     float2 ba = b - a;
     if (doWrap) {
-        pa -= round(pa / texDim) * texDim;
+        pa0 -= round(pa0 / texDim) * texDim;
         ba -= round(ba / texDim) * texDim;
     }
-    if (isCapsule > 0.5 && dot(ba, ba) > 1e-4) {
-        float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-        return length(pa - ba * t);
+    float b2 = dot(ba, ba);
+    if (isCapsule > 0.5 && b2 > 1e-4) {
+        if (!doWrap) {
+            float t = clamp(dot(pa0, ba) / b2, 0.0, 1.0);
+            return length(pa0 - ba * t);
+        }
+        float invB2 = 1.0 / b2;
+        float best2 = 1e30;
+        for (int oy = -1; oy <= 1; oy++) {
+            for (int ox = -1; ox <= 1; ox++) {
+                float2 pa = pa0 + float2(float(ox), float(oy)) * texDim;
+                float t = clamp(dot(pa, ba) * invB2, 0.0, 1.0);
+                float2 d = pa - ba * t;
+                best2 = min(best2, dot(d, d));
+            }
+        }
+        return sqrt(best2);
     }
-    return length(pa);
+    return length(pa0);
 }
 
 float spot_height_profile(float d, float radius, float heightDelta, float rimStrength) {
@@ -198,7 +224,10 @@ void cs_spot_edit(uint3 gid : SV_DispatchThreadID) {
     float wetMask = 1.0 - smoothstep(0.15, 1.05, u);
     wetMask = wetMask * wetMask * (3.0 - 2.0 * wetMask);
 
-    S6kSample s = unpack_s6k_texels(t0, t1);
+    float nr = u_live.p4.w > 0.0 ? clamp(u_live.p4.w, 0.05, 1.0) : 1.0;
+    bool linearAlb = u_live.p7.x >= 0.5;
+
+    S6kSample s = unpack_s6k_texels_ex(t0, t1, nr, linearAlb);
     s.height = clamp(s.height + dhC, 0.0, 1.0);
     if (dhC < -1e-4) {
         // Subtle crevice darkening inside depressed footprint / tyre rut
@@ -212,24 +241,27 @@ void cs_spot_edit(uint3 gid : SV_DispatchThreadID) {
         float dYm = spot_signed_dist(pos - float2(0.0, 1.0), a, b, isCap, texDim, doWrap);
         float gx = (spot_height_profile(dXp, radius, heightDelta, rimStr) - spot_height_profile(dXm, radius, heightDelta, rimStr)) * 0.5;
         float gy = (spot_height_profile(dYp, radius, heightDelta, rimStr) - spot_height_profile(dYm, radius, heightDelta, rimStr)) * 0.5;
-        float2 dn = float2(-gx, -gy) * (nrmStr * radius * 0.35);
+        float2 dn = float2(-gx, +gy) * (nrmStr * radius * 0.35);
         float2 nxy = s.normalTS.xy + dn;
         float l = length(nxy);
         if (l > 0.94) nxy *= (0.94 / max(l, 1e-6));
-        s.normalTS = normalize(float3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0025))));
+        s.normalTS = normalize(float3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.01))));
     }
 
-    if (wetMask > 1e-4 && (wetAmt > 1e-4 || patAmt > 1e-4 || wearAmt > 1e-4)) {
+    float rghBias = u_live.p6.w;
+    if (wetMask > 1e-4 && (wetAmt > 1e-4 || patAmt > 1e-4 || wearAmt > 1e-4 || abs(rghBias) > 1e-5)) {
         S6kLiveParams lp;
-        lp.wetPatinaWearRgh = float4(wetAmt * wetMask, patAmt * wetMask, wearAmt * wetMask, u_live.p6.w * wetMask);
+        lp.wetPatinaWearRgh = float4(wetAmt * wetMask, patAmt * wetMask, wearAmt * wetMask, rghBias * wetMask);
         lp.coatKcDepth = u_live.p5;
         lp.coatScMeanRgh = float4(u_live.p6.xyz, 0.65);
         lp.meanAlbNonTile = float4(0.3, 0.3, 0.3, 0.0);
         s = apply_s6k_living_material(s, lp, 0.90);
     }
 
-    outTex0.Store(gid.xy, float4(linear_to_srgb(s.albedo), s.roughness));
-    outTex1.Store(gid.xy, float4(0.5 + 0.5 * s.normalTS.x, 0.5 + 0.5 * s.normalTS.y, s.ao, s.height));
+    float3 albOut = linearAlb ? clamp(s.albedo, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)) : linear_to_srgb(s.albedo);
+    float2 nEnc = (nr < 0.9999) ? clamp(s.normalTS.xy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : s.normalTS.xy;
+    outTex0.Store(gid.xy, float4(albOut, s.roughness));
+    outTex1.Store(gid.xy, float4(0.5 + 0.5 * nEnc.x, 0.5 + 0.5 * nEnc.y, s.ao, s.height));
 }
 
 // -----------------------------------------------------------------------------
@@ -248,10 +280,12 @@ float4 ar_bilerp_tex(Texture2D<float4> tex, float2 uv, uint w, uint h) {
     float2 p = f * float2(float(w), float(h)) - 0.5;
     int2 p0 = int2(floor(p));
     float2 fr = p - floor(p);
-    int x0 = ar_wrap_i(p0.x, w);
-    int y0 = ar_wrap_i(p0.y, h);
-    int x1 = (x0 + 1 >= int(w)) ? 0 : (x0 + 1);
-    int y1 = (y0 + 1 >= int(h)) ? 0 : (y0 + 1);
+    int wi = int(w);
+    int hi = int(h);
+    int x0 = (p0.x < 0) ? (wi - 1) : ((p0.x >= wi) ? 0 : p0.x);
+    int y0 = (p0.y < 0) ? (hi - 1) : ((p0.y >= hi) ? 0 : p0.y);
+    int x1 = (x0 + 1 >= wi) ? 0 : (x0 + 1);
+    int y1 = (y0 + 1 >= hi) ? 0 : (y0 + 1);
     float4 c00 = tex.Load(int3(x0, y0, 0));
     float4 c10 = tex.Load(int3(x1, y0, 0));
     float4 c01 = tex.Load(int3(x0, y1, 0));
@@ -322,7 +356,7 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     uint srcW = uint(max(u_live.p0.z, 1.0));
     uint srcH = uint(max(u_live.p0.w, 1.0));
     float hexScale = max(u_live.p1.x, 0.25);
-    uint seed = uint(max(u_live.p1.y, 0.0));
+    uint seed = asuint(u_live.p1.y);
     float2 tileOff = u_live.p1.zw;
     float3 meanAlb = u_live.p2.xyz;
     float contrastAmt = clamp(u_live.p2.w, 0.0, 1.0);
@@ -400,10 +434,10 @@ void cs_antirepeat_blend(uint3 gid : SV_DispatchThreadID) {
     float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
     float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
 
-    // Height-modulated sharp patch weights -> aligns seams to crevices/mortar, eliminates ghosting!
-    float s0 = max(w0 + heightSharp * 0.42 * (n0.a - 0.5), 1e-4);
-    float s1 = max(w1 + heightSharp * 0.42 * (n1.a - 0.5), 1e-4);
-    float s2 = max(w2 + heightSharp * 0.42 * (n2.a - 0.5), 1e-4);
+    // Multiplicative height-modulated weights -> aligns seams to crevices/mortar while keeping w_i == 0 exact across diagonals!
+    float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
+    float s1 = w1 * max(1.0 + heightSharp * 1.5 * (n1.a - 0.5), 0.15);
+    float s2 = w2 * max(1.0 + heightSharp * 1.5 * (n2.a - 0.5), 0.15);
     float p0 = s0 * s0 * s0;
     float p1 = s1 * s1 * s1;
     float p2 = s2 * s2 * s2;
@@ -471,7 +505,7 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     uint srcW = uint(max(u_live.p0.z, 1.0));
     uint srcH = uint(max(u_live.p0.w, 1.0));
     float hexScale = max(u_live.p1.x, 0.25);
-    uint seed = uint(max(u_live.p1.y, 0.0));
+    uint seed = asuint(u_live.p1.y);
     float2 tileOff = u_live.p1.zw;
     float3 meanAlb = u_live.p2.xyz;
     float contrastAmt = clamp(u_live.p2.w, 0.0, 1.0);
@@ -520,8 +554,13 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float2 d1 = uv - ar_hex_center_uv(v1_u, hexScale);
     float2 d2 = uv - ar_hex_center_uv(v2_u, hexScale);
 
+    bool isDiscrete = (rotFlags <= 2u);
+    uint r0 = rotFlags == 2u ? (uint(h0.z * 4.0) & 3u) : (rotFlags == 1u ? (h0.z > 0.5 ? 1u : 0u) : 0u);
+    uint r1 = rotFlags == 2u ? (uint(h1.z * 4.0) & 3u) : (rotFlags == 1u ? (h1.z > 0.5 ? 1u : 0u) : 0u);
+    uint r2 = rotFlags == 2u ? (uint(h2.z * 4.0) & 3u) : (rotFlags == 1u ? (h2.z > 0.5 ? 1u : 0u) : 0u);
+
     bool useFlow = (rotFlags == 4u) || (rotFlags == 5u);
-    float psi = 0.0;
+    float psi0 = 0.0, psi1 = 0.0, psi2 = 0.0;
     float dpsi_du = 0.0;
     float dpsi_dv = 0.0;
     if (useFlow && abs(flowStrength) > 1e-6) {
@@ -533,58 +572,75 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
         float alphaXm = ar_sample_flow_alpha(flowTex, uvFlow - float2(epsU, 0.0), flowW, flowH);
         float alphaYp = ar_sample_flow_alpha(flowTex, uvFlow + float2(0.0, epsV), flowW, flowH);
         float alphaYm = ar_sample_flow_alpha(flowTex, uvFlow - float2(0.0, epsV), flowW, flowH);
-        psi = alphaC * flowStrength;
         dpsi_du = (ar_angle_diff(alphaXp, alphaXm) / (2.0 * epsU * uvRepeat)) * flowStrength;
         dpsi_dv = (ar_angle_diff(alphaYp, alphaYm) / (2.0 * epsV * uvRepeat)) * flowStrength;
+        if (abs(flowStrength - round(flowStrength)) > 1e-5) {
+            // Per-cell unwrapped angle eliminates +-pi branch-cut jump for fractional flowStrength
+            // while matching exact analytical dpsi_du/dpsi_dv and toroidal wrapPeriod periodicity!
+            float a0c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v0_u, hexScale) / uvRepeat, flowW, flowH);
+            float a1c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v1_u, hexScale) / uvRepeat, flowW, flowH);
+            float a2c = ar_sample_flow_alpha(flowTex, ar_hex_center_uv(v2_u, hexScale) / uvRepeat, flowW, flowH);
+            psi0 = (a0c + ar_angle_diff(alphaC, a0c)) * flowStrength;
+            psi1 = (a1c + ar_angle_diff(alphaC, a1c)) * flowStrength;
+            psi2 = (a2c + ar_angle_diff(alphaC, a2c)) * flowStrength;
+        } else {
+            float psi = alphaC * flowStrength;
+            psi0 = psi;
+            psi1 = psi;
+            psi2 = psi;
+        }
     }
 
-    float phi0 = 0.0, phi1 = 0.0, phi2 = 0.0;
-    if (rotFlags == 1u) {
-        phi0 = h0.z > 0.5 ? 3.14159265359 : 0.0;
-        phi1 = h1.z > 0.5 ? 3.14159265359 : 0.0;
-        phi2 = h2.z > 0.5 ? 3.14159265359 : 0.0;
-    } else if (rotFlags == 2u) {
-        phi0 = float(uint(h0.z * 4.0) & 3u) * 1.57079632679;
-        phi1 = float(uint(h1.z * 4.0) & 3u) * 1.57079632679;
-        phi2 = float(uint(h2.z * 4.0) & 3u) * 1.57079632679;
-    } else if (rotFlags == 3u) {
-        phi0 = h0.z * 6.28318530718;
-        phi1 = h1.z * 6.28318530718;
-        phi2 = h2.z * 6.28318530718;
-    } else if (rotFlags == 4u) {
-        phi0 = psi;
-        phi1 = psi;
-        phi2 = psi;
-    } else if (rotFlags == 5u) {
-        phi0 = psi + (h0.z > 0.5 ? 3.14159265359 : 0.0);
-        phi1 = psi + (h1.z > 0.5 ? 3.14159265359 : 0.0);
-        phi2 = psi + (h2.z > 0.5 ? 3.14159265359 : 0.0);
+    float2 uv0, uv1, uv2;
+    float2 j0c0 = float2(1.0, 0.0), j0c1 = float2(0.0, 1.0);
+    float2 j1c0 = float2(1.0, 0.0), j1c1 = float2(0.0, 1.0);
+    float2 j2c0 = float2(1.0, 0.0), j2c1 = float2(0.0, 1.0);
+    if (isDiscrete) {
+        // Align rotFlags <= 2u coordinate convention identically with cs_antirepeat_blend
+        uv0 = ar_rot_uv(uv, r0) + h0.xy;
+        uv1 = ar_rot_uv(uv, r1) + h1.xy;
+        uv2 = ar_rot_uv(uv, r2) + h2.xy;
+    } else {
+        float phi0 = 0.0, phi1 = 0.0, phi2 = 0.0;
+        if (rotFlags == 3u) {
+            phi0 = h0.z * 6.28318530718;
+            phi1 = h1.z * 6.28318530718;
+            phi2 = h2.z * 6.28318530718;
+        } else if (rotFlags == 4u) {
+            phi0 = psi0;
+            phi1 = psi1;
+            phi2 = psi2;
+        } else if (rotFlags == 5u) {
+            phi0 = psi0 + (h0.z > 0.5 ? 3.14159265359 : 0.0);
+            phi1 = psi1 + (h1.z > 0.5 ? 3.14159265359 : 0.0);
+            phi2 = psi2 + (h2.z > 0.5 ? 3.14159265359 : 0.0);
+        }
+
+        float c0 = cos(phi0), s0a = sin(phi0);
+        float c1 = cos(phi1), s1a = sin(phi1);
+        float c2 = cos(phi2), s2a = sin(phi2);
+
+        float2 uRot0 = float2(c0 * d0.x + s0a * d0.y, -s0a * d0.x + c0 * d0.y);
+        float2 uRot1 = float2(c1 * d1.x + s1a * d1.y, -s1a * d1.x + c1 * d1.y);
+        float2 uRot2 = float2(c2 * d2.x + s2a * d2.y, -s2a * d2.x + c2 * d2.y);
+
+        uv0 = uRot0 + h0.xy;
+        uv1 = uRot1 + h1.xy;
+        uv2 = uRot2 + h2.xy;
+
+        // Exact analytical Jacobian J_i = d(R(phi_i(uv)) * (uv - c_i)) / d(uv)
+        // Note R'(phi) * d = (uRot.y, -uRot.x)
+        float2 dRot0 = float2(uRot0.y, -uRot0.x);
+        float2 dRot1 = float2(uRot1.y, -uRot1.x);
+        float2 dRot2 = float2(uRot2.y, -uRot2.x);
+
+        j0c0 = float2(c0, -s0a) + dRot0 * dpsi_du;
+        j0c1 = float2(s0a, c0)  + dRot0 * dpsi_dv;
+        j1c0 = float2(c1, -s1a) + dRot1 * dpsi_du;
+        j1c1 = float2(s1a, c1)  + dRot1 * dpsi_dv;
+        j2c0 = float2(c2, -s2a) + dRot2 * dpsi_du;
+        j2c1 = float2(s2a, c2)  + dRot2 * dpsi_dv;
     }
-
-    float c0 = cos(phi0), s0a = sin(phi0);
-    float c1 = cos(phi1), s1a = sin(phi1);
-    float c2 = cos(phi2), s2a = sin(phi2);
-
-    float2 uRot0 = float2(c0 * d0.x + s0a * d0.y, -s0a * d0.x + c0 * d0.y);
-    float2 uRot1 = float2(c1 * d1.x + s1a * d1.y, -s1a * d1.x + c1 * d1.y);
-    float2 uRot2 = float2(c2 * d2.x + s2a * d2.y, -s2a * d2.x + c2 * d2.y);
-
-    float2 uv0 = uRot0 + h0.xy;
-    float2 uv1 = uRot1 + h1.xy;
-    float2 uv2 = uRot2 + h2.xy;
-
-    // Exact analytical Jacobian J_i = d(R(phi_i(uv)) * (uv - c_i)) / d(uv)
-    // Note R'(phi) * d = (uRot.y, -uRot.x)
-    float2 dRot0 = float2(uRot0.y, -uRot0.x);
-    float2 dRot1 = float2(uRot1.y, -uRot1.x);
-    float2 dRot2 = float2(uRot2.y, -uRot2.x);
-
-    float2 j0c0 = float2(c0, -s0a) + dRot0 * dpsi_du;
-    float2 j0c1 = float2(s0a, c0)  + dRot0 * dpsi_dv;
-    float2 j1c0 = float2(c1, -s1a) + dRot1 * dpsi_du;
-    float2 j1c1 = float2(s1a, c1)  + dRot1 * dpsi_dv;
-    float2 j2c0 = float2(c2, -s2a) + dRot2 * dpsi_du;
-    float2 j2c1 = float2(s2a, c2)  + dRot2 * dpsi_dv;
 
     float4 a0 = ar_bilerp_tex(inTex0, uv0, srcW, srcH);
     float4 a1 = ar_bilerp_tex(inTex0, uv1, srcW, srcH);
@@ -594,9 +650,9 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float4 n1 = ar_bilerp_tex(inTex1, uv1, srcW, srcH);
     float4 n2 = ar_bilerp_tex(inTex1, uv2, srcW, srcH);
 
-    float s0 = max(w0 + heightSharp * 0.42 * (n0.a - 0.5), 1e-4);
-    float s1 = max(w1 + heightSharp * 0.42 * (n1.a - 0.5), 1e-4);
-    float s2 = max(w2 + heightSharp * 0.42 * (n2.a - 0.5), 1e-4);
+    float s0 = w0 * max(1.0 + heightSharp * 1.5 * (n0.a - 0.5), 0.15);
+    float s1 = w1 * max(1.0 + heightSharp * 1.5 * (n1.a - 0.5), 0.15);
+    float s2 = w2 * max(1.0 + heightSharp * 1.5 * (n2.a - 0.5), 0.15);
     float p0 = s0 * s0 * s0;
     float p1 = s1 * s1 * s1;
     float p2 = s2 * s2 * s2;
@@ -624,9 +680,19 @@ void cs_antirepeat_flow(uint3 gid : SV_DispatchThreadID) {
     float rghBlend = W0 * a0.a + W1 * a1.a + W2 * a2.a;
     float rghOut = clamp(meanRgh + (rghBlend - meanRgh) * invVar, 0.045, 0.98);
 
-    float3 N0 = ar_covariant_normal_gl(n0.xy, nr, j0c0, j0c1);
-    float3 N1 = ar_covariant_normal_gl(n1.xy, nr, j1c0, j1c1);
-    float3 N2 = ar_covariant_normal_gl(n2.xy, nr, j2c0, j2c1);
+    float3 N0, N1, N2;
+    if (isDiscrete) {
+        float2 nx0 = ar_rot_nxy((n0.xy * 2.0 - 1.0) * nr, r0);
+        float2 nx1 = ar_rot_nxy((n1.xy * 2.0 - 1.0) * nr, r1);
+        float2 nx2 = ar_rot_nxy((n2.xy * 2.0 - 1.0) * nr, r2);
+        N0 = normalize(float3(nx0, sqrt(max(1.0 - dot(nx0, nx0), 0.01))));
+        N1 = normalize(float3(nx1, sqrt(max(1.0 - dot(nx1, nx1), 0.01))));
+        N2 = normalize(float3(nx2, sqrt(max(1.0 - dot(nx2, nx2), 0.01))));
+    } else {
+        N0 = ar_covariant_normal_gl(n0.xy, nr, j0c0, j0c1);
+        N1 = ar_covariant_normal_gl(n1.xy, nr, j1c0, j1c1);
+        N2 = ar_covariant_normal_gl(n2.xy, nr, j2c0, j2c1);
+    }
     float3 Nout = normalize(W0 * N0 + W1 * N1 + W2 * N2);
     float2 nEnc = (nr < 0.9999) ? clamp(Nout.xy / nr, float2(-1.0, -1.0), float2(1.0, 1.0)) : Nout.xy;
 

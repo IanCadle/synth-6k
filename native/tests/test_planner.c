@@ -448,6 +448,7 @@ static int compare_dispatch_logical_uniform(
                 && cmp_u32_field(lu, "v5Flags", u[7], sc, op_idx)
                 && cmp_f32_field(lu, "fallbackMetallic", u32_as_f32(u[8]), sc, op_idx)
                 && cmp_f32_field(lu, "fallbackThickness", u32_as_f32(u[9]), sc, op_idx)
+                && (!jobj_get(lu, "normalRangeParam") || cmp_f32_field(lu, "normalRangeParam", u32_as_f32(u[10]), sc, op_idx))
                 && cmp_i32_field(lu, "srcOffX", u32_as_i32(u[12]), sc, op_idx)
                 && cmp_i32_field(lu, "srcOffY", u32_as_i32(u[13]), sc, op_idx)
                 && cmp_i32_field(lu, "dstOffX", u32_as_i32(u[14]), sc, op_idx)
@@ -465,7 +466,9 @@ static int compare_dispatch_logical_uniform(
                 && cmp_u32_field(lu, "srcW", u[2], sc, op_idx)
                 && cmp_u32_field(lu, "srcH", u[3], sc, op_idx)
                 && cmp_f32_field(lu, "alphaSlot", u32_as_f32(u[4]), sc, op_idx)
-                && cmp_f32_field(lu, "alphaCutoff", u32_as_f32(u[5]), sc, op_idx);
+                && cmp_f32_field(lu, "alphaCutoff", u32_as_f32(u[5]), sc, op_idx)
+                && (!jobj_get(lu, "normalRangeParam") || cmp_f32_field(lu, "normalRangeParam", u32_as_f32(u[6]), sc, op_idx))
+                && (!jobj_get(lu, "linearAlbedoMips") || cmp_f32_field(lu, "linearAlbedoMips", u32_as_f32(u[7]), sc, op_idx));
         case S6K_KERNEL_ALPHA_HIST:
             return cmp_u32_field(lu, "w", u[0], sc, op_idx)
                 && cmp_u32_field(lu, "h", u[1], sc, op_idx)
@@ -522,7 +525,7 @@ static int compare_dispatch_logical_uniform(
                 && cmp_f32_field(lu, "srcW", u32_as_f32(u[2]), sc, op_idx)
                 && cmp_f32_field(lu, "srcH", u32_as_f32(u[3]), sc, op_idx)
                 && cmp_f32_field(lu, "scale", u32_as_f32(u[4]), sc, op_idx)
-                && cmp_f32_field(lu, "seed", u32_as_f32(u[5]), sc, op_idx)
+                && cmp_u32_field(lu, "seed", u[5], sc, op_idx)
                 && cmp_f32_arr(lu, "tileOffset", u, 6u, 2u, sc, op_idx)
                 && cmp_f32_arr(lu, "meanAlb", u, 8u, 3u, sc, op_idx)
                 && cmp_f32_field(lu, "contrastPreserve", u32_as_f32(u[11]), sc, op_idx)
@@ -537,6 +540,29 @@ static int compare_dispatch_logical_uniform(
                 && (d->kernel_id != S6K_KERNEL_ANTIREPEAT_FLOW ||
                     (cmp_f32_field(lu, "flowW", u32_as_f32(u[20]), sc, op_idx) &&
                      cmp_f32_field(lu, "flowH", u32_as_f32(u[21]), sc, op_idx)));
+        case S6K_KERNEL_SPOT_EDIT:
+            return cmp_f32_field(lu, "ax", u32_as_f32(u[0]), sc, op_idx)
+                && cmp_f32_field(lu, "ay", u32_as_f32(u[1]), sc, op_idx)
+                && cmp_f32_field(lu, "bx", u32_as_f32(u[2]), sc, op_idx)
+                && cmp_f32_field(lu, "by", u32_as_f32(u[3]), sc, op_idx)
+                && cmp_f32_field(lu, "radius", u32_as_f32(u[4]), sc, op_idx)
+                && cmp_f32_field(lu, "heightDelta", u32_as_f32(u[5]), sc, op_idx)
+                && cmp_f32_field(lu, "wetness", u32_as_f32(u[6]), sc, op_idx)
+                && cmp_f32_field(lu, "patina", u32_as_f32(u[7]), sc, op_idx)
+                && cmp_f32_field(lu, "wear", u32_as_f32(u[8]), sc, op_idx)
+                && cmp_f32_field(lu, "rimStrength", u32_as_f32(u[9]), sc, op_idx)
+                && cmp_f32_field(lu, "normalStrength", u32_as_f32(u[10]), sc, op_idx)
+                && cmp_f32_field(lu, "isCapsule", u32_as_f32(u[11]), sc, op_idx)
+                && cmp_f32_arr(lu, "rect", u, 12u, 4u, sc, op_idx)
+                && cmp_f32_field(lu, "texW", u32_as_f32(u[16]), sc, op_idx)
+                && cmp_f32_field(lu, "texH", u32_as_f32(u[17]), sc, op_idx)
+                && cmp_f32_field(lu, "wrap", u32_as_f32(u[18]), sc, op_idx)
+                && (!jobj_get(lu, "normalRangeParam") || cmp_f32_field(lu, "normalRangeParam", u32_as_f32(u[19]), sc, op_idx))
+                && cmp_f32_arr(lu, "coatKc", u, 20u, 3u, sc, op_idx)
+                && cmp_f32_field(lu, "coatDepth", u32_as_f32(u[23]), sc, op_idx)
+                && cmp_f32_arr(lu, "coatSc", u, 24u, 3u, sc, op_idx)
+                && cmp_f32_field(lu, "roughBias", u32_as_f32(u[27]), sc, op_idx)
+                && (!jobj_get(lu, "linearAlbedoMips") || cmp_f32_field(lu, "linearAlbedoMips", u32_as_f32(u[28]), sc, op_idx));
         case S6K_KERNEL_SPOT_EDIT_MULTI:
             return cmp_f32_field(lu, "segCount", u32_as_f32(u[0]), sc, op_idx)
                 && cmp_f32_field(lu, "radius", u32_as_f32(u[4]), sc, op_idx)
@@ -551,17 +577,21 @@ static int compare_dispatch_logical_uniform(
                 && cmp_f32_field(lu, "texW", u32_as_f32(u[16]), sc, op_idx)
                 && cmp_f32_field(lu, "texH", u32_as_f32(u[17]), sc, op_idx)
                 && cmp_f32_field(lu, "wrap", u32_as_f32(u[18]), sc, op_idx)
+                && (!jobj_get(lu, "normalRangeParam") || cmp_f32_field(lu, "normalRangeParam", u32_as_f32(u[19]), sc, op_idx))
                 && cmp_f32_arr(lu, "coatKc", u, 20u, 3u, sc, op_idx)
                 && cmp_f32_field(lu, "coatDepth", u32_as_f32(u[23]), sc, op_idx)
                 && cmp_f32_arr(lu, "coatSc", u, 24u, 3u, sc, op_idx)
-                && cmp_f32_field(lu, "roughBias", u32_as_f32(u[27]), sc, op_idx);
+                && cmp_f32_field(lu, "roughBias", u32_as_f32(u[27]), sc, op_idx)
+                && (!jobj_get(lu, "linearAlbedoMips") || cmp_f32_field(lu, "linearAlbedoMips", u32_as_f32(u[28]), sc, op_idx));
         case S6K_KERNEL_SPOT_MIP_SUBRECT:
             return cmp_u32_field(lu, "dstW", u[0], sc, op_idx)
                 && cmp_u32_field(lu, "dstH", u[1], sc, op_idx)
                 && cmp_u32_field(lu, "srcOffX", u[2], sc, op_idx)
                 && cmp_u32_field(lu, "srcOffY", u[3], sc, op_idx)
                 && cmp_u32_field(lu, "srcMipW", u[4], sc, op_idx)
-                && cmp_u32_field(lu, "srcMipH", u[5], sc, op_idx);
+                && cmp_u32_field(lu, "srcMipH", u[5], sc, op_idx)
+                && (!jobj_get(lu, "flags") || cmp_u32_field(lu, "flags", u[6], sc, op_idx))
+                && (!jobj_get(lu, "normalRangeBits") || cmp_u32_field(lu, "normalRangeBits", u[7], sc, op_idx));
         default:
             fprintf(stderr, "[FAIL] %s op#%u: unexpected kernel id %d\n", sc, op_idx, (int)d->kernel_id);
             return 0;
@@ -839,15 +869,19 @@ static int run_one_trace_scenario(
     } else if (strcmp(api, "bakeGltfPbr") == 0) {
         s6k_bake_gltf_desc d;
         memset(&d, 0, sizeof(d));
-        d.struct_size    = (uint32_t)sizeof(d);
-        d.size           = (uint32_t)jobj_get(jopts, "size")->num;
-        d.compression    = S6K_COMPRESS_BC;
-        d.generate_mips  = (jobj_get(jopts, "generateMips") && jobj_get(jopts, "generateMips")->b) ? 1u : 0u;
-        d.supports_bc    = 1u;
-        d.emit_height    = 1u;
-        d.emit_thickness = 1u;
-        d.emit_emissive  = 1u;
-        d.emit_aniso     = 1u;
+        d.struct_size        = (uint32_t)sizeof(d);
+        d.size               = (uint32_t)jobj_get(jopts, "size")->num;
+        d.compression        = S6K_COMPRESS_BC;
+        d.generate_mips      = (jobj_get(jopts, "generateMips") && jobj_get(jopts, "generateMips")->b) ? 1u : 0u;
+        d.linear_albedo_mips = (jobj_get(jopts, "linearAlbedoMips") && jobj_get(jopts, "linearAlbedoMips")->b) ? 1u : 0u;
+        d.bc5_normal         = (jobj_get(jopts, "bc5Normal") && jobj_get(jopts, "bc5Normal")->b) ? 1u : 0u;
+        d.emit_occlusion     = (jobj_get(jopts, "emitOcclusion") && jobj_get(jopts, "emitOcclusion")->b) ? 1u : 0u;
+        d.normal_range       = jobj_get(jopts, "normalRange") ? (float)jobj_get(jopts, "normalRange")->num : 1.0f;
+        d.supports_bc        = 1u;
+        d.emit_height        = 1u;
+        d.emit_thickness     = 1u;
+        d.emit_emissive      = 1u;
+        d.emit_aniso         = 1u;
         st = s6k_plan_bake_gltf_pbr(preset, &d, alloc, &plan);
 
     } else if (strcmp(api, "custom_asymmetric_cutout_2048") == 0) {
@@ -877,6 +911,9 @@ static int run_one_trace_scenario(
         d.rotate_mode        = S6K_AR_ROT_FLOW;
         d.scale              = (float)jobj_get(jopts, "scale")->num;
         d.seed               = (float)jobj_get(jopts, "seed")->num;
+        d.seed_u32           = (uint32_t)(int64_t)llround(jobj_get(jopts, "seed")->num);
+        d.has_seed_u32       = 1u;
+        d.seamless           = (jobj_get(jopts, "seamless") && jobj_get(jopts, "seamless")->b) ? 1u : 0u;
         d.normal_range       = (float)jobj_get(jopts, "normalRange")->num;
         d.linear_albedo_mips = jobj_get(jopts, "linearAlbedoMips")->b ? 1u : 0u;
         d.has_flow_tex       = 1u;
@@ -905,6 +942,8 @@ static int run_one_trace_scenario(
         d.wear            = 0.0f;
         d.rim_strength    = 0.25f;
         d.normal_strength = 1.0f;
+        d.normal_range       = jobj_get(jopts, "normalRange") ? (float)jobj_get(jopts, "normalRange")->num : 1.0f;
+        d.linear_albedo_mips = (jobj_get(jopts, "linearAlbedoMips") && jobj_get(jopts, "linearAlbedoMips")->b) ? 1u : 0u;
         uint32_t layers   = (uint32_t)jobj_get(jopts, "layers")->num;
         uint32_t tlayer   = (uint32_t)jobj_get(jopts, "targetLayer")->num;
         d.target0.resource_key = 0xA001u;
@@ -1406,7 +1445,7 @@ static int run_standalone_ci_preset_matrix(const char* repo_root, const s6k_allo
         s6k_preset_free(pr);
     }
 
-    /* 3. v5 glTF Cutout (chainlink_fence 2048^2 -> 1x1032B + 18x1024B), Emissive (molten_lava), Aniso (brushed_steel) */
+    /* 3. v5 glTF Cutout (chainlink_fence 2048^2 -> M08 1x1032B + 11x1024B, 0 AUX_SCALED), Emissive (molten_lava), Aniso (brushed_steel) */
     {
         const char* gltf_presets[3] = {
             "presets/classic/chainlink_fence.s6k",
@@ -1432,15 +1471,19 @@ static int run_standalone_ci_preset_matrix(const char* repo_root, const s6k_allo
                 ok = 0;
             } else {
                 if (i == 0u) {
-                    uint32_t c1032 = 0u, c1024 = 0u;
+                    uint32_t c1032 = 0u, c1024 = 0u, aux_sc_cnt = 0u;
+                    for (uint32_t ri = 0u; ri < pl->resource_count; ++ri) {
+                        if (pl->resources[ri].role == S6K_ROLE_AUX_SCALED) aux_sc_cnt++;
+                    }
                     for (uint32_t oi = 0u; oi < pl->op_count; ++oi) {
                         if (pl->ops[oi].kind == S6K_OP_CLEAR_BUFFER) {
                             if (pl->ops[oi].u.clear_buf.size == 1032u) c1032++;
                             if (pl->ops[oi].u.clear_buf.size == 1024u) c1024++;
                         }
                     }
-                    if (c1032 != 1u || c1024 != 18u) {
-                        fprintf(stderr, "[FAIL] CI cutout 2048 clears exp=1/18 got=%u/%u\n", c1032, c1024);
+                    if (c1032 != 1u || c1024 != 11u || aux_sc_cnt != 0u) {
+                        fprintf(stderr, "[FAIL] CI cutout 2048 M08 clears exp=1/11 aux_sc=0 got=%u/%u aux_sc=%u\n",
+                            c1032, c1024, aux_sc_cnt);
                         ok = 0;
                     }
                 }
@@ -1493,6 +1536,472 @@ static int run_standalone_ci_preset_matrix(const char* repo_root, const s6k_allo
     return ok;
 }
 
+/* =========================================================================
+ * Test Suite 3: v7.1 Hardening Regression Matrix
+ * Covers G01, G02, G03, G05, N01, N02, N03, N04, M03, M05, M08, M09, M11, M13
+ * ========================================================================= */
+static int run_v71_hardening_regression_tests(const char* repo_root, const s6k_allocator* alloc) {
+    printf("\n--- Running v7.1 Planner Hardening Regression Tests (G01-G05/N01-N04/M03-M13) ---\n");
+    int ok = 1;
+    s6k_backend_caps vk_caps, dx_caps;
+    s6k_backend_caps_init_vk(&vk_caps);
+    s6k_backend_caps_init_dx12(&dx_caps);
+
+    char path_bp[1024], path_cutout[1024];
+    snprintf(path_bp, sizeof(path_bp), "%s/presets/blueprint/danger_sign.s6k", repo_root);
+    snprintf(path_cutout, sizeof(path_cutout), "%s/presets/classic/chainlink_fence.s6k", repo_root);
+    size_t sz_bp = 0u, sz_cut = 0u;
+    uint8_t* raw_bp = read_file_all(path_bp, &sz_bp);
+    uint8_t* raw_cut = read_file_all(path_cutout, &sz_cut);
+    s6k_preset* pr_bp = NULL;
+    s6k_preset* pr_cut = NULL;
+    if (!raw_bp || !raw_cut ||
+        s6k_decode(raw_bp, sz_bp, alloc, &pr_bp) != S6K_OK ||
+        s6k_decode(raw_cut, sz_cut, alloc, &pr_cut) != S6K_OK) {
+        fprintf(stderr, "[FAIL] v7.1 regressions: failed to decode presets\n");
+        free(raw_bp); free(raw_cut);
+        return 0;
+    }
+    free(raw_bp); free(raw_cut);
+
+    /* 1. G01 + G02 + N04: glTF array layer 1 isolation, bc5_normal, emit_occlusion (packMode==2, zero dummy SRV+UAV alias), normal_range & linear_albedo_mips */
+    for (int comp_pass = 0; comp_pass < 2; ++comp_pass) {
+        s6k_bake_gltf_desc gd;
+        memset(&gd, 0, sizeof(gd));
+        gd.struct_size        = (uint32_t)sizeof(gd);
+        gd.size               = 512u;
+        gd.compression        = comp_pass ? S6K_COMPRESS_BC : S6K_COMPRESS_UNCOMPRESSED;
+        gd.generate_mips      = 1u;
+        gd.linear_albedo_mips = 1u;
+        gd.bc5_normal         = 1u;
+        gd.supports_bc        = 1u;
+        gd.emit_occlusion     = 1u;
+        gd.emit_height        = 1u;
+        gd.emit_thickness     = 1u;
+        gd.emit_emissive      = 1u;
+        gd.emit_aniso         = 1u;
+        gd.normal_range       = 0.45f;
+        for (uint32_t s = 0u; s < S6K_PLAN_GLTF_MAX_OUTS; ++s) {
+            gd.targets[s].resource_key = 0x710000u + (uint64_t)s;
+            gd.targets[s].layer        = 1u;
+            gd.targets[s].array_layers = 4u;
+        }
+        s6k_plan* pl = NULL;
+        if (s6k_plan_bake_gltf_pbr(pr_cut, &gd, alloc, &pl) != S6K_OK || !pl) {
+            fprintf(stderr, "[FAIL] G01/G02/N04 glTF plan failed (comp=%d)\n", comp_pass);
+            ok = 0;
+        } else {
+            int found_occ = 0, found_nrm = 0;
+            uint32_t pack_mode2_cnt = 0u, mip_ext_checked = 0u, pack_nr_checked = 0u;
+            for (uint32_t ri = 0u; ri < pl->resource_count; ++ri) {
+                const s6k_plan_resource_t* r = &pl->resources[ri];
+                if (r->is_external_out) {
+                    if (r->kind != S6K_PLAN_RES_TEX2D_ARRAY || r->layers != 4u) {
+                        fprintf(stderr, "[FAIL] G01 glTF output role=%d not TEX2D_ARRAY(4)\n", (int)r->role);
+                        ok = 0;
+                    }
+                }
+                if (r->role == S6K_ROLE_GLTF_OUT_OCCLUSION) {
+                    found_occ = 1;
+                    if (r->external_slot != (uint8_t)S6K_EXT_SLOT_OUT3) {
+                        fprintf(stderr, "[FAIL] G02 occlusion external_slot != OUT3\n");
+                        ok = 0;
+                    }
+                }
+                if (r->role == S6K_ROLE_GLTF_OUT_NORMAL) {
+                    found_nrm = 1;
+                    s6k_tex_format_t exp_nfmt = comp_pass ? S6K_TEX_FMT_BC5_RG_UNORM : S6K_TEX_FMT_RGBA8_UNORM;
+                    if (r->format != exp_nfmt) {
+                        fprintf(stderr, "[FAIL] G02 normal format exp=%d got=%d\n", (int)exp_nfmt, (int)r->format);
+                        ok = 0;
+                    }
+                }
+            }
+            if (!found_occ || !found_nrm || fabsf(pl->meta.normal_range - 0.45f) > 1e-5f) {
+                fprintf(stderr, "[FAIL] G02/N04 meta check occ=%d nrm=%d nr=%.4f\n", found_occ, found_nrm, pl->meta.normal_range);
+                ok = 0;
+            }
+            for (uint32_t oi = 0u; oi < pl->op_count; ++oi) {
+                const s6k_plan_op_t* op = &pl->ops[oi];
+                if (op->kind == S6K_OP_DISPATCH) {
+                    const s6k_op_dispatch_t* d = &op->u.dispatch;
+                    /* Verify ZERO simultaneous SRV+UAV aliasing of DUMMY_RGBA8 on any dispatch */
+                    int dummy_srv = 0, dummy_uav = 0;
+                    for (uint32_t bi = 0u; bi < d->binding_count; ++bi) {
+                        const s6k_plan_resource_t* br = &pl->resources[d->bindings[bi].res_id];
+                        if (br->role == S6K_ROLE_DUMMY_RGBA8) {
+                            if (d->bindings[bi].is_uav) dummy_uav = 1;
+                            else dummy_srv = 1;
+                        }
+                        if (br->is_external_out && d->bindings[bi].base_layer != 1u) {
+                            fprintf(stderr, "[FAIL] G01 dispatch wrote wrong layer %u on external out\n", d->bindings[bi].base_layer);
+                            ok = 0;
+                        }
+                    }
+                    if (dummy_srv && dummy_uav) {
+                        fprintf(stderr, "[FAIL] G02 DUMMY_RGBA8 aliased as SRV+UAV in kernel %s\n", S6K_KERNEL_ABI[d->kernel_id].name);
+                        ok = 0;
+                    }
+                    if (d->kernel_id == S6K_KERNEL_PACK_GLTF_PBR) {
+                        if (d->uniform_u32[5] == 2u) pack_mode2_cnt++;
+                        if (fabsf(u32_as_f32(d->uniform_u32[10]) - 0.45f) > 1e-5f) {
+                            fprintf(stderr, "[FAIL] N04 cs_pack_gltf_pbr u[10] normal_range mismatch\n");
+                            ok = 0;
+                        }
+                        pack_nr_checked++;
+                    } else if (d->kernel_id == S6K_KERNEL_MIP_JOINT_EXT) {
+                        if (fabsf(u32_as_f32(d->uniform_u32[6]) - 0.45f) > 1e-5f ||
+                            fabsf(u32_as_f32(d->uniform_u32[7]) - 1.0f) > 1e-5f) {
+                            fprintf(stderr, "[FAIL] N04 cs_mip_joint_ext u[6..7] mismatch\n");
+                            ok = 0;
+                        }
+                        mip_ext_checked++;
+                    }
+                } else if (op->kind == S6K_OP_COPY_BUF_TO_TEX) {
+                    if (pl->resources[op->u.copy_b2t.dst_res_id].is_external_out && op->u.copy_b2t.dst_layer != 1u) {
+                        fprintf(stderr, "[FAIL] G01 copy_b2t wrote wrong layer %u\n", op->u.copy_b2t.dst_layer);
+                        ok = 0;
+                    }
+                } else if (op->kind == S6K_OP_COPY_TEX_TO_TEX) {
+                    if (pl->resources[op->u.copy_t2t.dst_res_id].is_external_out && op->u.copy_t2t.dst_layer != 1u) {
+                        fprintf(stderr, "[FAIL] G01 copy_t2t wrote wrong layer %u\n", op->u.copy_t2t.dst_layer);
+                        ok = 0;
+                    }
+                }
+            }
+            if (pack_mode2_cnt == 0u || mip_ext_checked == 0u || pack_nr_checked == 0u) {
+                fprintf(stderr, "[FAIL] G02/N04 missing dispatches mode2=%u mipExt=%u packNr=%u\n",
+                    pack_mode2_cnt, mip_ext_checked, pack_nr_checked);
+                ok = 0;
+            }
+            /* Verify Stage-B DX12 barriers ONLY touch layer 1 on every glTF output */
+            s6k_physical_plan* phys = NULL;
+            if (s6k_lower_physical_plan(pl, &dx_caps, alloc, &phys) != S6K_OK || !phys) {
+                ok = 0;
+            } else {
+                for (uint32_t oi = 0u; oi < phys->op_count; ++oi) {
+                    if (phys->ops[oi].kind == S6K_OP_BARRIER_TEX) {
+                        const s6k_plan_resource_t* r = &phys->resources[phys->ops[oi].u.barrier_tex.res_id];
+                        if (r->is_external_out && phys->ops[oi].u.barrier_tex.layer != 1u) {
+                            fprintf(stderr, "[FAIL] G01 Stage-B touched non-target layer %u\n", phys->ops[oi].u.barrier_tex.layer);
+                            ok = 0;
+                        }
+                    }
+                }
+                s6k_physical_plan_free(phys);
+            }
+            ok &= verify_physical_plan_invariants(pl, &vk_caps, alloc, comp_pass ? "g01_g02_bc" : "g01_g02_rgba8");
+            ok &= verify_physical_plan_invariants(pl, &dx_caps, alloc, comp_pass ? "g01_g02_bc" : "g01_g02_rgba8");
+            s6k_plan_free(pl);
+        }
+    }
+    if (ok) printf("  [PASS] G01 + G02 + N04 (glTF TEX2D_ARRAY layer 1, BC5 normal, packMode=2 occlusion, normal_range/linear_albedo)\n");
+
+    /* 2. G03 + N01: Shared tiling policy on BOTH bake_material and bake_gltf_pbr */
+    {
+        s6k_plan* p = NULL;
+        /* Invalid non-POT / non-divisor tile_size 2048/768 MUST return S6K_ERR_INVALID_ARG */
+        s6k_bake_material_desc md;
+        memset(&md, 0, sizeof(md));
+        md.struct_size = (uint32_t)sizeof(md);
+        md.size = 2048u; md.tile_size = 768u; md.bake_mode = S6K_BAKE_MODE_TILED; md.supports_bc = 1u;
+        if (s6k_plan_bake_material(pr_bp, &md, alloc, &p) != S6K_ERR_INVALID_ARG || p != NULL) {
+            fprintf(stderr, "[FAIL] N01 bake_material(2048/768) not rejected!\n");
+            ok = 0;
+        }
+        if (s6k_plan_bake_material(pr_cut, &md, alloc, &p) != S6K_ERR_INVALID_ARG || p != NULL) {
+            fprintf(stderr, "[FAIL] N01 NCAP bake_material(2048/768) not rejected!\n");
+            ok = 0;
+        }
+        s6k_bake_gltf_desc gd;
+        memset(&gd, 0, sizeof(gd));
+        gd.struct_size = (uint32_t)sizeof(gd);
+        gd.size = 2048u; gd.tile_size = 768u; gd.bake_mode = S6K_BAKE_MODE_TILED; gd.supports_bc = 1u;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_ERR_INVALID_ARG || p != NULL) {
+            fprintf(stderr, "[FAIL] N01 bake_gltf_pbr(2048/768) not rejected!\n");
+            ok = 0;
+        }
+        /* Valid G03: MONOLITHIC 2048 on glTF (NTC) -> WORK0 = 2048x2048, 0 COARSE0 */
+        gd.tile_size = 0u; gd.bake_mode = S6K_BAKE_MODE_MONOLITHIC; gd.generate_mips = 1u;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] G03 glTF MONOLITHIC 2048 failed\n");
+            ok = 0;
+        } else {
+            uint32_t w0_w = 0u, coarse_cnt = 0u;
+            for (uint32_t ri = 0u; ri < p->resource_count; ++ri) {
+                if (p->resources[ri].role == S6K_ROLE_WORK0) w0_w = p->resources[ri].width;
+                if (p->resources[ri].role == S6K_ROLE_COARSE0) coarse_cnt++;
+            }
+            if (w0_w != 2048u || coarse_cnt != 0u) {
+                fprintf(stderr, "[FAIL] G03 glTF MONOLITHIC 2048 got WORK0=%u coarse=%u\n", w0_w, coarse_cnt);
+                ok = 0;
+            }
+            s6k_plan_free(p); p = NULL;
+        }
+        /* Valid G03: TILED 2048 with tile_size = 512 on glTF (NTC) -> WORK0 = 512x512 */
+        gd.tile_size = 512u; gd.bake_mode = S6K_BAKE_MODE_TILED;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_OK || !p) {
+            fprintf(stderr, "[FAIL] G03 glTF TILED 2048/512 failed\n");
+            ok = 0;
+        } else {
+            uint32_t w0_w = 0u;
+            for (uint32_t ri = 0u; ri < p->resource_count; ++ri) {
+                if (p->resources[ri].role == S6K_ROLE_WORK0) w0_w = p->resources[ri].width;
+            }
+            if (w0_w != 512u) {
+                fprintf(stderr, "[FAIL] G03 glTF TILED 2048/512 got WORK0=%u\n", w0_w);
+                ok = 0;
+            }
+            ok &= verify_physical_plan_invariants(p, &vk_caps, alloc, "g03_gltf_2048_512");
+            ok &= verify_physical_plan_invariants(p, &dx_caps, alloc, "g03_gltf_2048_512");
+            s6k_plan_free(p); p = NULL;
+        }
+    }
+    if (ok) printf("  [PASS] G03 + N01 (shared tiling policy: 2048/768 rejected, MONOLITHIC 2048 & TILED 2048/512 honored)\n");
+
+    /* 3. G05: External inputs finalized in Stage B (never stranded in COPY_SRC/SRV_COMPUTE), aliases deduplicated */
+    {
+        s6k_encode_rgba8_desc er;
+        memset(&er, 0, sizeof(er));
+        er.struct_size = (uint32_t)sizeof(er);
+        er.width = 64u; er.height = 64u; er.generate_mips = 0u;
+        er.dst_format0 = S6K_TEX_FMT_RGBA8_UNORM;
+        er.src0.resource_key = 0x5001u; er.src0.initial_access = S6K_ACCESS_SHADER_READ;
+        er.dst0.resource_key = 0x5002u; er.dst0.initial_access = S6K_ACCESS_UNDEFINED;
+        s6k_plan* p = NULL;
+        s6k_physical_plan* phys = NULL;
+        if (s6k_plan_encode_rgba8(&er, alloc, &p) != S6K_OK ||
+            s6k_lower_physical_plan(p, &vk_caps, alloc, &phys) != S6K_OK) {
+            ok = 0;
+        } else {
+            s6k_res_access_t last_in0 = S6K_ACCESS_UNDEFINED;
+            for (uint32_t oi = 0u; oi < phys->op_count; ++oi) {
+                if (phys->ops[oi].kind == S6K_OP_BARRIER_TEX) {
+                    const s6k_plan_resource_t* r = &phys->resources[phys->ops[oi].u.barrier_tex.res_id];
+                    if (r->role == S6K_ROLE_INPUT_TEX0) last_in0 = phys->ops[oi].u.barrier_tex.after;
+                }
+            }
+            if (last_in0 != S6K_ACCESS_SHADER_READ) {
+                fprintf(stderr, "[FAIL] G05 encode_rgba8 INPUT_TEX0 final state exp=SHADER_READ got=%d\n", (int)last_in0);
+                ok = 0;
+            }
+            s6k_physical_plan_free(phys);
+            s6k_plan_free(p);
+        }
+        /* Also verify G05 in-place alias deduplication: shared external_key between IN0 & OUT0 emits only 1 final barrier */
+        er.dst0.resource_key = 0x5001u;
+        p = NULL; phys = NULL;
+        if (s6k_plan_encode_rgba8(&er, alloc, &p) != S6K_OK ||
+            s6k_lower_physical_plan(p, &vk_caps, alloc, &phys) != S6K_OK) {
+            ok = 0;
+        } else {
+            uint32_t final_to_sr = 0u;
+            for (uint32_t oi = 0u; oi < phys->op_count; ++oi) {
+                if (phys->ops[oi].kind == S6K_OP_BARRIER_TEX &&
+                    phys->ops[oi].u.barrier_tex.after == S6K_ACCESS_SHADER_READ) {
+                    final_to_sr++;
+                }
+            }
+            if (final_to_sr != 1u) {
+                fprintf(stderr, "[FAIL] G05 in-place alias emitted %u final SHADER_READ barriers (expected 1)\n", final_to_sr);
+                ok = 0;
+            }
+            s6k_physical_plan_free(phys);
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] G05 (Stage B restores touched external inputs to SHADER_READ, never leaves COPY_SRC)\n");
+
+    /* 4. N02: Preset seed 0 preserved verbatim (NOT rewritten to 311) */
+    {
+        s6k_preset zero_pr = *pr_cut;
+        zero_pr.seed = 0u;
+        s6k_bake_material_desc md;
+        memset(&md, 0, sizeof(md));
+        md.struct_size = (uint32_t)sizeof(md);
+        md.size = 128u; md.compression = S6K_COMPRESS_UNCOMPRESSED; md.generate_mips = 0u;
+        s6k_plan* p = NULL;
+        if (s6k_plan_bake_material(&zero_pr, &md, alloc, &p) != S6K_OK || !p) {
+            ok = 0;
+        } else {
+            int checked = 0;
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                if (p->ops[oi].kind == S6K_OP_DISPATCH &&
+                    p->ops[oi].u.dispatch.kernel_id == S6K_KERNEL_NCA_UPSAMPLE) {
+                    if (p->ops[oi].u.dispatch.uniform_u32[5] != 0u) {
+                        fprintf(stderr, "[FAIL] N02 seed=0 coerced to %u!\n", p->ops[oi].u.dispatch.uniform_u32[5]);
+                        ok = 0;
+                    }
+                    checked = 1;
+                    break;
+                }
+            }
+            if (!checked) ok = 0;
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] N02 (preset->seed == 0u preserved verbatim)\n");
+
+    /* 5. N03: Non-finite floats (NaN / -Inf) rejected across builders */
+    {
+        float nan_v = (float)strtod("nan", NULL);
+        float ninf_v = -HUGE_VALF;
+        s6k_plan* p = NULL;
+
+        s6k_bake_material_desc md;
+        memset(&md, 0, sizeof(md));
+        md.struct_size = (uint32_t)sizeof(md);
+        md.size = 128u; md.normal_range = nan_v;
+        if (s6k_plan_bake_material(pr_bp, &md, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+        md.normal_range = ninf_v;
+        if (s6k_plan_bake_material(pr_bp, &md, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+
+        s6k_bake_gltf_desc gd;
+        memset(&gd, 0, sizeof(gd));
+        gd.struct_size = (uint32_t)sizeof(gd);
+        gd.size = 128u; gd.normal_range = nan_v;
+        if (s6k_plan_bake_gltf_pbr(pr_bp, &gd, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+
+        s6k_antirepeat_desc ar;
+        memset(&ar, 0, sizeof(ar));
+        ar.struct_size = (uint32_t)sizeof(ar);
+        ar.out_w = 128u; ar.out_h = 128u; ar.src_w = 128u; ar.src_h = 128u; ar.scale = nan_v;
+        if (s6k_plan_antirepeat(&ar, alloc, &p) != S6K_ERR_INVALID_ARG) ok = 0;
+    }
+    if (ok) printf("  [PASS] N03 (NaN / -Inf rejected with S6K_ERR_INVALID_ARG)\n");
+
+    /* 6. M03 + M05: surface_edit normalRange/linearAlbedoMips + maxStep <= 0.25*dim */
+    {
+        s6k_surface_edit_desc ed;
+        memset(&ed, 0, sizeof(ed));
+        s6k_spot_segment seg = { 100.0f, 100.0f, 300.0f, 100.0f }; /* dx=200 > 0.25*512=128 -> 2 segments! */
+        ed.struct_size        = (uint32_t)sizeof(ed);
+        ed.tex_w              = 512u;
+        ed.tex_h              = 512u;
+        ed.format0            = S6K_TEX_FMT_RGBA8_UNORM;
+        ed.format1            = S6K_TEX_FMT_RGBA8_UNORM;
+        ed.segment_count      = 1u;
+        ed.segments           = &seg;
+        ed.is_capsule         = 1u;
+        ed.wrap               = 1u;
+        ed.update_mips        = 1u;
+        ed.radius             = 12.0f;
+        ed.height_delta       = -0.25f;
+        ed.normal_range       = 0.45f;
+        ed.linear_albedo_mips = 1u;
+        s6k_plan* p = NULL;
+        if (s6k_plan_surface_edit(&ed, alloc, &p) != S6K_OK || !p) {
+            ok = 0;
+        } else {
+            if (p->spot_segment_count < 2u) {
+                fprintf(stderr, "[FAIL] M05 dx=200 on 512 wrap not subdivided (seg_count=%u)\n", p->spot_segment_count);
+                ok = 0;
+            }
+            uint32_t checked_edit = 0u, checked_mip = 0u;
+            float nr_f = 0.45f;
+            uint32_t nr_bits = 0u;
+            memcpy(&nr_bits, &nr_f, sizeof(uint32_t));
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                if (p->ops[oi].kind != S6K_OP_DISPATCH) continue;
+                const s6k_op_dispatch_t* d = &p->ops[oi].u.dispatch;
+                if (d->kernel_id == S6K_KERNEL_SPOT_EDIT_MULTI) {
+                    if (fabsf(u32_as_f32(d->uniform_u32[19]) - 0.45f) > 1e-5f ||
+                        fabsf(u32_as_f32(d->uniform_u32[28]) - 1.0f) > 1e-5f) {
+                        fprintf(stderr, "[FAIL] M03 cs_spot_edit_multi u[19]/u[28] mismatch\n");
+                        ok = 0;
+                    }
+                    checked_edit++;
+                } else if (d->kernel_id == S6K_KERNEL_SPOT_MIP_SUBRECT) {
+                    if (d->uniform_u32[6] != 1u || d->uniform_u32[7] != nr_bits) {
+                        fprintf(stderr, "[FAIL] M03 cs_spot_mip_subrect u[6]/u[7] mismatch\n");
+                        ok = 0;
+                    }
+                    checked_mip++;
+                }
+            }
+            if (checked_edit == 0u || checked_mip == 0u) ok = 0;
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] M03 + M05 (surface_edit normal_range/linear_albedo_mips + 0.25*dim subdivision)\n");
+
+    /* 7. M09 + M11 + M13: antirepeat seamless even-hex snap, rot=NONE+has_flow_tex -> BLEND, raw u32 seed */
+    {
+        s6k_antirepeat_desc ar;
+        memset(&ar, 0, sizeof(ar));
+        ar.struct_size  = (uint32_t)sizeof(ar);
+        ar.out_w        = 256u;
+        ar.out_h        = 256u;
+        ar.src_w        = 256u;
+        ar.src_h        = 256u;
+        ar.rotate_mode  = S6K_AR_ROT_NONE;
+        ar.has_flow_tex = 1u; /* M11: MUST still pick BLEND when rotate_mode == NONE! */
+        ar.scale        = 3.0f;
+        ar.uv_repeat    = 1.0f;
+        ar.seamless     = 1u; /* M09: scale=3, uvRepeat=1 -> wrapPeriod=2, effectiveScale=4.0! */
+        ar.has_seed_u32 = 1u;
+        ar.seed_u32     = 0x7F801234u; /* M13: NaN bit pattern preserved bit-exact in u[5]! */
+        s6k_plan* p = NULL;
+        if (s6k_plan_antirepeat(&ar, alloc, &p) != S6K_OK || !p || p->op_count != 1u) {
+            ok = 0;
+        } else {
+            const s6k_op_dispatch_t* d = &p->ops[0].u.dispatch;
+            if (d->kernel_id != S6K_KERNEL_ANTIREPEAT_BLEND) {
+                fprintf(stderr, "[FAIL] M11 rot=NONE+has_flow_tex picked kernel %s instead of BLEND\n",
+                    S6K_KERNEL_ABI[d->kernel_id].name);
+                ok = 0;
+            }
+            if (fabsf(u32_as_f32(d->uniform_u32[4]) - 4.0f) > 1e-5f ||
+                fabsf(u32_as_f32(d->uniform_u32[14]) - 2.0f) > 1e-5f) {
+                fprintf(stderr, "[FAIL] M09 seamless snap exp scale=4/wp=2 got %.4f/%.4f\n",
+                    u32_as_f32(d->uniform_u32[4]), u32_as_f32(d->uniform_u32[14]));
+                ok = 0;
+            }
+            if (d->uniform_u32[5] != 0x7F801234u) {
+                fprintf(stderr, "[FAIL] M13 raw u32 seed exp=0x7F801234 got=0x%08X\n", d->uniform_u32[5]);
+                ok = 0;
+            }
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] M09 + M11 + M13 (antirepeat even-hex seamless snap, rot-gated flow, bit-exact u32 seed)\n");
+
+    /* 8. M08 standalone s6k_plan_cutout_mip_chain 2048^2 clear count = 1/11 and 0 AUX_SCALED */
+    {
+        s6k_cutout_mip_chain_desc cd;
+        memset(&cd, 0, sizeof(cd));
+        cd.struct_size = (uint32_t)sizeof(cd);
+        cd.size = 2048u; cd.core_w = 1024u; cd.alpha_slot = 1u; cd.alpha_cutoff = 0.5f; cd.fallback_c0 = 0.48f;
+        s6k_plan* p = NULL;
+        if (s6k_plan_cutout_mip_chain(&cd, alloc, &p) != S6K_OK || !p) {
+            ok = 0;
+        } else {
+            uint32_t c1032 = 0u, c1024 = 0u, aux_sc = 0u, coarse_w = 0u;
+            for (uint32_t ri = 0u; ri < p->resource_count; ++ri) {
+                if (p->resources[ri].role == S6K_ROLE_AUX_SCALED) aux_sc++;
+                if (p->resources[ri].role == S6K_ROLE_COARSE0) coarse_w = p->resources[ri].width;
+            }
+            for (uint32_t oi = 0u; oi < p->op_count; ++oi) {
+                if (p->ops[oi].kind == S6K_OP_CLEAR_BUFFER) {
+                    if (p->ops[oi].u.clear_buf.size == 1032u) c1032++;
+                    if (p->ops[oi].u.clear_buf.size == 1024u) c1024++;
+                }
+            }
+            if (c1032 != 1u || c1024 != 11u || aux_sc != 0u || coarse_w != 1024u) {
+                fprintf(stderr, "[FAIL] M08 cutout_mip_chain exp 1/11 aux_sc=0 cw=1024 got %u/%u aux_sc=%u cw=%u\n",
+                    c1032, c1024, aux_sc, coarse_w);
+                ok = 0;
+            }
+            s6k_plan_free(p);
+        }
+    }
+    if (ok) printf("  [PASS] M08 (cutout_mip_chain 2048^2: 1x1032B + 11x1024B clears, 0 AUX_SCALED, global coarse 1024^2)\n");
+
+    s6k_preset_free(pr_bp);
+    s6k_preset_free(pr_cut);
+    return ok;
+}
+
 int main(int argc, char** argv) {
     const char* traces_dir = "traces";
     const char* repo_root  = "../..";
@@ -1540,6 +2049,18 @@ int main(int argc, char** argv) {
             jval_free(idx);
             return 1;
         }
+        if (require_traces) {
+            const jval* env = jobj_get(idx, "environment");
+            const jval* jbc = env ? jobj_get(env, "supportsBC") : NULL;
+            int env_supports_bc = (jbc && jbc->kind == J_BOOL) ? jbc->b : 1;
+            size_t min_scenarios = env_supports_bc ? 26u : 10u;
+            if (scenarios->len < min_scenarios) {
+                fprintf(stderr, "[FATAL] --require-traces: expected >= %zu scenarios (supportsBC=%d), got %zu!\n",
+                    min_scenarios, env_supports_bc, scenarios->len);
+                jval_free(idx);
+                return 1;
+            }
+        }
         printf("=== Synth-6K v7.0 Step 1.5 Shared Planner Parity Suite (%zu Dawn Traces) ===\n", scenarios->len);
         total_scenarios = scenarios->len;
         for (size_t i = 0; i < scenarios->len; ++i) {
@@ -1556,11 +2077,12 @@ int main(int argc, char** argv) {
 
     int ci_ok   = run_standalone_ci_preset_matrix(repo_root, &alloc);
     int phys_ok = run_physical_lowering_unit_tests(repo_root, &alloc);
+    int v71_ok  = run_v71_hardening_regression_tests(repo_root, &alloc);
 
     printf("\nCustom Allocator Summary: total_allocs=%zu, peak_bytes=%zu, live_bytes=%zu, live_count=%zu\n",
         stats.total_allocs, stats.peak_bytes, stats.live_bytes, stats.live_count);
 
-    if (!traces_ok || !ci_ok || !phys_ok || stats.live_bytes != 0u || stats.live_count != 0u) {
+    if (!traces_ok || !ci_ok || !phys_ok || !v71_ok || stats.live_bytes != 0u || stats.live_count != 0u) {
         fprintf(stderr, "\n[FAILED] s6k_planner_parity failed!\n");
         return 1;
     }

@@ -96,6 +96,7 @@ typedef struct s6k_vk_fn {
     PFN_vkDestroyDescriptorPool                DestroyDescriptorPool;
     PFN_vkResetDescriptorPool                  ResetDescriptorPool;
     PFN_vkAllocateDescriptorSets               AllocateDescriptorSets;
+    PFN_vkFreeDescriptorSets                   FreeDescriptorSets;
     PFN_vkUpdateDescriptorSets                 UpdateDescriptorSets;
     PFN_vkCreateCommandPool                    CreateCommandPool;
     PFN_vkDestroyCommandPool                   DestroyCommandPool;
@@ -190,6 +191,7 @@ struct s6k_vk_context {
     VkPhysicalDevice               physical_device;
     VkDevice                       device;
     uint32_t                       compute_queue_family;
+    uint8_t                        queue_supports_graphics;
     VkQueue                        standalone_queue;
     VkCommandPool                  standalone_cmd_pool;
     VkFence                        standalone_fence;
@@ -249,10 +251,15 @@ typedef struct s6k_vk_upload_chunk {
     VkDeviceSize       cursor;
 } s6k_vk_upload_chunk;
 
+typedef struct s6k_vk_submitted_cmd {
+    VkCommandPool   cmd_pool;
+    VkCommandBuffer cmd;
+} s6k_vk_submitted_cmd;
+
 struct s6k_vk_frame_scratch {
     s6k_vk_context*        ctx;
 
-    /* Resettable VkDescriptorPool with explicit set budget */
+    /* Resettable VkDescriptorPool with explicit set budget (FREE_DESCRIPTOR_SET_BIT for exact rollback) */
     VkDescriptorPool       desc_pool;
     uint32_t               max_descriptor_sets;
     uint32_t               used_descriptor_sets;
@@ -272,11 +279,14 @@ struct s6k_vk_frame_scratch {
     uint32_t               buffer_count;
     uint32_t               buffer_cap;
 
-    /* Per-scratch 1x1 dummy read-only resources (keeps s6k_vk_context strictly immutable!) */
-    s6k_vk_scratch_image*  dummy_tex2d;
-    s6k_vk_scratch_image*  dummy_tex2d_arr;
+    /* Per-scratch 1x1 dummy resources strictly split SRV vs UAV (2.3 zero-aliasing hygiene!) */
+    s6k_vk_scratch_image*  dummy_srv_tex2d;
+    s6k_vk_scratch_image*  dummy_uav_tex2d;
+    s6k_vk_scratch_image*  dummy_srv_tex2d_arr;
+    s6k_vk_scratch_image*  dummy_uav_tex2d_arr;
     s6k_vk_scratch_buffer* dummy_buf;
     uint8_t                dummies_initialized;
+    uint8_t                dummies_confirmed;
 
     /* Last alphaHist / alphaScale scratch buffer handles (for cutout verification readback) */
     VkBuffer               last_alpha_hist_buf;
@@ -286,6 +296,11 @@ struct s6k_vk_frame_scratch {
     VkImageView*           temp_views;
     uint32_t               temp_view_count;
     uint32_t               temp_view_cap;
+
+    /* Submitted command buffers owned by submit_*_on_queue (freed on reset/destroy; G07) */
+    s6k_vk_submitted_cmd*  submitted_cmds;
+    uint32_t               submitted_cmd_count;
+    uint32_t               submitted_cmd_cap;
 
     /* Test staging prefill toggle (e.g. 0xA5 padding sentinel check) */
     uint8_t                staging_prefill_enabled;

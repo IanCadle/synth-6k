@@ -112,7 +112,7 @@ PrePackPbr eval_prepack_texel(uint2 gid_xy) {
     float hx = ((3.0 * h_ur + 10.0 * h_r + 3.0 * h_dr) - (3.0 * h_ul + 10.0 * h_l + 3.0 * h_dl)) * (1.0 / 32.0) * slope_sc;
     float hy = ((3.0 * h_dl + 10.0 * h_d + 3.0 * h_dr) - (3.0 * h_ul + 10.0 * h_u + 3.0 * h_ur)) * (1.0 / 32.0) * slope_sc;
     float nz_floor = clamp(p_f32(1226u), 0.28, 0.95);
-    float3 n_vec = normalize(float3(-hx, -hy, max(1.0, nz_floor)));
+    float3 n_vec = normalize(float3(-hx, +hy, max(1.0, nz_floor)));
 
     // 3x3 height-bilateral AO filter
     float sig_h = max(p_f32(1229u), 0.005);
@@ -168,11 +168,13 @@ PrePackPbr eval_prepack_texel(uint2 gid_xy) {
     float r0_base = clamp(ar1.y + coat_d * (p_f32(1215u) - ar1.y), 0.045, 0.98);
     float alpha0 = r0_base * r0_base;
     float alpha_eff = sqrt(clamp(alpha0 * alpha0 + 2.0 * max(p_f32(1224u), 0.0) * max(ao_bilat.y, 0.0),
-                                 0.045 * 0.045, 0.99 * 0.99));
+                                 0.045 * 0.045 * 0.045 * 0.045, 0.99 * 0.99 * 0.99 * 0.99));
     float rough = clamp(sqrt(alpha_eff), 0.045, 0.98);
 
     float men_lvl = clamp(p_f32(1221u), 0.05, 1.0);
-    float men_w = smoothstep(men_lvl, min(men_lvl + 0.15, 1.0), W_loc) * p_f32(1223u);
+    float men_hi = max(min(men_lvl + 0.15, 1.0), men_lvl + 1e-4);
+    float men_raw = smoothstep(men_lvl, men_hi, W_loc);
+    float men_w = (men_lvl < 0.999 ? men_raw : (W_loc >= 1.0 ? 1.0 : 0.0)) * p_f32(1223u);
     rough = lerp(rough, clamp(p_f32(1222u), 0.06, 0.30), men_w);
     n_vec = normalize(lerp(n_vec, float3(0.0, 0.0, 1.0), men_w));
 

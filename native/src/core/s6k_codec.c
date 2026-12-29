@@ -1,5 +1,5 @@
 /*
- * Synth-6K v7.0 Native SDK — Core S6K2 Binary Container & Entropy Decoder
+ * Synth-6K v7.1 Native SDK — Core S6K2 Binary Container & Entropy Decoder
  * (native/src/core/s6k_codec.c)
  *
  * Pure C11, zero external dependencies, thread-safe (zero mutable globals).
@@ -7,16 +7,31 @@
  *   - 64-byte "S6K2" header + Castagnoli CRC32C + strict upfront directory checks
  *   - RAW_F32, F16_DELTA_TRANSPOSE, ABAC32_F16 (CORE, HARM, ATOM, MPDE, OT3P)
  *   - ABAC32_NCAP (v3.1/v4.0 legacy & v5.0 extended, 6-harmonic, 12-ch PBR)
- *   - RANS_NTCB (v6.0 4-way interleaved 2D-MED + M=4096 rANS32 + v6.4.1 UNORM8 expansion)
+ *   - RANS_NTCB (v6.0 4-way interleaved 2D-MED + M=4096 rANS32, plus v7.1 RAW/LZ4 & parallel decode)
+ *   - MESO_TILE (v7.1 optional dual-scale RGBA8 meso tile, RAW or LZ4 block)
  *   - IEEE-754 binary64 (double) intermediates cast once to binary32 (float) on store
  *   - Zero output-sized allocations before preflight passes; zero bytes leaked on any error
  */
+
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+  #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include "synth6k/synth6k.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #include <windows.h>
+#else
+  #include <pthread.h>
+  #include <unistd.h>
+#endif
 
 #define S6K_TWO_PI 6.283185307179586476925286766559
 
@@ -180,6 +195,11 @@ const char* s6k_status_name(s6k_status status) {
         case S6K_ERR_FORMAT_UNSUPPORTED_CODEC:        return "S6K_ERR_FORMAT_UNSUPPORTED_CODEC";
         case S6K_ERR_FORMAT_UNSUPPORTED_NTCB_VERSION: return "S6K_ERR_FORMAT_UNSUPPORTED_NTCB_VERSION";
         case S6K_ERR_FORMAT_UNSUPPORTED_VERSION:      return "S6K_ERR_FORMAT_UNSUPPORTED_VERSION";
+        case S6K_ERR_FORMAT_INVALID_LZ4_STREAM:       return "S6K_ERR_FORMAT_INVALID_LZ4_STREAM";
+        case S6K_ERR_FORMAT_TRUNCATED_MESO:           return "S6K_ERR_FORMAT_TRUNCATED_MESO";
+        case S6K_ERR_FORMAT_INVALID_MESO_HEADER:      return "S6K_ERR_FORMAT_INVALID_MESO_HEADER";
+        case S6K_ERR_FORMAT_INVALID_MESO_DIMS:        return "S6K_ERR_FORMAT_INVALID_MESO_DIMS";
+        case S6K_ERR_FORMAT_MESO_LENGTH_MISMATCH:     return "S6K_ERR_FORMAT_MESO_LENGTH_MISMATCH";
         default:                                      return "S6K_ERR_UNKNOWN";
     }
 }
@@ -237,6 +257,11 @@ const char* s6k_status_js_code(s6k_status status) {
         case S6K_ERR_FORMAT_UNSUPPORTED_CODEC:        return "UNSUPPORTED_CODEC";
         case S6K_ERR_FORMAT_UNSUPPORTED_NTCB_VERSION: return "UNSUPPORTED_NTCB_VERSION";
         case S6K_ERR_FORMAT_UNSUPPORTED_VERSION:      return "UNSUPPORTED_VERSION";
+        case S6K_ERR_FORMAT_INVALID_LZ4_STREAM:       return "INVALID_LZ4_STREAM";
+        case S6K_ERR_FORMAT_TRUNCATED_MESO:           return "TRUNCATED_MESO";
+        case S6K_ERR_FORMAT_INVALID_MESO_HEADER:      return "INVALID_MESO_HEADER";
+        case S6K_ERR_FORMAT_INVALID_MESO_DIMS:        return "INVALID_MESO_DIMS";
+        case S6K_ERR_FORMAT_MESO_LENGTH_MISMATCH:     return "MESO_LENGTH_MISMATCH";
         default:                                      return s6k_status_name(status);
     }
 }
@@ -1308,8 +1333,158 @@ static s6k_status s6k_rans4_decode_rgba_group(
 #undef S6K_RANS_STEP
 
 /* =========================================================================
- * NTCB Section Decoder (v6.0 Latent Pyramid + 2-Hidden MLP)
+ * Bounds-Checked Raw LZ4 Block Decoder (Wave 7 2.1/2.2, Bit-Exact with JS)
  * ========================================================================= */
+static s6k_status s6k_lz4_decode_block(
+    const uint8_t* src,
+    size_t         src_len,
+    uint8_t*       dst,
+    size_t         dst_len
+) {
+    if (dst_len == 0u) {
+        return (src_len == 0u) ? S6K_OK : S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+    }
+    if (src_len == 0u) {
+        return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+    }
+    if ((uint64_t)dst_len > (uint64_t)src_len * 255u + 19u) {
+        return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+    }
+
+    size_t ip = 0u;
+    size_t op = 0u;
+
+    while (ip < src_len) {
+        uint8_t token = src[ip++];
+        size_t lit_len = (size_t)(token >> 4);
+        if (lit_len == 15u) {
+            uint8_t add = 255u;
+            while (add == 255u) {
+                if (ip >= src_len) {
+                    return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+                }
+                add = src[ip++];
+                if (lit_len > dst_len - op || (size_t)add > (dst_len - op) - lit_len) {
+                    return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+                }
+                lit_len += (size_t)add;
+            }
+        }
+        if (lit_len > src_len - ip || lit_len > dst_len - op) {
+            return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+        }
+        if (lit_len > 0u) {
+            memcpy(dst + op, src + ip, lit_len);
+            ip += lit_len;
+            op += lit_len;
+        }
+
+        if (ip == src_len) {
+            break; /* Final sequence has no match */
+        }
+
+        if (src_len - ip < 2u) {
+            return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+        }
+        size_t offset = (size_t)src[ip] | ((size_t)src[ip + 1u] << 8);
+        ip += 2u;
+        if (offset == 0u || offset > op) {
+            return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+        }
+
+        size_t match_len = (size_t)(token & 0x0Fu) + 4u;
+        if ((token & 0x0Fu) == 15u) {
+            uint8_t add = 255u;
+            while (add == 255u) {
+                if (ip >= src_len) {
+                    return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+                }
+                add = src[ip++];
+                if (match_len > dst_len - op || (size_t)add > (dst_len - op) - match_len) {
+                    return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+                }
+                match_len += (size_t)add;
+            }
+        }
+        if (match_len > dst_len - op) {
+            return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+        }
+        size_t m_pos = op - offset;
+        for (size_t k = 0u; k < match_len; ++k) {
+            dst[op++] = dst[m_pos++];
+        }
+    }
+
+    if (ip != src_len || op != dst_len) {
+        return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+    }
+    return S6K_OK;
+}
+
+/* =========================================================================
+ * NTCB Section Decoder (v6.0 Latent Pyramid + 2-Hidden MLP + v7.1 Fast/Parallel)
+ * ========================================================================= */
+static uint32_t s6k_detect_cpu_threads(void) {
+#if defined(_WIN32)
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return (si.dwNumberOfProcessors > 0u) ? (uint32_t)si.dwNumberOfProcessors : 1u;
+#elif defined(_SC_NPROCESSORS_ONLN)
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return (n > 0L) ? (uint32_t)n : 1u;
+#else
+    return 6u;
+#endif
+}
+
+typedef struct s6k_ntcb_group_task {
+    const uint8_t* src;
+    size_t         src_len;
+    uint8_t*       dst;
+    uint32_t       dst_bytes;
+    uint32_t       width;
+    uint32_t       height;
+    uint32_t       bits;
+    uint32_t       mul;
+    uint8_t        mode; /* 0 = rANS32, 1 = RAW, 2 = LZ4 */
+    s6k_status     rc;
+} s6k_ntcb_group_task;
+
+typedef struct s6k_ntcb_worker_ctx {
+    s6k_ntcb_group_task* tasks;
+    uint32_t*            lut_pool;
+    uint8_t              indices[6];
+    uint8_t              count;
+} s6k_ntcb_worker_ctx;
+
+static void s6k_run_ntcb_worker(s6k_ntcb_worker_ctx* ctx) {
+    for (uint8_t i = 0u; i < ctx->count; ++i) {
+        s6k_ntcb_group_task* t = &ctx->tasks[ctx->indices[i]];
+        if (t->mode == 1u) {
+            memcpy(t->dst, t->src, t->dst_bytes);
+            t->rc = S6K_OK;
+        } else if (t->mode == 2u) {
+            t->rc = s6k_lz4_decode_block(t->src, t->src_len, t->dst, t->dst_bytes);
+        } else {
+            t->rc = s6k_rans4_decode_rgba_group(
+                t->src, t->src_len, t->width, t->height, t->bits, t->mul, ctx->lut_pool, t->dst
+            );
+        }
+    }
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI s6k_ntcb_worker_win32(LPVOID arg) {
+    s6k_run_ntcb_worker((s6k_ntcb_worker_ctx*)arg);
+    return 0u;
+}
+#else
+static void* s6k_ntcb_worker_posix(void* arg) {
+    s6k_run_ntcb_worker((s6k_ntcb_worker_ctx*)arg);
+    return NULL;
+}
+#endif
+
 static void s6k_free_ntcb_buffers(const s6k_allocator* alloc, s6k_ntcb_section* ntcb) {
     if (ntcb->g0_rgba) {
         s6k_mem_free(alloc, ntcb->g0_rgba, ntcb->g0_rgba_bytes);
@@ -1333,6 +1508,7 @@ static s6k_status s6k_decode_ntcb(
     const uint8_t*       slice,
     size_t               slice_len,
     const s6k_allocator* alloc,
+    uint32_t             max_threads,
     s6k_ntcb_section*    out
 ) {
     memset(out, 0, sizeof(*out));
@@ -1346,8 +1522,14 @@ static s6k_status s6k_decode_ntcb(
     }
     uint8_t flags = slice[1];
     uint8_t valid_flags = (uint8_t)(S6K_NTCB_FLAG_BORDER_CLAMP | S6K_NTCB_FLAG_HAS_FINE_NCA
-        | S6K_NTCB_FLAG_ALPHA_META | S6K_NTCB_FLAG_EMISSIVE_HDR);
+        | S6K_NTCB_FLAG_ALPHA_META | S6K_NTCB_FLAG_EMISSIVE_HDR
+        | S6K_NTCB_FLAG_RAW_GRIDS | S6K_NTCB_FLAG_LZ4_GRIDS);
     if ((flags & (uint8_t)(~valid_flags)) != 0u) {
+        return S6K_ERR_FORMAT_INVALID_NTCB_FLAGS;
+    }
+    int is_raw_grids = (flags & S6K_NTCB_FLAG_RAW_GRIDS) != 0u;
+    int is_lz4_grids = (flags & S6K_NTCB_FLAG_LZ4_GRIDS) != 0u;
+    if (is_raw_grids && is_lz4_grids) {
         return S6K_ERR_FORMAT_INVALID_NTCB_FLAGS;
     }
 
@@ -1432,7 +1614,21 @@ static s6k_status s6k_decode_ntcb(
         }
         uint32_t gl = s6k_rd_u32(slice + scan);
         scan += 4u;
-        if (gl < 32u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+        if (is_raw_grids) {
+            if ((uint64_t)gl != g0_layer_bytes64) {
+                return S6K_ERR_FORMAT_NTCB_LENGTH_MISMATCH;
+            }
+            if ((uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+                return S6K_ERR_FORMAT_TRUNCATED_NTCB;
+            }
+        } else if (is_lz4_grids) {
+            if (gl < 1u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+                return S6K_ERR_FORMAT_TRUNCATED_NTCB;
+            }
+            if (g0_layer_bytes64 > (uint64_t)gl * 255u + 19u) {
+                return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+            }
+        } else if (gl < 32u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
             return S6K_ERR_FORMAT_TRUNCATED_NTCB;
         }
         g0_off[grp] = scan;
@@ -1450,7 +1646,21 @@ static s6k_status s6k_decode_ntcb(
         }
         uint32_t gl = s6k_rd_u32(slice + scan);
         scan += 4u;
-        if (gl < 32u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+        if (is_raw_grids) {
+            if ((uint64_t)gl != g1_layer_bytes64) {
+                return S6K_ERR_FORMAT_NTCB_LENGTH_MISMATCH;
+            }
+            if ((uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+                return S6K_ERR_FORMAT_TRUNCATED_NTCB;
+            }
+        } else if (is_lz4_grids) {
+            if (gl < 1u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
+                return S6K_ERR_FORMAT_TRUNCATED_NTCB;
+            }
+            if (g1_layer_bytes64 > (uint64_t)gl * 255u + 19u) {
+                return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+            }
+        } else if (gl < 32u || (uint64_t)scan + (uint64_t)gl > (uint64_t)slice_len) {
             return S6K_ERR_FORMAT_TRUNCATED_NTCB;
         }
         g1_off[grp] = scan;
@@ -1464,13 +1674,15 @@ static s6k_status s6k_decode_ntcb(
     }
 
     /* Preflight all 6 rANS32 group headers + Shannon lower bounds BEFORE allocating multi-MB grids! */
-    for (uint32_t grp = 0; grp < 4u; ++grp) {
-        rc = s6k_preflight_rans4_group(slice + g0_off[grp], g0_len[grp], W0, H0, bits0);
-        if (rc != S6K_OK) return rc;
-    }
-    for (uint32_t grp = 0; grp < 2u; ++grp) {
-        rc = s6k_preflight_rans4_group(slice + g1_off[grp], g1_len[grp], W1, H1, bits1);
-        if (rc != S6K_OK) return rc;
+    if (!is_raw_grids && !is_lz4_grids) {
+        for (uint32_t grp = 0; grp < 4u; ++grp) {
+            rc = s6k_preflight_rans4_group(slice + g0_off[grp], g0_len[grp], W0, H0, bits0);
+            if (rc != S6K_OK) return rc;
+        }
+        for (uint32_t grp = 0; grp < 2u; ++grp) {
+            rc = s6k_preflight_rans4_group(slice + g1_off[grp], g1_len[grp], W1, H1, bits1);
+            if (rc != S6K_OK) return rc;
+        }
     }
 
     /* Parse all header f16 arrays (zero heap allocations!) */
@@ -1535,7 +1747,19 @@ static s6k_status s6k_decode_ntcb(
         return rc;
     }
 
-    /* All preflights & MLP passed -> allocate output grids + temporary rANS LUT pool */
+    /* Determine worker concurrency for the 6 independent RGBA groups */
+    uint32_t num_workers = (max_threads == 0u) ? s6k_detect_cpu_threads() : max_threads;
+    if (num_workers < 1u) {
+        num_workers = 1u;
+    } else if (num_workers > 6u) {
+        num_workers = 6u;
+    }
+    if (is_raw_grids) {
+        /* Plain memcpy is memory-bandwidth bound; keep single-threaded to avoid thread-spawn overhead */
+        num_workers = 1u;
+    }
+
+    /* All preflights & MLP passed -> allocate output grids + optional rANS LUT pools on calling thread */
     uint32_t g0_layer_bytes = (uint32_t)g0_layer_bytes64;
     uint32_t g1_layer_bytes = (uint32_t)g1_layer_bytes64;
     out->g0_rgba_bytes = 4u * g0_layer_bytes;
@@ -1543,13 +1767,16 @@ static s6k_status s6k_decode_ntcb(
     out->u_ntc_count = S6K_NTCB_GPU_WORDS;
     out->pbr_weights_count = S6K_NCA_HEADER_WORDS;
 
-    size_t lut_bytes = 8u * S6K_NTCB_RANS_M * sizeof(uint32_t);
-    uint32_t* lut_pool = (uint32_t*)s6k_mem_alloc(alloc, lut_bytes, 16u);
+    size_t lut_stride_u32 = 8u * S6K_NTCB_RANS_M;
+    size_t lut_bytes = (!is_raw_grids && !is_lz4_grids)
+        ? ((size_t)num_workers * lut_stride_u32 * sizeof(uint32_t))
+        : 0u;
+    uint32_t* lut_pool = (lut_bytes > 0u) ? (uint32_t*)s6k_mem_alloc(alloc, lut_bytes, 16u) : NULL;
     out->g0_rgba = (uint8_t*)s6k_mem_alloc(alloc, out->g0_rgba_bytes, 16u);
     out->g1_rgba = (uint8_t*)s6k_mem_alloc(alloc, out->g1_rgba_bytes, 16u);
     out->u_ntc_f32 = (float*)s6k_mem_alloc(alloc, (size_t)out->u_ntc_count * sizeof(float), 16u);
     out->pbr_weights_f32 = (float*)s6k_mem_alloc(alloc, (size_t)out->pbr_weights_count * sizeof(float), 16u);
-    if (!lut_pool || !out->g0_rgba || !out->g1_rgba || !out->u_ntc_f32 || !out->pbr_weights_f32) {
+    if ((lut_bytes > 0u && !lut_pool) || !out->g0_rgba || !out->g1_rgba || !out->u_ntc_f32 || !out->pbr_weights_f32) {
         s6k_mem_free(alloc, lut_pool, lut_bytes);
         s6k_free_ntcb_buffers(alloc, out);
         return S6K_ERR_OUT_OF_HOST_MEMORY;
@@ -1557,30 +1784,121 @@ static s6k_status s6k_decode_ntcb(
 
     uint32_t mul0 = s6k_unorm8_expand_mul(bits0);
     uint32_t mul1 = s6k_unorm8_expand_mul(bits1);
+    uint8_t group_mode = is_raw_grids ? 1u : (is_lz4_grids ? 2u : 0u);
 
-    for (uint32_t grp = 0; grp < 4u; ++grp) {
-        rc = s6k_rans4_decode_rgba_group(
-            slice + g0_off[grp], g0_len[grp], W0, H0, bits0, mul0, lut_pool,
-            out->g0_rgba + (size_t)grp * g0_layer_bytes
-        );
-        if (rc != S6K_OK) {
-            s6k_mem_free(alloc, lut_pool, lut_bytes);
-            s6k_free_ntcb_buffers(alloc, out);
-            return rc;
-        }
+    s6k_ntcb_group_task tasks[6];
+    for (uint32_t grp = 0u; grp < 4u; ++grp) {
+        tasks[grp].src       = slice + g0_off[grp];
+        tasks[grp].src_len   = g0_len[grp];
+        tasks[grp].dst       = out->g0_rgba + (size_t)grp * g0_layer_bytes;
+        tasks[grp].dst_bytes = g0_layer_bytes;
+        tasks[grp].width     = W0;
+        tasks[grp].height    = H0;
+        tasks[grp].bits      = bits0;
+        tasks[grp].mul       = mul0;
+        tasks[grp].mode      = group_mode;
+        tasks[grp].rc        = S6K_OK;
     }
-    for (uint32_t grp = 0; grp < 2u; ++grp) {
-        rc = s6k_rans4_decode_rgba_group(
-            slice + g1_off[grp], g1_len[grp], W1, H1, bits1, mul1, lut_pool,
-            out->g1_rgba + (size_t)grp * g1_layer_bytes
-        );
-        if (rc != S6K_OK) {
-            s6k_mem_free(alloc, lut_pool, lut_bytes);
-            s6k_free_ntcb_buffers(alloc, out);
-            return rc;
-        }
+    for (uint32_t grp = 0u; grp < 2u; ++grp) {
+        tasks[4u + grp].src       = slice + g1_off[grp];
+        tasks[4u + grp].src_len   = g1_len[grp];
+        tasks[4u + grp].dst       = out->g1_rgba + (size_t)grp * g1_layer_bytes;
+        tasks[4u + grp].dst_bytes = g1_layer_bytes;
+        tasks[4u + grp].width     = W1;
+        tasks[4u + grp].height    = H1;
+        tasks[4u + grp].bits      = bits1;
+        tasks[4u + grp].mul       = mul1;
+        tasks[4u + grp].mode      = group_mode;
+        tasks[4u + grp].rc        = S6K_OK;
     }
+
+    if (num_workers == 1u) {
+        s6k_ntcb_worker_ctx wctx;
+        wctx.tasks    = tasks;
+        wctx.lut_pool = lut_pool;
+        wctx.count    = 6u;
+        for (uint8_t i = 0u; i < 6u; ++i) {
+            wctx.indices[i] = i;
+        }
+        s6k_run_ntcb_worker(&wctx);
+    } else {
+        s6k_ntcb_worker_ctx wctxs[6];
+        uint64_t worker_load[6];
+        for (uint32_t w = 0u; w < num_workers; ++w) {
+            wctxs[w].tasks    = tasks;
+            wctxs[w].lut_pool = (lut_pool != NULL) ? (lut_pool + (size_t)w * lut_stride_u32) : NULL;
+            wctxs[w].count    = 0u;
+            worker_load[w]    = 0u;
+        }
+        /* Greedy longest-processing-time-first static assignment (G0 groups precede G1 groups) */
+        for (uint8_t idx = 0u; idx < 6u; ++idx) {
+            uint32_t best_w = 0u;
+            for (uint32_t w = 1u; w < num_workers; ++w) {
+                if (worker_load[w] < worker_load[best_w]) {
+                    best_w = w;
+                }
+            }
+            wctxs[best_w].indices[wctxs[best_w].count++] = idx;
+            worker_load[best_w] += (uint64_t)tasks[idx].dst_bytes;
+        }
+
+        /* Spawn num_workers - 1 OS threads and run worker 0 inline on the calling thread */
+#if defined(_WIN32)
+        HANDLE threads[5];
+        uint32_t spawned_count = 0u;
+        uint8_t spawned_flag[6] = { 0u, 0u, 0u, 0u, 0u, 0u };
+        for (uint32_t w = 1u; w < num_workers; ++w) {
+            if (wctxs[w].count == 0u) continue;
+            HANDLE h = CreateThread(NULL, 0, s6k_ntcb_worker_win32, &wctxs[w], 0, NULL);
+            if (h != NULL) {
+                threads[spawned_count++] = h;
+                spawned_flag[w] = 1u;
+            }
+        }
+        s6k_run_ntcb_worker(&wctxs[0]);
+        for (uint32_t w = 1u; w < num_workers; ++w) {
+            if (wctxs[w].count > 0u && !spawned_flag[w]) {
+                s6k_run_ntcb_worker(&wctxs[w]);
+            }
+        }
+        if (spawned_count > 0u) {
+            WaitForMultipleObjects((DWORD)spawned_count, threads, TRUE, INFINITE);
+            for (uint32_t t = 0u; t < spawned_count; ++t) {
+                CloseHandle(threads[t]);
+            }
+        }
+#else
+        pthread_t threads[5];
+        uint32_t spawned_count = 0u;
+        uint8_t spawned_flag[6] = { 0u, 0u, 0u, 0u, 0u, 0u };
+        for (uint32_t w = 1u; w < num_workers; ++w) {
+            if (wctxs[w].count == 0u) continue;
+            if (pthread_create(&threads[spawned_count], NULL, s6k_ntcb_worker_posix, &wctxs[w]) == 0) {
+                spawned_count++;
+                spawned_flag[w] = 1u;
+            }
+        }
+        s6k_run_ntcb_worker(&wctxs[0]);
+        for (uint32_t w = 1u; w < num_workers; ++w) {
+            if (wctxs[w].count > 0u && !spawned_flag[w]) {
+                s6k_run_ntcb_worker(&wctxs[w]);
+            }
+        }
+        for (uint32_t t = 0u; t < spawned_count; ++t) {
+            pthread_join(threads[t], NULL);
+        }
+#endif
+    }
+
     s6k_mem_free(alloc, lut_pool, lut_bytes);
+
+    /* Check group errors in deterministic order (G0[0..3], G1[0..1]) */
+    for (uint32_t idx = 0u; idx < 6u; ++idx) {
+        if (tasks[idx].rc != S6K_OK) {
+            s6k_free_ntcb_buffers(alloc, out);
+            return tasks[idx].rc;
+        }
+    }
 
     /* Build uNtcF32 (8,896 floats) using exact IEEE-754 double intermediates */
     float* u = out->u_ntc_f32;
@@ -1668,6 +1986,84 @@ static s6k_status s6k_decode_ntcb(
 }
 
 /* =========================================================================
+ * Optional Dual-Scale Meso Detail Tile Decoder ("MESO", codec = 5, Wave 7 2.2)
+ * ========================================================================= */
+static int s6k_is_pow2_in_range(uint32_t n, uint32_t lo, uint32_t hi) {
+    return n >= lo && n <= hi && (n & (n - 1u)) == 0u;
+}
+
+static s6k_status s6k_decode_meso(
+    const uint8_t*       slice,
+    size_t               slice_len,
+    const s6k_allocator* alloc,
+    s6k_meso_section*    out
+) {
+    memset(out, 0, sizeof(*out));
+    if (slice_len < S6K_LIMIT_MESO_HEADER_BYTES) {
+        return S6K_ERR_FORMAT_TRUNCATED_MESO;
+    }
+
+    float    tile_mm      = s6k_rd_f32(slice + 0u);
+    float    normal_range = s6k_rd_f32(slice + 4u);
+    uint16_t width        = s6k_rd_u16(slice + 8u);
+    uint16_t height       = s6k_rd_u16(slice + 10u);
+    uint32_t codec        = s6k_rd_u32(slice + 12u);
+
+    if (!isfinite(tile_mm) || !isfinite(normal_range)) {
+        return S6K_ERR_FORMAT_NON_FINITE_FLOAT;
+    }
+    if (tile_mm <= 0.0f || normal_range <= 0.0f || normal_range > 1.0f) {
+        return S6K_ERR_FORMAT_INVALID_MESO_HEADER;
+    }
+    if (!s6k_is_pow2_in_range(width, S6K_LIMIT_MIN_MESO_DIM, S6K_LIMIT_MAX_MESO_DIM)
+     || !s6k_is_pow2_in_range(height, S6K_LIMIT_MIN_MESO_DIM, S6K_LIMIT_MAX_MESO_DIM)) {
+        return S6K_ERR_FORMAT_INVALID_MESO_DIMS;
+    }
+    if (codec != S6K_MESO_CODEC_RAW && codec != S6K_MESO_CODEC_LZ4) {
+        return S6K_ERR_FORMAT_INVALID_MESO_HEADER;
+    }
+
+    uint32_t expected_bytes = (uint32_t)width * (uint32_t)height * 4u;
+    const uint8_t* payload  = slice + S6K_LIMIT_MESO_HEADER_BYTES;
+    size_t payload_len      = slice_len - S6K_LIMIT_MESO_HEADER_BYTES;
+
+    if (codec == S6K_MESO_CODEC_RAW) {
+        if (payload_len != (size_t)expected_bytes) {
+            return S6K_ERR_FORMAT_MESO_LENGTH_MISMATCH;
+        }
+    } else {
+        if (payload_len < 1u || (uint64_t)expected_bytes > (uint64_t)payload_len * 255u + 19u) {
+            return S6K_ERR_FORMAT_INVALID_LZ4_STREAM;
+        }
+    }
+
+    uint8_t* rgba = (uint8_t*)s6k_mem_alloc(alloc, expected_bytes, 16u);
+    if (!rgba) {
+        return S6K_ERR_OUT_OF_HOST_MEMORY;
+    }
+
+    if (codec == S6K_MESO_CODEC_RAW) {
+        memcpy(rgba, payload, expected_bytes);
+    } else {
+        s6k_status rc = s6k_lz4_decode_block(payload, payload_len, rgba, expected_bytes);
+        if (rc != S6K_OK) {
+            s6k_mem_free(alloc, rgba, expected_bytes);
+            return rc;
+        }
+    }
+
+    out->meso_tile_mm      = tile_mm;
+    out->meso_normal_range = normal_range;
+    out->width             = width;
+    out->height            = height;
+    out->payload_codec     = codec;
+    out->rgba_bytes        = expected_bytes;
+    out->rgba              = rgba;
+    out->encoded_bytes     = (uint32_t)slice_len;
+    return S6K_OK;
+}
+
+/* =========================================================================
  * Full .s6k Container Decoder & Destructor
  * ========================================================================= */
 typedef struct s6k_dir_entry {
@@ -1691,6 +2087,10 @@ void s6k_preset_free(s6k_preset* preset) {
     if (preset->has_ntcb) {
         s6k_free_ntcb_buffers(&alloc, &preset->ntcb);
     }
+    if (preset->has_meso && preset->meso.rgba) {
+        s6k_mem_free(&alloc, preset->meso.rgba, preset->meso.rgba_bytes);
+        preset->meso.rgba = NULL;
+    }
     for (uint32_t i = 0; i < preset->float_section_count; ++i) {
         if (preset->float_sections[i].data) {
             s6k_mem_free(&alloc, preset->float_sections[i].data, (size_t)preset->float_sections[i].words * sizeof(float));
@@ -1712,10 +2112,11 @@ const s6k_float_section* s6k_preset_find_float_section(const s6k_preset* preset,
     return NULL;
 }
 
-s6k_status s6k_decode(
+static s6k_status s6k_decode_impl(
     const uint8_t*       data,
     size_t               size,
     const s6k_allocator* allocator,
+    uint32_t             max_threads,
     s6k_preset**         out_preset
 ) {
     if (!out_preset) {
@@ -1811,7 +2212,7 @@ s6k_status s6k_decode(
                 return S6K_ERR_FORMAT_DUPLICATE_SECTION;
             }
         }
-        if (codec > S6K_CODEC_RANS_NTCB) {
+        if (codec > S6K_CODEC_MESO_TILE) {
             return S6K_ERR_FORMAT_UNSUPPORTED_CODEC;
         }
         if (offset < dir_end || offset > total_bytes || length == 0u
@@ -1838,6 +2239,13 @@ s6k_status s6k_decode(
             }
         } else if (codec == S6K_CODEC_RANS_NTCB) {
             if (fourcc != S6K_FOURCC_NTCB) {
+                return S6K_ERR_FORMAT_INVALID_SECTION_CODEC;
+            }
+            if (words != 0u) {
+                return S6K_ERR_FORMAT_INVALID_SECTION_WORDS;
+            }
+        } else if (codec == S6K_CODEC_MESO_TILE) {
+            if (fourcc != S6K_FOURCC_MESO) {
                 return S6K_ERR_FORMAT_INVALID_SECTION_CODEC;
             }
             if (words != 0u) {
@@ -1925,11 +2333,17 @@ s6k_status s6k_decode(
                 goto fail_cleanup;
             }
         } else if (e->codec == S6K_CODEC_RANS_NTCB) {
-            rc = s6k_decode_ntcb(slice, e->length, &alloc, &tmp.ntcb);
+            rc = s6k_decode_ntcb(slice, e->length, &alloc, max_threads, &tmp.ntcb);
             if (rc != S6K_OK) {
                 goto fail_cleanup;
             }
             tmp.has_ntcb = 1u;
+        } else if (e->codec == S6K_CODEC_MESO_TILE) {
+            rc = s6k_decode_meso(slice, e->length, &alloc, &tmp.meso);
+            if (rc != S6K_OK) {
+                goto fail_cleanup;
+            }
+            tmp.has_meso = 1u;
         } else {
             float* dst = e->is_core ? tmp.core_f32 : f32_scratch;
             if (e->codec == S6K_CODEC_RAW_F32) {
@@ -1997,10 +2411,32 @@ fail_cleanup:
     if (tmp.has_ntcb) {
         s6k_free_ntcb_buffers(&alloc, &tmp.ntcb);
     }
+    if (tmp.has_meso && tmp.meso.rgba) {
+        s6k_mem_free(&alloc, tmp.meso.rgba, tmp.meso.rgba_bytes);
+    }
     for (uint32_t j = 0; j < tmp.float_section_count; ++j) {
         if (tmp.float_sections[j].data) {
             s6k_mem_free(&alloc, tmp.float_sections[j].data, (size_t)tmp.float_sections[j].words * sizeof(float));
         }
     }
     return rc;
+}
+
+s6k_status s6k_decode(
+    const uint8_t*       data,
+    size_t               size,
+    const s6k_allocator* allocator,
+    s6k_preset**         out_preset
+) {
+    return s6k_decode_impl(data, size, allocator, 1u, out_preset);
+}
+
+s6k_status s6k_decode_parallel(
+    const uint8_t*       data,
+    size_t               size,
+    const s6k_allocator* allocator,
+    uint32_t             max_threads,
+    s6k_preset**         out_preset
+) {
+    return s6k_decode_impl(data, size, allocator, max_threads, out_preset);
 }

@@ -1238,7 +1238,10 @@ def compute_textile_stats(albedo: np.ndarray, normal_gl: np.ndarray, roughness: 
     M = h1.shape[0]
     hz = h1 - np.mean(h1)
     F_h = np.fft.rfft2(hz)
-    P_h = F_h.real ** 2 + F_h.imag ** 2
+    # Parseval column multiplicity for rfft2: interior columns 1..(M+1)//2-1 represent conjugate pairs (+/-kx) (T04).
+    col_w = np.ones((1, F_h.shape[1]), dtype=np.float64)
+    col_w[0, 1:(M + 1) // 2] = 2.0
+    P_h = (F_h.real ** 2 + F_h.imag ** 2) * col_w
     P_h[0, 0] = 0.0
     ky_c = np.fft.fftfreq(M, d=tile_mm / float(M))[:, None]
     kx_c = np.fft.rfftfreq(M, d=tile_mm / float(M))[None, :]
@@ -1279,6 +1282,7 @@ def compute_textile_stats(albedo: np.ndarray, normal_gl: np.ndarray, roughness: 
         "aoMin": round(float(np.min(a1)), 4),
         "aoMean": round(float(np.mean(a1)), 4),
         "albedoMeanSrgb": [round(v, 5) for v in mean_rgb],
+        "chromaScale": "unscaled_R_minus_B",
         "albedoMeanCo": round(float(np.mean(co)), 6),
         "albedoMeanCg": round(float(np.mean(cg)), 6),
         "microLumaP99MinusP01": round(p99_p01, 4),

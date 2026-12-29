@@ -41,12 +41,12 @@ export interface S6kVirtualTileCacheStats {
   coarseSize: number;
   tileSize: number;
   apronW: number;
-  coarseBytes: number | null;
-  finePoolBytes: number | null;
-  totalResidentBytes: number | null;
-  coarseMiB: number | null;
-  finePoolMiB: number | null;
-  totalResidentMiB: number | null;
+  coarseBytes: number;
+  finePoolBytes: number;
+  totalResidentBytes: number;
+  coarseMiB: number;
+  finePoolMiB: number;
+  totalResidentMiB: number;
 }
 
 export declare class S6kVirtualTileCache {
@@ -82,9 +82,9 @@ export declare class S6kVirtualTileCache {
   pageTableBuf: GPUBuffer;
   feedbackGpuBuf: GPUBuffer;
   constructor(baker: Synth6kBaker, opts?: S6kVirtualTileCacheOptions);
-  registerMaterial(matId: number, presetInput: S6kPresetInput, matOpts?: S6kVirtualTileCacheRegisterOptions): Promise<{ matId: number; coarseBakeMs: number }>;
-  ensureQuadrant(matId: number, qx: number, qy: number): Promise<{ hit: boolean; slot: number; stale?: boolean; bakeMs: number }>;
-  serviceFeedback(opts?: { maxTilesPerFrame?: number }): Promise<Array<{ hit: boolean; slot: number; stale?: boolean; bakeMs: number }>>;
+  registerMaterial(matId: number, presetInput: S6kPresetInput, matOpts?: S6kVirtualTileCacheRegisterOptions): Promise<{ matId: number; coarseBakeMs: number; stale?: boolean }>;
+  ensureQuadrant(matId: number, qx: number, qy: number): Promise<{ hit: boolean; slot: number; stale?: boolean; deferred?: boolean; bakeMs: number }>;
+  serviceFeedback(opts?: { maxTilesPerFrame?: number }): Promise<Array<{ hit: boolean; slot: number; stale?: boolean; deferred?: boolean; bakeMs: number }>>;
   stats(): S6kVirtualTileCacheStats;
   dispose(): void;
 }

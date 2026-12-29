@@ -37,6 +37,9 @@ test('1. README.md D5 painting example uses valid (tex0, tex1, { x, y, normalize
   assert.equal(/\bcenterU\b/.test(readme), false, 'README.md must not reference nonexistent centerU option');
   assert.equal(/\bcenterV\b/.test(readme), false, 'README.md must not reference nonexistent centerV option');
   assert.equal(/\broughnessDelta\b/.test(readme), false, 'README.md must not reference nonexistent roughnessDelta option');
+  assert.equal(/\bsel\.presetUrl\b/.test(readme), false, 'README.md must not reference undefined sel.presetUrl (P05)');
+  assert.match(readme, /budgetBytes:\s*5613472/, 'README.md planner snippet must use exact ETC1S byte budget 5613472 (P05)');
+  assert.match(readme, /sel\.url/, 'README.md planner snippet must resolve sel.url (P05)');
 });
 
 test('2. README.md executable API flows on Dawn WebGPU: planner, antiRepeat + applySurfaceEdit, atlas + vcache, micro-detail WGSL (0 B VRAM leak)', async (t) => {

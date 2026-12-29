@@ -19,19 +19,19 @@ layout(std140) uniform block_NcaStepCfg_0
     vec4 aux_0;
     ivec4 tile_0;
 }u_cfg_0;
-layout(binding = 7)
-uniform texture2D srcAuxOrAlb_0;
-
 layout(binding = 8)
 uniform texture2D srcNrmAoH_0;
-
-layout(binding = 9)
-uniform texture2D srcAuxMap_0;
 
 layout(rgba8)
 writeonly
 layout(binding = 5)
 uniform image2D outAlbedoRough_0;
+
+layout(binding = 7)
+uniform texture2D srcAuxOrAlb_0;
+
+layout(binding = 9)
+uniform texture2D srcAuxMap_0;
 
 layout(rgba8)
 writeonly
@@ -103,9 +103,15 @@ void main()
     }
     uvec2 dstXY_0 = uvec2(uint(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.z), uint(int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.w));
     ivec3 _S3 = ivec3(ivec2(int(gl_GlobalInvocationID.x) + u_cfg_0.tile_0.x, int(gl_GlobalInvocationID.y) + u_cfg_0.tile_0.y), 0);
-    vec4 albRgh_0 = (texelFetch((srcAuxOrAlb_0), ((_S3)).xy, ((_S3)).z));
     vec4 nrmAoH_0 = (texelFetch((srcNrmAoH_0), ((_S3)).xy, ((_S3)).z));
     uint packMode_0 = u_cfg_0.flags_0.y;
+    if(packMode_0 == 2U)
+    {
+        float aoOnly_0 = clamp(nrmAoH_0.z, 0.0, 1.0);
+        imageStore((outAlbedoRough_0), (ivec2(dstXY_0)), vec4(aoOnly_0, aoOnly_0, aoOnly_0, 1.0));
+        return;
+    }
+    vec4 albRgh_0 = (texelFetch((srcAuxOrAlb_0), ((_S3)).xy, ((_S3)).z));
     int metSlot_0;
     int thkSlot_0;
     int opaSlot_0;
@@ -245,7 +251,15 @@ void main()
         }
         return;
     }
-    vec2 nxy_0 = clamp_normal_disk_0(nrmAoH_0.xy * 2.0 - 1.0, 0.95999997854232788);
+    if((u_cfg_0.aux_0.z) > 0.0)
+    {
+        tVal_0 = clamp(u_cfg_0.aux_0.z, 0.05000000074505806, 1.0);
+    }
+    else
+    {
+        tVal_0 = 1.0;
+    }
+    vec2 nxy_0 = clamp_normal_disk_0((nrmAoH_0.xy * 2.0 - 1.0) * tVal_0, 0.95999997854232788);
     vec3 n01_0 = vec3(0.5 + 0.5 * nxy_0.x, 0.5 + 0.5 * nxy_0.y, 0.5 + 0.5 * sqrt(max(1.0 - dot(nxy_0, nxy_0), 0.0099999997764825821)));
     float ao_0 = clamp(nrmAoH_0.z, 0.0, 1.0);
     float rgh_0 = clamp(albRgh_0.w, 0.045000001788139343, 0.98000001907348633);
@@ -258,13 +272,14 @@ void main()
     {
         _S2 = false;
     }
+    float met_0;
     if(_S2)
     {
-        tVal_0 = clamp(pick_f4_0(extPx_0, uint(metSlot_0)), 0.0, 1.0);
+        met_0 = clamp(pick_f4_0(extPx_0, uint(metSlot_0)), 0.0, 1.0);
     }
     else
     {
-        tVal_0 = _S13;
+        met_0 = _S13;
     }
     if(opaSlot_0 >= 0)
     {
@@ -286,7 +301,7 @@ void main()
     ivec2 _S14 = ivec2(dstXY_0);
     imageStore((outAlbedoRough_0), (_S14), vec4(albRgh_0.xyz, opa_0));
     imageStore((outNormalAoHeight_0), (_S14), vec4(n01_0, 1.0));
-    imageStore((outGltfOrm_0), (_S14), vec4(ao_0, rgh_0, tVal_0, 1.0));
+    imageStore((outGltfOrm_0), (_S14), vec4(ao_0, rgh_0, met_0, 1.0));
     return;
 }
 

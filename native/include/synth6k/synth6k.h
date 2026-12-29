@@ -1,8 +1,8 @@
 /*
- * Synth-6K v7.0 Native SDK — Core C11 Flat ABI (native/include/synth6k/synth6k.h)
+ * Synth-6K v7.1 Native SDK — Core C11 Flat ABI (native/include/synth6k/synth6k.h)
  *
  * - Zero external dependencies, pure C11 header (C and C++20 compatible).
- * - Bit-exact S6K2 container decoder (CORE, HARM, ATOM, MPDE, OT3P, NCAP v3.1-v5, NTCB v6).
+ * - Bit-exact S6K2 container decoder (CORE, HARM, ATOM, MPDE, OT3P, NCAP v3.1-v5, NTCB v6, MESO v7.1).
  * - Castagnoli CRC32C, channel slot resolver, and procedural micro-detail helpers.
  * - Custom allocator hooks for engine arena/memory-ledger integration.
  */
@@ -79,6 +79,10 @@ extern "C" {
 #define S6K_LIMIT_MAX_NTCB_GRID_DIM     2048u
 #define S6K_LIMIT_MIN_NTCB_BITS         2u
 #define S6K_LIMIT_MAX_NTCB_BITS         8u
+#define S6K_LIMIT_MESO_HEADER_BYTES     16u
+#define S6K_LIMIT_MIN_MESO_DIM          16u
+#define S6K_LIMIT_MAX_MESO_DIM          512u
+#define S6K_LIMIT_MAX_MESO_RGBA_BYTES   (512u * 512u * 4u)
 
 /* FourCC Section Identifiers (little-endian uint32) */
 #define S6K_FOURCC_CORE 0x45524F43u /* "CORE" */
@@ -88,6 +92,7 @@ extern "C" {
 #define S6K_FOURCC_OT3P 0x5033544Fu /* "OT3P" */
 #define S6K_FOURCC_NCAP 0x5041434Eu /* "NCAP" */
 #define S6K_FOURCC_NTCB 0x4243544Eu /* "NTCB" */
+#define S6K_FOURCC_MESO 0x4F53454Du /* "MESO" */
 
 /* Profiles */
 typedef enum s6k_profile {
@@ -103,7 +108,8 @@ typedef enum s6k_section_codec {
     S6K_CODEC_F16_DELTA_TRANSPOSE = 1,
     S6K_CODEC_ABAC32_F16          = 2,
     S6K_CODEC_ABAC32_NCAP         = 3,
-    S6K_CODEC_RANS_NTCB           = 4
+    S6K_CODEC_RANS_NTCB           = 4,
+    S6K_CODEC_MESO_TILE           = 5
 } s6k_section_codec;
 
 /* Legacy Aux Types */
@@ -143,6 +149,12 @@ typedef enum s6k_emissive_mode {
 #define S6K_NTCB_FLAG_HAS_FINE_NCA   0x02u
 #define S6K_NTCB_FLAG_ALPHA_META     0x04u
 #define S6K_NTCB_FLAG_EMISSIVE_HDR   0x08u
+#define S6K_NTCB_FLAG_RAW_GRIDS      0x10u /* Uncompressed RGBA8 grids (mutually exclusive with LZ4_GRIDS) */
+#define S6K_NTCB_FLAG_LZ4_GRIDS      0x20u /* LZ4-block compressed RGBA8 grids (mutually exclusive with RAW_GRIDS) */
+
+/* Optional MESO Tile Payload Codecs */
+#define S6K_MESO_CODEC_RAW           0u
+#define S6K_MESO_CODEC_LZ4           1u
 
 /* Procedural Micro-Detail Modes */
 typedef enum s6k_micro_detail_mode {
@@ -219,7 +231,12 @@ typedef enum s6k_status {
     S6K_ERR_FORMAT_UNKNOWN_SECTION         = 146,
     S6K_ERR_FORMAT_UNSUPPORTED_CODEC       = 147,
     S6K_ERR_FORMAT_UNSUPPORTED_NTCB_VERSION = 148,
-    S6K_ERR_FORMAT_UNSUPPORTED_VERSION     = 149
+    S6K_ERR_FORMAT_UNSUPPORTED_VERSION     = 149,
+    S6K_ERR_FORMAT_INVALID_LZ4_STREAM      = 150,
+    S6K_ERR_FORMAT_TRUNCATED_MESO          = 151,
+    S6K_ERR_FORMAT_INVALID_MESO_HEADER     = 152,
+    S6K_ERR_FORMAT_INVALID_MESO_DIMS       = 153,
+    S6K_ERR_FORMAT_MESO_LENGTH_MISMATCH    = 154
 } s6k_status;
 
 /* =========================================================================
@@ -331,6 +348,17 @@ typedef struct s6k_ntcb_section {
     uint32_t          total_encoded_bytes;
 } s6k_ntcb_section;
 
+typedef struct s6k_meso_section {
+    float    meso_tile_mm;
+    float    meso_normal_range;
+    uint16_t width;
+    uint16_t height;
+    uint32_t payload_codec; /* S6K_MESO_CODEC_RAW (0) or S6K_MESO_CODEC_LZ4 (1) */
+    uint32_t rgba_bytes;    /* width * height * 4 */
+    uint8_t* rgba;          /* RGBA8: MesoLuma, MesoRoughVar, MesoNx, MesoNy */
+    uint32_t encoded_bytes;
+} s6k_meso_section;
+
 typedef struct s6k_float_section {
     uint32_t fourcc;
     uint16_t codec;
@@ -370,6 +398,9 @@ typedef struct s6k_preset {
 
     uint8_t           has_ntcb;
     s6k_ntcb_section  ntcb;
+
+    uint8_t           has_meso;
+    s6k_meso_section  meso;
 
     /* Optional float sections (HARM, ATOM, MPDE, OT3P, or future float sections) */
     uint32_t          float_section_count;
@@ -437,6 +468,23 @@ S6K_API s6k_status s6k_decode(
     const uint8_t*       data,
     size_t               size,
     const s6k_allocator* allocator,
+    s6k_preset**         out_preset
+);
+
+/**
+ * Parallel variant of s6k_decode(): decodes the 6 independent NTCB latent RGBA
+ * groups (G0[0..3], G1[0..1]) across up to min(max_threads, 6) worker threads.
+ * - Pass max_threads == 0 to auto-detect hardware concurrency (clamped to [1, 6]).
+ * - Pass max_threads == 1 for exact single-threaded execution (identical to s6k_decode).
+ * - All host allocator calls occur on the calling thread before thread spawn / after join,
+ *   so non-thread-safe custom s6k_allocator hooks are 100% supported.
+ * - Output is guaranteed bit-exact (memcmp == 0) with s6k_decode() on all inputs.
+ */
+S6K_API s6k_status s6k_decode_parallel(
+    const uint8_t*       data,
+    size_t               size,
+    const s6k_allocator* allocator,
+    uint32_t             max_threads,
     s6k_preset**         out_preset
 );
 

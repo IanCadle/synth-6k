@@ -567,15 +567,39 @@ S6K_API s6k_status s6k_lower_physical_plan(
         }
     }
 
-    /* Final transitions for all touched subresources of external outputs (leaves untouched array layers alone!) */
+    /* Final transitions for all touched subresources of external resources (outputs AND inputs,
+     * leaving untouched array layers alone and deduplicating across shared non-zero external_keys
+     * so in-place aliases never emit conflicting or duplicate final barriers). */
     for (uint32_t i = 0u; i < res_count; ++i) {
         s6k_plan_resource_t* r = &resources[i];
-        if (!r->is_external_out) continue;
-        s6k_res_access_t fin = (r->final_access != S6K_ACCESS_UNDEFINED) ? r->final_access : final_out_access;
+        if (!r->is_external) continue;
+        s6k_res_access_t fin = S6K_ACCESS_UNDEFINED;
+        if (r->is_external_out) {
+            fin = (r->final_access != S6K_ACCESS_UNDEFINED) ? r->final_access : final_out_access;
+        } else {
+            fin = (r->final_access != S6K_ACCESS_UNDEFINED) ? r->final_access
+                : ((r->initial_access != S6K_ACCESS_UNDEFINED) ? r->initial_access : final_out_access);
+        }
         if (r->kind == S6K_PLAN_RES_BUFFER) {
             if (tracks[i].buf_touched) {
-                st = s6k_emit_buf_barrier(&pb, &tracks[i], i, fin, &barrier_count);
-                if (st != S6K_OK) goto fail;
+                int skip_alias = 0;
+                if (r->external_key != 0u) {
+                    for (uint32_t j = 0u; j < res_count; ++j) {
+                        if (j == i) continue;
+                        const s6k_plan_resource_t* o = &resources[j];
+                        if (!o->is_external || o->kind != S6K_PLAN_RES_BUFFER || o->external_key != r->external_key) continue;
+                        if (!tracks[j].buf_touched) continue;
+                        if ((!r->is_external_out && o->is_external_out) ||
+                            (r->is_external_out == o->is_external_out && j < i)) {
+                            skip_alias = 1;
+                            break;
+                        }
+                    }
+                }
+                if (!skip_alias) {
+                    st = s6k_emit_buf_barrier(&pb, &tracks[i], i, fin, &barrier_count);
+                    if (st != S6K_OK) goto fail;
+                }
             }
         } else {
             uint32_t mips = s6k_max_u32(1u, r->mip_levels);
@@ -583,7 +607,26 @@ S6K_API s6k_status s6k_lower_physical_plan(
             for (uint32_t l = 0u; l < layers; ++l) {
                 for (uint32_t m = 0u; m < mips; ++m) {
                     uint32_t sub = s6k_dx12_calc_subresource(m, l, mips, layers);
-                    if (tracks[i].sub_touched[sub]) {
+                    if (!tracks[i].sub_touched[sub]) continue;
+                    int skip_alias = 0;
+                    if (r->external_key != 0u) {
+                        for (uint32_t j = 0u; j < res_count; ++j) {
+                            if (j == i) continue;
+                            const s6k_plan_resource_t* o = &resources[j];
+                            if (!o->is_external || o->kind == S6K_PLAN_RES_BUFFER || o->external_key != r->external_key) continue;
+                            uint32_t om = s6k_max_u32(1u, o->mip_levels);
+                            uint32_t ol = s6k_max_u32(1u, o->layers);
+                            if (m >= om || l >= ol) continue;
+                            uint32_t osub = s6k_dx12_calc_subresource(m, l, om, ol);
+                            if (!tracks[j].sub_touched[osub]) continue;
+                            if ((!r->is_external_out && o->is_external_out) ||
+                                (r->is_external_out == o->is_external_out && j < i)) {
+                                skip_alias = 1;
+                                break;
+                            }
+                        }
+                    }
+                    if (!skip_alias) {
                         st = s6k_emit_tex_barrier(&pb, r, &tracks[i], m, l, fin, &barrier_count);
                         if (st != S6K_OK) goto fail;
                     }
