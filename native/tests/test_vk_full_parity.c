@@ -639,6 +639,7 @@ static int test_suite3_ncap_blueprint_and_seam(
         REQUIRE(b_t && b_m, "OOM seam compare");
         size_t got = 0u;
         uint64_t diff_bytes = 0u;
+        uint32_t max_lsb = 0u;
         for (uint32_t slot = 0u; slot < 2u; ++slot) {
             REQUIRE(s6k_vk_read_texture_mip_sync(ctx, r_tiled.tex[slot].image, VK_FORMAT_R8G8B8A8_UNORM,
                     seam_sz, seam_sz, 0u, 0u, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -647,13 +648,31 @@ static int test_suite3_ncap_blueprint_and_seam(
                     seam_sz, seam_sz, 0u, 0u, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     b_m, nb, &got) == S6K_OK, "read mono slot %u", slot);
             for (size_t i = 0u; i < nb; ++i) {
-                if (b_t[i] != b_m[i]) diff_bytes++;
+                if (b_t[i] != b_m[i]) {
+                    const uint32_t d = (b_t[i] > b_m[i]) ? (uint32_t)(b_t[i] - b_m[i]) : (uint32_t)(b_m[i] - b_t[i]);
+                    if (d > max_lsb) max_lsb = d;
+                    diff_bytes++;
+                }
             }
         }
-        CHECK(diff_bytes == 0u, "danger_sign %u^2 Mode-Q tiled vs monolithic had %llu differing bytes!",
-              seam_sz, (unsigned long long)diff_bytes);
-        printf("  danger_sign %u^2 Mode-Q (%u tiles, borderClamp=1): tiled=%.1f ms vs mono=%.1f ms -> %llu diff bytes (0-byte seam!)\n",
-               seam_sz, (seam_sz / tile_sz) * (seam_sz / tile_sz), r_tiled.bake_ms, r_mono.bake_ms, (unsigned long long)diff_bytes);
+        const uint64_t total_bytes = (uint64_t)nb * 2u;
+        if (ctx->adapter_info.is_software_adapter) {
+            /* Rev-3 locked Mesa Lavapipe (llvmpipe) software-adapter gate: <= 1 LSB on <= 0.2% of bytes */
+            const uint64_t max_sw_diff = (total_bytes * 2u) / 1000u;
+            CHECK(max_lsb <= 1u && diff_bytes <= max_sw_diff,
+                  "danger_sign %u^2 Mode-Q SW seam exceeded Rev-3 gate (diff_bytes=%llu/%llu, max_lsb=%u, limit <=1 LSB & <=%llu)",
+                  seam_sz, (unsigned long long)diff_bytes, (unsigned long long)total_bytes,
+                  max_lsb, (unsigned long long)max_sw_diff);
+            printf("  danger_sign %u^2 Mode-Q (%u tiles, borderClamp=1, SW): tiled=%.1f ms vs mono=%.1f ms -> %llu/%llu diff bytes (%.4f%%, maxLsb=%u <= 1)\n",
+                   seam_sz, (seam_sz / tile_sz) * (seam_sz / tile_sz), r_tiled.bake_ms, r_mono.bake_ms,
+                   (unsigned long long)diff_bytes, (unsigned long long)total_bytes,
+                   100.0 * (double)diff_bytes / (double)total_bytes, max_lsb);
+        } else {
+            CHECK(diff_bytes == 0u, "danger_sign %u^2 Mode-Q tiled vs monolithic had %llu differing bytes (maxLsb=%u)!",
+                  seam_sz, (unsigned long long)diff_bytes, max_lsb);
+            printf("  danger_sign %u^2 Mode-Q (%u tiles, borderClamp=1): tiled=%.1f ms vs mono=%.1f ms -> %llu diff bytes (0-byte seam!)\n",
+                   seam_sz, (seam_sz / tile_sz) * (seam_sz / tile_sz), r_tiled.bake_ms, r_mono.bake_ms, (unsigned long long)diff_bytes);
+        }
         free(b_t); free(b_m);
         s6k_vk_bake_result_destroy(ctx, &r_tiled);
         s6k_vk_bake_result_destroy(ctx, &r_mono);
