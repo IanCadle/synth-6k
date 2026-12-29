@@ -489,7 +489,7 @@ static s6k_status build_dx12_physical_plan_for_antirepeat(
     if ((value_mask & ~S6K_DX12_AR_VAL_ALL) != 0u) {
         return S6K_ERR_INVALID_ARG;
     }
-    if (!is_finite_f32(desc->scale) || !is_finite_f32(desc->seed) ||
+    if (!is_finite_f32(desc->scale) || (!desc->has_seed_u32 && !is_finite_f32(desc->seed)) ||
         !is_finite_f32(desc->tile_offset[0]) || !is_finite_f32(desc->tile_offset[1]) ||
         !is_finite_f32_3(desc->mean_alb) || !is_finite_f32(desc->contrast_preserve) ||
         !is_finite_f32(desc->mean_rough) || !is_finite_f32(desc->wrap_period) ||
@@ -1943,7 +1943,8 @@ S6K_API s6k_status s6k_dx12_create_material_targets(
         opts->alpha_cutoff < 0.0f || opts->alpha_cutoff >= 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
-    if (opts->array_layers > 0u && opts->target_layer >= opts->array_layers) {
+    if (opts->target_layer == UINT32_MAX ||
+        (opts->array_layers > 0u && opts->target_layer >= opts->array_layers)) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -3087,7 +3088,8 @@ S6K_API s6k_status s6k_dx12_create_gltf_material_targets(
         opts->alpha_cutoff_override < 0.0f || opts->alpha_cutoff_override >= 1.0f) {
         return S6K_ERR_INVALID_ARG;
     }
-    if (opts->array_layers > 0u && opts->target_layer >= opts->array_layers) {
+    if (opts->target_layer == UINT32_MAX ||
+        (opts->array_layers > 0u && opts->target_layer >= opts->array_layers)) {
         return S6K_ERR_INVALID_ARG;
     }
 
@@ -4035,6 +4037,7 @@ S6K_API s6k_status s6k_dx12_bake_detail_atlas_sync(
     uint32_t max_layer = 0u;
     for (uint32_t i = 0u; i < desc->slot_count; ++i) {
         if (!desc->slots[i].preset) return S6K_ERR_INVALID_ARG;
+        if (desc->slots[i].layer == UINT32_MAX) return S6K_ERR_INVALID_ARG;
         if (!is_finite_f32(desc->slots[i].normal_range) || desc->slots[i].normal_range < 0.0f) {
             return S6K_ERR_INVALID_ARG;
         }

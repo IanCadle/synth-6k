@@ -39,6 +39,7 @@ import {
   createDefaultCorePreset,
 } from '../src/s6k-schema.js';
 import {
+  S6kBakeError,
   Synth6kBaker,
   resolveAntiRepeatParams,
 } from '../src/s6k-baker.js';
@@ -46,6 +47,7 @@ import { S6kVirtualTileCache } from '../src/s6k-virtual-cache.js';
 import {
   repackS6kBytes,
   runSelfTest as runRepackSelfTest,
+  validateRepackJobPlan,
 } from '../tools/s6k-repack.mjs';
 import {
   compareNormalAngularDeg,
@@ -689,4 +691,236 @@ test('S2 & S3: seamless tileOffset f64 canonicalization and toroidal bilinear ch
   const rFlip = computeFlowMaxTurnRates(flipRgba, 4, 1);
   assert.equal(Number.isFinite(rFlip.maxTurnU), true);
   assert.equal(rFlip.maxTurnU, 32 * 4);
+});
+
+// =============================================================================
+// 7. v7.1.3 F2 (CPU): General Chord Speed (|a| != |b|), Antipodal RG8 & flowMaxTurn
+// =============================================================================
+test('v7.1.3 F2 (CPU): closed-form bilinear chord speed handles unequal magnitudes, antipodal RG8 zero-cross & flowMaxTurn validation', () => {
+  const computeFlowMaxTurnRates = (rgba, w, h) => Synth6kBaker.prototype._computeFlowMaxTurnRates(rgba, w, h);
+
+  // 7a. Unequal endpoint magnitudes: a=(1, 0) [255, 128], b=(0, 0.04) [128, 133] (90° pinch!)
+  // Old 2*tan(delta/2) gave 2.0 rad/texel; true closed-form speed is ~25 rad/texel (> 15 rad/texel).
+  const pinchRgba = new Uint8Array([
+    255, 128, 0, 255,
+    128, 133, 0, 255,
+    128, 255, 0, 255,
+    255, 128, 0, 255,
+  ]);
+  const rPinch = computeFlowMaxTurnRates(pinchRgba, 4, 1);
+  assert.ok(rPinch.maxTurnU / 4 > 15.0, `Expected unequal-magnitude pinch rate > 15 rad/texel, got ${(rPinch.maxTurnU / 4).toFixed(3)}`);
+  assert.ok(rPinch.maxTurnU / 4 <= 96.0);
+
+  // 7b. Exact RG8 antipodal zero-crossing: (255, 128) and (0, 127) satisfy b == -a exactly (a x b == 0)!
+  const antipodalRgba = new Uint8Array([
+    255, 128, 0, 255,
+    0, 127, 0, 255,
+  ]);
+  const rAnti = computeFlowMaxTurnRates(antipodalRgba, 2, 1);
+  assert.equal(rAnti.maxTurnU, 32 * 2, `Antipodal RG8 (255,128)/(0,127) must trigger 32 rad/texel guard, got ${rAnti.maxTurnU}`);
+
+  // 7c. Optional flowMaxTurn validation inside resolveAntiRepeatParams
+  resolveAntiRepeatParams({ rotateMode: 'flow', flowMaxTurn: [0, 0] });
+  resolveAntiRepeatParams({ rotateMode: 'flow', flowMaxTurn: [12.5, 0] });
+  for (const bad of [[-1, 0], [0, -0.1], [NaN, 1], [Infinity, 0], [1e40, 0], [1], 'bad']) {
+    assert.throws(
+      () => resolveAntiRepeatParams({ rotateMode: 'flow', flowMaxTurn: bad }),
+      (err) => err instanceof S6kBakeError && err.code === 'INVALID_ARG',
+      `Invalid flowMaxTurn=${JSON.stringify(bad)} must throw INVALID_ARG`,
+    );
+  }
+});
+
+// =============================================================================
+// 8. v7.1.3 F4b (CPU): JS/Native Anti-Repeat Bounds Parity & Exact IEEE-754 %
+// =============================================================================
+test('v7.1.3 F4b (CPU): resolveAntiRepeatParams enforces C-aligned bounds, seamless repeat snap & exact 2**56 % 3', () => {
+  // Seamless NONE / 90 snap: 0.25, 0.499, 0.5 -> uvRepeat=1, wrapPeriod=2, scale=4
+  for (const rotateMode of ['none', '90']) {
+    for (const uvRepeat of [0.25, 0.499, 0.5]) {
+      const p = resolveAntiRepeatParams({ rotateMode, seamless: true, scale: 4, uvRepeat });
+      assert.equal(p.uvRepeat, 1, `${rotateMode} uvRepeat=${uvRepeat} must snap to 1`);
+      assert.equal(p.wrapPeriod, 2);
+      assert.equal(p.scale, 4);
+    }
+  }
+  // Exact 1e-4 boundary passes in flow mode
+  const pMin = resolveAntiRepeatParams({ rotateMode: 'flow', seamless: true, scale: 4, uvRepeat: 1e-4 });
+  assert.equal(pMin.uvRepeat, 1e-4);
+  assert.equal(pMin.wrapPeriod, 1);
+
+  // Reject out-of-range inputs matching native C planner
+  for (const [label, opts] of [
+    ['uvRepeat=5e-5', { rotateMode: 'flow', seamless: true, scale: 4, uvRepeat: 5e-5 }],
+    ['derived wp=16777218', { rotateMode: 'flow', seamless: true, scale: 33554436, uvRepeat: 1 }],
+    ['scale=1e40 f32 inf', { rotateMode: 'flow', seamless: true, scale: 1e40, uvRepeat: 1 }],
+    ['non-seamless scale=1e40', { rotateMode: 'flow', seamless: false, scale: 1e40, uvRepeat: 1 }],
+    ['negative scale', { rotateMode: 'flow', scale: -1 }],
+    ['negative uvRepeat', { rotateMode: 'flow', uvRepeat: -1 }],
+    ['NaN tileOffset', { rotateMode: 'flow', seamless: true, tileOffset: [NaN, 0] }],
+    ['explicit wp > 2^24', { rotateMode: 'flow', seamless: true, wrapPeriod: 16777217 }],
+  ]) {
+    assert.throws(
+      () => resolveAntiRepeatParams(opts),
+      (err) => err instanceof S6kBakeError && err.code === 'INVALID_ARG',
+      `${label} must throw INVALID_ARG`,
+    );
+  }
+
+  // Exact IEEE-754 remainder: 2**56 % 3 === 1, -(2**56) % 3 === 2
+  const pBigPos = resolveAntiRepeatParams({ rotateMode: 'flow', seamless: true, scale: 4, uvRepeat: 3, tileOffset: [2 ** 56, -(2 ** 56)] });
+  assert.equal(pBigPos.tileOffset[0], 1, `Expected 2**56 % 3 === 1, got ${pBigPos.tileOffset[0]}`);
+  assert.equal(pBigPos.tileOffset[1], 2, `Expected -(2**56) % 3 === 2, got ${pBigPos.tileOffset[1]}`);
+});
+
+// =============================================================================
+// 9. v7.1.3 F4e (CPU): Repack Ancestor File-vs-Dir Conflicts & O(n) Scaling
+// =============================================================================
+test('v7.1.3 F4e (CPU): s6k-repack rejects file-vs-dir ancestor clashes in both orders with zero writes & scales O(n)', () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 's6k-f4e-ancestor-'));
+  try {
+    const bytesA = Buffer.from(encodeS6k({ slug: 'first_mat', profile: S6K_PROFILE.CLASSIC_6K, seed: 11, coreF32: createDefaultCorePreset() }));
+    const bytesB = Buffer.from(encodeS6k({ slug: 'second_mat', profile: S6K_PROFILE.CLASSIC_6K, seed: 22, coreF32: createDefaultCorePreset() }));
+
+    const left = path.join(tmp, 'left');
+    const rightNested = path.join(tmp, 'right', 'name.s6k');
+    const out1 = path.join(tmp, 'empty1');
+    const out2 = path.join(tmp, 'empty2');
+    mkdirSync(left, { recursive: true });
+    mkdirSync(rightNested, { recursive: true });
+    mkdirSync(out1, { recursive: true });
+    mkdirSync(out2, { recursive: true });
+    writeFileSync(path.join(left, 'name.s6k'), bytesA);
+    writeFileSync(path.join(rightNested, 'nested.s6k'), bytesB);
+
+    // 9a. File then parent directory
+    const r1 = runRepackCli([left, path.join(tmp, 'right'), '--recursive', '--out', out1, '--json']);
+    assert.equal(r1.status, 1, 'file-then-dir must exit 1');
+    const j1 = JSON.parse(r1.stdout);
+    assert.equal(j1.ok, false);
+    assert.equal(j1.code, 'PATH_TYPE_CONFLICT');
+    assert.equal(j1.count, 0);
+    assert.deepEqual(readdirSync(out1), [], 'out1 must remain completely empty');
+
+    // 9b. Parent directory then file (reversed order)
+    const r2 = runRepackCli([path.join(tmp, 'right'), left, '--recursive', '--out', out2, '--json']);
+    assert.equal(r2.status, 1, 'dir-then-file must exit 1');
+    const j2 = JSON.parse(r2.stdout);
+    assert.equal(j2.ok, false);
+    assert.equal(j2.code, 'PATH_TYPE_CONFLICT');
+    assert.equal(j2.count, 0);
+    assert.deepEqual(readdirSync(out2), [], 'out2 must remain completely empty');
+
+    // 9c. Existing regular file on disk blocking required ancestor directory
+    const outExistingFile = path.join(tmp, 'existingFileOut');
+    mkdirSync(outExistingFile, { recursive: true });
+    writeFileSync(path.join(outExistingFile, 'name.s6k'), bytesA);
+    const r3 = runRepackCli([path.join(tmp, 'right'), '--recursive', '--out', outExistingFile, '--json']);
+    assert.equal(r3.status, 1);
+    const j3 = JSON.parse(r3.stdout);
+    assert.equal(j3.code, 'PATH_TYPE_CONFLICT');
+    assert.deepEqual(readFileSync(path.join(outExistingFile, 'name.s6k')), bytesA);
+
+    // 9d. Existing directory on disk blocking file destination
+    const outExistingDir = path.join(tmp, 'existingDirOut');
+    mkdirSync(path.join(outExistingDir, 'name.s6k'), { recursive: true });
+    const r4 = runRepackCli([left, '--recursive', '--out', outExistingDir, '--json']);
+    assert.equal(r4.status, 1);
+    assert.equal(JSON.parse(r4.stdout).code, 'PATH_TYPE_CONFLICT');
+
+    // 9e. O(n) linear scaling check + bounded conflict summary cap (2,000 jobs)
+    const srcRoot = path.join(tmp, 'scale_src');
+    const dstRoot = path.join(tmp, 'scale_dst');
+    mkdirSync(srcRoot, { recursive: true });
+    mkdirSync(dstRoot, { recursive: true });
+    const manyJobs = Array.from({ length: 2000 }, (_, i) => ({
+      src: path.join(srcRoot, `mat_${i}.s6k`),
+      dst: path.join(dstRoot, `sub_${i & 15}`, `mat_${i}.s6k`),
+    }));
+    const t0 = performance.now();
+    const planned = validateRepackJobPlan(manyJobs, { inPlace: false });
+    const elapsedMs = performance.now() - t0;
+    assert.equal(planned.length, 2000);
+    assert.ok(elapsedMs < 1500, `Expected O(n) preflight for 2,000 jobs < 1500 ms, took ${elapsedMs.toFixed(1)} ms`);
+
+    // Bounded conflicts cap (100 colliding jobs -> err.conflicts capped at 50, totalConflicts accurate)
+    const collidingJobs = Array.from({ length: 100 }, (_, i) => ({
+      src: path.join(srcRoot, `dup_${i}.s6k`),
+      dst: path.join(dstRoot, 'same.s6k'),
+    }));
+    let caught = null;
+    try {
+      validateRepackJobPlan(collidingJobs, { inPlace: false });
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof S6kFormatError && caught.code === 'OUTPUT_COLLISION');
+    assert.equal(caught.conflicts.length, 50);
+    assert.equal(caught.totalConflicts, 99);
+    assert.match(caught.message, /\(\+89 more\)/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// =============================================================================
+// 10. v7.1.3 F3 (CPU): Preflight Validation on encodeRGBA8Layer / Pair
+// =============================================================================
+test('v7.1.3 F3 (CPU): encodeRGBA8LayerPair & encodeRGBA8Layer preflight catches OVERLAPPING_TARGET, INVALID_LAYER, INVALID_TEXTURE_USAGE & UNSUPPORTED_FORMAT', async () => {
+  const mockDev = {
+    features: new Set(['texture-compression-bc']),
+    limits: { maxTextureDimension2D: 8192 },
+  };
+  const baker = new Synth6kBaker(mockDev);
+  const mkTex = ({ format = 'rgba8unorm', width = 8, height = 8, depth = 1, mips = 1, usage = 7 } = {}) => ({
+    format,
+    width,
+    height,
+    depthOrArrayLayers: depth,
+    mipLevelCount: mips,
+    usage,
+    createView() { return {}; },
+  });
+  const srcBytes = new Uint8Array(8 * 8 * 4);
+  const dstA = mkTex({ format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+  const dstNoCopyDst = mkTex({ format: 'bc5-rg-unorm', usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+  const dstBadFmt = mkTex({ format: 'rg8unorm', usage: GPUTextureUsage.COPY_DST });
+  const srcGpu1Layer = mkTex({ format: 'rgba8unorm', depth: 1, usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+  const srcGpuNoSample = mkTex({ format: 'rgba8unorm', depth: 1, usage: GPUTextureUsage.COPY_DST });
+
+  // Duplicate destination slice -> OVERLAPPING_TARGET
+  await assert.rejects(
+    () => baker.encodeRGBA8LayerPair(srcBytes, srcBytes, dstA, 0, 0, { dstTexB: dstA }),
+    (err) => err instanceof S6kBakeError && err.code === 'OVERLAPPING_TARGET',
+  );
+  // Missing COPY_DST on dstTexB -> INVALID_TEXTURE_USAGE
+  await assert.rejects(
+    () => baker.encodeRGBA8LayerPair(srcBytes, srcGpu1Layer, dstA, 0, 0, { dstTexB: dstNoCopyDst }),
+    (err) => err instanceof S6kBakeError && err.code === 'INVALID_TEXTURE_USAGE',
+  );
+  // Missing COPY_DST on single-layer encodeRGBA8Layer -> INVALID_TEXTURE_USAGE
+  await assert.rejects(
+    () => baker.encodeRGBA8Layer(srcBytes, dstNoCopyDst, 0),
+    (err) => err instanceof S6kBakeError && err.code === 'INVALID_TEXTURE_USAGE',
+  );
+  // Out-of-range srcLayerB -> INVALID_LAYER
+  await assert.rejects(
+    () => baker.encodeRGBA8LayerPair(srcBytes, srcGpu1Layer, dstA, 0, 0, {
+      dstTexB: mkTex({ format: 'bc5-rg-unorm' }),
+      srcLayerB: 1,
+    }),
+    (err) => err instanceof S6kBakeError && err.code === 'INVALID_LAYER',
+  );
+  // Missing TEXTURE_BINDING on GPU source feeding BC5 -> INVALID_TEXTURE_USAGE
+  await assert.rejects(
+    () => baker.encodeRGBA8LayerPair(srcBytes, srcGpuNoSample, dstA, 0, 0, {
+      dstTexB: mkTex({ format: 'bc5-rg-unorm' }),
+    }),
+    (err) => err instanceof S6kBakeError && err.code === 'INVALID_TEXTURE_USAGE',
+  );
+  // Unsupported destination format (rg8unorm) -> UNSUPPORTED_FORMAT
+  await assert.rejects(
+    () => baker.encodeRGBA8LayerPair(srcBytes, srcBytes, dstA, 0, 0, { dstTexB: dstBadFmt }),
+    (err) => err instanceof S6kBakeError && err.code === 'UNSUPPORTED_FORMAT',
+  );
 });

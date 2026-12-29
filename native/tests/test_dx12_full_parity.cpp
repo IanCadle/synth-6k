@@ -679,7 +679,136 @@ static void run_check2_normal16(
 // =========================================================================
 // Check 3: Classic/Ultra NCAP + Blueprint (borderClamp) + Mode-Q 0-Byte Seam
 // =========================================================================
-static void run_modeq_seam_test(
+struct ModeQSeamCompareOutcome {
+    bool     valid       = false;
+    bool     device_lost = false;
+    uint64_t diff_bytes  = 0u;
+    int      max_lsb     = 0;
+};
+
+static ModeQSeamCompareOutcome evaluate_modeq_seam_compare(
+    s6k_status     st_tiled,
+    s6k_status     rb_t0,
+    size_t         got_t0,
+    s6k_status     rb_t1,
+    size_t         got_t1,
+    s6k_status     st_mono,
+    s6k_status     rb_m0,
+    size_t         got_m0,
+    s6k_status     rb_m1,
+    size_t         got_m1,
+    size_t         expected_bytes,
+    const uint8_t* t0_tiled,
+    const uint8_t* t1_tiled,
+    const uint8_t* t0_mono,
+    const uint8_t* t1_mono
+) noexcept {
+    ModeQSeamCompareOutcome out{};
+    out.device_lost = (st_tiled == S6K_ERR_DEVICE_LOST || rb_t0 == S6K_ERR_DEVICE_LOST || rb_t1 == S6K_ERR_DEVICE_LOST ||
+                       st_mono  == S6K_ERR_DEVICE_LOST || rb_m0 == S6K_ERR_DEVICE_LOST || rb_m1 == S6K_ERR_DEVICE_LOST);
+    if (st_tiled != S6K_OK || rb_t0 != S6K_OK || got_t0 != expected_bytes ||
+        rb_t1 != S6K_OK || got_t1 != expected_bytes ||
+        st_mono != S6K_OK || rb_m0 != S6K_OK || got_m0 != expected_bytes ||
+        rb_m1 != S6K_OK || got_m1 != expected_bytes ||
+        !t0_tiled || !t1_tiled || !t0_mono || !t1_mono) {
+        out.valid = false;
+        return out;
+    }
+    out.valid = true;
+    for (size_t i = 0u; i < expected_bytes; ++i) {
+        const int d0 = std::abs(static_cast<int>(t0_tiled[i]) - static_cast<int>(t0_mono[i]));
+        const int d1 = std::abs(static_cast<int>(t1_tiled[i]) - static_cast<int>(t1_mono[i]));
+        if (d0 != 0) ++out.diff_bytes;
+        if (d1 != 0) ++out.diff_bytes;
+        out.max_lsb = std::max(out.max_lsb, std::max(d0, d1));
+    }
+    return out;
+}
+
+static std::string format_modeq_seam_report(
+    const char*                    label,
+    uint32_t                       size,
+    size_t                         plane_bytes,
+    double                         ms,
+    const ModeQSeamCompareOutcome& outcome,
+    s6k_status                     st_tiled,
+    s6k_status                     rb_t0,
+    size_t                         got_t0,
+    s6k_status                     rb_t1,
+    size_t                         got_t1,
+    s6k_status                     st_mono,
+    s6k_status                     rb_m0,
+    size_t                         got_m0,
+    s6k_status                     rb_m1,
+    size_t                         got_m1
+) {
+    char buf[512];
+    if (!outcome.valid) {
+        std::snprintf(buf, sizeof(buf),
+            "    Mode-Q vs Monolithic (%s %ux%u): [INVALID MEASUREMENT] (tiled=%s rb=%s/%zu,%s/%zu; mono=%s rb=%s/%zu,%s/%zu; exp=%zu; %.1f ms)",
+            label, size, size,
+            s6k_status_name(st_tiled), s6k_status_name(rb_t0), got_t0, s6k_status_name(rb_t1), got_t1,
+            s6k_status_name(st_mono), s6k_status_name(rb_m0), got_m0, s6k_status_name(rb_m1), got_m1,
+            plane_bytes, ms);
+    } else {
+        std::snprintf(buf, sizeof(buf),
+            "    Mode-Q vs Monolithic (%s %ux%u): diff_bytes=%llu / %llu max_lsb=%d (%.1f ms)",
+            label, size, size,
+            static_cast<unsigned long long>(outcome.diff_bytes),
+            static_cast<unsigned long long>(plane_bytes * 2u),
+            outcome.max_lsb, ms);
+    }
+    return std::string(buf);
+}
+
+static void test_modeq_seam_reporting_guard() {
+    const std::vector<uint8_t> zeros(64u, 0u);
+    std::vector<uint8_t> ones(64u, 0u);
+    ones[7] = 5u;
+
+    // 1. Mocked S6K_ERR_DEVICE_LOST readback must NOT report diff_bytes=0
+    const auto o_lost = evaluate_modeq_seam_compare(
+        S6K_OK, S6K_ERR_DEVICE_LOST, 0u, S6K_ERR_DEVICE_LOST, 0u,
+        S6K_ERR_DEVICE_LOST, S6K_ERR_DEVICE_LOST, 0u, S6K_ERR_DEVICE_LOST, 0u,
+        zeros.size(), zeros.data(), zeros.data(), zeros.data(), zeros.data());
+    const std::string s_lost = format_modeq_seam_report("mock_lost", 64u, zeros.size(), 1.0, o_lost,
+        S6K_OK, S6K_ERR_DEVICE_LOST, 0u, S6K_ERR_DEVICE_LOST, 0u,
+        S6K_ERR_DEVICE_LOST, S6K_ERR_DEVICE_LOST, 0u, S6K_ERR_DEVICE_LOST, 0u);
+    CHECK(!o_lost.valid && o_lost.device_lost &&
+          s_lost.find("[INVALID MEASUREMENT]") != std::string::npos &&
+          s_lost.find("diff_bytes=0") == std::string::npos,
+          "F4d mocked DEVICE_LOST seam guard failed: %s", s_lost.c_str());
+
+    // 2. Mocked truncated readback byte count must NOT report diff_bytes=0
+    const auto o_trunc = evaluate_modeq_seam_compare(
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size() - 4u,
+        zeros.size(), zeros.data(), zeros.data(), zeros.data(), zeros.data());
+    const std::string s_trunc = format_modeq_seam_report("mock_trunc", 64u, zeros.size(), 1.0, o_trunc,
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size() - 4u);
+    CHECK(!o_trunc.valid && !o_trunc.device_lost &&
+          s_trunc.find("[INVALID MEASUREMENT]") != std::string::npos &&
+          s_trunc.find("diff_bytes=0") == std::string::npos,
+          "F4d mocked truncated readback guard failed: %s", s_trunc.c_str());
+
+    // 3. Valid matching and differing controls compute exact diff_bytes/max_lsb
+    const auto o_ok0 = evaluate_modeq_seam_compare(
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        zeros.size(), zeros.data(), zeros.data(), zeros.data(), zeros.data());
+    const auto o_ok1 = evaluate_modeq_seam_compare(
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        S6K_OK, S6K_OK, zeros.size(), S6K_OK, zeros.size(),
+        zeros.size(), ones.data(), zeros.data(), zeros.data(), zeros.data());
+    CHECK(o_ok0.valid && !o_ok0.device_lost && o_ok0.diff_bytes == 0u && o_ok0.max_lsb == 0,
+          "F4d valid zero-diff control failed");
+    CHECK(o_ok1.valid && !o_ok1.device_lost && o_ok1.diff_bytes == 1u && o_ok1.max_lsb == 5,
+          "F4d valid 1-byte diff control failed");
+    std::printf("    [PASS] F4d Mode-Q seam reporting guard (DEVICE_LOST + truncated readback -> [INVALID MEASUREMENT])\n");
+}
+
+static bool run_modeq_seam_test(
     s6k_dx12_context*       ctx,
     s6k_dx12_frame_scratch* scratch,
     const s6k_preset*       preset,
@@ -698,65 +827,78 @@ static void run_modeq_seam_test(
     o_tiled.use_mode_q     = S6K_DX12_BAKE_MODE_TILED;
 
     s6k_dx12_material* m_tiled = nullptr;
-    s6k_status st = s6k_dx12_submit_bake(ctx, scratch, preset, &o_tiled, &m_tiled);
-    CHECK(st == S6K_OK && m_tiled != nullptr, "%s %u^2 Mode-Q tiled bake failed: %s", label, size, s6k_status_name(st));
+    const s6k_status st_tiled = s6k_dx12_submit_bake(ctx, scratch, preset, &o_tiled, &m_tiled);
+    CHECK(st_tiled == S6K_OK && m_tiled != nullptr, "%s %u^2 Mode-Q tiled bake failed: %s", label, size, s6k_status_name(st_tiled));
 
     const size_t plane_bytes = static_cast<size_t>(size) * static_cast<size_t>(size) * 4u;
     std::vector<uint8_t> t0_tiled(plane_bytes), t1_tiled(plane_bytes);
-    if (st == S6K_OK && m_tiled) {
+    s6k_status rb_t0 = S6K_ERR_API_FAILURE, rb_t1 = S6K_ERR_API_FAILURE;
+    size_t got_t0 = 0u, got_t1 = 0u;
+    if (st_tiled == S6K_OK && m_tiled) {
         s6k_dx12_material_info ti{};
         (void)s6k_dx12_material_get_info(m_tiled, &ti);
-        size_t w0 = 0u, w1 = 0u;
-        CHECK(s6k_dx12_readback_subresource(ctx, ti.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_tiled.data(), t0_tiled.size(), &w0) == S6K_OK,
-              "%s tiled tex0 readback", label);
-        CHECK(s6k_dx12_readback_subresource(ctx, ti.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_tiled.data(), t1_tiled.size(), &w1) == S6K_OK,
-              "%s tiled tex1 readback", label);
+        rb_t0 = s6k_dx12_readback_subresource(ctx, ti.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_tiled.data(), t0_tiled.size(), &got_t0);
+        CHECK(rb_t0 == S6K_OK && got_t0 == plane_bytes, "%s tiled tex0 readback (%s, %zu/%zu)", label, s6k_status_name(rb_t0), got_t0, plane_bytes);
+        rb_t1 = s6k_dx12_readback_subresource(ctx, ti.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_tiled.data(), t1_tiled.size(), &got_t1);
+        CHECK(rb_t1 == S6K_OK && got_t1 == plane_bytes, "%s tiled tex1 readback (%s, %zu/%zu)", label, s6k_status_name(rb_t1), got_t1, plane_bytes);
         s6k_dx12_material_destroy(m_tiled);
     }
     s6k_dx12_frame_scratch_release_scratch(scratch);
 
-    s6k_dx12_bake_options o_mono = o_tiled;
-    o_mono.use_mode_q = S6K_DX12_BAKE_MODE_MONOLITHIC;
+    s6k_status st_mono = S6K_ERR_API_FAILURE, rb_m0 = S6K_ERR_API_FAILURE, rb_m1 = S6K_ERR_API_FAILURE;
+    size_t got_m0 = 0u, got_m1 = 0u;
+    std::vector<uint8_t> t0_mono, t1_mono;
+    const bool tiled_device_lost = (st_tiled == S6K_ERR_DEVICE_LOST || rb_t0 == S6K_ERR_DEVICE_LOST || rb_t1 == S6K_ERR_DEVICE_LOST);
+    if (!tiled_device_lost) {
+        s6k_dx12_bake_options o_mono = o_tiled;
+        o_mono.use_mode_q = S6K_DX12_BAKE_MODE_MONOLITHIC;
 
-    s6k_dx12_material* m_mono = nullptr;
-    st = s6k_dx12_submit_bake(ctx, scratch, preset, &o_mono, &m_mono);
-    CHECK(st == S6K_OK && m_mono != nullptr, "%s %u^2 monolithic bake failed: %s", label, size, s6k_status_name(st));
+        s6k_dx12_material* m_mono = nullptr;
+        st_mono = s6k_dx12_submit_bake(ctx, scratch, preset, &o_mono, &m_mono);
+        CHECK(st_mono == S6K_OK && m_mono != nullptr, "%s %u^2 monolithic bake failed: %s", label, size, s6k_status_name(st_mono));
 
-    std::vector<uint8_t> t0_mono(plane_bytes), t1_mono(plane_bytes);
-    if (st == S6K_OK && m_mono) {
-        s6k_dx12_material_info mi{};
-        (void)s6k_dx12_material_get_info(m_mono, &mi);
-        size_t w0 = 0u, w1 = 0u;
-        CHECK(s6k_dx12_readback_subresource(ctx, mi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_mono.data(), t0_mono.size(), &w0) == S6K_OK,
-              "%s mono tex0 readback", label);
-        CHECK(s6k_dx12_readback_subresource(ctx, mi.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_mono.data(), t1_mono.size(), &w1) == S6K_OK,
-              "%s mono tex1 readback", label);
-        s6k_dx12_material_destroy(m_mono);
+        t0_mono.resize(plane_bytes);
+        t1_mono.resize(plane_bytes);
+        if (st_mono == S6K_OK && m_mono) {
+            s6k_dx12_material_info mi{};
+            (void)s6k_dx12_material_get_info(m_mono, &mi);
+            rb_m0 = s6k_dx12_readback_subresource(ctx, mi.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t0_mono.data(), t0_mono.size(), &got_m0);
+            CHECK(rb_m0 == S6K_OK && got_m0 == plane_bytes, "%s mono tex0 readback (%s, %zu/%zu)", label, s6k_status_name(rb_m0), got_m0, plane_bytes);
+            rb_m1 = s6k_dx12_readback_subresource(ctx, mi.tex[1], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, t1_mono.data(), t1_mono.size(), &got_m1);
+            CHECK(rb_m1 == S6K_OK && got_m1 == plane_bytes, "%s mono tex1 readback (%s, %zu/%zu)", label, s6k_status_name(rb_m1), got_m1, plane_bytes);
+            s6k_dx12_material_destroy(m_mono);
+        }
+        // Release peak 4K/2K monolithic scratch textures immediately!
+        s6k_dx12_frame_scratch_release_scratch(scratch);
+    } else {
+        st_mono = S6K_ERR_DEVICE_LOST;
+        rb_m0   = S6K_ERR_DEVICE_LOST;
+        rb_m1   = S6K_ERR_DEVICE_LOST;
     }
-    // Release peak 4K/2K monolithic scratch textures immediately!
-    s6k_dx12_frame_scratch_release_scratch(scratch);
 
-    uint64_t diff_bytes = 0u;
-    int max_lsb = 0;
-    for (size_t i = 0u; i < plane_bytes; ++i) {
-        const int d0 = std::abs(static_cast<int>(t0_tiled[i]) - static_cast<int>(t0_mono[i]));
-        const int d1 = std::abs(static_cast<int>(t1_tiled[i]) - static_cast<int>(t1_mono[i]));
-        if (d0 != 0) ++diff_bytes;
-        if (d1 != 0) ++diff_bytes;
-        max_lsb = std::max(max_lsb, std::max(d0, d1));
-    }
+    const ModeQSeamCompareOutcome outcome = evaluate_modeq_seam_compare(
+        st_tiled, rb_t0, got_t0, rb_t1, got_t1,
+        st_mono,  rb_m0, got_m0, rb_m1, got_m1,
+        plane_bytes,
+        t0_tiled.data(), t1_tiled.data(),
+        t0_mono.empty() ? nullptr : t0_mono.data(),
+        t1_mono.empty() ? nullptr : t1_mono.data());
 
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("    Mode-Q vs Monolithic (%s %ux%u): diff_bytes=%llu / %llu max_lsb=%d (%.1f ms)\n",
-                label, size, size,
-                static_cast<unsigned long long>(diff_bytes),
-                static_cast<unsigned long long>(plane_bytes * 2u),
-                max_lsb, ms);
-    CHECK(diff_bytes == 0u, "%s %u^2 Mode-Q seam mismatch: %llu bytes differ (max_lsb=%d)",
-          label, size, static_cast<unsigned long long>(diff_bytes), max_lsb);
+    const std::string line = format_modeq_seam_report(
+        label, size, plane_bytes, ms, outcome,
+        st_tiled, rb_t0, got_t0, rb_t1, got_t1,
+        st_mono,  rb_m0, got_m0, rb_m1, got_m1);
+    std::printf("%s\n", line.c_str());
+
+    if (outcome.valid) {
+        CHECK(outcome.diff_bytes == 0u, "%s %u^2 Mode-Q seam mismatch: %llu bytes differ (max_lsb=%d)",
+              label, size, static_cast<unsigned long long>(outcome.diff_bytes), outcome.max_lsb);
+    }
+    return outcome.device_lost;
 }
 
-static void run_check3_ncap_blueprint_seam(
+static bool run_check3_ncap_blueprint_seam(
     s6k_dx12_context*       ctx,
     s6k_dx12_frame_scratch* scratch,
     const s6k_dx12_caps&    caps,
@@ -765,6 +907,7 @@ static void run_check3_ncap_blueprint_seam(
     bool                    is_warp
 ) {
     std::printf("  [Check 3] Classic/Ultra NCAP + Blueprint (borderClamp) + Mode-Q 0-byte seam...\n");
+    test_modeq_seam_reporting_guard();
     const D3D12_RESOURCE_STATES sr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
     struct PresetItem { const char* rel; const char* dump_sub; bool expect_ncap; bool expect_bc_flag; };
@@ -824,21 +967,25 @@ static void run_check3_ncap_blueprint_seam(
     // Mode-Q tiled-vs-monolithic 0-byte seam verification on danger_sign.s6k (borderClamp=1) & red_brick.s6k (borderClamp=0)
     // On WARP, 1024^2 4-tile Mode-Q vs Monolithic exercises the exact same 4-tile halo/seam path 4x faster for CI
     // (empirically verified 2048^2 on WARP = 0/33,554,432 diff bytes in 37.5s); on HW GPU, tests 4096^2 + 2048^2!
+    bool device_lost = false;
     s6k_preset* ds = nullptr;
     if (decode_preset_file(repo_root / "presets/blueprint/danger_sign.s6k", &ds)) {
-        run_modeq_seam_test(ctx, scratch, ds, "danger_sign", is_warp ? 1024u : 2048u);
-        if (!is_warp) {
-            run_modeq_seam_test(ctx, scratch, ds, "danger_sign", 4096u);
+        device_lost = run_modeq_seam_test(ctx, scratch, ds, "danger_sign", is_warp ? 1024u : 2048u);
+        if (!device_lost && !is_warp) {
+            device_lost = run_modeq_seam_test(ctx, scratch, ds, "danger_sign", 4096u);
         }
         s6k_preset_free(ds);
     }
     s6k_preset* rb = nullptr;
-    if (decode_preset_file(repo_root / "presets/blueprint/red_brick.s6k", &rb)) {
-        run_modeq_seam_test(ctx, scratch, rb, "red_brick", is_warp ? 1024u : 2048u);
+    if (!device_lost && decode_preset_file(repo_root / "presets/blueprint/red_brick.s6k", &rb)) {
+        device_lost = run_modeq_seam_test(ctx, scratch, rb, "red_brick", is_warp ? 1024u : 2048u);
         s6k_preset_free(rb);
     }
 
-    check_debug_clean(ctx, "Check 3 (NCAP + Blueprint + Mode-Q Seam)");
+    if (!device_lost) {
+        check_debug_clean(ctx, "Check 3 (NCAP + Blueprint + Mode-Q Seam)");
+    }
+    return device_lost;
 }
 
 // =========================================================================
@@ -2794,6 +2941,286 @@ static void run_check6_v71_hardening(
         go_bad.bake_mode = 99u;
         CHECK(s6k_dx12_bake_gltf_pbr_sync(ctx, scratch, rb, &go_bad, &m_bad) == S6K_ERR_INVALID_ARG && m_bad == nullptr,
               "N4c DX12 gltf_options bake_mode=99 must reject");
+
+        // F4c: Reject target_layer == UINT32_MAX when array_layers == 0
+        bo_bad.use_mode_q   = S6K_DX12_BAKE_MODE_AUTO;
+        bo_bad.array_layers = 0u;
+        bo_bad.target_layer = UINT32_MAX;
+        CHECK(s6k_dx12_create_material_targets(ctx, rb, &bo_bad, &m_bad) == S6K_ERR_INVALID_ARG && m_bad == nullptr,
+              "F4c DX12 create_material_targets target_layer=UINT32_MAX must reject");
+        go_bad.bake_mode    = S6K_DX12_BAKE_MODE_AUTO;
+        go_bad.array_layers = 0u;
+        go_bad.target_layer = UINT32_MAX;
+        CHECK(s6k_dx12_create_gltf_material_targets(ctx, rb, &go_bad, &m_bad) == S6K_ERR_INVALID_ARG && m_bad == nullptr,
+              "F4c DX12 create_gltf_material_targets target_layer=UINT32_MAX must reject");
+    }
+
+    // --- 6F. v7.1.3 F1 (16-case half-period X/Y roll) & F2 (narrow-turn span={4,5} vs 8192-step CPU phase ref) ---
+    {
+        constexpr double kTwoPi = 6.28318530717958647692;
+        auto wrap_i = [](int v, int p) -> int { int r = v % p; return (r < 0) ? (r + p) : r; };
+        auto angle_diff = [&](double a, double b) -> double {
+            const double d = a - b;
+            return d - kTwoPi * std::floor(d / kTwoPi + 0.5);
+        };
+        auto sample_flow_1d = [](const std::vector<uint8_t>& fpx, uint32_t fw, double u, double& out_a) -> bool {
+            const double fu = u - std::floor(u);
+            const double px = fu * static_cast<double>(fw) - 0.5;
+            int x0 = static_cast<int>(std::floor(px));
+            const double fr = px - static_cast<double>(x0);
+            const int wi = static_cast<int>(fw);
+            if (x0 < 0) x0 = wi - 1; else if (x0 >= wi) x0 = 0;
+            const int x1 = (x0 + 1 >= wi) ? 0 : (x0 + 1);
+            const double r = ((1.0 - fr) * fpx[static_cast<size_t>(x0) * 4u + 0u] + fr * fpx[static_cast<size_t>(x1) * 4u + 0u]) / 255.0;
+            const double g = ((1.0 - fr) * fpx[static_cast<size_t>(x0) * 4u + 1u] + fr * fpx[static_cast<size_t>(x1) * 4u + 1u]) / 255.0;
+            const double tx = r * 2.0 - 1.0;
+            const double ty = g * 2.0 - 1.0;
+            if (tx * tx + ty * ty < 1e-3) { out_a = 0.0; return false; }
+            out_a = std::atan2(ty, tx);
+            return true;
+        };
+        auto sample_rgba8 = [](const std::vector<uint8_t>& tex, uint32_t w, uint32_t h, double u, double v, double out_rgb[3]) {
+            const double fu = u - std::floor(u), fv = v - std::floor(v);
+            const double px = fu * static_cast<double>(w) - 0.5, py = fv * static_cast<double>(h) - 0.5;
+            int x0 = static_cast<int>(std::floor(px)), y0 = static_cast<int>(std::floor(py));
+            const double fx = px - x0, fy = py - y0;
+            const int wi = static_cast<int>(w), hi = static_cast<int>(h);
+            if (x0 < 0) x0 = wi - 1; else if (x0 >= wi) x0 = 0;
+            if (y0 < 0) y0 = hi - 1; else if (y0 >= hi) y0 = 0;
+            const int x1 = (x0 + 1 >= wi) ? 0 : (x0 + 1), y1 = (y0 + 1 >= hi) ? 0 : (y0 + 1);
+            const uint8_t* c00 = tex.data() + (static_cast<size_t>(y0) * w + x0) * 4u;
+            const uint8_t* c10 = tex.data() + (static_cast<size_t>(y0) * w + x1) * 4u;
+            const uint8_t* c01 = tex.data() + (static_cast<size_t>(y1) * w + x0) * 4u;
+            const uint8_t* c11 = tex.data() + (static_cast<size_t>(y1) * w + x1) * 4u;
+            for (int ch = 0; ch < 3; ++ch) {
+                const double top = (1.0 - fx) * c00[ch] + fx * c10[ch];
+                const double bot = (1.0 - fx) * c01[ch] + fx * c11[ch];
+                out_rgb[ch] = ((1.0 - fy) * top + fy * bot) / 255.0;
+            }
+        };
+
+        const uint32_t sz = 256u;
+        const size_t n256 = static_cast<size_t>(sz) * sz * 4u;
+        std::vector<uint8_t> p_alb(n256), p_nrm(n256);
+        for (uint32_t py = 0u; py < sz; ++py) {
+            const double vy = (static_cast<double>(py) + 0.5) / sz;
+            for (uint32_t px = 0u; px < sz; ++px) {
+                const double vx = (static_cast<double>(px) + 0.5) / sz;
+                const size_t idx = (static_cast<size_t>(py) * sz + px) * 4u;
+                p_alb[idx + 0u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::cos(kTwoPi * vx)) + 0.5));
+                p_alb[idx + 1u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::sin(kTwoPi * vx)) + 0.5));
+                p_alb[idx + 2u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::sin(kTwoPi * vy)) + 0.5));
+                p_alb[idx + 3u] = 128u;
+                p_nrm[idx + 0u] = 128u; p_nrm[idx + 1u] = 128u; p_nrm[idx + 2u] = 255u; p_nrm[idx + 3u] = 128u;
+            }
+        }
+        s6k_dx12_material *m_pa = nullptr, *m_pn = nullptr, *m_f1 = nullptr, *m_o0 = nullptr, *m_o1 = nullptr;
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_pa) == S6K_OK, "f1 pa");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 0u, &m_pn) == S6K_OK, "f1 pn");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, 1u, 1u, 1u, 0u, &m_f1) == S6K_OK, "f1 flw");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 1u, &m_o0) == S6K_OK, "f1 o0");
+        CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, sz, sz, 1u, 1u, 1u, &m_o1) == S6K_OK, "f1 o1");
+        if (m_pa && m_pn && m_f1 && m_o0 && m_o1) {
+            s6k_dx12_material_info ipa{}, ipn{}, if1{}, io0{}, io1{};
+            (void)s6k_dx12_material_get_info(m_pa, &ipa);
+            (void)s6k_dx12_material_get_info(m_pn, &ipn);
+            (void)s6k_dx12_material_get_info(m_f1, &if1);
+            (void)s6k_dx12_material_get_info(m_o0, &io0);
+            (void)s6k_dx12_material_get_info(m_o1, &io1);
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, ipa.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, p_alb.data(), n256, 0xA5u) == S6K_OK, "f1 up pa");
+            CHECK(s6k_dx12_upload_subresource_padded(ctx, ipn.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, D3D12_RESOURCE_STATE_COMMON, sr, p_nrm.data(), n256, 0xA5u) == S6K_OK, "f1 up pn");
+            const s6k_dx12_texture_target tpa = make_tex_target(ipa, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target tpn = make_tex_target(ipn, 0u, 0u, sr, sr);
+            const s6k_dx12_texture_target tf1 = make_tex_target(if1, 0u, 0u, sr, sr);
+
+            bool o_inited = false;
+            uint32_t f1_worst = 0u;
+            uint64_t f1_gt2_total = 0u;
+            std::vector<uint8_t> f256(static_cast<size_t>(sz) * 4u), o_base(n256), o_shft(n256);
+            const float f1_str[2] = { 0.5f, 1.0f };
+            for (uint32_t turns = 1u; turns <= 4u; ++turns) {
+                for (uint32_t fx = 0u; fx < sz; ++fx) {
+                    const double ang = kTwoPi * (static_cast<double>(turns) * ((static_cast<double>(fx) + 0.5) / sz) + 0.07);
+                    f256[fx * 4u + 0u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::cos(ang)) + 0.5));
+                    f256[fx * 4u + 1u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::sin(ang)) + 0.5));
+                    f256[fx * 4u + 2u] = 0u; f256[fx * 4u + 3u] = 255u;
+                }
+                CHECK(s6k_dx12_upload_subresource_padded(ctx, if1.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u,
+                      (turns == 1u) ? D3D12_RESOURCE_STATE_COMMON : sr, sr, f256.data(), f256.size(), 0xA5u) == S6K_OK, "f1 up flow");
+
+                for (int si = 0; si < 2; ++si) {
+                    s6k_dx12_antirepeat_desc ard{};
+                    s6k_dx12_antirepeat_desc_default(&ard);
+                    ard.out_w = sz; ard.out_h = sz;
+                    ard.rotate_mode = S6K_DX12_AR_ROT_FLOW;
+                    ard.scale = 4.0f; ard.seed = 0.0f; ard.uv_repeat = 1.0f; ard.seamless = 1u;
+                    ard.linear_albedo_mips = 1u;
+                    ard.contrast_preserve = 0.0f; ard.height_sharpen = 0.0f;
+                    ard.flow_strength = f1_str[si];
+
+                    auto run_f1 = [&](std::vector<uint8_t>& dst) {
+                        const D3D12_RESOURCE_STATES st0 = o_inited ? sr : D3D12_RESOURCE_STATE_COMMON;
+                        const s6k_dx12_texture_target to0 = make_tex_target(io0, 0u, 0u, st0, sr);
+                        const s6k_dx12_texture_target to1 = make_tex_target(io1, 0u, 0u, st0, sr);
+                        CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ard, &tpa, &tpn, &tf1, &to0, &to1) == S6K_OK, "f1 exec");
+                        o_inited = true;
+                        size_t got = 0u;
+                        CHECK(s6k_dx12_readback_subresource(ctx, io0.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, dst.data(), dst.size(), &got) == S6K_OK && got == n256, "f1 rb");
+                    };
+                    run_f1(o_base);
+
+                    const uint32_t shifts[2][2] = { { 128u, 0u }, { 0u, 128u } };
+                    for (int ax = 0; ax < 2; ++ax) {
+                        ard.tile_offset[0] = static_cast<float>(shifts[ax][0]) / static_cast<float>(sz);
+                        ard.tile_offset[1] = static_cast<float>(shifts[ax][1]) / static_cast<float>(sz);
+                        run_f1(o_shft);
+
+                        uint32_t pmax = 0u;
+                        uint64_t pgt2 = 0u;
+                        for (uint32_t py = 0u; py < sz; ++py) {
+                            const uint32_t ry = (py + shifts[ax][1]) % sz;
+                            for (uint32_t px = 0u; px < sz; ++px) {
+                                const uint32_t rx = (px + shifts[ax][0]) % sz;
+                                const size_t ib = (static_cast<size_t>(ry) * sz + rx) * 4u;
+                                const size_t is = (static_cast<size_t>(py) * sz + px) * 4u;
+                                for (size_t ch = 0u; ch < 4u; ++ch) {
+                                    const uint32_t dv = static_cast<uint32_t>(std::abs(static_cast<int>(o_base[ib + ch]) - static_cast<int>(o_shft[is + ch])));
+                                    if (dv > pmax) pmax = dv;
+                                    if (dv > 2u) pgt2++;
+                                }
+                            }
+                        }
+                        if (pmax > f1_worst) f1_worst = pmax;
+                        f1_gt2_total += pgt2;
+                        CHECK(pgt2 == 0u && pmax <= (is_warp ? 1u : 0u),
+                              "F1 DX12 roll mismatch k=%u s=%.1f dx=%u dy=%u: gt2=%llu max=%u",
+                              turns, f1_str[si], shifts[ax][0], shifts[ax][1], static_cast<unsigned long long>(pgt2), pmax);
+                    }
+                }
+            }
+            std::printf("    6F-F1 (DX12 half-period X/Y roll, 16/16 pairs, k=1..4, s=0.5/1.0): gt2=%llu max_diff=%u: PASS\n",
+                        static_cast<unsigned long long>(f1_gt2_total), f1_worst);
+
+            // F2: Narrow-turn span={4, 5} (1024x1 flow, 512x64 out, s=0.5) vs 8192-step CPU phase reference
+            const uint32_t f2_fw = 1024u, f2_ow = 512u, f2_oh = 64u;
+            const size_t f2_nb = static_cast<size_t>(f2_ow) * f2_oh * 4u;
+            s6k_dx12_material *m_f2 = nullptr, *m_f2o0 = nullptr, *m_f2o1 = nullptr;
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, f2_fw, 1u, 1u, 1u, 0u, &m_f2) == S6K_OK, "f2 flw");
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, f2_ow, f2_oh, 1u, 1u, 1u, &m_f2o0) == S6K_OK, "f2 o0");
+            CHECK(s6k_dx12_create_standalone_texture(ctx, DXGI_FORMAT_R8G8B8A8_UNORM, f2_ow, f2_oh, 1u, 1u, 1u, &m_f2o1) == S6K_OK, "f2 o1");
+            if (m_f2 && m_f2o0 && m_f2o1) {
+                s6k_dx12_material_info if2{}, io20{}, io21{};
+                (void)s6k_dx12_material_get_info(m_f2, &if2);
+                (void)s6k_dx12_material_get_info(m_f2o0, &io20);
+                (void)s6k_dx12_material_get_info(m_f2o1, &io21);
+                const s6k_dx12_texture_target tf2 = make_tex_target(if2, 0u, 0u, sr, sr);
+                std::vector<uint8_t> f1024(static_cast<size_t>(f2_fw) * 4u), o_f2(f2_nb);
+                const uint32_t spans[2] = { 4u, 5u };
+                uint32_t f2_worst = 0u;
+                for (int spi = 0; spi < 2; ++spi) {
+                    const double span_d = static_cast<double>(spans[spi]);
+                    for (uint32_t fx = 0u; fx < f2_fw; ++fx) {
+                        const double u = (static_cast<double>(fx) + 0.5) / f2_fw;
+                        const double z = std::clamp((u - 0.55) * static_cast<double>(f2_fw) / span_d, 0.0, 1.0);
+                        const double ang = kTwoPi * (z * z * (3.0 - 2.0 * z));
+                        f1024[fx * 4u + 0u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::cos(ang)) + 0.5));
+                        f1024[fx * 4u + 1u] = static_cast<uint8_t>(std::floor(127.5 * (1.0 + std::sin(ang)) + 0.5));
+                        f1024[fx * 4u + 2u] = 0u; f1024[fx * 4u + 3u] = 255u;
+                    }
+                    CHECK(s6k_dx12_upload_subresource_padded(ctx, if2.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u,
+                          (spi == 0) ? D3D12_RESOURCE_STATE_COMMON : sr, sr, f1024.data(), f1024.size(), 0xA5u) == S6K_OK, "f2 up flow");
+                    s6k_dx12_antirepeat_desc ard2{};
+                    s6k_dx12_antirepeat_desc_default(&ard2);
+                    ard2.out_w = f2_ow; ard2.out_h = f2_oh;
+                    ard2.rotate_mode = S6K_DX12_AR_ROT_FLOW;
+                    ard2.scale = 4.0f; ard2.seed = 0.0f; ard2.uv_repeat = 1.0f; ard2.seamless = 1u;
+                    ard2.linear_albedo_mips = 1u;
+                    ard2.contrast_preserve = 0.0f; ard2.height_sharpen = 0.0f;
+                    ard2.flow_strength = 0.5f;
+                    const D3D12_RESOURCE_STATES st0 = (spi == 0) ? D3D12_RESOURCE_STATE_COMMON : sr;
+                    const s6k_dx12_texture_target to20 = make_tex_target(io20, 0u, 0u, st0, sr);
+                    const s6k_dx12_texture_target to21 = make_tex_target(io21, 0u, 0u, st0, sr);
+                    CHECK(s6k_dx12_anti_repeat_sync(ctx, scratch, &ard2, &tpa, &tpn, &tf2, &to20, &to21) == S6K_OK, "f2 exec");
+                    size_t got2 = 0u;
+                    CHECK(s6k_dx12_readback_subresource(ctx, io20.tex[0], DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 0u, sr, o_f2.data(), f2_nb, &got2) == S6K_OK && got2 == f2_nb, "f2 rb");
+
+                    const uint32_t probe_xs[12] = { 264u, 280u, 296u, 312u, 329u, 336u, 352u, 368u, 384u, 400u, 416u, 432u };
+                    const uint32_t probe_ys[2]  = { 4u, 52u };
+                    uint32_t span_max = 0u;
+                    for (uint32_t gy : probe_ys) {
+                        for (uint32_t gx : probe_xs) {
+                            const double u = (static_cast<double>(gx) + 0.5) / f2_ow;
+                            const double v = (static_cast<double>(gy) + 0.5) / f2_oh;
+                            const double px = u * 4.0, py = v * 4.0;
+                            const double skx = px - 0.5 * py, sky = py;
+                            const int bx = static_cast<int>(std::floor(skx)), by = static_cast<int>(std::floor(sky));
+                            const double fx = skx - bx, fy = sky - by;
+                            const int e1x = (fx > fy) ? 1 : 0, e1y = (fx > fy) ? 0 : 1;
+                            const int vu_x[3] = { bx, bx + e1x, bx + 1 }, vu_y[3] = { by, by + e1y, by + 1 };
+                            const double wts[3] = { 1.0 - std::max(fx, fy), std::fabs(fx - fy), std::min(fx, fy) };
+                            const double fdx[3] = { fx, fx - e1x, fx - 1.0 }, fdy[3] = { fy, fy - e1y, fy - 1.0 };
+                            double alpha_c = 0.0;
+                            const bool has_ac = sample_flow_1d(f1024, f2_fw, u, alpha_c);
+                            double acc_rgb[3] = { 0.0, 0.0, 0.0 };
+                            double w_sum = 0.0;
+                            for (int ci = 0; ci < 3; ++ci) {
+                                const double dx = (fdx[ci] + 0.5 * fdy[ci]) / 4.0, dy = fdy[ci] / 4.0;
+                                const int wx = wrap_i(vu_x[ci], 2), wy = wrap_i(vu_y[ci], 4);
+                                uint32_t hxu = (static_cast<uint32_t>(wx) * 374761393u) ^ (static_cast<uint32_t>(wy) * 668265263u);
+                                hxu = (hxu ^ (hxu >> 13u)) * 1274126177u;
+                                const uint32_t hyu = (hxu ^ (hxu >> 16u)) * 2246822519u;
+                                const double hx = static_cast<double>(hxu & 0xFFFFu) / 65536.0;
+                                const double hy = static_cast<double>(hyu & 0xFFFFu) / 65536.0;
+                                double psi = 0.0;
+                                if (has_ac) {
+                                    if (wts[ci] >= 1e-4) {
+                                        const int cvx = wrap_i(vu_x[ci], 4), cvy4 = wrap_i(vu_y[ci], 8);
+                                        const double cx = static_cast<double>(wrap_i(2 * cvx + cvy4, 8)) / 8.0;
+                                        double a_prev = alpha_c, a_start = 0.0;
+                                        if (sample_flow_1d(f1024, f2_fw, cx, a_start)) a_prev = a_start;
+                                        double acc = a_prev;
+                                        for (int si2 = 1; si2 < 8192; ++si2) {
+                                            double a_cur = 0.0;
+                                            if (sample_flow_1d(f1024, f2_fw, cx + dx * (static_cast<double>(si2) / 8192.0), a_cur)) {
+                                                acc += angle_diff(a_cur, a_prev);
+                                                a_prev = a_cur;
+                                            }
+                                        }
+                                        acc += angle_diff(alpha_c, a_prev);
+                                        psi = (alpha_c + kTwoPi * std::floor((acc - alpha_c) / kTwoPi + 0.5)) * 0.5;
+                                    } else {
+                                        psi = alpha_c * 0.5;
+                                    }
+                                }
+                                const double cp = std::cos(psi), sp = std::sin(psi);
+                                double srgb[3];
+                                sample_rgba8(p_alb, sz, sz, cp * dx + sp * dy + hx, -sp * dx + cp * dy + hy, srgb);
+                                const double p3 = wts[ci] * wts[ci] * wts[ci];
+                                w_sum += p3;
+                                for (int ch = 0; ch < 3; ++ch) acc_rgb[ch] += p3 * srgb[ch];
+                            }
+                            const uint8_t* gpx = o_f2.data() + (static_cast<size_t>(gy) * f2_ow + gx) * 4u;
+                            for (int ch = 0; ch < 3; ++ch) {
+                                const uint8_t refv = static_cast<uint8_t>(std::floor(std::clamp(acc_rgb[ch] / std::max(w_sum, 1e-6), 0.0, 1.0) * 255.0 + 0.5));
+                                const uint32_t dv = static_cast<uint32_t>(std::abs(static_cast<int>(gpx[ch]) - static_cast<int>(refv)));
+                                if (dv > span_max) span_max = dv;
+                            }
+                        }
+                    }
+                    if (span_max > f2_worst) f2_worst = span_max;
+                    CHECK(span_max <= 3u, "F2 DX12 narrow-turn span=%u max RGB err vs 8192-step CPU ref = %u (> 3)", spans[spi], span_max);
+                }
+                std::printf("    6F-F2 (DX12 narrow-turn span={4,5} vs 8192-step CPU phase ref): max_err=%u <= 3: PASS\n", f2_worst);
+            }
+            s6k_dx12_material_destroy(m_f2);
+            s6k_dx12_material_destroy(m_f2o0);
+            s6k_dx12_material_destroy(m_f2o1);
+        }
+        s6k_dx12_material_destroy(m_pa);
+        s6k_dx12_material_destroy(m_pn);
+        s6k_dx12_material_destroy(m_f1);
+        s6k_dx12_material_destroy(m_o0);
+        s6k_dx12_material_destroy(m_o1);
     }
 
     s6k_preset_free(lava);
@@ -2836,18 +3263,25 @@ static void run_suite_for_adapter(
     s6k_dx12_frame_scratch* scratch = nullptr;
     CHECK(s6k_dx12_frame_scratch_create(ctx, &sdesc, &scratch) == S6K_OK && scratch != nullptr, "scratch_create failed");
 
+    bool device_lost = false;
     if (scratch) {
         run_check1_golden11(ctx, scratch, caps, repo_root, dump_dir, use_warp);
         run_check2_normal16(ctx, scratch, caps, repo_root, dump_dir);
-        run_check3_ncap_blueprint_seam(ctx, scratch, caps, repo_root, dump_dir, use_warp);
-        run_check4_v5_extended(ctx, scratch, caps, repo_root, dump_dir);
-        run_check5_runtime_astc_atlas_and_all29(ctx, scratch, caps, repo_root, dump_dir, use_warp);
-        run_check6_v71_hardening(ctx, scratch, caps, repo_root, use_warp);
+        device_lost = run_check3_ncap_blueprint_seam(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+        if (device_lost) {
+            std::fprintf(stderr, "  [ABORT] Halting dependent DX12 checks after S6K_ERR_DEVICE_LOST.\n");
+        } else {
+            run_check4_v5_extended(ctx, scratch, caps, repo_root, dump_dir);
+            run_check5_runtime_astc_atlas_and_all29(ctx, scratch, caps, repo_root, dump_dir, use_warp);
+            run_check6_v71_hardening(ctx, scratch, caps, repo_root, use_warp);
+        }
 
         s6k_dx12_frame_scratch_destroy(scratch);
     }
 
-    check_debug_clean(ctx, "Final Pre-Destroy Debug Layer Check");
+    if (!device_lost) {
+        check_debug_clean(ctx, "Final Pre-Destroy Debug Layer Check");
+    }
     s6k_dx12_context_destroy(ctx);
 
     s6k_dx12_vram_stats gstats{};

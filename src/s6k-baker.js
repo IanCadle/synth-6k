@@ -165,45 +165,93 @@ function normalizeAntiRepeatRotateMode(ar = {}) {
 }
 
 const MIN_HEX_SCALE = 1e-4;
+const MAX_AR_WRAP_PERIOD = 16777216; // 2^24: exact f32 integer limit (keeps 4*wpX <= 2^26 overflow-free)
 const FLOW_DEADZONE_SQ = 1e-3;
 const FLOW_FLAT_TURN_SENTINEL = 1e-4;
 const ALPHA_HIST_BYTES = (264 + 65536) * 4; // 263,200 B: [0..255] bins, [256..257] mip0 ref, [264..65799] 256x256 Bayer sub-hist
 const ALPHA_SCALE_BYTES = 32;               // float4[2]: [s_m, c0, a_q, tieActive], [bCut, sCut, rem, 0]
+const PASSTHROUGH_DST_FORMATS = new Set([
+  'rgba8unorm',
+  'rgba8unorm-srgb',
+  'bc7-rgba-unorm',
+  'bc7-rgba-unorm-srgb',
+  'bc5-rg-unorm',
+  'astc-4x4-unorm',
+  'astc-4x4-unorm-srgb',
+]);
+
+function validateFlowMaxTurn(flowMaxTurn) {
+  if (flowMaxTurn === undefined || flowMaxTurn === null) return null;
+  if (!(Array.isArray(flowMaxTurn) || ArrayBuffer.isView(flowMaxTurn)) || flowMaxTurn.length < 2) {
+    throw new S6kBakeError(
+      'Invalid antiRepeat flowMaxTurn: expected [maxTurnU, maxTurnV] pair',
+      { code: 'INVALID_ARG' },
+    );
+  }
+  const tu = flowMaxTurn[0];
+  const tv = flowMaxTurn[1];
+  if (typeof tu !== 'number' || typeof tv !== 'number'
+    || !Number.isFinite(tu) || !Number.isFinite(tv)
+    || tu < 0 || tv < 0
+    || !Number.isFinite(Math.fround(tu)) || !Number.isFinite(Math.fround(tv))) {
+    throw new S6kBakeError(
+      `Invalid antiRepeat flowMaxTurn=[${tu}, ${tv}]: expected finite non-negative float32 values`,
+      { code: 'INVALID_ARG' },
+    );
+  }
+  return [tu, tv];
+}
 
 /**
  * Compute toroidal adjacent-texel maximum bilinear chord angular rate (rad / UV unit)
- * for an RG8/RGBA8 flow texture (Design Q4 / Fix Q4-B).
- * Linear RG8 interpolation (1-f)*t0 + f*t1 has peak angular rate 2 * tan(delta / 2) at f = 0.5.
+ * for an RG8/RGBA8 flow texture (Design Q1 / Catch Q1-B).
+ * Along v(t) = (1-t)*a + t*b = a + t*u, |v x v'| = |a x b| is constant, so max angular
+ * speed max_{t in [0,1]} |a x b| / ||v(t)||^2 occurs at t* = clamp(-dot(a,u)/dot(u,u), 0, 1).
+ * Reduces identically to 2*tan(delta/2) when |a| == |b|, stays exact for |a| != |b|,
+ * and explicitly guards antipodal RG8 zero-crossings where b == -a (a x b == 0).
  */
 function computeFlowMaxTurnRates(rgba, width, height) {
   if (!rgba || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
     return { maxTurnU: 0, maxTurnV: 0 };
   }
   const pxCount = width * height;
+  const vx = new Float64Array(pxCount);
+  const vy = new Float64Array(pxCount);
   const valid = new Uint8Array(pxCount);
-  const angles = new Float64Array(pxCount);
   const inv255 = 2.0 / 255.0;
   for (let i = 0; i < pxCount; i++) {
     const tx = rgba[i * 4] * inv255 - 1.0;
     const ty = rgba[i * 4 + 1] * inv255 - 1.0;
-    if (tx * tx + ty * ty >= FLOW_DEADZONE_SQ) {
-      valid[i] = 1;
-      angles[i] = Math.atan2(ty, tx);
-    }
+    vx[i] = tx;
+    vy[i] = ty;
+    if (tx * tx + ty * ty >= FLOW_DEADZONE_SQ) valid[i] = 1;
   }
-  const TWO_PI = Math.PI * 2.0;
+  const edgeRate = (i0, i1) => {
+    if (!valid[i0] && !valid[i1]) return 0.0;
+    const ax = vx[i0];
+    const ay = vy[i0];
+    const bx = vx[i1];
+    const by = vy[i1];
+    const ux = bx - ax;
+    const uy = by - ay;
+    const uu = ux * ux + uy * uy;
+    const t = uu > 0.0 ? Math.max(0.0, Math.min(1.0, -(ax * ux + ay * uy) / uu)) : 0.0;
+    const mx = ax + t * ux;
+    const my = ay + t * uy;
+    const msq = mx * mx + my * my;
+    let rate = Math.min(96.0, Math.abs(ax * by - ay * bx) / Math.max(msq, FLOW_DEADZONE_SQ));
+    if (msq < FLOW_DEADZONE_SQ && (ax * bx + ay * by) < 0.0) {
+      rate = Math.max(rate, 32.0);
+    }
+    return rate;
+  };
   let maxStepU = 0.0;
   let maxStepV = 0.0;
   if (width > 1) {
     for (let y = 0; y < height; y++) {
       const row = y * width;
       for (let x = 0; x < width; x++) {
-        const i0 = row + x;
-        const i1 = row + (x + 1 < width ? x + 1 : 0);
-        if (!valid[i0] || !valid[i1]) continue;
-        let delta = Math.abs(angles[i1] - angles[i0]);
-        if (delta > Math.PI) delta = TWO_PI - delta;
-        const rate = delta >= 2.95 ? 32.0 : 2.0 * Math.tan(0.5 * delta);
+        const rate = edgeRate(row + x, row + (x + 1 < width ? x + 1 : 0));
         if (rate > maxStepU) maxStepU = rate;
       }
     }
@@ -213,12 +261,7 @@ function computeFlowMaxTurnRates(rgba, width, height) {
       const row0 = y * width;
       const row1 = (y + 1 < height ? y + 1 : 0) * width;
       for (let x = 0; x < width; x++) {
-        const i0 = row0 + x;
-        const i1 = row1 + x;
-        if (!valid[i0] || !valid[i1]) continue;
-        let delta = Math.abs(angles[i1] - angles[i0]);
-        if (delta > Math.PI) delta = TWO_PI - delta;
-        const rate = delta >= 2.95 ? 32.0 : 2.0 * Math.tan(0.5 * delta);
+        const rate = edgeRate(row0 + x, row1 + x);
         if (rate > maxStepV) maxStepV = rate;
       }
     }
@@ -232,20 +275,75 @@ function computeFlowMaxTurnRates(rgba, width, height) {
 export function resolveAntiRepeatParams(ar = {}) {
   const opts = ar && typeof ar === 'object' ? ar : {};
   const rot = normalizeAntiRepeatRotateMode(opts);
-  const rawScale = Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : 4.0;
-  const rawUvRepeat = Number.isFinite(opts.uvRepeat) && opts.uvRepeat > 0 ? opts.uvRepeat : 1.0;
+  validateFlowMaxTurn(opts.flowMaxTurn);
+
+  if (opts.scale !== undefined && opts.scale !== null) {
+    if (typeof opts.scale !== 'number' || !Number.isFinite(opts.scale) || opts.scale < 0
+      || !Number.isFinite(Math.fround(opts.scale))) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat scale=${opts.scale}: expected finite non-negative float32`,
+        { code: 'INVALID_ARG' },
+      );
+    }
+  }
+  if (opts.uvRepeat !== undefined && opts.uvRepeat !== null) {
+    if (typeof opts.uvRepeat !== 'number' || !Number.isFinite(opts.uvRepeat) || opts.uvRepeat < 0
+      || (opts.uvRepeat > 0 && opts.uvRepeat < MIN_HEX_SCALE)
+      || !Number.isFinite(Math.fround(opts.uvRepeat))) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat uvRepeat=${opts.uvRepeat}: expected 0 or finite float32 >= ${MIN_HEX_SCALE}`,
+        { code: 'INVALID_ARG' },
+      );
+    }
+  }
+  if (opts.wrapPeriod !== undefined && opts.wrapPeriod !== null) {
+    if (typeof opts.wrapPeriod !== 'number' || !Number.isFinite(opts.wrapPeriod) || opts.wrapPeriod < 0
+      || opts.wrapPeriod > MAX_AR_WRAP_PERIOD) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat wrapPeriod=${opts.wrapPeriod}: expected finite value in 0..${MAX_AR_WRAP_PERIOD}`,
+        { code: 'INVALID_ARG' },
+      );
+    }
+  }
+  if (opts.tileOffset !== undefined && opts.tileOffset !== null) {
+    const ox = opts.tileOffset[0];
+    const oy = opts.tileOffset[1];
+    if ((ox !== undefined && (typeof ox !== 'number' || !Number.isFinite(ox)))
+      || (oy !== undefined && (typeof oy !== 'number' || !Number.isFinite(oy)))) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat tileOffset=[${ox}, ${oy}]: expected finite numbers`,
+        { code: 'INVALID_ARG' },
+      );
+    }
+  }
+
+  const rawScale = (opts.scale > 0) ? opts.scale : 4.0;
+  const rawUvRepeat = (opts.uvRepeat > 0) ? opts.uvRepeat : 1.0;
   const seamless = Boolean(opts.seamless);
-  const hasExplicitWrapPeriod = Number.isFinite(opts.wrapPeriod) && opts.wrapPeriod > 0;
+  const hasExplicitWrapPeriod = opts.wrapPeriod > 0;
   let uvRepeat = rawUvRepeat;
   let wrapPeriod = hasExplicitWrapPeriod ? Math.max(1, Math.round(opts.wrapPeriod)) : 0;
   let scale = Math.max(rawScale, MIN_HEX_SCALE);
+
   if (seamless) {
     uvRepeat = (rot.code <= 2) ? Math.max(1, Math.round(rawUvRepeat)) : rawUvRepeat;
+    if (!Number.isFinite(uvRepeat) || uvRepeat > MAX_AR_WRAP_PERIOD || !Number.isFinite(Math.fround(uvRepeat))) {
+      throw new S6kBakeError(
+        `Invalid seamless antiRepeat uvRepeat=${uvRepeat}: exceeds ${MAX_AR_WRAP_PERIOD}`,
+        { code: 'INVALID_ARG' },
+      );
+    }
     if (hasExplicitWrapPeriod) {
-      const candidateScale = (2.0 * wrapPeriod) / uvRepeat;
-      if (candidateScale < MIN_HEX_SCALE) {
+      if (!Number.isFinite(wrapPeriod) || wrapPeriod > MAX_AR_WRAP_PERIOD) {
         throw new S6kBakeError(
-          `Invalid seamless antiRepeat wrapPeriod=${wrapPeriod} with uvRepeat=${uvRepeat}: derived hexScale=${candidateScale} < ${MIN_HEX_SCALE}`,
+          `Invalid seamless antiRepeat wrapPeriod=${wrapPeriod}: exceeds ${MAX_AR_WRAP_PERIOD}`,
+          { code: 'INVALID_ARG' },
+        );
+      }
+      const candidateScale = (2.0 * wrapPeriod) / uvRepeat;
+      if (!Number.isFinite(candidateScale) || candidateScale < MIN_HEX_SCALE || !Number.isFinite(Math.fround(candidateScale))) {
+        throw new S6kBakeError(
+          `Invalid seamless antiRepeat wrapPeriod=${wrapPeriod} with uvRepeat=${uvRepeat}: derived hexScale=${candidateScale} out of range`,
           { code: 'INVALID_ARG' },
         );
       }
@@ -253,16 +351,47 @@ export function resolveAntiRepeatParams(ar = {}) {
     } else {
       const minWrapPeriod = Math.max(1, Math.ceil(uvRepeat * (MIN_HEX_SCALE * 0.5)));
       wrapPeriod = Math.max(minWrapPeriod, Math.round((rawScale * uvRepeat) * 0.5));
+      if (!Number.isFinite(wrapPeriod) || wrapPeriod > MAX_AR_WRAP_PERIOD) {
+        throw new S6kBakeError(
+          `Invalid seamless antiRepeat derived wrapPeriod=${wrapPeriod}: exceeds ${MAX_AR_WRAP_PERIOD}`,
+          { code: 'INVALID_ARG' },
+        );
+      }
       scale = (2.0 * wrapPeriod) / uvRepeat;
+      if (!Number.isFinite(scale) || scale < MIN_HEX_SCALE || !Number.isFinite(Math.fround(scale))) {
+        throw new S6kBakeError(
+          `Invalid seamless antiRepeat derived hexScale=${scale}: out of float32 range`,
+          { code: 'INVALID_ARG' },
+        );
+      }
+    }
+  } else {
+    if (hasExplicitWrapPeriod && (!Number.isFinite(wrapPeriod) || wrapPeriod > MAX_AR_WRAP_PERIOD)) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat wrapPeriod=${wrapPeriod}: exceeds ${MAX_AR_WRAP_PERIOD}`,
+        { code: 'INVALID_ARG' },
+      );
+    }
+    if (!Number.isFinite(Math.fround(scale)) || !Number.isFinite(Math.fround(uvRepeat))) {
+      throw new S6kBakeError(
+        `Invalid antiRepeat scale=${scale} / uvRepeat=${uvRepeat}: overflows float32`,
+        { code: 'INVALID_ARG' },
+      );
     }
   }
-  const rawTx = Number.isFinite(opts.tileOffset?.[0]) ? opts.tileOffset[0] : 0;
-  const rawTy = Number.isFinite(opts.tileOffset?.[1]) ? opts.tileOffset[1] : 0;
+
+  const rawTx = opts.tileOffset?.[0] ?? 0;
+  const rawTy = opts.tileOffset?.[1] ?? 0;
   let tileOffset = [rawTx, rawTy];
   if (seamless && wrapPeriod > 0 && Number.isFinite(uvRepeat) && uvRepeat > 0) {
+    // Exact IEEE-754 remainder normalized to [0, p) matching C fmod() (handles 2**56 % 3 === 1 exactly).
+    const p32 = Math.fround(uvRepeat);
     const wrapMod = (v, p) => {
-      let r = v - Math.floor(v / p) * p;
-      if (r >= p || r < 0) r = 0;
+      let r = v % p;
+      if (r < 0) r += p;
+      if (r >= p || r === 0) r = 0;
+      const f = Math.fround(r);
+      if (f >= p32 || f < 0) r = 0;
       return r;
     };
     tileOffset = [wrapMod(rawTx, uvRepeat), wrapMod(rawTy, uvRepeat)];
@@ -5776,6 +5905,7 @@ export class Synth6kBaker {
         const mRgh = ar.meanRough ?? means.meanRough;
         const nrParam = detailOpts.normalRange < 0.9999 ? detailOpts.normalRange : 0.0;
 
+        const flowMaxTurnOverride = validateFlowMaxTurn(ar.flowMaxTurn);
         if (useFlowKernel) {
           flowRes = this._uploadFlowTexture(ar.flowTex ?? null);
         }
@@ -5790,7 +5920,9 @@ export class Synth6kBaker {
         u.set([mRgh, rot.code, wrapPeriod, heightSharpen], 12);
         u.set([uvRepeat, nrParam, flowStrength, useLinearAlb ? 1.0 : 0.0], 16);
         if (flowRes) {
-          u.set([flowRes.width, flowRes.height, flowRes.maxTurnU ?? 0, flowRes.maxTurnV ?? 0], 20);
+          const mtU = flowMaxTurnOverride !== null ? Math.max(FLOW_FLAT_TURN_SENTINEL, flowMaxTurnOverride[0]) : (flowRes.maxTurnU ?? 0);
+          const mtV = flowMaxTurnOverride !== null ? Math.max(FLOW_FLAT_TURN_SENTINEL, flowMaxTurnOverride[1]) : (flowRes.maxTurnV ?? 0);
+          u.set([flowRes.width, flowRes.height, mtU, mtV], 20);
         }
 
         this._beginURingBatch(wait);
@@ -6243,23 +6375,81 @@ export class Synth6kBaker {
   // RGBA8 source (GPUTexture, Uint8Array, ImageBitmap/Canvas, or compute callback)
   // directly into a target array slice with ZERO full-atlas RGBA8 allocation!
   // ---------------------------------------------------------------------------
-  _canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC) {
+  _canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC, allowFast = true) {
+    if (!allowFast) return false;
     const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
     if (!isGpuTex || !hasMips) return false;
     if (source.width !== targetW || source.height !== targetH) return false;
     if ((source.mipLevelCount ?? 1) < mipCount) return false;
-    const canFastCopy = isBC || source.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
-    if (!canFastCopy) return false;
     const srcFmt = typeof source.format === 'string' ? source.format : 'rgba8unorm';
     const srcIsHwSrgb = srcFmt.endsWith('-srgb');
     const isSrgb = colorSpace === 'srgb';
     if (isBC) {
+      if (source.usage !== undefined && (source.usage & GPUTextureUsage.TEXTURE_BINDING) === 0) return false;
       if (srcIsHwSrgb && isSrgb) return false;
       return true;
     }
+    const canFastCopy = source.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
+    if (!canFastCopy) return false;
     if (srcFmt !== dstFormat) return false;
     if (srcIsHwSrgb && !isSrgb) return false;
     return true;
+  }
+
+  _canStageDirectCopy(source, sw, sh, targetW, targetH, colorSpace) {
+    const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
+    if (!isGpuTex) return false;
+    if (sw !== targetW || sh !== targetH || source.width !== targetW || source.height !== targetH) return false;
+    const srcFmt = typeof source.format === 'string' ? source.format : 'rgba8unorm';
+    if (srcFmt !== 'rgba8unorm') return false;
+    if (colorSpace === 'srgb') return false;
+    return source.usage === undefined || (source.usage & GPUTextureUsage.COPY_SRC) !== 0;
+  }
+
+  _validatePassthroughTarget(dstTex, layer, targetW, targetH, label) {
+    if (!dstTex || typeof dstTex !== 'object') {
+      throw new S6kBakeError(`${label}: destination GPUTexture is required`, { code: 'INVALID_ARG' });
+    }
+    const dstFormat = dstTex.format ?? (this.supportsBC ? 'bc7-rgba-unorm' : (this.supportsASTC ? 'astc-4x4-unorm' : 'rgba8unorm'));
+    if (!PASSTHROUGH_DST_FORMATS.has(dstFormat)) {
+      throw new S6kBakeError(
+        `${label}: unsupported destination format "${dstFormat}"`,
+        { code: 'UNSUPPORTED_FORMAT' },
+      );
+    }
+    const isAstc = isAstcGpuFormat(dstFormat);
+    const isBc = !isAstc && isCompressedGpuFormat(dstFormat);
+    if (isBc && !this.supportsBC) {
+      throw new S6kBakeError(
+        `${label}: destination format "${dstFormat}" requires texture-compression-bc`,
+        { code: 'UNSUPPORTED_FORMAT' },
+      );
+    }
+    if (isAstc && !this.supportsASTC) {
+      throw new S6kBakeError(
+        `${label}: destination format "${dstFormat}" requires texture-compression-astc`,
+        { code: 'UNSUPPORTED_FORMAT' },
+      );
+    }
+    if (dstTex.usage !== undefined && (dstTex.usage & GPUTextureUsage.COPY_DST) === 0) {
+      throw new S6kBakeError(
+        `${label}: destination texture requires GPUTextureUsage.COPY_DST`,
+        { code: 'INVALID_TEXTURE_USAGE' },
+      );
+    }
+    if (targetW > dstTex.width || targetH > dstTex.height) {
+      throw new S6kSizeError(`${label}: target ${targetW}x${targetH} exceeds destination ${dstTex.width}x${dstTex.height}`);
+    }
+    const maxLayers = dstTex.depthOrArrayLayers ?? 1;
+    if (!Number.isSafeInteger(layer) || layer < 0 || layer >= maxLayers) {
+      throw new S6kBakeError(`${label}: layer=${layer} out of range 0..${maxLayers - 1}`, { code: 'INVALID_LAYER' });
+    }
+    return {
+      dstFormat,
+      isComp: isBc || isAstc,
+      isAstc,
+      isBc5: dstFormat === 'bc5-rg-unorm',
+    };
   }
 
   async _stagePassthroughSource(source, workTex, dstLayer, {
@@ -6276,15 +6466,17 @@ export class Synth6kBaker {
     wrap = true,
     isBC = false,
     dstFormat = 'rgba8unorm',
+    allowFast = true,
   }) {
     const { device } = this;
     const isSrgb = colorSpace === 'srgb';
     const isGpuTex = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
-    if (this._canPassthroughFast(source, targetWidth, targetHeight, mipCount, hasMips, colorSpace, dstFormat, isBC)) {
-      return { readyTex: source, readyLayer: srcLayer, resample: null, needsMips: false, mipStart: 0, isSrgb, uploadTex: null };
+    if (this._canPassthroughFast(source, targetWidth, targetHeight, mipCount, hasMips, colorSpace, dstFormat, isBC, allowFast)) {
+      return { readyTex: source, readyLayer: srcLayer, directCopy: null, resample: null, needsMips: false, mipStart: 0, isSrgb, uploadTex: null };
     }
 
     let uploadTex = null;
+    let directCopy = null;
     let resampleSrc = null;
     let resampleLayer = 0;
     let sw = targetWidth;
@@ -6299,10 +6491,14 @@ export class Synth6kBaker {
       sw = srcWidth ?? source.width;
       sh = srcHeight ?? source.height;
       srcIsHwSrgb = typeof source.format === 'string' && source.format.endsWith('-srgb');
-      resampleSrc = source;
-      resampleLayer = srcLayer;
       if (hasMips) {
         stagedMips = Math.max(1, Math.min(mipCount, source.mipLevelCount ?? 1));
+      }
+      if (this._canStageDirectCopy(source, sw, sh, targetWidth, targetHeight, colorSpace)) {
+        directCopy = { src: source, layer: srcLayer, mipLevels: stagedMips };
+      } else {
+        resampleSrc = source;
+        resampleLayer = srcLayer;
       }
     } else if (ArrayBuffer.isView(source) || source instanceof ArrayBuffer) {
       const bytes = source instanceof Uint8Array
@@ -6367,6 +6563,7 @@ export class Synth6kBaker {
     return {
       readyTex: workTex,
       readyLayer: 0,
+      directCopy,
       resample: resampleSrc ? { src: resampleSrc, layer: resampleLayer, sw, sh, isSrgb, wrap, srcIsHwSrgb, mipLevels: stagedMips } : null,
       needsMips,
       mipStart: Math.max(0, stagedMips - 1),
@@ -6394,6 +6591,18 @@ export class Synth6kBaker {
   }
 
   _encodeStagedPassthroughPrep(enc, staged, targetWidth, mipCount, targetHeight = targetWidth) {
+    if (staged.directCopy) {
+      const { src, layer, mipLevels = 1 } = staged.directCopy;
+      for (let m = 0; m < mipLevels; m++) {
+        const mw = Math.max(1, targetWidth >> m);
+        const mh = Math.max(1, targetHeight >> m);
+        enc.copyTextureToTexture(
+          { texture: src, mipLevel: m, origin: [0, 0, layer] },
+          { texture: staged.readyTex, mipLevel: m, origin: [0, 0, 0] },
+          [mw, mh, 1],
+        );
+      }
+    }
     if (staged.resample) {
       const { src, layer, sw, sh, isSrgb, wrap, srcIsHwSrgb, mipLevels = 1 } = staged.resample;
       const passR = enc.beginComputePass();
@@ -6445,10 +6654,14 @@ export class Synth6kBaker {
     _reentrant = false,
   } = {}) {
     this._assertNotLost();
+    if (!dstTex || typeof dstTex !== 'object') {
+      throw new S6kBakeError('encodeRGBA8Layer requires a valid dstTex', { code: 'INVALID_ARG' });
+    }
     const targetW = width ?? size ?? dstTex.width;
     const targetH = height ?? size ?? dstTex.height;
-    const dstFormat = dstTex.format ?? (this.supportsBC ? 'bc7-rgba-unorm' : (this.supportsASTC ? 'astc-4x4-unorm' : 'rgba8unorm'));
-    const isBC = isCompressedGpuFormat(dstFormat);
+    const { dstFormat, isComp: isBC, isAstc, isBc5: bc5 } = this._validatePassthroughTarget(
+      dstTex, dstLayer, targetW, targetH, 'encodeRGBA8Layer',
+    );
     validateRectDimensions(this.device, targetW, targetH, { min: 4, blockAligned: isBC, label: 'encodeRGBA8Layer' });
 
     const maxMips = dstTex.mipLevelCount ?? (Math.floor(Math.log2(Math.max(targetW, targetH))) + 1);
@@ -6460,107 +6673,152 @@ export class Synth6kBaker {
         { code: 'INSUFFICIENT_SOURCE_MIPS' },
       );
     }
+    const isGpuSrc = Boolean(source && typeof source === 'object' && typeof source.createView === 'function');
+    const overlapsDst = isGpuSrc && source === dstTex && srcLayer === dstLayer;
+    const allowFast = !overlapsDst;
+    this._validatePassthroughSource(source, targetW, targetH, {
+      srcLayer, srcWidth, srcHeight, hasMips, mipCount, colorSpace, dstFormat, isBC, allowFast,
+    }, 'encodeRGBA8Layer');
 
     return this._runGuarded(async () => {
       const t0 = performance.now();
-      await this.ensureReady({ astc: isAstcGpuFormat(dstFormat) });
+      await this.ensureReady({ astc: isAstc });
       const { device } = this;
       this._beginURingBatch(wait);
 
       const isSquare = targetW === targetH;
-      const bc5 = dstFormat === 'bc5-rg-unorm';
       const useMode5Slot = bcMode !== null
         ? (bcMode === 'data' || bcMode === 'normal' || bcMode === 'uniform' || bc5)
         : (Boolean(enableMode5) || bc5);
       const useUniformW = Boolean(uniformWeights || bcMode === 'uniform');
 
-    const isFast = this._canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC);
-    let tempWorkTex = null;
-    let workTex = null;
-    if (!isFast) {
-      if (isSquare) {
-        workTex = this._getWorkPair(targetW, mipCount, true).tex0;
-      } else {
-        tempWorkTex = this._createTex({
-          label: `s6k-pt-rect-${targetW}x${targetH}`,
-          size: [targetW, targetH, 1],
-          mipLevelCount: mipCount,
-          format: 'rgba8unorm',
-          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
-            | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
-        }, 'materials-scratch');
-        workTex = tempWorkTex;
-      }
-    }
-
-    let staged = null;
-    let submitted = false;
-    try {
-      staged = await this._stagePassthroughSource(source, workTex, dstLayer, {
-        targetSize: targetW, targetWidth: targetW, targetHeight: targetH,
-        mipCount, generateMips, srcLayer, srcWidth, srcHeight, hasMips, colorSpace, wrap, isBC, dstFormat,
-      });
-
-      const enc = device.createCommandEncoder();
-      this._encodeStagedPassthroughPrep(enc, staged, targetW, mipCount, targetH);
-      for (let m = 0; m < mipCount; m++) {
-        const mw = Math.max(1, targetW >> m);
-        const mh = Math.max(1, targetH >> m);
-        if (isBC) {
-          const sv = staged.readyTex.createView({ dimension: '2d', baseArrayLayer: staged.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
-          this._encodeBcnUpload(
-            enc,
-            useMode5Slot ? null : sv,
-            useMode5Slot ? sv : null,
-            useMode5Slot ? null : dstTex,
-            useMode5Slot ? dstTex : null,
-            {
-              srcW: mw,
-              srcH: mh,
-              dstX: 0,
-              dstY: 0,
-              dstLayer0: useMode5Slot ? null : dstLayer,
-              dstLayer1: useMode5Slot ? dstLayer : null,
-              dstMip: m,
-              bc5Normals: bc5,
-              enableMode5: true,
-              uniformWeights: useUniformW,
-              normalWeighted: bcMode === 'normal' && !bc5 && !useUniformW,
-            },
-          );
+      const isFast = this._canPassthroughFast(source, targetW, targetH, mipCount, hasMips, colorSpace, dstFormat, isBC, allowFast);
+      let tempWorkTex = null;
+      let workTex = null;
+      if (!isFast) {
+        if (isSquare) {
+          workTex = this._getWorkPair(targetW, mipCount, true).tex0;
         } else {
-          enc.copyTextureToTexture(
-            { texture: staged.readyTex, mipLevel: m, origin: [0, 0, staged.readyLayer] },
-            { texture: dstTex, mipLevel: m, origin: [0, 0, dstLayer] },
-            [mw, mh, 1],
-          );
+          tempWorkTex = this._createTex({
+            label: `s6k-pt-rect-${targetW}x${targetH}`,
+            size: [targetW, targetH, 1],
+            mipLevelCount: mipCount,
+            format: 'rgba8unorm',
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING
+              | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+          }, 'materials-scratch');
+          workTex = tempWorkTex;
         }
       }
-      this._flushURing();
-      device.queue.submit([enc.finish()]);
-      submitted = true;
-      if (wait) {
-        await this._raceLost(device.queue.onSubmittedWorkDone());
-        this._flushDeferredDestroy();
-      }
-    } finally {
-      const transients = [];
-      if (staged?.uploadTex) transients.push(staged.uploadTex);
-      if (tempWorkTex) transients.push(tempWorkTex);
-      this._retireTransientsAfterSubmit(transients, wait, submitted);
-    }
 
-    return { bakeMs: +(performance.now() - t0).toFixed(2), layer: dstLayer, size: targetW, width: targetW, height: targetH, mipCount, format: dstFormat };
+      let staged = null;
+      let submitted = false;
+      try {
+        staged = await this._stagePassthroughSource(source, workTex, dstLayer, {
+          targetSize: targetW, targetWidth: targetW, targetHeight: targetH,
+          mipCount, generateMips, srcLayer, srcWidth, srcHeight, hasMips, colorSpace, wrap, isBC, dstFormat, allowFast,
+        });
+
+        // Pre-size BC/ASTC staging buffers upfront BEFORE recording passes into enc (Catch Q2-B).
+        if (isBC) {
+          const blocksX0 = Math.max(1, (targetW + 3) >> 2);
+          const blocksY0 = Math.max(1, (targetH + 3) >> 2);
+          const { bytesPerRow: bpr0 } = bcnRowStrideVec4(blocksX0 << 2);
+          this._ensureBcStage(bpr0 * blocksY0);
+        }
+
+        const enc = device.createCommandEncoder();
+        this._encodeStagedPassthroughPrep(enc, staged, targetW, mipCount, targetH);
+        for (let m = 0; m < mipCount; m++) {
+          const mw = Math.max(1, targetW >> m);
+          const mh = Math.max(1, targetH >> m);
+          if (isBC) {
+            const sv = staged.readyTex.createView({ dimension: '2d', baseArrayLayer: staged.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
+            this._encodeBcnUpload(
+              enc,
+              useMode5Slot ? null : sv,
+              useMode5Slot ? sv : null,
+              useMode5Slot ? null : dstTex,
+              useMode5Slot ? dstTex : null,
+              {
+                srcW: mw,
+                srcH: mh,
+                dstX: 0,
+                dstY: 0,
+                dstLayer0: useMode5Slot ? null : dstLayer,
+                dstLayer1: useMode5Slot ? dstLayer : null,
+                dstMip: m,
+                bc5Normals: bc5,
+                enableMode5: true,
+                uniformWeights: useUniformW,
+                normalWeighted: bcMode === 'normal' && !bc5 && !useUniformW,
+              },
+            );
+          } else {
+            enc.copyTextureToTexture(
+              { texture: staged.readyTex, mipLevel: m, origin: [0, 0, staged.readyLayer] },
+              { texture: dstTex, mipLevel: m, origin: [0, 0, dstLayer] },
+              [mw, mh, 1],
+            );
+          }
+        }
+        this._flushURing();
+        device.queue.submit([enc.finish()]);
+        submitted = true;
+        if (wait) {
+          await this._raceLost(device.queue.onSubmittedWorkDone());
+          this._flushDeferredDestroy();
+        }
+      } finally {
+        const transients = [];
+        if (staged?.uploadTex) transients.push(staged.uploadTex);
+        if (tempWorkTex) transients.push(tempWorkTex);
+        this._retireTransientsAfterSubmit(transients, wait, submitted);
+      }
+
+      return { bakeMs: +(performance.now() - t0).toFixed(2), layer: dstLayer, size: targetW, width: targetW, height: targetH, mipCount, format: dstFormat };
     }, { reentrant: Boolean(_reentrant), wait });
   }
 
-  _validatePassthroughSource(source, targetWidth, targetHeight, srcWidth, srcHeight, label) {
+  _validatePassthroughSource(source, targetWidth, targetHeight, {
+    srcLayer = 0,
+    srcWidth = null,
+    srcHeight = null,
+    hasMips = false,
+    mipCount = 1,
+    colorSpace = 'linear',
+    dstFormat = 'rgba8unorm',
+    isBC = false,
+    allowFast = true,
+  } = {}, label = 'encodeRGBA8Layer') {
     if (typeof source === 'function') return;
     if (source && typeof source === 'object' && typeof source.createView === 'function') {
+      const maxSrcLayers = source.depthOrArrayLayers ?? 1;
+      if (!Number.isSafeInteger(srcLayer) || srcLayer < 0 || srcLayer >= maxSrcLayers) {
+        throw new S6kBakeError(
+          `${label}: srcLayer=${srcLayer} out of range 0..${maxSrcLayers - 1}`,
+          { code: 'INVALID_LAYER' },
+        );
+      }
       const sw = srcWidth ?? source.width;
       const sh = srcHeight ?? source.height;
-      if (!Number.isSafeInteger(sw) || sw < 1 || !Number.isSafeInteger(sh) || sh < 1) {
-        throw new S6kSizeError(`${label}: invalid source texture dimensions ${sw}x${sh}`);
+      if (!Number.isSafeInteger(sw) || sw < 1 || sw > source.width
+        || !Number.isSafeInteger(sh) || sh < 1 || sh > source.height) {
+        throw new S6kSizeError(`${label}: invalid source texture dimensions ${sw}x${sh} (source is ${source.width}x${source.height})`);
+      }
+      if (source.usage !== undefined) {
+        const willFastUncompCopy = !isBC && this._canPassthroughFast(
+          source, targetWidth, targetHeight, mipCount, hasMips, colorSpace, dstFormat, false, allowFast,
+        );
+        const willDirectCopyToWork = !willFastUncompCopy && this._canStageDirectCopy(
+          source, sw, sh, targetWidth, targetHeight, colorSpace,
+        );
+        if (!willFastUncompCopy && !willDirectCopyToWork && (source.usage & GPUTextureUsage.TEXTURE_BINDING) === 0) {
+          throw new S6kBakeError(
+            `${label}: GPU source texture requires GPUTextureUsage.TEXTURE_BINDING`,
+            { code: 'INVALID_TEXTURE_USAGE' },
+          );
+        }
       }
       return;
     }
@@ -6587,8 +6845,9 @@ export class Synth6kBaker {
   }
 
   // ---------------------------------------------------------------------------
-  // Dual Passthrough Layer Encoder: Encodes TWO RGBA8 slices simultaneously in
-  // ONE single cs_encode_bcn_pair dispatch per mip (2x faster BC7 passthrough!).
+  // Dual Passthrough Layer Encoder: Encodes TWO RGBA8 slices atomically inside
+  // ONE command encoder (paired cs_encode_bcn_pair dispatch when compatible, or
+  // snapshot-first split writes into the SAME encoder for mixed formats!).
   // ---------------------------------------------------------------------------
   async encodeRGBA8LayerPair(sourceA, sourceB, dstTex, layerA, layerB, {
     dstTexB = dstTex,
@@ -6621,7 +6880,7 @@ export class Synth6kBaker {
   } = {}) {
     this._assertNotLost();
     if (!dstTex || !dstTexB) {
-      throw new S6kBakeError('encodeRGBA8LayerPair requires valid dstTex and dstTexB');
+      throw new S6kBakeError('encodeRGBA8LayerPair requires valid dstTex and dstTexB', { code: 'INVALID_ARG' });
     }
     if (dstTexB !== dstTex && width === null && height === null && size === null
       && (dstTexB.width !== dstTex.width || dstTexB.height !== dstTex.height)) {
@@ -6631,30 +6890,20 @@ export class Synth6kBaker {
     }
     const targetW = width ?? size ?? dstTex.width;
     const targetH = height ?? size ?? dstTex.height;
-    const dstFormatA = dstTex.format ?? (this.supportsBC ? 'bc7-rgba-unorm' : (this.supportsASTC ? 'astc-4x4-unorm' : 'rgba8unorm'));
-    const dstFormatB = dstTexB.format ?? dstFormatA;
-    const isCompA = isCompressedGpuFormat(dstFormatA);
-    const isCompB = isCompressedGpuFormat(dstFormatB);
-    const isAstcA = isAstcGpuFormat(dstFormatA);
-    const isAstcB = isAstcGpuFormat(dstFormatB);
-    const isBc5A = dstFormatA === 'bc5-rg-unorm';
-    const isBc5B = dstFormatB === 'bc5-rg-unorm';
+
+    const tgtA = this._validatePassthroughTarget(dstTex, layerA, targetW, targetH, 'encodeRGBA8LayerPair(dstTex)');
+    const tgtB = this._validatePassthroughTarget(dstTexB, layerB, targetW, targetH, 'encodeRGBA8LayerPair(dstTexB)');
+    const { dstFormat: dstFormatA, isComp: isCompA, isAstc: isAstcA, isBc5: isBc5A } = tgtA;
+    const { dstFormat: dstFormatB, isComp: isCompB, isAstc: isAstcB, isBc5: isBc5B } = tgtB;
+
+    if (dstTex === dstTexB && layerA === layerB) {
+      throw new S6kBakeError(
+        `encodeRGBA8LayerPair: overlapping destination slice (layer ${layerA} on the same texture)`,
+        { code: 'OVERLAPPING_TARGET' },
+      );
+    }
 
     validateRectDimensions(this.device, targetW, targetH, { min: 4, blockAligned: isCompA || isCompB, label: 'encodeRGBA8LayerPair' });
-    if (targetW > dstTex.width || targetH > dstTex.height) {
-      throw new S6kSizeError(`encodeRGBA8LayerPair: target ${targetW}x${targetH} exceeds dstTex ${dstTex.width}x${dstTex.height}`);
-    }
-    if (targetW > dstTexB.width || targetH > dstTexB.height) {
-      throw new S6kSizeError(`encodeRGBA8LayerPair: target ${targetW}x${targetH} exceeds dstTexB ${dstTexB.width}x${dstTexB.height}`);
-    }
-    const maxLayersA = dstTex.depthOrArrayLayers ?? 1;
-    const maxLayersB = dstTexB.depthOrArrayLayers ?? 1;
-    if (!Number.isSafeInteger(layerA) || layerA < 0 || layerA >= maxLayersA) {
-      throw new S6kBakeError(`encodeRGBA8LayerPair: layerA=${layerA} out of range 0..${maxLayersA - 1}`, { code: 'INVALID_LAYER' });
-    }
-    if (!Number.isSafeInteger(layerB) || layerB < 0 || layerB >= maxLayersB) {
-      throw new S6kBakeError(`encodeRGBA8LayerPair: layerB=${layerB} out of range 0..${maxLayersB - 1}`, { code: 'INVALID_LAYER' });
-    }
 
     const fullMips = Math.floor(Math.log2(Math.max(targetW, targetH))) + 1;
     const maxMipsA = dstTex.mipLevelCount ?? fullMips;
@@ -6669,15 +6918,30 @@ export class Synth6kBaker {
         { code: 'INSUFFICIENT_SOURCE_MIPS' },
       );
     }
-    // Upfront dual-source validation (Catch W1-A): reject invalid sourceB before mutating dstTex!
-    this._validatePassthroughSource(sourceA, targetW, targetH, srcWidthA, srcHeightA, 'encodeRGBA8LayerPair(sourceA)');
-    this._validatePassthroughSource(sourceB, targetW, targetH, srcWidthB, srcHeightB, 'encodeRGBA8LayerPair(sourceB)');
+
+    const isGpuA = Boolean(sourceA && typeof sourceA === 'object' && typeof sourceA.createView === 'function');
+    const isGpuB = Boolean(sourceB && typeof sourceB === 'object' && typeof sourceB.createView === 'function');
+    const aOverlapsAnyDst = isGpuA && ((sourceA === dstTex && srcLayerA === layerA) || (sourceA === dstTexB && srcLayerA === layerB));
+    const bOverlapsAnyDst = isGpuB && ((sourceB === dstTex && srcLayerB === layerA) || (sourceB === dstTexB && srcLayerB === layerB));
+    const allowFastA = !aOverlapsAnyDst;
+    const allowFastB = !bOverlapsAnyDst;
+
+    // Upfront dual-source validation BEFORE any GPU mutation (Design Q2).
+    this._validatePassthroughSource(sourceA, targetW, targetH, {
+      srcLayer: srcLayerA, srcWidth: srcWidthA, srcHeight: srcHeightA,
+      hasMips: hasMipsA, mipCount, colorSpace: colorSpaceA, dstFormat: dstFormatA, isBC: isCompA, allowFast: allowFastA,
+    }, 'encodeRGBA8LayerPair(sourceA)');
+    this._validatePassthroughSource(sourceB, targetW, targetH, {
+      srcLayer: srcLayerB, srcWidth: srcWidthB, srcHeight: srcHeightB,
+      hasMips: hasMipsB, mipCount, colorSpace: colorSpaceB, dstFormat: dstFormatB, isBC: isCompB, allowFast: allowFastB,
+    }, 'encodeRGBA8LayerPair(sourceB)');
 
     const aWantsM5 = bcModeA === 'data' || bcModeA === 'normal';
     const bWantsM5 = bcModeB === 'data' || bcModeB === 'normal';
     const bc5Count = (isBc5A ? 1 : 0) + (isBc5B ? 1 : 0);
-    // Split into two single-layer encodes whenever formats cannot share one cs_encode_bcn_pair dispatch:
-    // mixed compressed/uncompressed, mixed ASTC/BC, BC5+BC5, or BC5 paired with a Mode-5-preferred BC7 slice.
+    // Use separate single-slice writes inside the SAME command encoder whenever formats
+    // cannot share one cs_encode_bcn_pair dispatch (mixed comp/uncomp, ASTC+BC, BC5+BC5,
+    // or BC5 paired with a Mode-5-preferred BC7 slice).
     const needSplit = (isCompA !== isCompB)
       || (isAstcA !== isAstcB)
       || (bc5Count === 2)
@@ -6686,45 +6950,13 @@ export class Synth6kBaker {
 
     return this._runGuarded(async () => {
       const t0 = performance.now();
-      if (needSplit) {
-        this._beginURingBatch(wait);
-        await this.encodeRGBA8Layer(sourceA, dstTex, layerA, {
-          width: targetW, height: targetH, generateMips, mipCount,
-          srcLayer: srcLayerA, srcWidth: srcWidthA, srcHeight: srcHeightA,
-          hasMips: hasMipsA, colorSpace: colorSpaceA, bcMode: bcModeA,
-          enableMode5, uniformWeights, wrap: wrapA, wait: false, _reentrant: true,
-        });
-        await this.encodeRGBA8Layer(sourceB, dstTexB, layerB, {
-          width: targetW, height: targetH, generateMips, mipCount,
-          srcLayer: srcLayerB, srcWidth: srcWidthB, srcHeight: srcHeightB,
-          hasMips: hasMipsB, colorSpace: colorSpaceB, bcMode: bcModeB,
-          enableMode5, uniformWeights, wrap: wrapB, wait: false, _reentrant: true,
-        });
-        if (wait) {
-          await this._raceLost(this.device.queue.onSubmittedWorkDone());
-          this._flushDeferredDestroy();
-        }
-        return {
-          bakeMs: +(performance.now() - t0).toFixed(2),
-          layers: [layerA, layerB],
-          size: targetW,
-          width: targetW,
-          height: targetH,
-          mipCount,
-          format: dstFormatA,
-          formatB: dstFormatB,
-        };
-      }
-
       await this.ensureReady({ astc: isAstcA || isAstcB });
       const { device } = this;
       this._beginURingBatch(wait);
 
-      const isBC = isCompA;
-      const bc5 = isBc5A || isBc5B;
       const isSquare = targetW === targetH;
-      const needWorkA = !this._canPassthroughFast(sourceA, targetW, targetH, mipCount, hasMipsA, colorSpaceA, dstFormatA, isCompA);
-      const needWorkB = !this._canPassthroughFast(sourceB, targetW, targetH, mipCount, hasMipsB, colorSpaceB, dstFormatB, isCompB);
+      const needWorkA = !this._canPassthroughFast(sourceA, targetW, targetH, mipCount, hasMipsA, colorSpaceA, dstFormatA, isCompA, allowFastA);
+      const needWorkB = !this._canPassthroughFast(sourceB, targetW, targetH, mipCount, hasMipsB, colorSpaceB, dstFormatB, isCompB, allowFastB);
 
       let workTexA = null;
       let workTexB = null;
@@ -6768,61 +7000,144 @@ export class Synth6kBaker {
         stagedA = await this._stagePassthroughSource(sourceA, workTexA, layerA, {
           targetSize: targetW, targetWidth: targetW, targetHeight: targetH,
           mipCount, generateMips, srcLayer: srcLayerA, srcWidth: srcWidthA, srcHeight: srcHeightA,
-          hasMips: hasMipsA, colorSpace: colorSpaceA, wrap: wrapA, isBC: isCompA, dstFormat: dstFormatA,
+          hasMips: hasMipsA, colorSpace: colorSpaceA, wrap: wrapA, isBC: isCompA, dstFormat: dstFormatA, allowFast: allowFastA,
         });
         stagedB = await this._stagePassthroughSource(sourceB, workTexB, layerB, {
           targetSize: targetW, targetWidth: targetW, targetHeight: targetH,
           mipCount, generateMips, srcLayer: srcLayerB, srcWidth: srcWidthB, srcHeight: srcHeightB,
-          hasMips: hasMipsB, colorSpace: colorSpaceB, wrap: wrapB, isBC: isCompB, dstFormat: dstFormatB,
+          hasMips: hasMipsB, colorSpace: colorSpaceB, wrap: wrapB, isBC: isCompB, dstFormat: dstFormatB, allowFast: allowFastB,
         });
 
-        // Format constraint overrides mode hints: BC5 MUST always land on slot 1 of cs_encode_bcn_pair.
-        const swap = isBc5A ? true : (isBc5B ? false : (aWantsM5 && !bWantsM5));
-        const useUniformW = Boolean(uniformWeights || bcModeA === 'uniform' || bcModeB === 'uniform');
+        // Pre-size BC/ASTC staging buffers upfront BEFORE recording passes into enc (Catch Q2-B).
+        if (isCompA || isCompB) {
+          const blocksX0 = Math.max(1, (targetW + 3) >> 2);
+          const blocksY0 = Math.max(1, (targetH + 3) >> 2);
+          const { bytesPerRow: bpr0 } = bcnRowStrideVec4(blocksX0 << 2);
+          this._ensureBcStage(bpr0 * blocksY0);
+        }
 
         const enc = device.createCommandEncoder();
+        // Stage/snapshot BOTH sources into workTexA/workTexB BEFORE either destination is written!
         this._encodeStagedPassthroughPrep(enc, stagedA, targetW, mipCount, targetH);
         this._encodeStagedPassthroughPrep(enc, stagedB, targetW, mipCount, targetH);
 
-        for (let m = 0; m < mipCount; m++) {
-          const mw = Math.max(1, targetW >> m);
-          const mh = Math.max(1, targetH >> m);
-          if (isBC) {
-            const svA = stagedA.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedA.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
-            const svB = stagedB.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedB.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
-            this._encodeBcnUpload(
-              enc,
-              swap ? svB : svA,
-              swap ? svA : svB,
-              swap ? dstTexB : dstTex,
-              swap ? dstTex : dstTexB,
-              {
-                srcW: mw,
-                srcH: mh,
-                dstX: 0,
-                dstY: 0,
-                dstLayer0: swap ? layerB : layerA,
-                dstLayer1: swap ? layerA : layerB,
-                dstMip: m,
-                bc5Normals: bc5,
-                enableMode5: Boolean(enableMode5 && !bc5 && (aWantsM5 || bWantsM5)),
-                uniformWeights: useUniformW,
-                normalWeighted: (swap ? bcModeA === 'normal' : bcModeB === 'normal') && !bc5 && !useUniformW,
-              },
-            );
-          } else {
-            enc.copyTextureToTexture(
-              { texture: stagedA.readyTex, mipLevel: m, origin: [0, 0, stagedA.readyLayer] },
-              { texture: dstTex, mipLevel: m, origin: [0, 0, layerA] },
-              [mw, mh, 1],
-            );
-            enc.copyTextureToTexture(
-              { texture: stagedB.readyTex, mipLevel: m, origin: [0, 0, stagedB.readyLayer] },
-              { texture: dstTexB, mipLevel: m, origin: [0, 0, layerB] },
-              [mw, mh, 1],
-            );
+        if (!needSplit) {
+          const isBC = isCompA;
+          const bc5 = isBc5A || isBc5B;
+          // Format constraint overrides mode hints: BC5 MUST always land on slot 1 of cs_encode_bcn_pair.
+          const swap = isBc5A ? true : (isBc5B ? false : (aWantsM5 && !bWantsM5));
+          const useUniformW = Boolean(uniformWeights || bcModeA === 'uniform' || bcModeB === 'uniform');
+
+          for (let m = 0; m < mipCount; m++) {
+            const mw = Math.max(1, targetW >> m);
+            const mh = Math.max(1, targetH >> m);
+            if (isBC) {
+              const svA = stagedA.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedA.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
+              const svB = stagedB.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedB.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
+              this._encodeBcnUpload(
+                enc,
+                swap ? svB : svA,
+                swap ? svA : svB,
+                swap ? dstTexB : dstTex,
+                swap ? dstTex : dstTexB,
+                {
+                  srcW: mw,
+                  srcH: mh,
+                  dstX: 0,
+                  dstY: 0,
+                  dstLayer0: swap ? layerB : layerA,
+                  dstLayer1: swap ? layerA : layerB,
+                  dstMip: m,
+                  bc5Normals: bc5,
+                  enableMode5: Boolean(enableMode5 && !bc5 && (aWantsM5 || bWantsM5)),
+                  uniformWeights: useUniformW,
+                  normalWeighted: (swap ? bcModeA === 'normal' : bcModeB === 'normal') && !bc5 && !useUniformW,
+                },
+              );
+            } else {
+              enc.copyTextureToTexture(
+                { texture: stagedA.readyTex, mipLevel: m, origin: [0, 0, stagedA.readyLayer] },
+                { texture: dstTex, mipLevel: m, origin: [0, 0, layerA] },
+                [mw, mh, 1],
+              );
+              enc.copyTextureToTexture(
+                { texture: stagedB.readyTex, mipLevel: m, origin: [0, 0, stagedB.readyLayer] },
+                { texture: dstTexB, mipLevel: m, origin: [0, 0, layerB] },
+                [mw, mh, 1],
+              );
+            }
+          }
+        } else {
+          // Unified single-encoder split: both sources are already snapshotted above; now emit A and B cleanly.
+          const useUniformA = Boolean(uniformWeights || bcModeA === 'uniform');
+          const useUniformB = Boolean(uniformWeights || bcModeB === 'uniform');
+          const useMode5SlotA = isBc5A || useUniformA || (Boolean(enableMode5) && aWantsM5);
+          const useMode5SlotB = isBc5B || useUniformB || (Boolean(enableMode5) && bWantsM5);
+
+          for (let m = 0; m < mipCount; m++) {
+            const mw = Math.max(1, targetW >> m);
+            const mh = Math.max(1, targetH >> m);
+            if (isCompA) {
+              const svA = stagedA.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedA.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
+              this._encodeBcnUpload(
+                enc,
+                useMode5SlotA ? null : svA,
+                useMode5SlotA ? svA : null,
+                useMode5SlotA ? null : dstTex,
+                useMode5SlotA ? dstTex : null,
+                {
+                  srcW: mw,
+                  srcH: mh,
+                  dstX: 0,
+                  dstY: 0,
+                  dstLayer0: useMode5SlotA ? null : layerA,
+                  dstLayer1: useMode5SlotA ? layerA : null,
+                  dstMip: m,
+                  bc5Normals: isBc5A,
+                  enableMode5: Boolean(enableMode5),
+                  uniformWeights: useUniformA,
+                  normalWeighted: bcModeA === 'normal' && !isBc5A && !useUniformA,
+                },
+              );
+            } else {
+              enc.copyTextureToTexture(
+                { texture: stagedA.readyTex, mipLevel: m, origin: [0, 0, stagedA.readyLayer] },
+                { texture: dstTex, mipLevel: m, origin: [0, 0, layerA] },
+                [mw, mh, 1],
+              );
+            }
+            if (isCompB) {
+              const svB = stagedB.readyTex.createView({ dimension: '2d', baseArrayLayer: stagedB.readyLayer, arrayLayerCount: 1, baseMipLevel: m, mipLevelCount: 1 });
+              this._encodeBcnUpload(
+                enc,
+                useMode5SlotB ? null : svB,
+                useMode5SlotB ? svB : null,
+                useMode5SlotB ? null : dstTexB,
+                useMode5SlotB ? dstTexB : null,
+                {
+                  srcW: mw,
+                  srcH: mh,
+                  dstX: 0,
+                  dstY: 0,
+                  dstLayer0: useMode5SlotB ? null : layerB,
+                  dstLayer1: useMode5SlotB ? layerB : null,
+                  dstMip: m,
+                  bc5Normals: isBc5B,
+                  enableMode5: Boolean(enableMode5),
+                  uniformWeights: useUniformB,
+                  normalWeighted: bcModeB === 'normal' && !isBc5B && !useUniformB,
+                },
+              );
+            } else {
+              enc.copyTextureToTexture(
+                { texture: stagedB.readyTex, mipLevel: m, origin: [0, 0, stagedB.readyLayer] },
+                { texture: dstTexB, mipLevel: m, origin: [0, 0, layerB] },
+                [mw, mh, 1],
+              );
+            }
           }
         }
+
         this._flushURing();
         device.queue.submit([enc.finish()]);
         submitted = true;
@@ -7168,6 +7483,7 @@ export class Synth6kBaker {
       owned.push(out0, out1);
 
       let flowRes = null;
+      const flowMaxTurnOverride = validateFlowMaxTurn(opts.flowMaxTurn);
       try {
         if (useFlowKernel) {
           flowRes = this._uploadFlowTexture(flowTex);
@@ -7184,7 +7500,9 @@ export class Synth6kBaker {
         u.set([meanRough, rot.code, wrapPeriod, heightSharpen], 12);
         u.set([uvRepeat, nrParam, flowStrength, useLinearAlb ? 1.0 : 0.0], 16);
         if (flowRes) {
-          u.set([flowRes.width, flowRes.height, flowRes.maxTurnU ?? 0, flowRes.maxTurnV ?? 0], 20);
+          const mtU = flowMaxTurnOverride !== null ? Math.max(FLOW_FLAT_TURN_SENTINEL, flowMaxTurnOverride[0]) : (flowRes.maxTurnU ?? 0);
+          const mtV = flowMaxTurnOverride !== null ? Math.max(FLOW_FLAT_TURN_SENTINEL, flowMaxTurnOverride[1]) : (flowRes.maxTurnV ?? 0);
+          u.set([flowRes.width, flowRes.height, mtU, mtV], 20);
         }
 
         const enc = device.createCommandEncoder();

@@ -20,7 +20,7 @@
     "s6k_ntc_blueprint.slang": "471876a779ae13e91d2659bf375e72b4730af10fc4b6252e22f381274890ad9d",
     "s6k_passthrough.slang": "299d1404838de33fc52e623e906150a8a8767bbdd37d596d3035feadfbf0958d",
     "s6k_rescale_normal_range.slang": "a96037ddbda4c7d255dc62f6316b8d9f60d0ba9631ee3c2af13a42c4a699e47f",
-    "s6k_runtime_living.slang": "b19f8ac898f2c0619721ea354444880321cfb157a77f875e56f5e4d124a703ac",
+    "s6k_runtime_living.slang": "1fd1f9d2e777b98cbf2739cb1ebf859bc9428996c2e2db62ee0eff37a5e93800",
     "s6k_spot_edit_multi.slang": "cf826ed76dab15d5888a6644018946d20e6b202f3d04bb683dd02345d50f5c56",
     "s6k_spot_mip_subrect.slang": "1540c82e51e6a01ffd818471f7c181883476713e81f492113fb71d8abb390ed0",
     "s6k_stage1_universal.slang": "b139c6c4a10c6f9554a8fd67bd644b26a2b466f9eb96880519e5b7ca0c2b94c6",
@@ -43,7 +43,7 @@
     "s6k_ntc_blueprint.wgsl": "0af43097668a854d012ce8fdc4d4f4ac4fefd9d7d358f434475672ca59c9e4a8",
     "s6k_passthrough.wgsl": "bb0213e0daef8041d9171b48faed53b1a95b704dde6ceba9a98fe2e24e60ab0c",
     "s6k_rescale_normal_range.wgsl": "59bc3f002bd763e7e1b3c4a26de85e4514b73c24a17f0d11ca37f569faf3a0bb",
-    "s6k_runtime_living.wgsl": "e8abe9bceae31151cb2ef1fc78b1850f9135f772d3fb18b0681bf93fe98bdd35",
+    "s6k_runtime_living.wgsl": "61115d808c23fb484f6b17e62c2d8d705b08c352a7bcde8d4fa962cf6dc9476b",
     "s6k_spot_edit_multi.wgsl": "811c8d89f6881c9ccd4a37ff36f00dea5d1793bf469f4e9838a6bf7118ef8f22",
     "s6k_spot_mip_subrect.wgsl": "63c9b274facc0787f0e55cd7465bcc106b59bea2b5e94840ce8da28d91ed1b01",
     "s6k_stage1_universal.wgsl": "77f7e282bba725d6aca2bcca41c13a48c5e02a5b053f593eba828c0570e2a4e5",
@@ -59,7 +59,7 @@
     "cs_alpha_hist.spv": "aae9abc6336c3a9f529463059efb680dce8a4a366437211ab9e52ed977187a88",
     "cs_alpha_solve.spv": "78f3638f0ee0f636101f50978b098aa41b7349b24400151672291b9ac9b7ddbb",
     "cs_antirepeat_blend.spv": "cc8470a73d49b9e63795bf463a7bc7df0dc3510fee2b6719f33dd73f5c98652a",
-    "cs_antirepeat_flow.spv": "61b72f8666dd14571a125bb760c0f727171737331bd00a71cdd4e9ac98f94279",
+    "cs_antirepeat_flow.spv": "2ea7868ad7a3425735b247c918dac4c6fce237defdb09df0f8d3905a2e57dcef",
     "cs_apply_living_preview.spv": "b7e11ab3a598ab79f46290d1ae104fb06fbdd35f0a494e36b0054070c5c12916",
     "cs_apply_morphology.spv": "cb888f6bc0cedd811909c0b1b5a48fd0160bc4ebfc6325e501d3ef1cab92dcfe",
     "cs_box_height512.spv": "47a162a79ad71de83284392dab864c79c242e7e70a550cbcb0e8091e27a15219",
@@ -113,7 +113,7 @@
     "cs_alpha_hist.hlsl": "5485b1b5c111a40dbe4330707bca596d6f13d92128e455c1b1bd5dc5ee525d7b",
     "cs_alpha_solve.hlsl": "4a97dee426aac09d6aa35f09d44608ab0a8ba738bcedad3c153166a96d7bb7f0",
     "cs_antirepeat_blend.hlsl": "e83d4a8fe9c307ab70a6f3aec3d93ca27ebcdf78eaffb9b3ab77ce89783d5779",
-    "cs_antirepeat_flow.hlsl": "eb0b95f92898c5bc0c8c9220828b223a8e3b6048f581f6f1b1204f251b46ee53",
+    "cs_antirepeat_flow.hlsl": "bb5fb640949bdb7aebc683bc3e9bf85f23c9387dcdbe2f396f51f88607955362",
     "cs_apply_living_preview.hlsl": "4be072b8b2affc7ccee9709814d7e94aa28b14b1e72e713efb931d7be832133b",
     "cs_apply_morphology.hlsl": "f40e939635e56008b50b139b765d3ee485c695e5a8c0ddb22e3442ba8e2999d4",
     "cs_box_height512.hlsl": "28352be3e4d99230069090eb0bfadb349341ed37b46b0878f15119142c1befab",
@@ -167,7 +167,7 @@
     "cs_alpha_hist.dxil": "dd2326fef346b5a0db1c9763f8c83b474df64abc22830ae81becdb2177226e9c",
     "cs_alpha_solve.dxil": "ad1309f642de851fb4b04c04408f9a01514111bc6cc39331e5918c09a47a57b2",
     "cs_antirepeat_blend.dxil": "d10beb4687bd503b0a0792ab7e8fbe076a51a86d860b2c43b7fca3fe95e97618",
-    "cs_antirepeat_flow.dxil": "b0827da11b17427c04d0e078ef8a2ee3a0131466d43e6b0e06b20fb8d19d29ea",
+    "cs_antirepeat_flow.dxil": "c2d6c5e3bfd51c784b73a7e7ce2f9dddeaab6576bc92283d69e647a3f0bf9f87",
     "cs_apply_living_preview.dxil": "ee99d72f1517079c8c8203dad36faf8b10d7ffc4ea54160481c8252ecb1b4b9c",
     "cs_apply_morphology.dxil": "268e96eaa47902f45ce1e71a8c1d47f466f770e40655d73a915aa879018b64cc",
     "cs_box_height512.dxil": "088e2c43810d0e04c900e2eb1b600d03949ca784cbad4e0801d0bcdda765d116",
@@ -215,9 +215,9 @@
     "cs_stage1_universal.dxil": "709142ef08055557204bec02eba1849ef5162e2f41c179850dbb2760d6ee0ee0",
     "fs_micro_detail_test.dxil": "88eb8a2756812de866b9f6d07092b6062376242d196e12d2755d7d307f024d01"
   },
-  "compiledWgslJsSha256": "796db359f856c57571b7a5ac3a05e8498424bac64ab6943355e8701b6290cc8c",
+  "compiledWgslJsSha256": "5849f47dba50f191fd2d9ec71b1e8681500c3b1ff77fb86709f3d730b5b8e52f",
   "shaderAbiHeaderPath": "native/generated/s6k_shader_abi.h",
-  "shaderAbiHeaderSha256": "4db9f80aff2fed2813b23a4d65223fe27f59c37d9d48fc5fb46fae00ab65009f",
+  "shaderAbiHeaderSha256": "979857d949feacea25b3e1851d10aa077b79ad3561d0bcba7fa8bb1fbb9242b8",
   "phase1NativeKernels": [
     "cs_ntc_decode",
     "cs_ntc_init_fine",
@@ -510,7 +510,7 @@
     {
       "file": "s6k_runtime_living.slang",
       "key": "RUNTIME_LIVING",
-      "wgslBytes": 56825,
+      "wgslBytes": 60132,
       "entries": [
         {
           "entry": "cs_apply_living_preview",
@@ -532,9 +532,9 @@
         },
         {
           "entry": "cs_antirepeat_flow",
-          "spvBytes": 59012,
-          "hlslBytes": 25706,
-          "dxilBytes": 18744
+          "spvBytes": 67036,
+          "hlslBytes": 28810,
+          "dxilBytes": 20516
         }
       ]
     },

@@ -2418,6 +2418,115 @@ static int run_v71_hardening_regression_tests(const char* repo_root, const s6k_a
     }
     if (ok) printf("  [PASS] v7.1.2 Hardening (N1 value_mask, N3 cutout_full, N4a/N4b/N4d bounds, S1 2-range clears, S2 f64 offset wrap)\n");
 
+    /* 15. v7.1.3 Hardening (F4b seamless NONE/90 snap + exact fmod 2^56 mod 3 + Catch F4b-FINITE; F4c UINT32_MAX layer) */
+    {
+        /* 15a. F4b: seamless NONE & 90 snap uv_repeat in {0.25, 0.499, 0.5} -> repeat=1, wp=2, scale=4 */
+        const float snap_reps[3] = { 0.25f, 0.499f, 0.5f };
+        const s6k_antirepeat_rotate_t snap_modes[2] = { S6K_AR_ROT_NONE, S6K_AR_ROT_90 };
+        for (int mi = 0; mi < 2; ++mi) {
+            for (int ri = 0; ri < 3; ++ri) {
+                s6k_antirepeat_desc ar3;
+                s6k_antirepeat_desc_init(&ar3);
+                ar3.out_w = 128u; ar3.out_h = 128u; ar3.src_w = 128u; ar3.src_h = 128u;
+                ar3.rotate_mode = snap_modes[mi];
+                ar3.seamless = 1u; ar3.scale = 4.0f; ar3.uv_repeat = snap_reps[ri];
+                s6k_plan* p3 = NULL;
+                if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_OK || !p3) {
+                    fprintf(stderr, "[FAIL] F4b seamless mode=%d uv_repeat=%.3f rejected\n", mi, snap_reps[ri]);
+                    ok = 0;
+                } else {
+                    const uint32_t* u3 = p3->ops[0].u.dispatch.uniform_u32;
+                    if (fabsf(u32_as_f32(u3[16]) - 1.0f) > 1e-6f ||
+                        fabsf(u32_as_f32(u3[14]) - 2.0f) > 1e-6f ||
+                        fabsf(u32_as_f32(u3[4])  - 4.0f) > 1e-6f) {
+                        fprintf(stderr, "[FAIL] F4b mode=%d uv=%.3f got rep=%.4f wp=%.4f sc=%.4f\n",
+                            mi, snap_reps[ri], u32_as_f32(u3[16]), u32_as_f32(u3[14]), u32_as_f32(u3[4]));
+                        ok = 0;
+                    }
+                    s6k_plan_free(p3);
+                }
+            }
+        }
+
+        /* 15b. F4b: exact IEEE-754 fmod on extreme offsets: (+2^56 mod 3 == 1, -2^56 mod 3 == 2) */
+        {
+            s6k_antirepeat_desc ar3;
+            s6k_antirepeat_desc_init(&ar3);
+            ar3.out_w = 128u; ar3.out_h = 128u; ar3.src_w = 128u; ar3.src_h = 128u;
+            ar3.rotate_mode = S6K_AR_ROT_FLOW;
+            ar3.seamless = 1u; ar3.uv_repeat = 3.0f; ar3.scale = 4.0f;
+            ar3.tile_offset[0] = ldexpf(1.0f, 56);
+            ar3.tile_offset[1] = -ldexpf(1.0f, 56);
+            s6k_plan* p3 = NULL;
+            if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_OK || !p3) {
+                fprintf(stderr, "[FAIL] F4b extreme offset plan failed\n");
+                ok = 0;
+            } else {
+                const uint32_t* u3 = p3->ops[0].u.dispatch.uniform_u32;
+                if (fabsf(u32_as_f32(u3[6]) - 1.0f) > 1e-6f || fabsf(u32_as_f32(u3[7]) - 2.0f) > 1e-6f) {
+                    fprintf(stderr, "[FAIL] F4b fmod(+-2^56, 3) exp (1, 2) got (%.4f, %.4f)\n",
+                        u32_as_f32(u3[6]), u32_as_f32(u3[7]));
+                    ok = 0;
+                }
+                s6k_plan_free(p3);
+            }
+        }
+
+        /* 15c. Catch F4b-FINITE: has_seed_u32=1 accepts raw 0x7F800001 even if float seed is NaN;
+         * non-finite tile_offset or non-finite seed (when has_seed_u32==0) rejected */
+        {
+            float nan_v = (float)strtod("nan", NULL);
+            s6k_antirepeat_desc ar3;
+            s6k_antirepeat_desc_init(&ar3);
+            ar3.out_w = 128u; ar3.out_h = 128u; ar3.src_w = 128u; ar3.src_h = 128u;
+            ar3.rotate_mode = S6K_AR_ROT_FREE;
+            ar3.has_seed_u32 = 1u; ar3.seed_u32 = 0x7F800001u; ar3.seed = nan_v;
+            s6k_plan* p3 = NULL;
+            if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_OK || !p3 ||
+                p3->ops[0].u.dispatch.uniform_u32[5] != 0x7F800001u) {
+                fprintf(stderr, "[FAIL] F4b-FINITE has_seed_u32=1 with NaN float seed failed\n");
+                ok = 0;
+            }
+            s6k_plan_free(p3);
+
+            ar3.has_seed_u32 = 0u; p3 = NULL;
+            if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_ERR_INVALID_ARG || p3 != NULL) ok = 0;
+            s6k_plan_free(p3);
+
+            ar3.seed = 0.0f; ar3.tile_offset[0] = nan_v; p3 = NULL;
+            if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_ERR_INVALID_ARG || p3 != NULL) ok = 0;
+            s6k_plan_free(p3);
+        }
+
+        /* 15d. F4c: Reject layer == UINT32_MAX when array_layers == 0 (prevents layer + 1u wrap to 0) */
+        {
+            s6k_antirepeat_desc ar3;
+            s6k_antirepeat_desc_init(&ar3);
+            ar3.out_w = 128u; ar3.out_h = 128u; ar3.src_w = 128u; ar3.src_h = 128u;
+            ar3.rotate_mode = S6K_AR_ROT_FLOW;
+            ar3.dst0.layer = UINT32_MAX; ar3.dst0.array_layers = 0u; ar3.dst0.resource_key = 1u;
+            s6k_plan* p3 = NULL;
+            if (s6k_plan_antirepeat(&ar3, alloc, &p3) != S6K_ERR_INVALID_ARG || p3 != NULL) {
+                fprintf(stderr, "[FAIL] F4c antirepeat layer=UINT32_MAX was not rejected\n");
+                ok = 0;
+            }
+            s6k_plan_free(p3);
+
+            s6k_bake_gltf_desc gd3;
+            memset(&gd3, 0, sizeof(gd3));
+            gd3.struct_size = (uint32_t)sizeof(gd3);
+            gd3.size = 128u;
+            gd3.targets[0].layer = UINT32_MAX; gd3.targets[0].array_layers = 0u;
+            p3 = NULL;
+            if (s6k_plan_bake_gltf_pbr(pr_bp, &gd3, alloc, &p3) != S6K_ERR_INVALID_ARG || p3 != NULL) {
+                fprintf(stderr, "[FAIL] F4c gltf target layer=UINT32_MAX was not rejected\n");
+                ok = 0;
+            }
+            s6k_plan_free(p3);
+        }
+    }
+    if (ok) printf("  [PASS] v7.1.3 Hardening (F4b NONE/90 0.25 snap + exact fmod +-2^56 mod 3, F4c UINT32_MAX layer reject)\n");
+
     s6k_preset_free(pr_bp);
     s6k_preset_free(pr_cut);
     return ok;

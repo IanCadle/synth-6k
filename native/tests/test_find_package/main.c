@@ -24,7 +24,7 @@ int main(void) {
     const uint32_t hdr_ver = (S6K_SDK_VERSION_MAJOR << 16)
                            | (S6K_SDK_VERSION_MINOR << 8)
                            | S6K_SDK_VERSION_PATCH;
-    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070102u) {
+    if (s6k_sdk_version_packed() != hdr_ver || hdr_ver != 0x070103u) {
         fprintf(stderr, "[FAIL] SDK version mismatch: lib=0x%06X hdr=0x%06X\n",
             s6k_sdk_version_packed(), hdr_ver);
         return 1;

@@ -263,3 +263,161 @@ print(json.dumps({
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+// =============================================================================
+// 4. F4f / F4g (Python): 16-bit multichannel PNG precision & narrow tall-scan overlap
+// =============================================================================
+test('F4f/F4g (CPU/Python): 16-bit Gray/GA/RGB/RGBA PNG precision, BOX low-byte average, AST/sys.path isolation & bounded tall-scan overlap', (t) => {
+  const pyBin = findPythonWithPilNumpy();
+  if (!pyBin) {
+    t.skip('No Python interpreter with numpy + PIL available in PATH or S6K_PYTHON');
+    return;
+  }
+
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 's6k-v713-f4fg-'));
+  try {
+    const workerPath = path.join(ROOT, 'tools', 'verify-s6k-worker.py');
+    const trainerPath = path.join(ROOT, 'tools', 's6k-train-ntc.py');
+    const pyScript = `
+import ast, importlib.util, json, math, os, struct, sys, zlib
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+worker_path = sys.argv[1]
+trainer_path = sys.argv[2]
+tmp_dir = sys.argv[3]
+
+# Catch F4f-SYSPATH: explicitly remove tools/ from sys.path before loading verify-s6k-worker.py via spec_from_file_location!
+tools_dir = str(Path(worker_path).resolve().parent)
+sys.path = [p for p in sys.path if os.path.abspath(p or ".") != os.path.abspath(tools_dir)]
+spec = importlib.util.spec_from_file_location("verify_s6k_worker_isolated", worker_path)
+worker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(worker)
+
+# Catch F4f-AST: extract ONLY def read_png16_stdlib from tools/s6k-train-ntc.py via ast.parse in isolation (references712.py style)!
+tree = ast.parse(Path(trainer_path).read_text(encoding="utf-8"))
+ns = {"struct": struct, "zlib": zlib, "np": np}
+found_read = False
+found_fix = False
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name == "read_png16_stdlib":
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "<trainer-ast>", "exec"), ns)
+        found_read = True
+    if isinstance(node, ast.FunctionDef) and node.name == "_fix_tall_rect_chw":
+        found_fix = True
+assert found_read, "F4f-AST: def read_png16_stdlib must exist at top level of tools/s6k-train-ntc.py"
+assert found_fix, "F4g-EVAL: consolidated _fix_tall_rect_chw must exist in tools/s6k-train-ntc.py"
+trainer_read_png16 = ns["read_png16_stdlib"]
+
+def _png_chunk(name, data):
+    return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data) & 0xFFFFFFFF)
+
+def write_png16(path, arr_u16, color_type, filt=0):
+    h, w, c = arr_u16.shape
+    raw_rows = np.ascontiguousarray(arr_u16.astype(">u2")).view(np.uint8).reshape(h, w * c * 2)
+    bpp = c * 2
+    enc = bytearray()
+    for y in range(h):
+        row = raw_rows[y].astype(np.int32)
+        prev = raw_rows[y - 1].astype(np.int32) if y > 0 else np.zeros_like(row)
+        enc.append(filt)
+        if filt == 0:
+            enc.extend(row.astype(np.uint8).tobytes())
+        elif filt == 1:
+            out = row.copy()
+            out[bpp:] = (row[bpp:] - row[:-bpp]) & 0xFF
+            enc.extend(out.astype(np.uint8).tobytes())
+        elif filt == 2:
+            enc.extend(((row - prev) & 0xFF).astype(np.uint8).tobytes())
+        else:
+            raise ValueError(filt)
+    ihdr = struct.pack(">IIBBBBB", w, h, 16, color_type, 0, 0, 0)
+    blob = b"\\x89PNG\\r\\n\\x1a\\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", zlib.compress(bytes(enc))) + _png_chunk(b"IEND", b"")
+    Path(path).write_bytes(blob)
+
+# --- F4f: Gray16 (ct=0), GA16 (ct=4), RGB16 (ct=2), RGBA16 (ct=6) exact precision + ARM parity ---
+for in_rgb, exp_u8 in [
+    ((255, 65280, 32768), (1, 254, 128)),
+    ((0, 65535, 32768), (0, 255, 128)),
+    ((16383, 32767, 49151), (64, 127, 191)),
+]:
+    p_rgb = os.path.join(tmp_dir, f"rgb16_{in_rgb[0]}.png")
+    arr = np.broadcast_to(np.array(in_rgb, dtype=np.uint16), (16, 16, 3)).copy()
+    write_png16(p_rgb, arr, color_type=2, filt=1)
+    tr_u16 = trainer_read_png16(p_rgb)
+    assert tr_u16 is not None and np.array_equal(tr_u16, arr), "Trainer AST read_png16_stdlib mismatch"
+    f32_w = worker._load_full_sq_img_f32(p_rgb, 16, "RGB")
+    u8_w = worker._load_full_sq_img(p_rgb, 16, "RGB")
+    arm_w, _ = worker._load_resolved_arm_u8({"armPath": p_rgb}, 16)
+    exp_f32 = arr.astype(np.float32) / 65535.0
+    assert float(np.max(np.abs(f32_w - exp_f32))) < 1e-6, f"F4f RGB16 f32 drift for {in_rgb}"
+    assert tuple(int(v) for v in u8_w[0, 0]) == exp_u8, f"F4f RGB16 u8 {u8_w[0, 0]} != {exp_u8}"
+    assert tuple(int(v) for v in arm_w[0, 0]) == exp_u8, f"F4f ARM RGB16 {arm_w[0, 0]} != {exp_u8}"
+
+# RGBA16 (ct=6) and GA16 (ct=4) & Gray16 (ct=0) with Up filter (filt=2)
+p_rgba = os.path.join(tmp_dir, "rgba16.png")
+arr_rgba = np.broadcast_to(np.array([255, 16383, 49151, 32768], dtype=np.uint16), (16, 16, 4)).copy()
+write_png16(p_rgba, arr_rgba, color_type=6, filt=2)
+assert tuple(int(v) for v in worker._load_full_sq_img(p_rgba, 16, "RGB")[0, 0]) == (1, 64, 191)
+assert np.array_equal(trainer_read_png16(p_rgba), arr_rgba)
+
+p_ga = os.path.join(tmp_dir, "ga16.png")
+arr_ga = np.broadcast_to(np.array([16383, 65535], dtype=np.uint16), (16, 16, 2)).copy()
+write_png16(p_ga, arr_ga, color_type=4, filt=0)
+assert int(worker._load_full_sq_img(p_ga, 16, "L")[0, 0]) == 64
+
+# Adjacent texels whose BOX average shifts rounded u8 output if low bytes were discarded:
+# (128, 255, 0) + (129, 255, 0) -> avg R = 128.5/65535 = 0.0019607843 -> *255 = 0.50000 -> wait: use 129 & 130 -> avg 129.5/65535*255 = 0.50389 -> rounds to 1 (vs 0 if truncated to high byte 0!)
+p_avg = os.path.join(tmp_dir, "rgb16_avg.png")
+avg_arr = np.zeros((32, 32, 3), dtype=np.uint16)
+avg_arr[:, 0::2, 0] = 129
+avg_arr[:, 1::2, 0] = 130
+avg_arr[:, :, 1] = 255
+avg_arr[:, :, 2] = 32768
+write_png16(p_avg, avg_arr, color_type=2, filt=0)
+ds_f32 = worker._load_full_sq_img_f32(p_avg, 16, "RGB")
+ds_u8 = worker._load_full_sq_img(p_avg, 16, "RGB")
+assert abs(float(ds_f32[0, 0, 0]) - (129.5 / 65535.0)) < 1e-6, f"F4f BOX avg f32 lost low byte: {ds_f32[0, 0, 0]}"
+assert tuple(int(v) for v in ds_u8[0, 0]) == (1, 1, 128), f"F4f BOX avg u8 lost low byte: {ds_u8[0, 0]}"
+
+# --- F4g: Bounded tall-scan overlap across widths 128, 383, 384, 512 + short extension 128x160 in wrap & clamp ---
+for w_in, h_in, exp_eff in [
+    (128, 512, 128),
+    (128, 160, 32),
+    (383, 766, 383),
+    (384, 768, 384),
+    (512, 1024, 384),
+]:
+    assert worker.compute_tall_rect_overlap(h_in, w_in) == exp_eff, f"F4g overlap({h_in},{w_in}) != {exp_eff}"
+    p_tall = os.path.join(tmp_dir, f"tall_{w_in}x{h_in}.png")
+    img = np.zeros((h_in, w_in), dtype=np.uint8)
+    img[w_in:, :] = 255
+    Image.fromarray(img, mode="L").save(p_tall)
+    w_wrap = worker._load_full_sq_img_f32(p_tall, w_in, "L", border_clamp=False)
+    w_clamp = worker._load_full_sq_img_f32(p_tall, w_in, "L", border_clamp=True)
+    assert w_wrap.shape == (w_in, w_in) and w_clamp.shape == (w_in, w_in)
+    assert float(w_clamp.max()) == 0.0, f"F4g clamp {w_in}x{h_in} not zero"
+    # Analytical wrap mean: sum_{k=0}^{eff-1} (1 - (0.5 - 0.5*cos(pi*(k+0.5)/eff))) / w_in == 0.5 * eff / w_in
+    exp_mean = 0.5 * float(exp_eff) / float(w_in)
+    assert abs(float(w_wrap.mean()) - exp_mean) < 1e-5, f"F4g wrap {w_in}x{h_in} mean={float(w_wrap.mean())} != {exp_mean}"
+
+# Verify no duplicate _fix_tall_rect_eval remains in tools/s6k-train-ntc.py
+trainer_src = Path(trainer_path).read_text(encoding="utf-8")
+assert "_fix_tall_rect_eval" not in trainer_src, "F4g-EVAL: duplicate _fix_tall_rect_eval must be consolidated"
+assert trainer_src.count("_fix_tall_rect_chw(") >= 3, "F4g-EVAL: both load_full_pbr_v6 and evaluate_true_4k_vs_1k_baseline must call _fix_tall_rect_chw"
+
+print(json.dumps({"ok": True, "boxAvgU8": [int(v) for v in ds_u8[0, 0]], "widthsChecked": [128, 383, 384, 512]}))
+`;
+    const res = spawnSync(pyBin, ['-c', pyScript, workerPath, trainerPath, tmpDir], {
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.equal(res.status, 0, `F4f/F4g Python check failed:\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`);
+    const parsed = JSON.parse(res.stdout.trim());
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(parsed.boxAvgU8, [1, 1, 128]);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
