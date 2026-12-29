@@ -377,12 +377,12 @@ node tools/verify-native-parity.mjs --backend both --suite full --out evidence/b
 
 **Measured 3-Way Hardware Parity (`RTX 3060`, strict slot/mip inventory, `tools/verify-native-parity.mjs` -> [`evidence/benchmark-v70-native-parity.json`](evidence/benchmark-v70-native-parity.json)):**
 
-| Native Backend (`v7.1.0`) | Parity Cases Passed | Validation / Debug Errors | Post-Dispose VRAM | Median Bake Time *(Midpoint)* | Uncomp `<= 1 LSB` Frac | Max BC5 Angular Mean | Min BC7 Decoded PSNR | Max Mip Neutrality Drift *(Skin / Textile)* |
+| Native Backend (`v7.1.1`) | Parity Cases Passed | Validation / Debug Errors | Post-Dispose VRAM | Median Bake Time *(Midpoint)* | Uncomp `<= 1 LSB` Frac | Max BC5 Angular Mean | Min BC7 Decoded PSNR | Max Mip Neutrality Drift *(Skin / Textile)* |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Vulkan 1.2+ (`Synth6K::vk`, 29 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `20.12 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`61.12 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
-| **DirectX 12 (`Synth6K::dx12`, 33 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `24.24 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`57.67 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+| **Vulkan 1.2+ (`Synth6K::vk`, 29 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `21.95 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`61.12 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
+| **DirectX 12 (`Synth6K::dx12`, 35 PSOs)** | **`38 / 38`** | **`0`** | **`0 B`** | `25.24 ms` | **`100.0000%`** | **`0.0001°`** *(limit `<= 0.05°`)* | **`57.67 dB`** *(limit `>= 48 dB`)* | **`0.00196`** / **`0.00245`** |
 
-> Both native backends also pass **`0`-byte `4096²` Mode-Q tiled-vs-monolithic seam parity** (`0 / 134,217,728` differing bytes on `danger_sign.s6k`), **`151/151` `memcmp == 0` C11 codec parity (incl. `RAW`/`LZ4`/`s6k_decode_parallel()`/`MESO`) + `4,031/4,031` fuzz parity**, **`26/26` (`2,618` ops, `--require-traces`) planner parity**, and **independent pure-CPU Khronos Spec C.2 raw ASTC 4×4 validation (`0` invalid blocks)** even on desktop GPUs without hardware sampled ASTC.
+> Both native backends also pass **`0`-byte `4096²` Mode-Q tiled-vs-monolithic seam parity** (`0 / 134,217,728` differing bytes on `danger_sign.s6k`), **`1.19 pp` absolute cutout coverage drift (`0.000` 3-way diff, `parity-and-fidelity`) on `chainlink_fence` `512²` BC7**, **`151/151` `memcmp == 0` C11 codec parity (incl. SSE4.2 CRC32C, `RAW`/`LZ4`/`s6k_decode_parallel()`/`MESO`) + `4,031/4,031` fuzz parity + `golden_v71.json`**, **`26/26` (`2,618` ops, `--require-traces`) planner parity**, and **independent pure-CPU Khronos Spec C.2 raw ASTC 4×4 validation (`0` invalid blocks)** even on desktop GPUs without hardware sampled ASTC. *(Evidence generated on clean committed revision `57bfa9f` with `dirty: false`.)*
 
 ---
 
