@@ -4,7 +4,7 @@
  *
  * Verifies all 5 Rev-3 Step-3 Full-Parity Suites with VK_LAYER_KHRONOS_validation == 0 errors
  * and strict post_dispose_live_bytes == 0 B / active_handles == 0:
- *   1. All 11 presets/skin/*.s6k (5) + presets/textiles/*.s6k (6) against *.golden64.json
+ *   1. All 11 presets/skin/<id>.s6k (5) + presets/textiles/<id>.s6k (6) against <id>.golden64.json
  *      (uncompressed <= 1 LSB, MAE < 5e-4, skin neutrality <= 0.004, textile <= 0.006),
  *      plus BC5+BC7, detail-compact-1tex, and scalarScale=0.5 where BC enabled.
  *   2. 16-bit normal precision path (RG16_UNORM / RGBA16_FLOAT fallback) on skin_fine_young.

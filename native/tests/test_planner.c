@@ -3,7 +3,7 @@
  * (native/tests/test_planner.c)
  *
  * Verifies:
- *   1. 26/26 live Dawn Stage-A JSON traces (native/build/traces/*.trace.json):
+ *   1. 26/26 live Dawn Stage-A JSON traces (native/build/traces/<name>.trace.json):
  *      exact op count, op order, kernel ID, workgroups, sampler modes, EVERY
  *      non-layout logical uniform field, 1032B/1024B buffer clears, and exact
  *      COPY_BUF_TO_TEX / COPY_TEX_TO_TEX subresource coordinates & formats.
